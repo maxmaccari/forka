@@ -272,6 +272,20 @@ html {
   scrollbar-gutter: stable;
 }
 
+body:has(> header[data-player-header]) {
+  --flash-slot-top: 4rem;
+}
+
+#flash-group > #client-error,
+#flash-group > #server-error {
+  display: none;
+}
+
+.phx-client-error #flash-group > #client-error:not([hidden]),
+.phx-server-error #flash-group > #server-error:not([hidden]) {
+  display: block;
+}
+
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--color-brand-ink);
   outline-offset: 2px;
