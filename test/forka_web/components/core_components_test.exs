@@ -560,7 +560,7 @@ defmodule ForkaWeb.CoreComponentsTest do
   end
 
   describe "flash/1 and flash_group/1" do
-    test "EDGE-01: flash_group reserves a sticky slot, layers non-dismissible disconnect notices with hidden class, and keeps fade-only transitions" do
+    test "EDGE-01: flash_group reserves a sticky slot, toggles non-dismissible disconnect notices via hidden attribute, and keeps ordinary fade transitions" do
       long_info =
         "Se este e-mail estiver cadastrado, você receberá as instruções para redefinir sua senha em instantes."
 
@@ -620,7 +620,7 @@ defmodule ForkaWeb.CoreComponentsTest do
         el = LazyHTML.query(doc, "#flash-group > #{id}")
         assert Enum.count(el) == 1
         assert LazyHTML.attribute(el, "role") == ["alert"]
-        assert LazyHTML.attribute(el, "hidden") == []
+        assert LazyHTML.attribute(el, "hidden") == [""]
         assert LazyHTML.attribute(el, "phx-click") == []
         assert Enum.empty?(LazyHTML.query(el, "button"))
         assert LazyHTML.text(el) =~ expected_title
@@ -632,22 +632,26 @@ defmodule ForkaWeb.CoreComponentsTest do
         assert el_class =~ "inset-0"
         assert el_class =~ "overflow-y-auto"
         assert el_class =~ "z-20"
-        assert String.split(el_class) |> Enum.member?("hidden")
+        refute String.split(el_class) |> Enum.member?("hidden")
         refute el_class =~ "cursor-pointer"
         refute el_class =~ "fixed"
         refute el_class =~ "z-50"
 
         disconnected_js = List.first(LazyHTML.attribute(el, "phx-disconnected"), "")
+        assert disconnected_js =~ "remove_attr"
+        assert disconnected_js =~ ~s|"hidden"|
         assert disconnected_js =~ expected_disconnected_target
-        assert disconnected_js =~ "motion-safe:transition-opacity"
-        assert disconnected_js =~ "opacity-0"
+        refute disconnected_js =~ "motion-safe:transition-opacity"
+        refute disconnected_js =~ "opacity-0"
         refute disconnected_js =~ "translate-y-4"
         refute disconnected_js =~ "scale-95"
 
         connected_js = List.first(LazyHTML.attribute(el, "phx-connected"), "")
+        assert connected_js =~ "set_attr"
+        assert connected_js =~ ~s|"hidden"|
         assert connected_js =~ id
-        assert connected_js =~ "motion-safe:transition-opacity"
-        assert connected_js =~ "opacity-0"
+        refute connected_js =~ "motion-safe:transition-opacity"
+        refute connected_js =~ "opacity-0"
         refute connected_js =~ "translate-y-4"
         refute connected_js =~ "scale-95"
       end

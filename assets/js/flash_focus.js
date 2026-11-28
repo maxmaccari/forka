@@ -38,6 +38,16 @@ function isFocusVisible(target) {
   }
 }
 
+function isTrustedTabKeydown(event) {
+  return (
+    event.isTrusted &&
+    event.key === "Tab" &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey
+  )
+}
+
 function revealFocusedControl(target) {
   if (document.activeElement !== target) return
   if (!target.isConnected || !target.closest("main")) return
@@ -63,19 +73,69 @@ export function initFlashFocusReveal() {
   initialized = true
 
   let rafId = null
+  let pendingTabEvent = null
+  let pendingTabTimer = null
+
+  const clearPendingTab = () => {
+    pendingTabEvent = null
+    if (pendingTabTimer !== null) {
+      clearTimeout(pendingTabTimer)
+      pendingTabTimer = null
+    }
+  }
+
+  const cancelScheduledReveal = () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId)
+      rafId = null
+    }
+  }
+
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (isTrustedTabKeydown(event)) {
+        clearPendingTab()
+        pendingTabEvent = event
+        pendingTabTimer = setTimeout(clearPendingTab, 0)
+      } else {
+        clearPendingTab()
+      }
+    },
+    { capture: true }
+  )
+
+  document.addEventListener("keyup", clearPendingTab, { capture: true })
+
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      clearPendingTab()
+      cancelScheduledReveal()
+    },
+    { capture: true }
+  )
+
+  window.addEventListener("blur", () => {
+    clearPendingTab()
+    cancelScheduledReveal()
+  })
 
   document.addEventListener("focusin", (event) => {
+    const tabEvent = pendingTabEvent
+    clearPendingTab()
+    cancelScheduledReveal()
+
+    if (!tabEvent || tabEvent.defaultPrevented) return
+
     const target = event.target
     if (!(target instanceof Element)) return
     if (!target.closest("main")) return
     if (target.closest('[aria-modal="true"], dialog[open]')) return
 
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId)
-    }
-
     rafId = requestAnimationFrame(() => {
       rafId = null
+      if (tabEvent.defaultPrevented) return
       revealFocusedControl(target)
     })
   })

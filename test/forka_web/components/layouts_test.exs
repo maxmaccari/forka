@@ -50,8 +50,8 @@ defmodule ForkaWeb.LayoutsTest do
 
     assert Enum.empty?(LazyHTML.query(doc, "#client-error button"))
     assert Enum.empty?(LazyHTML.query(doc, "#server-error button"))
-    assert LazyHTML.attribute(LazyHTML.query(doc, "#client-error"), "hidden") == []
-    assert LazyHTML.attribute(LazyHTML.query(doc, "#server-error"), "hidden") == []
+    assert LazyHTML.attribute(LazyHTML.query(doc, "#client-error"), "hidden") == [""]
+    assert LazyHTML.attribute(LazyHTML.query(doc, "#server-error"), "hidden") == [""]
   end
 
   test "admin routes use dedicated admin_root layout without player theme toggle", %{conn: conn} do
@@ -79,8 +79,8 @@ defmodule ForkaWeb.LayoutsTest do
 
     assert Enum.empty?(LazyHTML.query(login_doc, "#client-error button"))
     assert Enum.empty?(LazyHTML.query(login_doc, "#server-error button"))
-    assert LazyHTML.attribute(LazyHTML.query(login_doc, "#client-error"), "hidden") == []
-    assert LazyHTML.attribute(LazyHTML.query(login_doc, "#server-error"), "hidden") == []
+    assert LazyHTML.attribute(LazyHTML.query(login_doc, "#client-error"), "hidden") == [""]
+    assert LazyHTML.attribute(LazyHTML.query(login_doc, "#server-error"), "hidden") == [""]
 
     %{conn: admin_conn} = register_and_log_in_admin(%{conn: conn})
 

@@ -299,9 +299,10 @@ defmodule ForkaWeb.CoreComponents do
         kind={:error}
         title={gettext("We can't find the internet")}
         dismissible={false}
-        class="hidden z-20"
-        phx-disconnected={show_flash(".phx-client-error #client-error")}
-        phx-connected={hide_flash("#client-error")}
+        class="z-20"
+        phx-disconnected={JS.remove_attribute("hidden", to: ".phx-client-error #client-error")}
+        phx-connected={JS.set_attribute({"hidden", ""}, to: "#client-error")}
+        hidden
       >
         {gettext("Attempting to reconnect")}
         <.icon name="hero-arrow-path" class="size-4 animate-spin" />
@@ -312,9 +313,10 @@ defmodule ForkaWeb.CoreComponents do
         kind={:error}
         title={gettext("Something went wrong!")}
         dismissible={false}
-        class="hidden z-20"
-        phx-disconnected={show_flash(".phx-server-error #server-error")}
-        phx-connected={hide_flash("#server-error")}
+        class="z-20"
+        phx-disconnected={JS.remove_attribute("hidden", to: ".phx-server-error #server-error")}
+        phx-connected={JS.set_attribute({"hidden", ""}, to: "#server-error")}
+        hidden
       >
         {gettext("Hang in there while we get back on track")}
         <.icon name="hero-arrow-path" class="size-4 animate-spin" />
@@ -1291,16 +1293,7 @@ defmodule ForkaWeb.CoreComponents do
     )
   end
 
-  defp show_flash(selector) do
-    JS.show(%JS{},
-      to: selector,
-      time: 200,
-      transition:
-        {"motion-safe:transition-opacity ease-out duration-200", "opacity-0", "opacity-100"}
-    )
-  end
-
-  defp hide_flash(js \\ %JS{}, selector) do
+  defp hide_flash(js, selector) do
     JS.hide(js,
       to: selector,
       time: 150,
