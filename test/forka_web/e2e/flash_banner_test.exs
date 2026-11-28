@@ -1785,43 +1785,47 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
     evaluate(
       session,
       """
-      () => {
-        const header = document.querySelector("header");
-        const flashError = document.querySelector("#flash-error");
-        const buttons = Array.from(document.querySelectorAll('#rooms-list button[phx-click="join_room"]'));
-        const activeBtn = buttons[#{active_index}];
-        const destBtn = buttons[#{dest_index}];
+      () => new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const header = document.querySelector("header");
+            const flashError = document.querySelector("#flash-error");
+            const buttons = Array.from(document.querySelectorAll('#rooms-list button[phx-click="join_room"]'));
+            const activeBtn = buttons[#{active_index}];
+            const destBtn = buttons[#{dest_index}];
 
-        const headerRect = header.getBoundingClientRect();
-        const bannerHeight = flashError.getBoundingClientRect().height;
-        const destDocTop = destBtn.getBoundingClientRect().top + window.scrollY;
-        const destHeight = destBtn.getBoundingClientRect().height;
-        const desiredTop = headerRect.bottom + Math.max(4, (bannerHeight - destHeight) / 2);
+            const headerRect = header.getBoundingClientRect();
+            const bannerHeight = flashError.getBoundingClientRect().height;
+            const destDocTop = destBtn.getBoundingClientRect().top + window.scrollY;
+            const destHeight = destBtn.getBoundingClientRect().height;
+            const desiredTop = headerRect.bottom + Math.max(4, (bannerHeight - destHeight) / 2);
 
-        window.scrollTo({ top: Math.round(destDocTop - desiredTop), behavior: "instant" });
+            window.scrollTo({ top: Math.round(destDocTop - desiredTop), behavior: "instant" });
 
-        const bannerRect = flashError.getBoundingClientRect();
-        const destRect = destBtn.getBoundingClientRect();
-        const hitBefore = document.elementFromPoint(
-          (destRect.left + destRect.right) / 2,
-          (destRect.top + destRect.bottom) / 2
-        );
+            const bannerRect = flashError.getBoundingClientRect();
+            const destRect = destBtn.getBoundingClientRect();
+            const hitBefore = document.elementFromPoint(
+              (destRect.left + destRect.right) / 2,
+              (destRect.top + destRect.bottom) / 2
+            );
 
-        window.__forkaFocusExpectation = {
-          destLabel: destBtn.getAttribute("aria-label"),
-          scrollBefore: Math.round(window.scrollY)
-        };
+            window.__forkaFocusExpectation = {
+              destLabel: destBtn.getAttribute("aria-label"),
+              scrollBefore: Math.round(window.scrollY)
+            };
 
-        return {
-          activeMatchesStart: document.activeElement === activeBtn,
-          destNotFocused: document.activeElement !== destBtn,
-          destInViewport: destRect.top >= 0 && destRect.bottom <= window.innerHeight,
-          destFullyBeneathBanner:
-            destRect.top >= bannerRect.top - 1 && destRect.bottom <= bannerRect.bottom + 1,
-          destCoveredByBanner: Boolean(hitBefore && flashError.contains(hitBefore)),
-          scrolledY: window.scrollY
-        };
-      }
+            resolve({
+              activeMatchesStart: document.activeElement === activeBtn,
+              destNotFocused: document.activeElement !== destBtn,
+              destInViewport: destRect.top >= 0 && destRect.bottom <= window.innerHeight,
+              destFullyBeneathBanner:
+                destRect.top >= bannerRect.top - 1 && destRect.bottom <= bannerRect.bottom + 1,
+              destCoveredByBanner: Boolean(hitBefore && flashError.contains(hitBefore)),
+              scrolledY: window.scrollY
+            });
+          });
+        });
+      })
       """,
       [is_function: true],
       fn pre ->

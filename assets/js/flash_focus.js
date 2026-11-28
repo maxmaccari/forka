@@ -56,6 +56,7 @@ function revealFocusedControl(target) {
 
   const targetRect = target.getBoundingClientRect()
   if (targetRect.width <= 0 || targetRect.height <= 0) return
+  if (targetRect.bottom <= 0 || targetRect.top >= window.innerHeight) return
 
   const bannerBottom = getPaintedBannerBottom(targetRect)
   if (bannerBottom === null) return
