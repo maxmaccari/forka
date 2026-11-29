@@ -3000,7 +3000,8 @@ defmodule Forka.GamesTest do
       outsider = insert(:player, username: "caio")
       cat = insert(:category, name: "Clima", language: "pt")
 
-      for text <- ~w(guarda-chuva vento nuvem trovão), do: insert(:word, text: text, category: cat)
+      for text <- ~w(guarda-chuva vento nuvem trovão),
+          do: insert(:word, text: text, category: cat)
 
       {:ok, game} =
         Games.create_game(owner.id, %{
@@ -3043,9 +3044,14 @@ defmodule Forka.GamesTest do
 
       # Security / wrong-scope boundary checks
       assert {:error, :unauthorized} = Games.get_match_view(nil, game.id)
-      assert {:error, :not_a_participant} = Games.get_match_view(Scope.for_player(outsider), game.id)
+
+      assert {:error, :not_a_participant} =
+               Games.get_match_view(Scope.for_player(outsider), game.id)
+
       assert {:error, :not_found} = Games.get_match_view(Scope.for_player(owner), "not-a-uuid")
-      assert {:error, :not_found} = Games.get_match_view(Scope.for_player(owner), Ecto.UUID.generate())
+
+      assert {:error, :not_found} =
+               Games.get_match_view(Scope.for_player(owner), Ecto.UUID.generate())
 
       # Archived room returns :game_archived
       {:ok, archived} = Games.create_game(owner.id, %{name: "Arquivada", max_players: 4})

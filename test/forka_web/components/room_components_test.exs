@@ -398,7 +398,10 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert visible_text(solo_doc) =~ "A ordem é sorteada quando você começar."
       assert Enum.count(LazyHTML.query(solo_doc, "#start-match-button[disabled]")) == 1
 
-      assert LazyHTML.attribute(LazyHTML.query(solo_doc, "#start-match-button"), "aria-describedby") ==
+      assert LazyHTML.attribute(
+               LazyHTML.query(solo_doc, "#start-match-button"),
+               "aria-describedby"
+             ) ==
                ["room-waiting-status"]
 
       shortage_owner_html =
@@ -410,7 +413,10 @@ defmodule ForkaWeb.RoomComponentsTest do
         })
 
       shortage_doc = LazyHTML.from_fragment(shortage_owner_html)
-      assert visible_text(shortage_doc) =~ "Ajuste as configurações para ter palavras suficientes."
+
+      assert visible_text(shortage_doc) =~
+               "Ajuste as configurações para ter palavras suficientes."
+
       assert Enum.count(LazyHTML.query(shortage_doc, "#start-match-button[disabled]")) == 1
 
       ready_owner_html =

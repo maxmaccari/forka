@@ -116,7 +116,8 @@ defmodule ForkaWeb.MatchLiveTest do
       guest = insert(:player, username: "bruno")
       cat = insert(:category, name: "Clima", language: "pt")
 
-      for text <- ~w(guarda-chuva vento nuvem trovão), do: insert(:word, text: text, category: cat)
+      for text <- ~w(guarda-chuva vento nuvem trovão),
+          do: insert(:word, text: text, category: cat)
 
       {:ok, game} =
         Games.create_game(owner.id, %{

@@ -87,7 +87,9 @@ defmodule Forka.Games.MatchViewTest do
       {:ok, after_owner} = Core.give_up_game(playing, owner.id)
       {:ok, ended} = Core.give_up_game(after_owner, guest.id)
 
-      view = MatchView.from_game_summary(scope_for(owner), state.id, Core.to_game_summary(ended), [])
+      view =
+        MatchView.from_game_summary(scope_for(owner), state.id, Core.to_game_summary(ended), [])
+
       assert view.status == :game_over
       assert view.word_number == nil
       assert view.current_word_letters == []
