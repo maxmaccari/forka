@@ -1,7 +1,7 @@
 defmodule ForkaWeb.SeatComponents do
   @moduledoc """
-  Components for the room a player is seated in: the "Sua sala" card on the room list,
-  the notice on another room's invite page, and the leave confirmation dialog.
+  Components for the room a player is seated in: the "Sua sala" card on the room list
+  and the leave confirmation dialog.
 
   Maps `Forka.Games.RoomLobby` to Forka UI primitives and semantic tokens.
   """

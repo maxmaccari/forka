@@ -128,4 +128,19 @@ defmodule ForkaWeb.SeatLiveTest do
       assert {:ok, %{id: ^room_id}} = Games.current_seat(Scope.for_player(bruno))
     end
   end
+
+  describe "room form while seated" do
+    test "AC-01: creating is refused with a flash and the player goes home", %{conn: conn} do
+      lia = insert(:player)
+      {:ok, _room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/new")
+
+      lv |> form("#room-form", room_settings: %{name: "Outra"}) |> render_submit()
+      {path, flash} = assert_redirect(lv)
+      assert path == "/"
+
+      assert flash["error"] ==
+               "Você já está em uma sala. Saia dela antes de criar outra."
+    end
+  end
 end

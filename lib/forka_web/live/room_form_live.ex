@@ -176,6 +176,15 @@ defmodule ForkaWeb.RoomFormLive do
       {:ok, game} ->
         {:noreply, push_navigate(socket, to: ~p"/rooms/#{game.id}")}
 
+      {:error, {:already_seated, _seat_id}} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :error,
+           gettext("You are already in a room. Leave it before creating another.")
+         )
+         |> push_navigate(to: ~p"/")}
+
       {:error, %Ecto.Changeset{} = cs} ->
         handle_save_error(socket, params, cs)
     end
