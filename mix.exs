@@ -123,7 +123,8 @@ defmodule Forka.MixProject do
         "compile --warnings-as-errors",
         "deps.unlock --unused",
         "xref graph --format cycles --label compile-connected --fail-above 0",
-        "gettext.extract --merge",
+        # Templates only. `--merge` would delete the hand-written entries in pt_BR/errors.po.
+        "gettext.extract",
         "credo --strict",
         "sobelow --config",
         "deps.audit",
