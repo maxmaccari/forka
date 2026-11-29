@@ -320,38 +320,41 @@ defmodule Forka.Games.Core do
     do: game_state
 
   @doc """
-  Shuffles the players in the game state.
+  Orders the seated players in a lobby game according to `ordered_player_ids`.
 
-  ## Parameters
-    - game_state: The GameState struct containing players to shuffle
-
-  ## Returns
-    - A GameState struct with players in a randomized order if the game is in lobby state
-    - The unchanged game_state if the game is not in lobby state
-
-  ## Examples
-      iex> game_state = %GameState{status: :lobby, game_players: %{0 => player1, 1 => player2, 2 => player3}}
-      iex> shuffled = Game.shuffle_players(game_state)
-      iex> Map.keys(shuffled.game_players) == Map.keys(game_state.game_players)
-      true
-      iex> Map.values(shuffled.game_players) |> Enum.sort() == Map.values(game_state.game_players) |> Enum.sort()
-      true
+  Returns `game_state` unchanged when the game is not in `:lobby` or when
+  `ordered_player_ids` does not contain every seated player exactly once.
   """
-  @spec shuffle_players(GameState.t()) :: GameState.t()
-  def shuffle_players(%GameState{game_players: game_players, status: :lobby} = game_state) do
-    shuffled_game_players =
-      game_players
-      |> Map.values()
-      |> Enum.shuffle()
-      |> indexed_map()
+  @spec shuffle_players(GameState.t(), [Ecto.UUID.t()]) :: GameState.t()
+  def shuffle_players(
+        %GameState{game_players: game_players, status: :lobby} = game_state,
+        ordered_player_ids
+      )
+      when is_list(ordered_player_ids) do
+    by_id = Map.new(game_players, fn {_pos, gp} -> {gp.player.id, gp} end)
 
-    %{game_state | game_players: shuffled_game_players}
-    |> increment_tick()
-    |> push_event(:players_shuffled)
+    ordered_players =
+      ordered_player_ids
+      |> Enum.uniq()
+      |> Enum.flat_map(fn id ->
+        case Map.fetch(by_id, id) do
+          {:ok, gp} -> [gp]
+          :error -> []
+        end
+      end)
+
+    if length(ordered_players) == map_size(game_players) do
+      %{game_state | game_players: indexed_map(ordered_players)}
+      |> increment_tick()
+      |> push_event(:players_shuffled)
+    else
+      game_state
+    end
   end
 
-  def shuffle_players(%GameState{} = game_state),
-    do: game_state
+  def shuffle_players(%GameState{} = game_state, ordered_player_ids)
+      when is_list(ordered_player_ids),
+      do: game_state
 
   @doc "Checks whether `actor_id` is allowed to start `game_state`."
   @spec authorize_start(GameState.t(), Ecto.UUID.t()) ::

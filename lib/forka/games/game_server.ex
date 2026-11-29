@@ -590,9 +590,12 @@ defmodule Forka.Games.GameServer do
       required = Core.required_words_for_players(map_size(game.game_players))
       words = Repository.get_random_words(required, game.word_options)
 
+      ordered_ids =
+        game.game_players |> Map.values() |> Enum.map(& &1.player.id) |> Enum.shuffle()
+
       game
       |> Core.set_words(words)
-      |> Core.shuffle_players()
+      |> Core.shuffle_players(ordered_ids)
       |> Core.start_game(actor_id)
     end
   end
