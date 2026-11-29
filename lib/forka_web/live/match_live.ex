@@ -122,7 +122,7 @@ defmodule ForkaWeb.MatchLive do
           </:actions>
         </Layouts.subpage_header>
 
-        <.card id="match-stage-card" padding="lg" bordered>
+        <.card id="match-stage-card" padding="responsive" bordered>
           <div class="space-y-6">
             <%= if @match.status == :playing do %>
               <h2
@@ -136,7 +136,7 @@ defmodule ForkaWeb.MatchLive do
               <section
                 id="match-first-word"
                 aria-label={gettext("Word")}
-                class="flex flex-col items-center gap-4 rounded-lg bg-canvas px-4 py-6"
+                class="flex flex-col items-center gap-4 rounded-lg bg-canvas px-2 py-6 sm:px-4"
               >
                 <div class="flex flex-wrap items-center justify-center gap-2">
                   <span :if={@match.current_word_category} id="match-word-category">
@@ -146,7 +146,11 @@ defmodule ForkaWeb.MatchLive do
                     {ngettext("1 letter", "%{count} letters", @match.current_word_letter_count)}
                   </span>
                 </div>
-                <.word_tiles id="match-word-tiles" letters={@match.current_word_letters} size={:lg} />
+                <.word_tiles
+                  id="match-word-tiles"
+                  letters={@match.current_word_letters}
+                  class="w-full min-w-0"
+                />
               </section>
             <% else %>
               <h2 class="font-display text-2xl font-bold text-ink">

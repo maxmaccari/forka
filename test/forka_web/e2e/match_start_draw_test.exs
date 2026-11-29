@@ -209,6 +209,78 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     )
   end
 
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "F-02: first word with 11 tiles and hyphen does not overflow at 375px", %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- ~w(super-herói vento nuvem trovão), do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+    fix_match_draw(
+      player_order: [guest.id, owner.id],
+      word_order: ["super-herói", "vento", "nuvem", "trovão"]
+    )
+
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-stage-card")
+    |> assert_has("#match-word-tiles")
+    |> evaluate(
+      """
+      () => {
+        const doc = document.documentElement;
+        const section = document.querySelector('#match-first-word');
+        const tiles = document.querySelector('#match-word-tiles');
+        const row = tiles.querySelector('div[aria-hidden="true"] > div');
+        const tileRect = tiles.getBoundingClientRect();
+        const sectionRect = section.getBoundingClientRect();
+        const rowRect = row.getBoundingClientRect();
+        return {
+          innerWidth: window.innerWidth,
+          docScrollWidth: doc.scrollWidth,
+          tileLeft: Math.round(tileRect.left),
+          tileRight: Math.round(tileRect.right),
+          sectionLeft: Math.round(sectionRect.left),
+          sectionRight: Math.round(sectionRect.right),
+          rowScrollWidth: row.scrollWidth,
+          rowClientWidth: row.clientWidth,
+          rowRight: Math.round(rowRect.right)
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == 375
+
+        assert m["docScrollWidth"] <= m["innerWidth"],
+               "expected no horizontal page overflow at 375px, got #{inspect(m)}"
+
+        assert m["tileLeft"] >= 0 and m["tileRight"] <= m["innerWidth"],
+               "expected tiles inside 375px viewport, got #{inspect(m)}"
+
+        assert m["rowRight"] <= m["sectionRight"],
+               "expected tile row inside section, got #{inspect(m)}"
+
+        assert m["rowScrollWidth"] <= m["rowClientWidth"],
+               "expected all 11 tiles visible without horizontal clipping, got #{inspect(m)}"
+      end
+    )
+  end
+
   defp visit_lobby(session, game_id, room_name) do
     session
     |> visit(~p"/rooms/#{game_id}")
