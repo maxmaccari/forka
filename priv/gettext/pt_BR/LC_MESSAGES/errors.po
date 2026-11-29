@@ -102,19 +102,3 @@ msgstr "deve ser maior ou igual a %{number}"
 
 msgid "must be equal to %{number}"
 msgstr "deve ser igual a %{number}"
-
-## From Forka.Players.Player
-msgid "must have the @ sign and no spaces"
-msgstr "deve conter @ e não ter espaços"
-
-msgid "only letters, numbers, and underscores allowed"
-msgstr "use apenas letras, números e underline (_)"
-
-msgid "did not change"
-msgstr "não foi alterado"
-
-msgid "does not match password"
-msgstr "não confere com a senha"
-
-msgid "is not valid"
-msgstr "não é válida"

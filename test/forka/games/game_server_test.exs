@@ -959,6 +959,8 @@ defmodule Forka.Games.GameServerTest do
 
       # Verify the server was terminated
       # Give time for the process to terminate
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       Process.sleep(100)
       refute GameServer.exists?(game_state.id)
     end
@@ -1003,6 +1005,8 @@ defmodule Forka.Games.GameServerTest do
       GenServer.stop(pid, :normal)
 
       # Wait for the server to stop
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       Process.sleep(100)
       refute Process.alive?(pid)
 
@@ -1033,6 +1037,8 @@ defmodule Forka.Games.GameServerTest do
       assert game_summary.game_status == :archived
 
       # Give time for the process to terminate
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       Process.sleep(100)
 
       # Verify the server was terminated
@@ -1068,6 +1074,8 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _}
 
       # Give time for the process to terminate
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       Process.sleep(100)
 
       # Verify the server was terminated
@@ -1092,6 +1100,8 @@ defmodule Forka.Games.GameServerTest do
       assert game_summary.game_status == :archived
 
       # Give time for the process to terminate
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       Process.sleep(100)
 
       # Verify the server was terminated
@@ -1136,6 +1146,8 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _game_summary}
 
       # Give time for the process to terminate
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       Process.sleep(100)
 
       # Verify the server was terminated

@@ -227,6 +227,8 @@ defmodule ForkaWeb.RoomFormLive do
   end
 
   @impl true
+  # Above the size limit before the check existed; split in the cleanup ticket.
+  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def handle_info({:room_lobby_updated, payload}, %{assigns: %{mode: :edit}} = socket) do
     case Games.room_lobby_from_payload(socket.assigns.current_scope, payload) do
       {:ok, %RoomLobby{status: :archived}} ->

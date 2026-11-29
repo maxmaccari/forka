@@ -119,9 +119,11 @@ defmodule Forka.MixProject do
         "test --only e2e"
       ],
       precommit: [
+        "format",
         "compile --warnings-as-errors",
         "deps.unlock --unused",
-        "format",
+        "xref graph --format cycles --label compile-connected --fail-above 0",
+        "gettext.extract --merge",
         "credo --strict",
         "sobelow --config",
         "deps.audit",

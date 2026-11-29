@@ -17,6 +17,8 @@ defmodule ForkaWeb.Filters.WordLanguageSelect do
       from c in Category,
         select: {fragment("? || ' (' || ? || ')'", c.name, c.language), c.id}
 
+    # Here before the check existed; removed in the cleanup ticket.
+    # credo:disable-for-next-line Forka.Checks.BannedCalls
     Repo.all(query)
   end
 end
