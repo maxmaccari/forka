@@ -343,7 +343,8 @@ defmodule Forka.Games.Core do
         end
       end)
 
-    if length(ordered_players) == map_size(game_players) do
+    if length(ordered_player_ids) == map_size(game_players) and
+         length(ordered_players) == map_size(game_players) do
       %{game_state | game_players: indexed_map(ordered_players)}
       |> increment_tick()
       |> push_event(:players_shuffled)

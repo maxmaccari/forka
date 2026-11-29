@@ -423,9 +423,11 @@ defmodule Forka.Games.CoreTest do
         assert gp.score == 0
       end)
 
-      # Ignores invalid/incomplete ID lists without changing state
+      # Ignores invalid/incomplete/extra ID lists without changing state
       assert ^game = Core.shuffle_players(game, [p1.id])
       assert ^game = Core.shuffle_players(game, [p1.id, p1.id, p2.id])
+      assert ^game = Core.shuffle_players(game, [p1.id, p1.id, p2.id, p3.id])
+      assert ^game = Core.shuffle_players(game, [p1.id, Ecto.UUID.generate(), p2.id, p3.id])
 
       # Non-lobby states are unchanged
       game_playing = %{game | status: :playing}
