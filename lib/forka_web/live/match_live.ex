@@ -149,6 +149,7 @@ defmodule ForkaWeb.MatchLive do
                 <.word_tiles
                   id="match-word-tiles"
                   letters={@match.current_word_letters}
+                  wrap
                   class="w-full min-w-0"
                 />
               </section>

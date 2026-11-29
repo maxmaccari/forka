@@ -244,6 +244,7 @@ defmodule ForkaWeb.GameComponents do
   attr :last_letter, :string, default: nil
   attr :completed, :boolean, default: false
   attr :size, :atom, default: :auto, values: [:auto, :lg, :md, :sm, :xs]
+  attr :wrap, :boolean, default: false
   attr :class, :string, default: nil
 
   def word_tiles(assigns) do
@@ -264,7 +265,13 @@ defmodule ForkaWeb.GameComponents do
       <div aria-hidden="true" class="flex flex-wrap items-center justify-center gap-3">
         <div
           :for={word <- @words}
-          class="flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
+          class={[
+            "flex max-w-full gap-1",
+            if(@wrap,
+              do: "flex-wrap justify-center",
+              else: "flex-nowrap overflow-x-auto pb-1"
+            )
+          ]}
         >
           <span
             :for={cell <- word}
