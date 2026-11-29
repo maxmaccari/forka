@@ -207,20 +207,28 @@ defmodule Forka.Games do
     RoomSettings.changeset(settings, attrs, opts)
   end
 
-  @doc "Creates a room for the scoped authenticated player."
+  @doc """
+  Creates a room for the scoped authenticated player. Refused with
+  `{:error, {:already_seated, game_id}}` while the player is seated in another room in the
+  lobby or with a Match in progress.
+  """
   @spec create_room(Scope.t() | nil, map()) ::
           {:ok, Game.t()}
-          | {:error, Ecto.Changeset.t() | :unauthorized | term()}
+          | {:error,
+             Ecto.Changeset.t() | :unauthorized | {:already_seated, Ecto.UUID.t()} | term()}
   def create_room(scope, params \\ %{})
 
   def create_room(%Scope{player: %AuthPlayer{id: owner_id}}, params) when is_map(params) do
-    create_game(owner_id, params)
+    with :ok <- ensure_free_seat(owner_id, nil), do: create_game(owner_id, params)
   end
 
   def create_room(_invalid_scope, _params), do: {:error, :unauthorized}
 
   @doc """
   Creates a new game with the given parameters.
+
+  Unscoped setup path for tests and the back office: it does not apply the one-seat rule.
+  Players create rooms through `create_room/2`.
 
   ## Parameters
     - owner_id: (required) The ID of the player who is creating the game
@@ -315,6 +323,24 @@ defmodule Forka.Games do
   end
 
   def get_room_lobby(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc """
+  Returns the lobby projection of the room the scoped player is seated in: a room in the
+  lobby or with a Match in progress. Finished and archived rooms are not a seat.
+  """
+  @spec current_seat(Scope.t() | nil) ::
+          {:ok, RoomLobby.t()} | {:error, :not_seated | :unauthorized}
+  def current_seat(%Scope{player: %AuthPlayer{id: player_id}} = scope) do
+    with seat_id when is_binary(seat_id) <- Repository.seated_game_id(player_id),
+         {:ok, %RoomLobby{participant?: true, status: status} = seat}
+         when status in [:lobby, :playing] <- get_room_lobby(scope, seat_id) do
+      {:ok, seat}
+    else
+      _other -> {:error, :not_seated}
+    end
+  end
+
+  def current_seat(_invalid_scope), do: {:error, :unauthorized}
 
   @doc "Returns the match projection for a started room scoped to a seated participant."
   @spec get_match_view(Scope.t() | nil, Ecto.UUID.t()) ::
@@ -495,7 +521,9 @@ defmodule Forka.Games do
   def get_room_settings_for_edit(_invalid_scope, _game_id), do: {:error, :unauthorized}
 
   @doc """
-  Joins a room for the scoped authenticated player, distinguishing new joins from returning participants.
+  Joins a room for the scoped authenticated player, distinguishing new joins from returning
+  participants. Refused with `{:error, {:already_seated, game_id}}` while the player is
+  seated in another room in the lobby or with a Match in progress.
   """
   @spec join_room(Scope.t() | nil, Ecto.UUID.t()) ::
           {:ok, :joined | :already_joined | :returning_participant}
@@ -506,10 +534,11 @@ defmodule Forka.Games do
              | :maximum_players
              | :game_already_started
              | :game_ended
-             | :player_not_found}
+             | :player_not_found
+             | {:already_seated, Ecto.UUID.t()}}
   def join_room(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
-      GameServer.join_room(pid, actor_id)
+      with :ok <- ensure_free_seat(actor_id, game_id), do: GameServer.join_room(pid, actor_id)
     end)
   end
 
@@ -786,6 +815,13 @@ defmodule Forka.Games do
     case ensure_game_server_available(game_id, fn pid -> {:ok, GameServer.get_game(pid)} end) do
       {:ok, %GameSummary{game_status: :archived}} -> {:error, :game_archived}
       other -> other
+    end
+  end
+
+  defp ensure_free_seat(player_id, except_game_id) do
+    case Repository.seated_game_id(player_id, except: except_game_id) do
+      nil -> :ok
+      seat_id -> {:error, {:already_seated, seat_id}}
     end
   end
 

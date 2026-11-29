@@ -173,11 +173,11 @@ defmodule ForkaWeb.E2E.InviteLobbyTest do
     seat2 = insert(:player, username: "bruno")
     outsider = insert(:player, username: "caio")
 
-    full_room = create_room!(owner, %{name: "Sala Lotada", max_players: 2})
-    {:ok, :joined} = Games.join_room(Scope.for_player(seat2), full_room.id)
-
     archived_room = create_room!(owner, %{name: "Sala Arquivada", max_players: 4})
     :ok = Games.leave_game(Scope.for_player(owner), archived_room.id, confirm: :archive)
+
+    full_room = create_room!(owner, %{name: "Sala Lotada", max_players: 2})
+    {:ok, :joined} = Games.join_room(Scope.for_player(seat2), full_room.id)
 
     outsider_conn =
       conn

@@ -1017,8 +1017,8 @@ defmodule Forka.GamesTest do
           word_options: %{language: "pt", category_ids: [cat.id]}
         })
 
-      {:ok, :joined} = Games.join_room(Scope.for_player(player1), game.id)
-      {:ok, :joined} = Games.join_room(Scope.for_player(player2), game.id)
+      {:ok, :joined} = GameServer.join_room(game.id, player1.id)
+      {:ok, :joined} = GameServer.join_room(game.id, player2.id)
 
       fix_match_draw(
         player_order: [player2.id, owner.id, player1.id],
@@ -2492,17 +2492,17 @@ defmodule Forka.GamesTest do
 
       # 4. Running playing match owned by target with p2 & p3 -> continues without target
       {:ok, playing_game} =
-        Games.create_room(Scope.for_player(target), %{name: "Partida", max_players: 4})
+        Games.create_game(target.id, %{name: "Partida", max_players: 4})
 
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p2), playing_game.id)
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p3), playing_game.id)
+      assert {:ok, :joined} = GameServer.join_room(playing_game.id, p2.id)
+      assert {:ok, :joined} = GameServer.join_room(playing_game.id, p3.id)
       assert :ok = Games.start_game(Scope.for_player(target), playing_game.id)
 
       # 5. Room owned by p2 where target is a non-owner member -> target dropped, p2 stays owner
       {:ok, non_owner_room} =
-        Games.create_room(Scope.for_player(p2), %{name: "Do Bruno", max_players: 4})
+        Games.create_game(p2.id, %{name: "Do Bruno", max_players: 4})
 
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(target), non_owner_room.id)
+      assert {:ok, :joined} = GameServer.join_room(non_owner_room.id, target.id)
 
       # 6. Already-archived room owned by target -> untouched, no server started
       {:ok, archived_room} =
@@ -2620,7 +2620,7 @@ defmodule Forka.GamesTest do
       assert {:ok, :joined} = Games.join_room(Scope.for_player(target), shared.id)
 
       {:ok, brand_new} =
-        Games.create_room(Scope.for_player(target), %{name: "Nova Antes Delete", max_players: 4})
+        Games.create_game(target.id, %{name: "Nova Antes Delete", max_players: 4})
 
       Repo.delete!(target)
 
