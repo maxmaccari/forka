@@ -136,11 +136,11 @@ Follow the OWASP Top 10 for LLM Applications (2025). A model is an untrusted use
 - Database connections use TLS when the database is not on the same host; backups are encrypted and restored at least once to prove they work.
 - Keep Erlang/OTP, Elixir and Phoenix on supported versions; apply security releases within days.
 - Personal data: collect the minimum, define retention, and make deletion real (including uploads, embeddings and backups' expiry).
-- Publish a `SECURITY.md` (the kit installs a template) and turn on GitHub private vulnerability reporting.
+- Publish a `SECURITY.md` (this repository starts with a template) and turn on GitHub private vulnerability reporting.
 
 ## S14. Review checklist and sources
 
-`local-review` walks this list when the diff touches the area; `audit` grades it in Pillar 3.
+A code review walks this list when the diff touches the area; `audit` grades it in Pillar 3.
 
 | Area | Check |
 |---|---|

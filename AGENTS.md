@@ -49,12 +49,18 @@ When modifying or extending generated code, follow the exact implementation orde
 - Use the pipe operator (`|>`) to keep data transformation flows clean.
 - Handle function returns using standard ok/error tuples (`{:ok, result}` and `{:error, reason}`).
 
-## 7. Development Workflow
+## 7. Custom Skills
+This project's own skills live in `.agents/skills/<name>/SKILL.md` (Claude Code also discovers them through the `.claude/skills` symlink; OpenCode reads both). When a request matches a skill, read its `SKILL.md` and follow it strictly. They follow this project's conventions in `.agents/shared/conventions.md` (report metadata, verification commands, test data, findings format, safety, architecture quick reference, acceptance tests). Contributors may use any workflow or tools on top of these. These skills and the rules in this file are what the project asks of all of them.
 
-- Follow [the project workflow](docs/agent_workflow.md) and [shared conventions](.agents/shared/conventions.md).
-- Use the skills available in your environment.
-- Use [`commit`](.agents/skills/commit/SKILL.md) for commits and [`pull-request`](.agents/skills/pull-request/SKILL.md) for GitHub PRs. Use Conventional Commits for both subjects and titles: `type(scope): summary`, with an optional scope. Reuse the commit subject for a one-commit PR. For several commits, describe the overall change.
-- Keep specs and architecture decisions under `docs/specs/` and `docs/adrs/`. Put temporary plans and reports under `docs/tmp/`.
+| Skill | Use when | Output |
+| :--- | :--- | :--- |
+| `architecture` | Planning, building or reviewing domain code: decide the structure before the code (`design`), check it against `docs/architecture.md` before asking for review (`check`), review against the resulting note (`review`) | An architecture note in the plan and the pull request |
+| `audit-architecture` | Checking Context boundaries, `mix xref` cycles, coupling, tech debt (`--assess` / `--fix`); also used by `audit` and in code reviews | `docs/tmp/architecture/` |
+| `audit` | Project-wide health check (`--quick` / `--full` / `--focus=area` / `--since=ref`) | `docs/tmp/audit/` |
+| `audit-ux` | UX audit of the running app: one screen, a flow, or the whole app, judged against the UI directives (`--flow` / `--full` / `--compare` / `--no-browser`) | `docs/tmp/audit-ux/` |
+| `document` | Writing one-page ADRs for one-way doors and completing domain docs | `docs/adrs/`, `lib/forka/` |
+
+After writing a report, always link to the output folder and the file.
 
 ## 8. Framework Rules (`.agents/rules/`)
 The linked rules are as binding as this file.
@@ -89,7 +95,10 @@ The full rules and checklist are `.agents/rules/security.md`; these are the ones
 - Player-facing screens use the UI profile. The Backpex exception is scoped to the authenticated `/admin` area. See the [Backpex ADR](docs/adrs/0002-backpex-admin-boundary.md).
 - **Player-facing text goes through Gettext.** Every string a player sees (labels, flashes, errors, emails) is written with `gettext/1` or `dgettext/2`, never as a literal in a template or LiveView. Safe path: write the `gettext` call, run `mix gettext.extract` (`mix precommit` also does), and add the translation to `priv/gettext/pt_BR` by hand; CI fails when the templates in `priv/gettext` are stale. Do not run `mix gettext.extract --merge` yet: it deletes the hand-written changeset error translations in `pt_BR/errors.po`. Text written before this rule moves over in its own ticket.
 - **CI enforces some patterns** (`.credo/checks/`, `.credo.exs`): no `:infinity` call timeouts, no `:global`, no `Process.sleep` in tests, no `Repo` in web code, function size, and pull-request size (`.github/scripts/pr-size.sh`). Each message says what to do instead. Never add a `credo:disable` comment to get past one: fix the code, or ask.
-- [Kit provenance and updates](docs/agent_workflow.md#updating-shared-guidance) are documented alongside the workflow.
+- **How a change is made:** define the outcome, scope, edge cases, and acceptance criteria, and review them against the Context, security, and UI rules before building. Build from migration and schema through the domain to the interface; test domain decisions and the affected user flow. Review the diff against the [architecture checklist](docs/architecture.md#13-review-checklist) and run `mix precommit`.
+- **Where documents go:** durable specs in `docs/specs/`, research in `docs/researches/`, decisions with lasting consequences in `docs/adrs/` (named `NNNN-kebab-title.md`, as the existing ones are), temporary plans and reports in `docs/tmp/` (not tracked).
+- **Commits and pull requests:** use Conventional Commits for commit subjects and PR titles: `type(scope): summary`, with an optional scope. Reuse the commit subject for a one-commit PR. For several commits, describe the overall change. Label a PR `documentation` alone only when every changed file is in `docs/`, is a `*.md` file, or is in `.agents/`: CI then skips its jobs (`.github/workflows/ci.yml`). Any other PR gets a label for what it delivers (`bug`, `enhancement`), and CI runs.
+- **Shared guidance:** the part of this file between the `kit` markers, `docs/architecture.md`, `.agents/shared/`, the `ui*.md` and `security.md` rules, and the skills in §7 come from a shared kit; [.agents/kit.json](.agents/kit.json) records its revision. Keep Forka-specific decisions in the context map, ADRs, the UI profile, or this section, so an update of the shared files never overwrites them.
 - **Dev server & Tidewave MCP:** In a linked worktree, `config/runtime.exs` assigns port `4100 + :erlang.phash2(worktree_root, 900)` (or `$PORT` if set; `4000` in the main checkout). When `mix phx.server` is running, Tidewave MCP is at `http://localhost:<port>/tidewave/mcp` (check `lsof -iTCP -sTCP:LISTEN -n -P | grep beam` if `$PORT` was overridden).
 
 ## Project guidelines
