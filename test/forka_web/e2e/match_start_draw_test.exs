@@ -107,6 +107,108 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     |> assert_has("#match-stage-card")
   end
 
+  test "F-01: six-player draw keeps all seats visible from first paint while Bora jogar! is enabled",
+       %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guests = for i <- 1..5, do: insert(:player, username: "jog#{i}")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- ~w(alfa bravo charlie delta eco foxtrot golfe hotel india juliet kilo lima) do
+      insert(:word, text: text, category: cat)
+    end
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Sala Seis",
+        max_players: 6,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    for guest <- guests do
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    end
+
+    fix_match_draw(player_order: [owner.id | Enum.map(guests, & &1.id)])
+
+    conn
+    |> log_in(owner)
+    |> visit_lobby(game.id, "Sala Seis")
+    |> click_button("#start-match-button", "Começar partida")
+    |> assert_path(~p"/rooms/#{game.id}/match")
+    |> assert_has("#match-draw-stage")
+    |> assert_has("#draw-continue-button:not([disabled])")
+    |> evaluate(
+      """
+      () => Array.from(document.querySelectorAll('#match-draw-order > li')).map((el) => {
+        const s = getComputedStyle(el);
+        return { id: el.id, opacity: s.opacity, visibility: s.visibility, anim: s.animationName };
+      })
+      """,
+      [is_function: true],
+      fn slots ->
+        assert length(slots) == 6
+
+        for slot <- slots do
+          assert slot["opacity"] == "1",
+                 "expected #{slot["id"]} visible from first paint, got #{inspect(slot)}"
+
+          assert slot["visibility"] == "visible"
+          assert slot["anim"] == "forka-draw-rise"
+        end
+      end
+    )
+  end
+
+  @tag browser_context_opts: [reduced_motion: "reduce"]
+  test "F-01 & F-03: reduced motion disables draw animation and keeps six slots visible",
+       %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guests = for i <- 1..5, do: insert(:player, username: "jog#{i}")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- ~w(alfa bravo charlie delta eco foxtrot golfe hotel india juliet kilo lima) do
+      insert(:word, text: text, category: cat)
+    end
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Sala Reduzida",
+        max_players: 6,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    for guest <- guests do
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    end
+
+    fix_match_draw(player_order: [owner.id | Enum.map(guests, & &1.id)])
+
+    conn
+    |> log_in(owner)
+    |> visit_lobby(game.id, "Sala Reduzida")
+    |> click_button("#start-match-button", "Começar partida")
+    |> assert_path(~p"/rooms/#{game.id}/match")
+    |> assert_has("#match-draw-stage")
+    |> evaluate(
+      """
+      () => Array.from(document.querySelectorAll('#match-draw-order > li')).map((el) => {
+        const s = getComputedStyle(el);
+        return { id: el.id, opacity: s.opacity, anim: s.animationName, delay: s.animationDelay };
+      })
+      """,
+      [is_function: true],
+      fn slots ->
+        assert length(slots) == 6
+
+        for slot <- slots do
+          assert slot["opacity"] == "1"
+          assert slot["anim"] == "none"
+          assert slot["delay"] == "0s"
+        end
+      end
+    )
+  end
+
   defp visit_lobby(session, game_id, room_name) do
     session
     |> visit(~p"/rooms/#{game_id}")

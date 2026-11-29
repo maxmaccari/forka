@@ -303,6 +303,11 @@ body:has(> header[data-player-header]) {
   100% { transform: translateY(0); opacity: 1; }
 }
 
+@keyframes forka-draw-rise {
+  from { transform: translateY(16px); }
+  to { transform: translateY(0); }
+}
+
 @keyframes forka-rope-hit {
   0%, 100% { transform: none; }
   25% { transform: translateX(-2px); }
@@ -336,6 +341,10 @@ body:has(> header[data-player-header]) {
 
 .forka-rise {
   animation: forka-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.forka-draw-rise {
+  animation: forka-draw-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 .forka-rise-1 { animation-delay: 0s; }
@@ -380,6 +389,7 @@ body:has(> header[data-player-header]) {
 @media (prefers-reduced-motion: reduce) {
   .forka-pop,
   .forka-rise,
+  .forka-draw-rise,
   .forka-rope-hit,
   .forka-rope-fray,
   .forka-dots > i {

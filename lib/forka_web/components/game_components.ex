@@ -517,7 +517,7 @@ defmodule ForkaWeb.GameComponents do
           id={"match-draw-slot-#{idx}"}
           data-draw-position={idx}
           class={[
-            "forka-rise flex items-center gap-4 rounded-lg border-b-4 border-hero bg-hero-2 px-4 py-3",
+            "forka-draw-rise flex items-center gap-4 rounded-lg border-b-4 border-hero bg-hero-2 px-4 py-3",
             draw_stagger_class(idx)
           ]}
         >

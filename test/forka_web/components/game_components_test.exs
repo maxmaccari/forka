@@ -423,7 +423,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(slot1) =~ "1º"
       assert LazyHTML.text(slot1) =~ "bruno"
       refute LazyHTML.text(slot1) =~ "você"
-      assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-rise"
+      assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-draw-rise"
       assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-rise-1"
       assert LazyHTML.attribute(slot1, "class") |> hd() =~ "border-hero"
       refute LazyHTML.attribute(slot1, "class") |> hd() =~ "border-night-"
@@ -438,13 +438,14 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(LazyHTML.query(doc, "#match-draw-summary")) =~
                "2 jogadores · 4 palavras · Clima"
 
-      # CSS reduced-motion rule disables .forka-rise animation and delay
+      # CSS reduced-motion rule disables .forka-draw-rise animation and delay
       css = File.read!("assets/css/app.css")
       assert css =~ ".forka-rise-1"
       assert css =~ ".forka-rise-6"
+      assert css =~ ".forka-draw-rise"
 
       assert css =~
-               ~r/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.forka-rise[\s\S]*animation:\s*none !important/
+               ~r/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.forka-draw-rise[\s\S]*animation:\s*none !important/
     end
   end
 end
