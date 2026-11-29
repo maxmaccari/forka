@@ -93,21 +93,21 @@ msgstr ""
 msgid "You need at least 2 players to start the match."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:551
+#: lib/forka_web/components/game_components.ex:558
 #, elixir-autogen, elixir-format
 msgid "%{count} player"
 msgid_plural "%{count} players"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:552
+#: lib/forka_web/components/game_components.ex:559
 #, elixir-autogen, elixir-format
 msgid "%{count} word"
 msgid_plural "%{count} words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/live/match_live.ex:224
+#: lib/forka_web/live/match_live.ex:225
 #, elixir-autogen, elixir-format
 msgid "%{name}'s turn"
 msgstr ""
@@ -119,37 +119,37 @@ msgid_plural "%{count} letters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:506
+#: lib/forka_web/components/game_components.ex:513
 #, elixir-autogen, elixir-format
 msgid "Drawing turn order"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:509
+#: lib/forka_web/components/game_components.ex:516
 #, elixir-autogen, elixir-format
 msgid "Drawn once for the whole match. Whoever completes a word starts the next one."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:546
+#: lib/forka_web/components/game_components.ex:553
 #, elixir-autogen, elixir-format
 msgid "Let's play!"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:199
+#: lib/forka_web/live/match_live.ex:200
 #, elixir-autogen, elixir-format
 msgid "On turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:204
+#: lib/forka_web/live/match_live.ex:205
 #, elixir-autogen, elixir-format
 msgid "Order drawn at the start. Whoever completes a word starts the next one."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:525
+#: lib/forka_web/components/game_components.ex:532
 #, elixir-autogen, elixir-format
 msgid "Position"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:163
+#: lib/forka_web/live/match_live.ex:164
 #, elixir-autogen, elixir-format
 msgid "Turn order"
 msgstr ""
@@ -164,13 +164,13 @@ msgstr ""
 msgid "Word %{current} of %{total}"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:221
+#: lib/forka_web/live/match_live.ex:222
 #, elixir-autogen, elixir-format
 msgid "Your turn, %{name}!"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:532
-#: lib/forka_web/live/match_live.ex:193
+#: lib/forka_web/components/game_components.ex:539
+#: lib/forka_web/live/match_live.ex:194
 #, elixir-autogen, elixir-format
 msgid "you"
 msgstr ""
