@@ -354,7 +354,7 @@ end
 
 ## 13. Review Checklist
 
-Applied by `review-spec`, `local-review`, and `audit-architecture`:
+Applied when a spec or a change is reviewed, and by the `architecture` and `audit-architecture` skills:
 
 - [ ] Web code calls only Context functions, passing `@current_scope`.
 - [ ] Every Context function that acts for a user takes `%Scope{}` first; queries are scoped; permission to act is a domain rule.
