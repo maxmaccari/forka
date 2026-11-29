@@ -198,7 +198,7 @@ defmodule ForkaWeb.Layouts do
     <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div class="flex min-w-0 items-center gap-3">
         <.icon_button icon="hero-arrow-left" aria_label={@back_label} navigate={@back_to} />
-        <h1 class="min-w-0 font-display text-2xl font-bold leading-tight text-ink sm:truncate sm:text-3xl">
+        <h1 class="min-w-0 wrap-break-word font-display text-2xl font-bold leading-tight text-ink sm:truncate sm:text-3xl">
           {@title}
         </h1>
       </div>

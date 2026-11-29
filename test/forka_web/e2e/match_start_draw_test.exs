@@ -301,6 +301,11 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     assert_full_room_name(conn, "Noite de palavras", 320)
   end
 
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "F-04: long single-word room name does not overflow at 375px", %{conn: conn} do
+    assert_full_room_name(conn, "Supercalifragilisticexpialidocious", 375)
+  end
+
   defp assert_long_word_fits(conn, word_text, width) do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
