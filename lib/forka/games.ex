@@ -25,6 +25,7 @@ defmodule Forka.Games do
   alias Forka.Games.GameListNotifier
   alias Forka.Games.GameServer
   alias Forka.Games.GameSummary
+  alias Forka.Games.MatchView
   alias Forka.Games.Repository
   alias Forka.Games.RoomInvite
   alias Forka.Games.RoomListItem
@@ -314,6 +315,29 @@ defmodule Forka.Games do
   end
 
   def get_room_lobby(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc "Returns the match projection for a started room scoped to a seated participant."
+  @spec get_match_view(Scope.t() | nil, Ecto.UUID.t()) ::
+          {:ok, MatchView.t()}
+          | {:error,
+             :not_found | :unauthorized | :not_a_participant | :game_not_started | :game_archived}
+  def get_match_view(%Scope{player: %AuthPlayer{id: viewer_id}} = scope, game_id) do
+    with {:ok, valid_id, summary, category_names, _available} <-
+           fetch_room_summary_with_categories(game_id) do
+      cond do
+        not Enum.any?(summary.players, fn {_pos, gp} -> gp.player.id == viewer_id end) ->
+          {:error, :not_a_participant}
+
+        summary.game_status == :lobby ->
+          {:error, :game_not_started}
+
+        true ->
+          {:ok, MatchView.from_game_summary(scope, valid_id, summary, category_names)}
+      end
+    end
+  end
+
+  def get_match_view(_invalid_scope, _game_id), do: {:error, :unauthorized}
 
   @doc "Returns the public invitation preview for an existing non-archived room without starting its GameServer."
   @spec get_room_invite(Ecto.UUID.t()) ::

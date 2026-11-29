@@ -2993,6 +2993,67 @@ defmodule Forka.GamesTest do
     end
   end
 
+  describe "get_match_view/2" do
+    test "MAX-25: returns identical order, masked word, and turn to seated participants and refuses wrong scopes" do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      outsider = insert(:player, username: "caio")
+      cat = insert(:category, name: "Clima", language: "pt")
+
+      for text <- ~w(guarda-chuva vento nuvem trovão), do: insert(:word, text: text, category: cat)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Noite de palavras",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      # Lobby status is rejected for seated players
+      assert {:error, :game_not_started} =
+               Games.get_match_view(Scope.for_player(owner), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["guarda-chuva", "vento", "nuvem", "trovão"]
+      )
+
+      assert :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      # Seated participants see identical order, word mask, category, and turn
+      assert {:ok, owner_view} = Games.get_match_view(Scope.for_player(owner), game.id)
+      assert {:ok, guest_view} = Games.get_match_view(Scope.for_player(guest), game.id)
+
+      assert owner_view.players == [
+               %{id: guest.id, username: "bruno"},
+               %{id: owner.id, username: "lia"}
+             ]
+
+      assert guest_view.players == owner_view.players
+      assert owner_view.current_player_id == guest.id
+      assert guest_view.current_player_id == guest.id
+      assert owner_view.your_turn? == false
+      assert guest_view.your_turn? == true
+      assert owner_view.current_word_category == "Clima"
+      assert owner_view.current_word_letter_count == 11
+      assert owner_view.current_word_letters == guest_view.current_word_letters
+      refute inspect(owner_view) =~ "guarda"
+
+      # Security / wrong-scope boundary checks
+      assert {:error, :unauthorized} = Games.get_match_view(nil, game.id)
+      assert {:error, :not_a_participant} = Games.get_match_view(Scope.for_player(outsider), game.id)
+      assert {:error, :not_found} = Games.get_match_view(Scope.for_player(owner), "not-a-uuid")
+      assert {:error, :not_found} = Games.get_match_view(Scope.for_player(owner), Ecto.UUID.generate())
+
+      # Archived room returns :game_archived
+      {:ok, archived} = Games.create_game(owner.id, %{name: "Arquivada", max_players: 4})
+      :ok = Games.archive_game(Scope.for_player(owner), archived.id)
+      assert {:error, :game_archived} = Games.get_match_view(Scope.for_player(owner), archived.id)
+    end
+  end
+
   defp cleanup_unboxed_records(game_ids, player_ids) do
     from(g in Forka.Games.Schemas.Game, where: g.id in ^game_ids) |> Repo.delete_all()
     from(p in Forka.Players.Player, where: p.id in ^player_ids) |> Repo.delete_all()
