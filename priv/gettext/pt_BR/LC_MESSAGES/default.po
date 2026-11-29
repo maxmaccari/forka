@@ -49,3 +49,54 @@ msgstr "Apenas quem comanda a sala pode começar a partida."
 
 msgid "Could not start the match."
 msgstr "Não foi possível começar a partida."
+
+msgid "Drawing turn order"
+msgstr "Sorteando a ordem"
+
+msgid "Drawn once for the whole match. Whoever completes a word starts the next one."
+msgstr "Sorteada uma vez, vale para a partida toda. Quem fechar uma palavra começa a próxima."
+
+msgid "Position"
+msgstr "Posição"
+
+msgid "you"
+msgstr "você"
+
+msgid "Let's play!"
+msgstr "Bora jogar!"
+
+msgid "%{count} player"
+msgid_plural "%{count} players"
+msgstr[0] "%{count} jogador"
+msgstr[1] "%{count} jogadores"
+
+msgid "%{count} word"
+msgid_plural "%{count} words"
+msgstr[0] "%{count} palavra"
+msgstr[1] "%{count} palavras"
+
+msgid "Word %{current} of %{total}"
+msgstr "Palavra %{current} de %{total}"
+
+msgid "Your turn, %{name}!"
+msgstr "Sua vez, %{name}!"
+
+msgid "%{name}'s turn"
+msgstr "Vez de %{name}"
+
+msgid "Word"
+msgstr "Palavra"
+
+msgid "1 letter"
+msgid_plural "%{count} letters"
+msgstr[0] "1 letra"
+msgstr[1] "%{count} letras"
+
+msgid "Turn order"
+msgstr "Ordem da partida"
+
+msgid "On turn"
+msgstr "Na vez"
+
+msgid "Order drawn at the start. Whoever completes a word starts the next one."
+msgstr "Ordem sorteada no começo. Quem fechar uma palavra começa a próxima."

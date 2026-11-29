@@ -5,6 +5,9 @@ defmodule ForkaWeb.GameComponents do
   Includes `<.rope>`, `<.word_tiles>`, `<.letter_key>`, and `<.keyboard>`.
   """
   use Phoenix.Component
+  use Gettext, backend: ForkaWeb.Gettext
+
+  import ForkaWeb.CoreComponents
 
   alias Forka.WordText
 
@@ -237,6 +240,7 @@ defmodule ForkaWeb.GameComponents do
   Renders masked word tiles grouped by words so wrapping never splits a word.
   """
   attr :letters, :list, required: true
+  attr :id, :string, default: nil
   attr :last_letter, :string, default: nil
   attr :completed, :boolean, default: false
   attr :size, :atom, default: :auto, values: [:auto, :lg, :md, :sm, :xs]
@@ -255,7 +259,7 @@ defmodule ForkaWeb.GameComponents do
       |> assign(:spoken_text, build_spoken_text(words))
 
     ~H"""
-    <div class={@class}>
+    <div id={@id} class={@class}>
       <p class="sr-only">Palavra: {@spoken_text}</p>
       <div aria-hidden="true" class="flex flex-wrap items-center justify-center gap-3">
         <div
@@ -466,4 +470,100 @@ defmodule ForkaWeb.GameComponents do
       {String.upcase(to_string(guess.letter)), state}
     end)
   end
+
+  @doc "Renders the one-time turn-order draw stage (Sorteio.dc.html) with CSS-only stagger."
+  attr :match, Forka.Games.MatchView, required: true
+  attr :viewer_id, :string, required: true
+
+  def turn_order_draw(assigns) do
+    ~H"""
+    <section
+      id="match-draw-stage"
+      aria-labelledby="match-draw-heading"
+      class="mx-auto flex max-w-lg flex-col gap-8 rounded-xl bg-hero px-6 py-8 text-hero-ink shadow-4 dark:shadow-none sm:p-12"
+    >
+      <div class="flex flex-col items-center gap-3 text-center">
+        <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true" class="shrink-0">
+          <g transform="rotate(-8 36 36)">
+            <rect
+              x="10"
+              y="10"
+              width="52"
+              height="52"
+              rx="14"
+              class="fill-brand stroke-brand-lip"
+              stroke-width="3"
+            />
+            <circle cx="26" cy="26" r="5" class="fill-on-brand" />
+            <circle cx="36" cy="36" r="5" class="fill-on-brand" />
+            <circle cx="46" cy="46" r="5" class="fill-on-brand" />
+          </g>
+        </svg>
+        <h1
+          id="match-draw-heading"
+          class="font-display text-3xl font-bold leading-tight text-hero-ink sm:text-4xl"
+        >
+          {gettext("Drawing turn order")}
+        </h1>
+        <p class="max-w-prose text-base text-hero-muted">
+          {gettext("Drawn once for the whole match. Whoever completes a word starts the next one.")}
+        </p>
+      </div>
+
+      <ol id="match-draw-order" aria-live="polite" class="flex flex-col gap-3">
+        <li
+          :for={{player, idx} <- Enum.with_index(@match.players, 1)}
+          :key={player.id}
+          id={"match-draw-slot-#{idx}"}
+          data-draw-position={idx}
+          class={[
+            "forka-rise flex items-center gap-4 rounded-lg border-b-4 border-night-950 bg-hero-2 px-4 py-3",
+            draw_stagger_class(idx)
+          ]}
+        >
+          <span class="grid size-11 shrink-0 place-items-center rounded-md bg-accent font-display text-xl font-bold text-on-player shadow-lip-accent tabular-nums">
+            <span class="sr-only">{gettext("Position")} </span>{idx}º
+          </span>
+          <.avatar name={player.username} player_index={idx} size="md" />
+          <span class="min-w-0 flex-1 truncate font-display text-xl font-bold text-hero-ink">
+            {player.username}
+          </span>
+          <span :if={player.id == @viewer_id} class="text-sm font-bold text-hero-muted">
+            {gettext("you")}
+          </span>
+        </li>
+      </ol>
+
+      <div class="flex flex-col gap-3">
+        <.button
+          id="draw-continue-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_draw"
+        >
+          {gettext("Let's play!")}
+        </.button>
+        <p id="match-draw-summary" class="text-center text-sm text-hero-muted">
+          {Enum.join(
+            [
+              ngettext("%{count} player", "%{count} players", @match.player_count),
+              ngettext("%{count} word", "%{count} words", @match.total_words),
+              ForkaWeb.RoomComponents.room_categories_label(@match.category_names)
+            ],
+            " · "
+          )}
+        </p>
+      </div>
+    </section>
+    """
+  end
+
+  defp draw_stagger_class(1), do: "forka-rise-1"
+  defp draw_stagger_class(2), do: "forka-rise-2"
+  defp draw_stagger_class(3), do: "forka-rise-3"
+  defp draw_stagger_class(4), do: "forka-rise-4"
+  defp draw_stagger_class(5), do: "forka-rise-5"
+  defp draw_stagger_class(_), do: "forka-rise-6"
 end

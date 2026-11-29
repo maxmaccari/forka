@@ -97,3 +97,85 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "You need at least 2 players to start the match."
 msgstr ""
+
+#: lib/forka_web/components/game_components.ex:549
+#, elixir-autogen, elixir-format
+msgid "%{count} player"
+msgid_plural "%{count} players"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/forka_web/components/game_components.ex:550
+#, elixir-autogen, elixir-format
+msgid "%{count} word"
+msgid_plural "%{count} words"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/forka_web/live/match_live.ex:220
+#, elixir-autogen, elixir-format
+msgid "%{name}'s turn"
+msgstr ""
+
+#: lib/forka_web/live/match_live.ex:146
+#, elixir-autogen, elixir-format
+msgid "1 letter"
+msgid_plural "%{count} letters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/forka_web/components/game_components.ex:506
+#, elixir-autogen, elixir-format
+msgid "Drawing turn order"
+msgstr ""
+
+#: lib/forka_web/components/game_components.ex:509
+#, elixir-autogen, elixir-format
+msgid "Drawn once for the whole match. Whoever completes a word starts the next one."
+msgstr ""
+
+#: lib/forka_web/components/game_components.ex:546
+#, elixir-autogen, elixir-format
+msgid "Let's play!"
+msgstr ""
+
+#: lib/forka_web/live/match_live.ex:195
+#, elixir-autogen, elixir-format
+msgid "On turn"
+msgstr ""
+
+#: lib/forka_web/live/match_live.ex:200
+#, elixir-autogen, elixir-format
+msgid "Order drawn at the start. Whoever completes a word starts the next one."
+msgstr ""
+
+#: lib/forka_web/components/game_components.ex:525
+#, elixir-autogen, elixir-format
+msgid "Position"
+msgstr ""
+
+#: lib/forka_web/live/match_live.ex:159
+#, elixir-autogen, elixir-format
+msgid "Turn order"
+msgstr ""
+
+#: lib/forka_web/live/match_live.ex:138
+#, elixir-autogen, elixir-format
+msgid "Word"
+msgstr ""
+
+#: lib/forka_web/live/match_live.ex:117
+#, elixir-autogen, elixir-format
+msgid "Word %{current} of %{total}"
+msgstr ""
+
+#: lib/forka_web/live/match_live.ex:217
+#, elixir-autogen, elixir-format
+msgid "Your turn, %{name}!"
+msgstr ""
+
+#: lib/forka_web/components/game_components.ex:532
+#: lib/forka_web/live/match_live.ex:189
+#, elixir-autogen, elixir-format
+msgid "you"
+msgstr ""

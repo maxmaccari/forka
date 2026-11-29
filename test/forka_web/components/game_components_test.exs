@@ -4,6 +4,11 @@ defmodule ForkaWeb.GameComponentsTest do
   import Phoenix.LiveViewTest
   import ForkaWeb.GameComponents
 
+  setup do
+    Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+    :ok
+  end
+
   describe "rope/1" do
     test "renders tries 6..1 with expected fray count and accessible label" do
       for tries <- [6, 5, 4, 2, 1] do
@@ -377,6 +382,67 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.attribute(LazyHTML.query(map_doc, ~s|button[data-letter="D"]|), "disabled") ==
                []
+    end
+  end
+
+  describe "turn_order_draw/1" do
+    test "AC-02 & AC-04: renders full drawn order in server markup with CSS stagger, zero scripts, and reduced-motion rule" do
+      match = %Forka.Games.MatchView{
+        id: "game-1",
+        name: "Noite de palavras",
+        status: :playing,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p2", username: "bruno"},
+          %{id: "p1", username: "lia"}
+        ],
+        category_names: ["Clima"],
+        total_words: 4,
+        word_number: 1,
+        current_word_letters: [:hidden, :hidden],
+        current_word_category: "Clima",
+        current_word_letter_count: 2,
+        current_player_id: "p2",
+        current_player_username: "bruno",
+        your_turn?: false
+      }
+
+      html = render_component(&turn_order_draw/1, %{match: match, viewer_id: "p1"})
+      doc = LazyHTML.from_fragment(html)
+
+      assert Enum.count(LazyHTML.query(doc, "#match-draw-stage")) == 1
+      assert Enum.empty?(LazyHTML.query(doc, "script"))
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-draw-heading")) =~ "Sorteando a ordem"
+
+      assert html =~
+               "Sorteada uma vez, vale para a partida toda. Quem fechar uma palavra começa a próxima."
+
+      slot1 = LazyHTML.query(doc, "#match-draw-slot-1")
+      slot2 = LazyHTML.query(doc, "#match-draw-slot-2")
+      assert LazyHTML.text(slot1) =~ "1º"
+      assert LazyHTML.text(slot1) =~ "bruno"
+      refute LazyHTML.text(slot1) =~ "você"
+      assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-rise"
+      assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-rise-1"
+
+      assert LazyHTML.text(slot2) =~ "2º"
+      assert LazyHTML.text(slot2) =~ "lia"
+      assert LazyHTML.text(slot2) =~ "você"
+      assert LazyHTML.attribute(slot2, "class") |> hd() =~ "forka-rise-2"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#draw-continue-button")) =~ "Bora jogar!"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-draw-summary")) =~
+               "2 jogadores · 4 palavras · Clima"
+
+      # CSS reduced-motion rule disables .forka-rise animation and delay
+      css = File.read!("assets/css/app.css")
+      assert css =~ ".forka-rise-1"
+      assert css =~ ".forka-rise-6"
+
+      assert css =~
+               ~r/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.forka-rise[\s\S]*animation:\s*none !important/
     end
   end
 end
