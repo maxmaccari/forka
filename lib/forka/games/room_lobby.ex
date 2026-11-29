@@ -165,6 +165,13 @@ defmodule Forka.Games.RoomLobby do
     }
   end
 
+  @doc "Returns the player who takes ownership when the viewer, as owner, leaves; `nil` otherwise."
+  @spec next_owner(t(), Ecto.UUID.t()) :: player_entry() | nil
+  def next_owner(%__MODULE__{is_owner?: true, players: players}, viewer_id),
+    do: Enum.find(players, &(&1.id != viewer_id))
+
+  def next_owner(%__MODULE__{}, _viewer_id), do: nil
+
   defp participant_in_entries?(players, viewer_id) do
     Enum.any?(players, &(&1.id == viewer_id))
   end

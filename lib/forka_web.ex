@@ -91,6 +91,7 @@ defmodule ForkaWeb do
       import ForkaWeb.CoreComponents
       import ForkaWeb.GameComponents
       import ForkaWeb.RoomComponents
+      import ForkaWeb.SeatComponents
 
       # Shortcut for generating JS commands
       alias Phoenix.LiveView.JS

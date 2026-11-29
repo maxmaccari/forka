@@ -146,4 +146,19 @@ defmodule Forka.Games.RoomLobbyTest do
       end
     end
   end
+
+  describe "next_owner/2" do
+    test "AC-06: the owner's next owner is the first other player by seat; members get nil" do
+      lia_id = Ecto.UUID.generate()
+      bruno = %{id: Ecto.UUID.generate(), username: "bruno", position: 1}
+      lia = %{id: lia_id, username: "lia", position: 0}
+
+      owner_view = %RoomLobby{is_owner?: true, players: [lia, bruno]}
+      assert RoomLobby.next_owner(owner_view, lia_id) == bruno
+      assert RoomLobby.next_owner(%RoomLobby{is_owner?: true, players: [lia]}, lia_id) == nil
+
+      assert RoomLobby.next_owner(%RoomLobby{is_owner?: false, players: [lia, bruno]}, bruno.id) ==
+               nil
+    end
+  end
 end
