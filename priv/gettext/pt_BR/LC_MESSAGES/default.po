@@ -97,3 +97,9 @@ msgstr "Na vez"
 
 msgid "Order drawn at the start. Whoever completes a word starts the next one."
 msgstr "Ordem sorteada no começo. Quem fechar uma palavra começa a próxima."
+
+msgid "This room has been archived."
+msgstr "Esta sala foi arquivada."
+
+msgid "Room not found."
+msgstr "Sala não encontrada."

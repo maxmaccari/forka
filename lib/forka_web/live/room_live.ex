@@ -257,13 +257,13 @@ defmodule ForkaWeb.RoomLive do
       {:error, :game_archived} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Esta sala foi arquivada.")
+         |> put_flash(:error, gettext("This room has been archived."))
          |> push_navigate(to: ~p"/")}
 
       {:error, :not_found} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Sala não encontrada.")
+         |> put_flash(:error, gettext("Room not found."))
          |> push_navigate(to: ~p"/")}
 
       {:error, reason} ->

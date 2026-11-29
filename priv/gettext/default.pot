@@ -174,3 +174,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "you"
 msgstr ""
+
+#: lib/forka_web/live/room_live.ex:266
+#, elixir-autogen, elixir-format
+msgid "Room not found."
+msgstr ""
+
+#: lib/forka_web/live/room_live.ex:260
+#, elixir-autogen, elixir-format
+msgid "This room has been archived."
+msgstr ""
