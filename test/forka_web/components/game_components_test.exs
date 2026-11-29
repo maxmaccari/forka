@@ -425,6 +425,8 @@ defmodule ForkaWeb.GameComponentsTest do
       refute LazyHTML.text(slot1) =~ "você"
       assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-rise"
       assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-rise-1"
+      assert LazyHTML.attribute(slot1, "class") |> hd() =~ "border-hero"
+      refute LazyHTML.attribute(slot1, "class") |> hd() =~ "border-night-"
 
       assert LazyHTML.text(slot2) =~ "2º"
       assert LazyHTML.text(slot2) =~ "lia"
