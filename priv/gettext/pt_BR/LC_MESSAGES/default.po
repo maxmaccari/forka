@@ -22,3 +22,30 @@ msgstr "Algo deu errado!"
 
 msgid "Hang in there while we get back on track"
 msgstr "Aguarde enquanto restabelecemos a conexão"
+
+msgid "Start match"
+msgstr "Começar partida"
+
+msgid "Starting..."
+msgstr "Começando..."
+
+msgid "The turn order is drawn when you start."
+msgstr "A ordem é sorteada quando você começar."
+
+msgid "The match has already started."
+msgstr "A partida já começou."
+
+msgid "You need at least 2 players to start the match."
+msgstr "Você precisa de pelo menos 2 jogadores para começar a partida."
+
+msgid "There are more players than the room allows."
+msgstr "Há mais jogadores do que a sala permite."
+
+msgid "Not enough words to start (%{available} available, %{required} required)."
+msgstr "Poucas palavras para começar (%{available} disponíveis, %{required} necessárias)."
+
+msgid "Only the room owner can start the match."
+msgstr "Apenas quem comanda a sala pode começar a partida."
+
+msgid "Could not start the match."
+msgstr "Não foi possível começar a partida."

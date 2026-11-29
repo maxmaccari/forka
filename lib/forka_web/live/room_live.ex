@@ -76,6 +76,8 @@ defmodule ForkaWeb.RoomLive do
   end
 
   @impl true
+  def handle_event("start_match", _params, socket), do: perform_start_match(socket)
+
   def handle_event("leave_room", _params, socket),
     do: leave_room(socket, confirm: false)
 
@@ -233,6 +235,62 @@ defmodule ForkaWeb.RoomLive do
     end
   end
 
+  defp navigate_to_draw(socket, game_id) do
+    socket
+    |> put_flash(:show_draw, "1")
+    |> push_navigate(to: ~p"/rooms/#{game_id}/match")
+  end
+
+  defp perform_start_match(socket) do
+    game_id = socket.assigns.lobby.id
+
+    case Games.start_game(socket.assigns.current_scope, game_id) do
+      :ok ->
+        {:noreply, navigate_to_draw(socket, game_id)}
+
+      {:error, :game_already_initialized} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, gettext("The match has already started."))
+         |> push_navigate(to: ~p"/rooms/#{game_id}/match")}
+
+      {:error, :game_archived} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Esta sala foi arquivada.")
+         |> push_navigate(to: ~p"/")}
+
+      {:error, :not_found} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Sala não encontrada.")
+         |> push_navigate(to: ~p"/")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, start_error_message(reason))}
+    end
+  end
+
+  defp start_error_message(:game_not_ready),
+    do: gettext("You need at least 2 players to start the match.")
+
+  defp start_error_message(:too_many_players),
+    do: gettext("There are more players than the room allows.")
+
+  defp start_error_message({:insufficient_words, %{available: available, required: required}}) do
+    gettext(
+      "Not enough words to start (%{available} available, %{required} required).",
+      available: available,
+      required: required
+    )
+  end
+
+  defp start_error_message(:unauthorized),
+    do: gettext("Only the room owner can start the match.")
+
+  defp start_error_message(_reason),
+    do: gettext("Could not start the match.")
+
   @impl true
   def handle_info({:room_lobby_updated, payload}, socket) do
     case Games.room_lobby_from_payload(socket.assigns.current_scope, payload) do
@@ -242,8 +300,11 @@ defmodule ForkaWeb.RoomLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
+      {:ok, %RoomLobby{status: :playing, participant?: true, id: id}} ->
+        {:noreply, navigate_to_draw(socket, id)}
+
       {:ok, %RoomLobby{status: status, participant?: true, id: id}}
-      when status in [:playing, :finished, :game_over] ->
+      when status in [:finished, :game_over] ->
         {:noreply, push_navigate(socket, to: ~p"/rooms/#{id}/match")}
 
       {:ok, %RoomLobby{participant?: false}} ->

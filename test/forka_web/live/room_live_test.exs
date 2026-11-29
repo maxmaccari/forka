@@ -355,7 +355,8 @@ defmodule ForkaWeb.RoomLiveTest do
       assert has_element?(lv, "#room-waiting-status", "Aguardando pelo menos mais 1 jogador")
       assert has_element?(lv, ~s|#edit-room-settings[href="/rooms/#{game.id}/settings"]|)
       assert has_element?(lv, "#leave-room-button", "Sair da sala")
-      refute text =~ "Começar partida"
+      assert has_element?(lv, "#start-match-button[disabled]", "Começar partida")
+      assert text =~ "A ordem é sorteada quando você começar."
       refute text =~ "Passar a posse"
 
       # When another player joins and max_players is lowered to 2 (full), empty seats disappear
@@ -369,6 +370,8 @@ defmodule ForkaWeb.RoomLiveTest do
       assert full_text =~ "Sala pronta com 2 jogadores (4 palavras)."
       refute has_element?(lv, "#room-lobby-empty-seat-1")
       refute full_text =~ "Lugar livre"
+      assert has_element?(lv, "#start-match-button")
+      refute has_element?(lv, "#start-match-button[disabled]")
     end
 
     test "REQ-01 & REQ-03: renders non-owner lobby with waiting message, invite link, leave button, and no edit settings link",
@@ -1343,6 +1346,103 @@ defmodule ForkaWeb.RoomLiveTest do
       assert {:error,
               {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =
                build_conn() |> log_in_player(member) |> live(~p"/rooms/#{solo.id}")
+    end
+  end
+
+  describe "start_match event (MAX-25)" do
+    test "AC-01: owner starts match from lobby and routes both owner and guest with draw flash",
+         %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      insert_list(4, :word)
+
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala Start", max_players: 4})
+      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(guest), game.id)
+
+      {:ok, owner_lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
+      {:ok, guest_lv, _html} = build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}")
+
+      owner_lv |> element("#start-match-button") |> render_click()
+      owner_flash = assert_redirect(owner_lv, ~p"/rooms/#{game.id}/match")
+      assert owner_flash["show_draw"] == "1"
+
+      guest_flash = assert_redirect(guest_lv, ~p"/rooms/#{game.id}/match")
+      assert guest_flash["show_draw"] == "1"
+    end
+
+    test "SEC-02 & errors: forged guest start_match and domain start errors show flashes without leaving lobby (except already started)",
+         %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Poucas", language: "pt")
+      for text <- ~w(alfa bravo), do: insert(:word, text: text, category: cat)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Erros",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      # Solo owner gets game_not_ready flash
+      {:ok, owner_lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
+      render_hook(owner_lv, "start_match", %{})
+      assert render(owner_lv) =~ "pelo menos 2 jogadores"
+
+      # Guest joins -> still insufficient words; forged guest start gets unauthorized flash
+      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(guest), game.id)
+      {:ok, guest_lv, _html} = build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}")
+
+      render_hook(guest_lv, "start_match", %{})
+      assert render(guest_lv) =~ "Apenas quem comanda a sala pode começar a partida."
+
+      # Owner gets insufficient_words flash
+      render_hook(owner_lv, "start_match", %{})
+      assert render(owner_lv) =~ "Poucas palavras para começar"
+
+      # Add words so it can start, then race start_match behind Games.start_game to hit :game_already_initialized
+      for text <- ~w(charlie delta), do: insert(:word, text: text, category: cat)
+      {:ok, owner_lv2, _} = build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
+
+      game_pid = GameServer.whereis(game.id)
+      task_sup = start_supervised!(Task.Supervisor)
+      :ok = :sys.suspend(game_pid)
+
+      {start_task, click_task} =
+        try do
+          :erlang.trace(game_pid, true, [:receive])
+
+          start_task =
+            Task.Supervisor.async_nolink(task_sup, fn ->
+              Games.start_game(Forka.Scope.for_player(owner), game.id)
+            end)
+
+          assert_receive {:trace, ^game_pid, :receive, {:"$gen_call", _, {:start_game, _}}},
+                         1_000
+
+          click_task =
+            Task.Supervisor.async_nolink(task_sup, fn ->
+              owner_lv2 |> element("#start-match-button") |> render_click()
+            end)
+
+          assert_receive {:trace, ^game_pid, :receive, {:"$gen_call", _, {:start_game, _}}},
+                         1_000
+
+          {start_task, click_task}
+        after
+          :erlang.trace(game_pid, false, [:receive])
+          :sys.resume(game_pid)
+        end
+
+      assert :ok = Task.await(start_task, 5_000)
+
+      assert {:error, {:live_redirect, %{to: redirect_to, flash: flash_token}}} =
+               Task.await(click_task, 5_000)
+
+      assert redirect_to == ~p"/rooms/#{game.id}/match"
+      flash = Phoenix.LiveView.Utils.verify_flash(ForkaWeb.Endpoint, flash_token)
+      assert flash["info"] == "A partida já começou."
+      refute Map.has_key?(flash, "show_draw")
     end
   end
 end

@@ -52,3 +52,48 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "close"
 msgstr ""
+
+#: lib/forka_web/live/room_live.ex:292
+#, elixir-autogen, elixir-format
+msgid "Could not start the match."
+msgstr ""
+
+#: lib/forka_web/live/room_live.ex:281
+#, elixir-autogen, elixir-format
+msgid "Not enough words to start (%{available} available, %{required} required)."
+msgstr ""
+
+#: lib/forka_web/live/room_live.ex:289
+#, elixir-autogen, elixir-format
+msgid "Only the room owner can start the match."
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:513
+#, elixir-autogen, elixir-format
+msgid "Start match"
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:509
+#, elixir-autogen, elixir-format
+msgid "Starting..."
+msgstr ""
+
+#: lib/forka_web/live/room_live.ex:254
+#, elixir-autogen, elixir-format
+msgid "The match has already started."
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:516
+#, elixir-autogen, elixir-format
+msgid "The turn order is drawn when you start."
+msgstr ""
+
+#: lib/forka_web/live/room_live.ex:278
+#, elixir-autogen, elixir-format
+msgid "There are more players than the room allows."
+msgstr ""
+
+#: lib/forka_web/live/room_live.ex:275
+#, elixir-autogen, elixir-format
+msgid "You need at least 2 players to start the match."
+msgstr ""

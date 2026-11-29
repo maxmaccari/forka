@@ -5,6 +5,7 @@ defmodule ForkaWeb.RoomComponents do
   Maps `Forka.Games.RoomListItem` read models to Forka UI primitives and semantic tokens.
   """
   use Phoenix.Component
+  use Gettext, backend: ForkaWeb.Gettext
   use ForkaWeb, :verified_routes
 
   import ForkaWeb.CoreComponents
@@ -481,40 +482,68 @@ defmodule ForkaWeb.RoomComponents do
     """
   end
 
-  @doc "Renders the role-aware lobby waiting/readiness status box."
+  @doc "Renders the role-aware lobby waiting/readiness status box and owner start control."
   attr :is_owner?, :boolean, required: true
   attr :owner_username, :string, required: true
   attr :player_count, :integer, required: true
   attr :word_availability, :any, default: nil
 
   def lobby_waiting_status(assigns) do
+    ready? =
+      assigns.is_owner? and assigns.player_count >= 2 and
+        (is_nil(assigns.word_availability) or assigns.word_availability.enough_words?)
+
+    assigns = assign(assigns, :ready?, ready?)
+
     ~H"""
-    <p
-      id="room-waiting-status"
-      role="status"
-      class="flex min-h-12 items-center justify-center gap-3 rounded-md bg-sunken px-4 py-3 text-center text-sm font-extrabold text-ink-muted ring-2 ring-inset ring-line"
-    >
-      <%= cond do %>
-        <% not @is_owner? -> %>
-          <span>Esperando {@owner_username} começar</span>
-          <span class="forka-dots inline-flex items-center gap-1" aria-hidden="true">
-            <i /><i /><i />
-          </span>
-        <% @player_count < 2 -> %>
-          <span>Aguardando pelo menos mais 1 jogador para começar</span>
-          <span class="forka-dots inline-flex items-center gap-1" aria-hidden="true">
-            <i /><i /><i />
-          </span>
-        <% @word_availability != nil and not @word_availability.enough_words? -> %>
-          <span>Ajuste as configurações para ter palavras suficientes.</span>
-        <% true -> %>
-          <span>
-            Sala pronta com {@player_count} jogadores ({(@word_availability &&
-                                                           @word_availability.required_words) ||
-              @player_count * 2} palavras).
-          </span>
-      <% end %>
-    </p>
+    <div class="flex flex-col gap-3">
+      <div :if={@is_owner?} class="flex flex-col gap-2">
+        <.button
+          id="start-match-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          disabled={not @ready?}
+          phx-click="start_match"
+          phx-disable-with={gettext("Starting...")}
+          aria-describedby="room-waiting-status"
+        >
+          <.icon name="hero-play-solid" class="size-5" />
+          {gettext("Start match")}
+        </.button>
+        <p id="start-match-caption" class="text-center text-sm text-ink-subtle">
+          {gettext("The turn order is drawn when you start.")}
+        </p>
+      </div>
+
+      <p
+        id="room-waiting-status"
+        role="status"
+        class="flex min-h-12 items-center justify-center gap-3 rounded-md bg-sunken px-4 py-3 text-center text-sm font-extrabold text-ink-muted ring-2 ring-inset ring-line"
+      >
+        <%= cond do %>
+          <% not @is_owner? -> %>
+            <span>Esperando {@owner_username} começar</span>
+            <span class="forka-dots inline-flex items-center gap-1" aria-hidden="true">
+              <i /><i /><i />
+            </span>
+          <% @player_count < 2 -> %>
+            <span>Aguardando pelo menos mais 1 jogador para começar</span>
+            <span class="forka-dots inline-flex items-center gap-1" aria-hidden="true">
+              <i /><i /><i />
+            </span>
+          <% @word_availability != nil and not @word_availability.enough_words? -> %>
+            <span>Ajuste as configurações para ter palavras suficientes.</span>
+          <% true -> %>
+            <span>
+              Sala pronta com {@player_count} jogadores ({(@word_availability &&
+                                                             @word_availability.required_words) ||
+                @player_count * 2} palavras).
+            </span>
+        <% end %>
+      </p>
+    </div>
     """
   end
 
