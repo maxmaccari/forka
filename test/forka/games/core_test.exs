@@ -382,65 +382,89 @@ defmodule Forka.Games.CoreTest do
     end
   end
 
-  describe "shuffle_players/1" do
+  describe "shuffle_players/2" do
     setup %{owner: owner} do
-      game = Core.new(owner, "Test Game", 10)
+      game = Core.new(owner, "Test Game", 6)
+      p1 = build_games_player("Player 1")
+      p2 = build_games_player("Player 2")
+      p3 = build_games_player("Player 3")
 
-      # Add multiple players to ensure we have enough for shuffling
-      players = for i <- 1..10, do: build_games_player("Player #{i}")
-
-      # Add all players to the game
       game_with_players =
-        Enum.reduce(players, game, fn player, acc_game ->
-          {:ok, updated_game} = Core.join_game(acc_game, player)
-          updated_game
+        Enum.reduce([p1, p2, p3], game, fn player, acc ->
+          {:ok, updated} = Core.join_game(acc, player)
+          updated
         end)
 
-      {:ok, game: game_with_players, players: players}
+      {:ok, game: game_with_players, players: [p1, p2, p3]}
     end
 
-    test "shuffles players only in lobby state", %{game: game} do
-      # Test in lobby state
-      shuffled_game = Core.shuffle_players(game)
-      assert shuffled_game.status == :lobby
+    test "orders players by the given IDs only in lobby state", %{
+      game: game,
+      players: [p1, p2, p3]
+    } do
+      target_order = [p3.id, p1.id, p2.id]
+      shuffled_game = Core.shuffle_players(game, target_order)
 
+      assert shuffled_game.status == :lobby
       assert shuffled_game.tick == game.tick + 1
       assert_last_events(shuffled_game, [%{type: :players_shuffled}])
 
-      # The player IDs should be the same, but potentially in different order
-      original_player_ids =
-        game.game_players |> Map.values() |> Enum.map(& &1.player.id) |> MapSet.new()
+      actual_order =
+        shuffled_game.game_players
+        |> Enum.sort_by(fn {idx, _gp} -> idx end)
+        |> Enum.map(fn {_idx, gp} -> gp.player.id end)
 
-      shuffled_player_ids =
-        shuffled_game.game_players |> Map.values() |> Enum.map(& &1.player.id) |> MapSet.new()
+      assert actual_order == target_order
+      assert Map.keys(shuffled_game.game_players) |> Enum.sort() == [0, 1, 2]
 
-      assert original_player_ids == shuffled_player_ids
+      Enum.each(shuffled_game.game_players, fn {_idx, gp} ->
+        assert gp.status == :alive
+        assert gp.lives == 6
+        assert gp.score == 0
+      end)
 
-      # Verify player indices are sequential and start from 0
-      player_indices = shuffled_game.game_players |> Map.keys() |> Enum.sort()
-      assert player_indices == Enum.to_list(0..(map_size(shuffled_game.game_players) - 1))
+      # Ignores invalid/incomplete/extra ID lists without changing state
+      assert ^game = Core.shuffle_players(game, [p1.id])
+      assert ^game = Core.shuffle_players(game, [p1.id, p1.id, p2.id])
+      assert ^game = Core.shuffle_players(game, [p1.id, p1.id, p2.id, p3.id])
+      assert ^game = Core.shuffle_players(game, [p1.id, Ecto.UUID.generate(), p2.id, p3.id])
 
-      # Test in playing state - should not shuffle
+      # Non-lobby states are unchanged
       game_playing = %{game | status: :playing}
-      assert ^game_playing = Core.shuffle_players(game_playing)
+      assert ^game_playing = Core.shuffle_players(game_playing, target_order)
 
-      # Test in archived state - should not shuffle
       game_archived = %{game | status: :archived}
-      assert ^game_archived = Core.shuffle_players(game_archived)
+      assert ^game_archived = Core.shuffle_players(game_archived, target_order)
     end
 
-    test "maintains consistent state after shuffle", %{game: game} do
-      shuffled_game = Core.shuffle_players(game)
+    property "places every seated player at the exact requested index for any permutation" do
+      check all count <- integer(2..6),
+                keys <- list_of(integer(), length: count) do
+        owner = build_games_player("Owner")
+        players = for i <- 1..count, do: build_games_player("P#{i}")
 
-      # Player count should remain the same
-      assert map_size(game.game_players) == map_size(shuffled_game.game_players)
+        game =
+          Enum.reduce(players, Core.new(owner, "Prop Game", 6), fn player, acc ->
+            {:ok, updated} = Core.join_game(acc, player)
+            updated
+          end)
 
-      # Each player should maintain their properties
-      Enum.each(shuffled_game.game_players, fn {_idx, game_player} ->
-        assert game_player.status == :alive
-        assert game_player.lives == 6
-        assert game_player.score == 0
-      end)
+        ordered_ids =
+          players
+          |> Enum.zip(keys)
+          |> Enum.sort_by(fn {_p, k} -> k end)
+          |> Enum.map(fn {p, _k} -> p.id end)
+
+        shuffled = Core.shuffle_players(game, ordered_ids)
+
+        result_ids =
+          shuffled.game_players
+          |> Enum.sort_by(fn {idx, _gp} -> idx end)
+          |> Enum.map(fn {_idx, gp} -> gp.player.id end)
+
+        assert result_ids == ordered_ids
+        assert shuffled.tick == game.tick + 1
+      end
     end
   end
 
@@ -727,7 +751,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_archived} = Core.join_game(archived_game, player)
       assert {:error, :game_archived} = Core.leave_game(archived_game, "any_player_id")
       assert archived_game == Core.set_words(archived_game, [word])
-      assert archived_game == Core.shuffle_players(archived_game)
+      assert archived_game == Core.shuffle_players(archived_game, [archived_game.owner.id])
       assert {:error, :game_archived} = Core.start_game(archived_game, archived_game.owner.id)
       assert {:error, :game_archived} = Core.guess(archived_game, "any_player_id", "a")
       assert {:error, :game_archived} = Core.give_up_game(archived_game, "any_player_id")

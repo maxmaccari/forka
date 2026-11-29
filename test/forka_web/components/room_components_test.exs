@@ -8,6 +8,11 @@ defmodule ForkaWeb.RoomComponentsTest do
   alias Forka.Games.RoomListItem
   alias Forka.Games.WordAvailability
 
+  setup do
+    Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+    :ok
+  end
+
   describe "room_status_badge/1" do
     test "AC-05: renders human pt-BR labels and semantic tones for every visible status" do
       lobby = render_component(&room_status_badge/1, %{status: :lobby})
@@ -345,7 +350,7 @@ defmodule ForkaWeb.RoomComponentsTest do
       refute visible_text(full_doc) =~ "Lugar livre"
     end
 
-    test "REQ-03: lobby_waiting_status/1 renders role-aware waiting copy without a start button" do
+    test "REQ-03 & MAX-25: lobby_waiting_status/1 renders owner start button enabled only when ready and hides it from guests" do
       enough =
         WordAvailability.evaluate(%{
           available_words: 8,
@@ -377,6 +382,7 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert visible_text(guest_doc) =~ "Esperando lia começar"
       assert Enum.count(LazyHTML.query(guest_doc, ".forka-dots")) == 1
       refute visible_text(guest_doc) =~ "Começar partida"
+      assert Enum.empty?(LazyHTML.query(guest_doc, "#start-match-button"))
 
       solo_owner_html =
         render_component(&lobby_waiting_status/1, %{
@@ -386,7 +392,17 @@ defmodule ForkaWeb.RoomComponentsTest do
           word_availability: enough
         })
 
-      assert visible_text(solo_owner_html) =~ "Aguardando pelo menos mais 1 jogador para começar"
+      solo_doc = LazyHTML.from_fragment(solo_owner_html)
+      assert visible_text(solo_doc) =~ "Aguardando pelo menos mais 1 jogador para começar"
+      assert visible_text(solo_doc) =~ "Começar partida"
+      assert visible_text(solo_doc) =~ "A ordem é sorteada quando você começar."
+      assert Enum.count(LazyHTML.query(solo_doc, "#start-match-button[disabled]")) == 1
+
+      assert LazyHTML.attribute(
+               LazyHTML.query(solo_doc, "#start-match-button"),
+               "aria-describedby"
+             ) ==
+               ["room-waiting-status"]
 
       shortage_owner_html =
         render_component(&lobby_waiting_status/1, %{
@@ -396,8 +412,12 @@ defmodule ForkaWeb.RoomComponentsTest do
           word_availability: shortage
         })
 
-      assert visible_text(shortage_owner_html) =~
+      shortage_doc = LazyHTML.from_fragment(shortage_owner_html)
+
+      assert visible_text(shortage_doc) =~
                "Ajuste as configurações para ter palavras suficientes."
+
+      assert Enum.count(LazyHTML.query(shortage_doc, "#start-match-button[disabled]")) == 1
 
       ready_owner_html =
         render_component(&lobby_waiting_status/1, %{
@@ -407,8 +427,11 @@ defmodule ForkaWeb.RoomComponentsTest do
           word_availability: enough
         })
 
-      assert visible_text(ready_owner_html) =~ "Sala pronta com 2 jogadores (4 palavras)."
-      refute visible_text(ready_owner_html) =~ "Começar partida"
+      ready_doc = LazyHTML.from_fragment(ready_owner_html)
+      assert visible_text(ready_doc) =~ "Sala pronta com 2 jogadores (4 palavras)."
+      assert visible_text(ready_doc) =~ "Começar partida"
+      assert Enum.count(LazyHTML.query(ready_doc, "#start-match-button")) == 1
+      assert Enum.empty?(LazyHTML.query(ready_doc, "#start-match-button[disabled]"))
     end
 
     test "UI-01: lobby_roster/1 renders mobile options button and desktop Passar a posse button for other players only when can_transfer_ownership? is true" do

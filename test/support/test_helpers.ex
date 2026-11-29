@@ -48,4 +48,45 @@ defmodule Forka.TestHelpers do
       0 -> :ok
     end
   end
+
+  @doc """
+  Fixes seat order and/or word ordering for `Games.start_game/2` in `async: false` tests
+  and clears the override on test exit. Insert the exact pool size the match needs so
+  every word is sampled before `:order_words` sorts them.
+  """
+  def fix_match_draw(opts) when is_list(opts) do
+    draw =
+      []
+      |> maybe_put_shuffler(Keyword.get(opts, :player_order))
+      |> maybe_put_word_order(Keyword.get(opts, :word_order))
+
+    Application.put_env(:forka, :match_draw, draw)
+    ExUnit.Callbacks.on_exit(fn -> Application.delete_env(:forka, :match_draw) end)
+    :ok
+  end
+
+  defp maybe_put_shuffler(draw, nil), do: draw
+
+  defp maybe_put_shuffler(draw, ordered_ids) when is_list(ordered_ids) do
+    Keyword.put(draw, :shuffle_players, fn _ids -> ordered_ids end)
+  end
+
+  defp maybe_put_word_order(draw, nil), do: draw
+
+  defp maybe_put_word_order(draw, preferred_texts) when is_list(preferred_texts) do
+    rank =
+      preferred_texts
+      |> Enum.map(&Forka.WordText.normalize_text/1)
+      |> Enum.with_index()
+      |> Map.new()
+
+    order_fn = fn words ->
+      Enum.sort_by(words, fn word ->
+        key = Forka.WordText.normalize_text(word.text)
+        {Map.get(rank, key, map_size(rank)), key}
+      end)
+    end
+
+    Keyword.put(draw, :order_words, order_fn)
+  end
 end

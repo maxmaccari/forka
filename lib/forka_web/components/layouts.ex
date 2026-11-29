@@ -195,14 +195,14 @@ defmodule ForkaWeb.Layouts do
 
   def subpage_header(assigns) do
     ~H"""
-    <div class="mb-6 flex items-center justify-between gap-4">
+    <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div class="flex min-w-0 items-center gap-3">
         <.icon_button icon="hero-arrow-left" aria_label={@back_label} navigate={@back_to} />
-        <h1 class="truncate font-display text-2xl font-bold text-ink sm:text-3xl">
+        <h1 class="min-w-0 wrap-break-word font-display text-2xl font-bold leading-tight text-ink sm:truncate sm:text-3xl">
           {@title}
         </h1>
       </div>
-      <div :if={@actions != []} class="flex shrink-0 items-center gap-2">
+      <div :if={@actions != []} class="flex shrink-0 flex-wrap items-center gap-2">
         {render_slot(@actions)}
       </div>
     </div>

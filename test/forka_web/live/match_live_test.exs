@@ -2,6 +2,7 @@ defmodule ForkaWeb.MatchLiveTest do
   use ForkaWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Forka.TestHelpers, only: [fix_match_draw: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -10,13 +11,27 @@ defmodule ForkaWeb.MatchLiveTest do
   defp started_room_fixture do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
-    insert_list(4, :word)
+    cat = insert(:category, name: "Clima", language: "pt")
 
-    {:ok, game} = Games.create_game(owner.id, %{name: "Noite de palavras", max_players: 4})
+    for text <- ~w(guarda-chuva vento nuvem trovão), do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
     {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+    fix_match_draw(
+      player_order: [guest.id, owner.id],
+      word_order: ["guarda-chuva", "vento", "nuvem", "trovão"]
+    )
+
     :ok = Games.start_game(Scope.for_player(owner), game.id)
 
-    %{game: game, owner: owner, guest: guest}
+    %{game: game, owner: owner, guest: guest, category: cat}
   end
 
   describe "GET /rooms/:id/match" do
@@ -49,25 +64,124 @@ defmodule ForkaWeb.MatchLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}"
     end
 
-    test "REQ-07: renders minimal placeholder match page for seated participants with no gameplay controls",
+    test "AC-03 & EDGE-01: late load skips draw and renders drawn order, turn, and masked first word with no keyboard",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = started_room_fixture()
 
-      for player <- [owner, guest] do
-        {:ok, lv, html} =
-          conn |> log_in_player(player) |> live(~p"/rooms/#{game.id}/match")
+      # Direct visit to /rooms/:id/match (late load) skips draw for both players
+      {:ok, guest_lv, guest_html} =
+        conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
 
-        text = visible_text(html)
-        assert page_title(lv) =~ "Noite de palavras"
-        assert has_element?(lv, "#match-placeholder")
-        assert has_element?(lv, "#match-placeholder-card")
-        assert text =~ "Noite de palavras"
-        assert text =~ "Partida em andamento"
-        assert text =~ "lia"
-        assert text =~ "bruno"
-        assert has_element?(lv, ~s|#match-back-to-rooms[href="/"]|)
-        refute has_element?(lv, ~s|[data-keyboard]|)
+      guest_text = visible_text(guest_html)
+      assert page_title(guest_lv) =~ "Noite de palavras"
+      refute has_element?(guest_lv, "#match-draw-stage")
+      assert has_element?(guest_lv, "#match-stage-card")
+      assert has_element?(guest_lv, "#match-word-progress", "Palavra 1 de 4")
+      assert has_element?(guest_lv, "#match-turn-heading", "Sua vez, bruno!")
+      assert has_element?(guest_lv, "#match-word-category", "Clima")
+      assert has_element?(guest_lv, "#match-word-length", "11 letras")
+      assert has_element?(guest_lv, "#match-word-tiles")
+      assert guest_text =~ "-"
+      refute String.downcase(guest_html) =~ "guarda"
+      refute String.downcase(guest_html) =~ "chuva"
+
+      assert has_element?(
+               guest_lv,
+               ~s|#match-player-#{guest.id}[data-turn-position="1"][aria-current="true"]|,
+               "Na vez"
+             )
+
+      assert has_element?(
+               guest_lv,
+               ~s|#match-player-#{owner.id}[data-turn-position="2"][aria-current="false"]|
+             )
+
+      assert has_element?(guest_lv, ~s|#match-back-to-rooms[href="/"]|)
+      refute has_element?(guest_lv, ~s|[data-keyboard]|)
+      refute has_element?(guest_lv, ~s|[phx-hook="GameKeyboard"]|)
+
+      {:ok, owner_lv, owner_html} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      refute has_element?(owner_lv, "#match-draw-stage")
+      assert has_element?(owner_lv, "#match-turn-heading", "Vez de bruno")
+      assert has_element?(owner_lv, "#match-word-category", "Clima")
+      assert has_element?(owner_lv, "#match-word-length", "11 letras")
+      refute String.downcase(owner_html) =~ "guarda"
+    end
+
+    test "AC-01, AC-02 & AC-03: live start shows draw once per player, Bora jogar reveals match, reload skips draw",
+         %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+
+      for text <- ~w(guarda-chuva vento nuvem trovão),
+          do: insert(:word, text: text, category: cat)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Noite de palavras",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["guarda-chuva", "vento", "nuvem", "trovão"]
+      )
+
+      owner_conn = log_in_player(conn, owner)
+      guest_conn = log_in_player(build_conn(), guest)
+      {:ok, owner_lobby, _} = live(owner_conn, ~p"/rooms/#{game.id}")
+      {:ok, guest_lobby, _} = live(guest_conn, ~p"/rooms/#{game.id}")
+
+      # Owner clicks Começar partida -> both land on draw with identical order
+      {:ok, owner_match, _} =
+        owner_lobby
+        |> element("#start-match-button")
+        |> render_click()
+        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_match, _} =
+        follow_redirect(
+          {:error,
+           {:live_redirect,
+            %{
+              to: ~p"/rooms/#{game.id}/match",
+              flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match")
+            }}},
+          guest_conn
+        )
+
+      for lv <- [owner_match, guest_match] do
+        assert has_element?(lv, "#match-draw-stage")
+        assert has_element?(lv, "#match-draw-slot-1", "bruno")
+        assert has_element?(lv, "#match-draw-slot-2", "lia")
+        refute has_element?(lv, "#match-stage-card")
       end
+
+      # Owner taps Bora jogar! independently -> owner sees match, guest stays on draw
+      owner_match |> element("#draw-continue-button") |> render_click()
+      refute has_element?(owner_match, "#match-draw-stage")
+      assert has_element?(owner_match, "#match-stage-card")
+      assert has_element?(owner_match, "#match-turn-heading", "Vez de bruno")
+      assert has_element?(guest_match, "#match-draw-stage")
+
+      # Guest taps Bora jogar! -> guest sees same word and own turn
+      guest_match |> element("#draw-continue-button") |> render_click()
+      refute has_element?(guest_match, "#match-draw-stage")
+      assert has_element?(guest_match, "#match-turn-heading", "Sua vez, bruno!")
+      assert has_element?(guest_match, "#match-word-category", "Clima")
+
+      # Reload skips draw
+      {:ok, reloaded_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      refute has_element?(reloaded_lv, "#match-draw-stage")
+      assert has_element?(reloaded_lv, "#match-stage-card")
     end
 
     test "REQ-08: redirects to directory with flash for missing or archived rooms", %{conn: conn} do
