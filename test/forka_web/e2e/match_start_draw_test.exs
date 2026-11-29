@@ -281,6 +281,127 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     )
   end
 
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "QA-1a: long first word shows all boxes without horizontal scroll at 320px", %{conn: conn} do
+    assert_long_word_fits(conn, "neuroendocrinologia", 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "QA-1b: long first word shows all boxes without horizontal scroll at 375px", %{conn: conn} do
+    assert_long_word_fits(conn, "desenvolvimentista", 375)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 390, height: 844}, is_mobile: true]
+  test "QA-2a: match room name is readable in full at 390px", %{conn: conn} do
+    assert_full_room_name(conn, "Noite de palavras", 390)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "QA-2b: match room name is readable in full at 320px", %{conn: conn} do
+    assert_full_room_name(conn, "Noite de palavras", 320)
+  end
+
+  defp assert_long_word_fits(conn, word_text, width) do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Ciência", language: "pt")
+
+    for text <- [word_text, "vento", "nuvem", "trovão"],
+        do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: [word_text])
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    expected_count = String.length(word_text)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-word-tiles")
+    |> evaluate(
+      """
+      () => {
+        const doc = document.documentElement;
+        const tilesRoot = document.querySelector('#match-word-tiles');
+        const spans = Array.from(tilesRoot.querySelectorAll('div[aria-hidden="true"] span'));
+        const groups = Array.from(tilesRoot.querySelectorAll('div[aria-hidden="true"] > div'));
+        return {
+          innerWidth: window.innerWidth,
+          docScrollWidth: doc.scrollWidth,
+          tileCount: spans.length,
+          outOfBounds: spans.filter((s) => {
+            const r = s.getBoundingClientRect();
+            return r.left < 0 || r.right > window.innerWidth;
+          }).length,
+          overflowingGroups: groups.filter((g) => g.scrollWidth > g.clientWidth).length
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+
+        assert m["docScrollWidth"] <= width,
+               "expected no page scroll at #{width}px: #{inspect(m)}"
+
+        assert m["tileCount"] == expected_count
+        assert m["outOfBounds"] == 0, "expected all tiles inside #{width}px: #{inspect(m)}"
+
+        assert m["overflowingGroups"] == 0,
+               "expected no hidden sideways-scrolling row at #{width}px: #{inspect(m)}"
+      end
+    )
+  end
+
+  defp assert_full_room_name(conn, room_name, width) do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    for text <- ~w(alfa bravo charlie delta), do: insert(:word, text: text)
+
+    {:ok, game} = Games.create_game(owner.id, %{name: room_name, max_players: 4})
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
+    |> evaluate(
+      """
+      () => {
+        const h1 = document.querySelector('h1');
+        const doc = document.documentElement;
+        return {
+          text: h1.textContent.trim(),
+          scrollWidth: h1.scrollWidth,
+          clientWidth: h1.clientWidth,
+          innerWidth: window.innerWidth,
+          docScrollWidth: doc.scrollWidth
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["text"] == room_name
+        assert m["innerWidth"] == width
+        assert m["docScrollWidth"] <= width
+
+        assert m["scrollWidth"] <= m["clientWidth"],
+               "expected full room name at #{width}px: #{inspect(m)}"
+      end
+    )
+  end
+
   defp visit_lobby(session, game_id, room_name) do
     session
     |> visit(~p"/rooms/#{game_id}")
