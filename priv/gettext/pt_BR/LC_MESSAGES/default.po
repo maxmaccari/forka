@@ -47,9 +47,6 @@ msgstr "Poucas palavras para começar (%{available} disponíveis, %{required} ne
 msgid "Only the room owner can start the match."
 msgstr "Apenas quem comanda a sala pode começar a partida."
 
-msgid "Could not start the match."
-msgstr "Não foi possível começar a partida."
-
 msgid "Drawing turn order"
 msgstr "Sorteando a ordem"
 

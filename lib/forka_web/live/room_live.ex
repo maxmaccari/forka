@@ -288,9 +288,6 @@ defmodule ForkaWeb.RoomLive do
   defp start_error_message(:unauthorized),
     do: gettext("Only the room owner can start the match.")
 
-  defp start_error_message(_reason),
-    do: gettext("Could not start the match.")
-
   @impl true
   def handle_info({:room_lobby_updated, payload}, socket) do
     case Games.room_lobby_from_payload(socket.assigns.current_scope, payload) do

@@ -53,11 +53,6 @@ msgstr ""
 msgid "close"
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:292
-#, elixir-autogen, elixir-format
-msgid "Could not start the match."
-msgstr ""
-
 #: lib/forka_web/live/room_live.ex:281
 #, elixir-autogen, elixir-format
 msgid "Not enough words to start (%{available} available, %{required} required)."
@@ -98,14 +93,14 @@ msgstr ""
 msgid "You need at least 2 players to start the match."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:549
+#: lib/forka_web/components/game_components.ex:551
 #, elixir-autogen, elixir-format
 msgid "%{count} player"
 msgid_plural "%{count} players"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:550
+#: lib/forka_web/components/game_components.ex:552
 #, elixir-autogen, elixir-format
 msgid "%{count} word"
 msgid_plural "%{count} words"
