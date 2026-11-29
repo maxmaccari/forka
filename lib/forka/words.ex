@@ -32,6 +32,8 @@ defmodule Forka.Words do
 
   """
   @spec import_words([map()]) :: {:ok, [Word.t()]}
+  # Above the size limit before the check existed; split in the cleanup ticket.
+  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def import_words(words_data) when is_list(words_data) do
     # Group words by category
     words_by_category =

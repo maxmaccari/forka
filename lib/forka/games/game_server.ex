@@ -43,6 +43,8 @@ defmodule Forka.Games.GameServer do
     if ready?(pid, game_id) do
       {:ok, pid}
     else
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       :ok = GenServer.call(pid, :ensure_ready, :infinity)
       {:ok, pid}
     end
@@ -132,6 +134,8 @@ defmodule Forka.Games.GameServer do
   defp handle_reconcile_shutdown_race(game_id, _retries), do: classify_stopped_game(game_id)
 
   defp with_game_lifecycle_lock(game_id, fun) when is_binary(game_id) and is_function(fun, 0) do
+    # Here before the check existed; removed in the cleanup ticket.
+    # credo:disable-for-next-line Forka.Checks.BannedCalls
     :global.trans({{__MODULE__, :lifecycle, game_id}, self()}, fun)
   end
 
@@ -182,6 +186,8 @@ defmodule Forka.Games.GameServer do
   @doc false
   def remove_player(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
+    # Here before the check existed; removed in the cleanup ticket.
+    # credo:disable-for-next-line Forka.Checks.BannedCalls
     GenServer.call(server_ref(server), {:remove_player, player_id}, :infinity)
   end
 
@@ -264,6 +270,8 @@ defmodule Forka.Games.GameServer do
         {:stop, :normal, archived}
 
       {:ok, %GameState{} = game_state} ->
+        # Here before the check existed; removed in the cleanup ticket.
+        # credo:disable-for-next-line Forka.Checks.BannedCalls
         :global.re_register_name(ready_key(game_id), self())
         {:noreply, game_state, @timeout_ms}
 

@@ -37,6 +37,22 @@ env:
   MIX_ENV: test
 
 jobs:
+  pr-size:
+    name: PR size
+    if: github.event_name == 'pull_request' && join(github.event.pull_request.labels.*.name, ',') != 'documentation' # DOCS_ONLY
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Count the lines to review
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          ALLOW_LARGE: ${{ contains(github.event.pull_request.labels.*.name, 'large-change') }}
+        run: .github/scripts/pr-size.sh "origin/$BASE_REF"
+
   test:
     name: Test
     if: join(github.event.pull_request.labels.*.name, ',') != 'documentation' # DOCS_ONLY
@@ -154,6 +170,11 @@ jobs:
         run: mix format --check-formatted
       - name: Check for unused dependencies in mix.lock
         run: mix deps.unlock --check-unused
+      # docs/architecture.md: the compile-connected graph must stay free of cycles.
+      - name: Check for compile-connected cycles
+        run: mix xref graph --format cycles --label compile-connected --fail-above 0
+      - name: Check the translation templates are up to date
+        run: mix gettext.extract --check-up-to-date
       - name: Credo
         run: mix credo --strict
 
