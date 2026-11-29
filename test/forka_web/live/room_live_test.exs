@@ -5,6 +5,7 @@ defmodule ForkaWeb.RoomLiveTest do
 
   alias Forka.Games
   alias Forka.Games.GameServer
+  alias Phoenix.LiveView.Utils
 
   describe "GET /rooms/:id" do
     test "AC-05: redirects unauthenticated visitor to login", %{conn: conn} do
@@ -1440,7 +1441,7 @@ defmodule ForkaWeb.RoomLiveTest do
                Task.await(click_task, 5_000)
 
       assert redirect_to == ~p"/rooms/#{game.id}/match"
-      flash = Phoenix.LiveView.Utils.verify_flash(ForkaWeb.Endpoint, flash_token)
+      flash = Utils.verify_flash(ForkaWeb.Endpoint, flash_token)
       assert flash["info"] == "A partida já começou."
       refute Map.has_key?(flash, "show_draw")
     end
