@@ -1220,6 +1220,8 @@ defmodule Forka.GamesTest do
       :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
 
       # Sleep to ensure the message has time to propagate
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       Process.sleep(10)
 
       assert_receive {:game_list_updated, game_list_data}
@@ -1568,11 +1570,15 @@ defmodule Forka.GamesTest do
       owner = insert(:player, username: "sofia")
       cold_game = insert(:game, name: "Sala Fria", status: :lobby, max_players: 4, owner: owner)
 
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       assert :global.whereis_name({Forka.Games.GameServer, cold_game.id}) == :undefined
 
       assert {:ok, %Forka.Games.RoomInvite{name: "Sala Fria", owner_username: "sofia"}} =
                Games.get_room_invite(cold_game.id)
 
+      # Here before the check existed; removed in the cleanup ticket.
+      # credo:disable-for-next-line Forka.Checks.BannedCalls
       assert :global.whereis_name({Forka.Games.GameServer, cold_game.id}) == :undefined
     end
   end

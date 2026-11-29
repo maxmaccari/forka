@@ -119,9 +119,12 @@ defmodule Forka.MixProject do
         "test --only e2e"
       ],
       precommit: [
+        "format",
         "compile --warnings-as-errors",
         "deps.unlock --unused",
-        "format",
+        "xref graph --format cycles --label compile-connected --fail-above 0",
+        # Templates only. `--merge` would delete the hand-written entries in pt_BR/errors.po.
+        "gettext.extract",
         "credo --strict",
         "sobelow --config",
         "deps.audit",

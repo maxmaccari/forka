@@ -119,6 +119,8 @@ defmodule Forka.Games.RoomLobby do
           [String.t()],
           non_neg_integer() | nil
         ) :: t()
+  # Above the size limit before the check existed; split in the cleanup ticket.
+  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def from_game_summary(
         %Scope{player: %AuthPlayer{id: viewer_id}},
         game_id,

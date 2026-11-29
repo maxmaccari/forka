@@ -815,6 +815,8 @@ defmodule Forka.Games.Core do
       when is_list(existing_player_ids),
       do: :unchanged
 
+  # Above the size limit before the check existed; split in the cleanup ticket.
+  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def reconcile_missing_players(%GameState{} = game_state, existing_player_ids)
       when is_list(existing_player_ids) do
     existing_set = MapSet.new(existing_player_ids)
