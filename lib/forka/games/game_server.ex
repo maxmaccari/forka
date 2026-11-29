@@ -587,16 +587,32 @@ defmodule Forka.Games.GameServer do
   defp do_start_game(game, actor_id) do
     with :ok <- Core.authorize_start(game, actor_id),
          :ok <- Core.validate_start_roster(game) do
-      required = Core.required_words_for_players(map_size(game.game_players))
-      words = Repository.get_random_words(required, game.word_options)
-
-      ordered_ids =
-        game.game_players |> Map.values() |> Enum.map(& &1.player.id) |> Enum.shuffle()
+      draw = Application.get_env(:forka, :match_draw, [])
+      words = draw_words(game, draw)
+      ordered_ids = draw_player_order(game, draw)
 
       game
       |> Core.set_words(words)
       |> Core.shuffle_players(ordered_ids)
       |> Core.start_game(actor_id)
     end
+  end
+
+  defp draw_words(game, draw) do
+    required = Core.required_words_for_players(map_size(game.game_players))
+    order_words = Keyword.get(draw, :order_words, &Function.identity/1)
+
+    required
+    |> Repository.get_random_words(game.word_options)
+    |> order_words.()
+  end
+
+  defp draw_player_order(game, draw) do
+    shuffler = Keyword.get(draw, :shuffle_players, &Enum.shuffle/1)
+
+    game.game_players
+    |> Enum.sort_by(fn {pos, _gp} -> pos end)
+    |> Enum.map(fn {_pos, gp} -> gp.player.id end)
+    |> shuffler.()
   end
 end

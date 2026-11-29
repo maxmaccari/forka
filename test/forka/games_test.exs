@@ -999,6 +999,64 @@ defmodule Forka.GamesTest do
 
       assert {:error, :game_not_ready} = Games.start_game(Forka.Scope.for_player(owner), game.id)
     end
+
+    test "MAX-25: fixes seat order and first word through :match_draw control", %{
+      owner: owner,
+      players: [player1, player2]
+    } do
+      cat = insert(:category, name: "Clima", language: "pt")
+
+      for text <- ~w(guarda-chuva vento nuvem trovão garoa neblina) do
+        insert(:word, text: text, category: cat)
+      end
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Fixa",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(player1), game.id)
+      {:ok, :joined} = Games.join_room(Scope.for_player(player2), game.id)
+
+      fix_match_draw(
+        player_order: [player2.id, owner.id, player1.id],
+        word_order: ["guarda-chuva", "vento", "nuvem", "trovão", "garoa", "neblina"]
+      )
+
+      assert :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      summary = Games.get_game_summary(game.id)
+      assert summary.game_status == :playing
+      assert summary.current_player_id == player2.id
+      assert summary.total_words == 6
+      assert summary.remaining_words == 6
+      assert summary.current_word_summary.category == "Clima"
+      assert summary.current_word_summary.letters == 11
+
+      assert summary.current_word_letters == [
+               :hidden,
+               :hidden,
+               :hidden,
+               :hidden,
+               :hidden,
+               :hidden,
+               {:found, "-"},
+               :hidden,
+               :hidden,
+               :hidden,
+               :hidden,
+               :hidden
+             ]
+
+      seated_ids =
+        summary.players
+        |> Enum.sort_by(fn {pos, _gp} -> pos end)
+        |> Enum.map(fn {_pos, gp} -> gp.player.id end)
+
+      assert seated_ids == [player2.id, owner.id, player1.id]
+    end
   end
 
   describe "guess/3" do
