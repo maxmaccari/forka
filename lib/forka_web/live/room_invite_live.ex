@@ -3,10 +3,14 @@ defmodule ForkaWeb.RoomInviteLive do
 
   alias Forka.Games
   alias Forka.Games.RoomInvite
+  alias Forka.Games.RoomLobby
   alias ForkaWeb.Layouts
+  alias ForkaWeb.SeatComponents
 
   @impl true
   def mount(%{"id" => game_id}, _session, socket) do
+    socket = socket |> assign(:seat, nil) |> assign(:confirm_switch?, false)
+
     case socket.assigns.current_scope do
       nil ->
         mount_preview(game_id, socket)
@@ -22,7 +26,8 @@ defmodule ForkaWeb.RoomInviteLive do
         if Games.room_participant?(scope, invite.id) do
           {:ok, push_navigate(socket, to: ~p"/rooms/#{invite.id}")}
         else
-          {:ok, assign_invite_state(socket, invite)}
+          {:ok,
+           socket |> assign_invite_state(invite) |> assign_seat(scope) |> subscribe_to_seat()}
         end
 
       {:error, :game_archived} ->
@@ -70,6 +75,24 @@ defmodule ForkaWeb.RoomInviteLive do
     |> assign(:error_state, reason)
   end
 
+  defp assign_seat(socket, scope) do
+    case Games.current_seat(scope) do
+      {:ok, seat} -> assign(socket, :seat, seat)
+      {:error, _reason} -> assign(socket, :seat, nil)
+    end
+  end
+
+  defp subscribe_to_seat(%{assigns: %{seat: %RoomLobby{id: id}, current_scope: scope}} = socket) do
+    if connected?(socket) do
+      _ = Games.subscribe_to_room_lobby(scope, id)
+      assign_seat(socket, scope)
+    else
+      socket
+    end
+  end
+
+  defp subscribe_to_seat(socket), do: socket
+
   defp availability_to_error(:full), do: :maximum_players
   defp availability_to_error(:playing), do: :game_already_started
   defp availability_to_error(:ended), do: :game_ended
@@ -100,19 +123,98 @@ defmodule ForkaWeb.RoomInviteLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
-      {:error, reason} ->
-        invite =
-          case Games.get_room_invite(game_id) do
-            {:ok, fresh_invite} -> fresh_invite
-            {:error, _} -> nil
-          end
+      {:error, {:already_seated, _seat_id}} ->
+        {:noreply, assign_seat(socket, scope)}
 
-        {:noreply, assign_error_state(socket, invite, reason)}
+      {:error, reason} ->
+        {:noreply, show_join_error(socket, game_id, reason)}
     end
   end
 
   def handle_event("join_room", _params, socket) do
     {:noreply, socket}
+  end
+
+  def handle_event("ask_switch_seat", _params, %{assigns: %{current_scope: scope}} = socket)
+      when not is_nil(scope) do
+    socket = assign_seat(socket, scope)
+
+    case socket.assigns.seat do
+      %RoomLobby{status: :lobby} -> {:noreply, assign(socket, :confirm_switch?, true)}
+      _other -> {:noreply, assign(socket, :confirm_switch?, false)}
+    end
+  end
+
+  def handle_event("ask_switch_seat", _params, socket), do: {:noreply, socket}
+
+  def handle_event("cancel_switch_seat", _params, socket),
+    do: {:noreply, assign(socket, :confirm_switch?, false)}
+
+  def handle_event(
+        "confirm_switch_seat",
+        params,
+        %{
+          assigns: %{
+            confirm_switch?: true,
+            current_scope: scope,
+            seat: %RoomLobby{id: from_id, status: :lobby},
+            invite: %RoomInvite{id: to_id}
+          }
+        } = socket
+      ) do
+    case Games.leave_and_join_room(scope, from_id, to_id, SeatComponents.leave_opts(params)) do
+      {:ok, _status} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{to_id}")}
+
+      {:error, {:confirmation_required, %RoomLobby{} = seat}} ->
+        {:noreply, assign(socket, :seat, seat)}
+
+      # The leave failed: the error belongs to the room being left, not to this invite. Re-read the
+      # seat: a room that ended leaves no seat, so the join button comes back.
+      {:error, {:leave_failed, _reason}} ->
+        {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
+
+      {:error, {:already_seated, _seat_id}} ->
+        {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
+
+      # The join failed: the error belongs to this invite's room.
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:confirm_switch?, false)
+         |> assign_seat(scope)
+         |> show_join_error(to_id, reason)}
+    end
+  end
+
+  # A confirm outside an open dialog on a lobby seat (forged, or after Cancel) changes nothing.
+  def handle_event("confirm_switch_seat", _params, socket),
+    do: {:noreply, assign(socket, :confirm_switch?, false)}
+
+  @impl true
+  def handle_info(
+        {:room_lobby_updated, %{id: id}},
+        %{assigns: %{seat: %RoomLobby{id: id}, current_scope: scope}} = socket
+      )
+      when not is_nil(scope) do
+    socket = assign_seat(socket, scope)
+
+    case socket.assigns.seat do
+      %RoomLobby{status: :lobby} -> {:noreply, socket}
+      _other -> {:noreply, assign(socket, :confirm_switch?, false)}
+    end
+  end
+
+  def handle_info({:room_lobby_updated, _payload}, socket), do: {:noreply, socket}
+
+  defp show_join_error(socket, game_id, reason) do
+    invite =
+      case Games.get_room_invite(game_id) do
+        {:ok, fresh_invite} -> fresh_invite
+        {:error, _} -> nil
+      end
+
+    assign_error_state(socket, invite, reason)
   end
 
   @impl true
@@ -168,28 +270,30 @@ defmodule ForkaWeb.RoomInviteLive do
             </dl>
           </div>
 
-          <%= if @error_state do %>
-            <div class="space-y-4">
-              <div>
-                <h2 class="text-lg font-bold text-ink">{error_heading(@error_state)}</h2>
-                <p class="mt-1 text-sm text-ink-muted">{error_description(@error_state)}</p>
-              </div>
+          <%= cond do %>
+            <% @error_state -> %>
+              <div class="space-y-4">
+                <div>
+                  <h2 class="text-lg font-bold text-ink">{error_heading(@error_state)}</h2>
+                  <p class="mt-1 text-sm text-ink-muted">{error_description(@error_state)}</p>
+                </div>
 
-              <div class="flex flex-wrap items-center gap-3">
-                <.button
-                  :if={is_nil(@current_scope) && @invite}
-                  id="invite-login-link"
-                  navigate={~p"/players/log_in?return_to=#{~p"/rooms/#{@invite.id}/join"}"}
-                >
-                  Entrar para jogar
-                </.button>
-                <.button id="invite-directory-link" navigate={~p"/"} variant="secondary">
-                  Voltar para as salas
-                </.button>
+                <div class="flex flex-wrap items-center gap-3">
+                  <.button
+                    :if={is_nil(@current_scope) && @invite}
+                    id="invite-login-link"
+                    navigate={~p"/players/log_in?return_to=#{~p"/rooms/#{@invite.id}/join"}"}
+                  >
+                    Entrar para jogar
+                  </.button>
+                  <.button id="invite-directory-link" navigate={~p"/"} variant="secondary">
+                    Voltar para as salas
+                  </.button>
+                </div>
               </div>
-            </div>
-          <% else %>
-            <%= if @current_scope do %>
+            <% @seat -> %>
+              <.seat_notice seat={@seat} />
+            <% @current_scope -> %>
               <div class="flex flex-wrap items-center gap-3">
                 <.button id="invite-join-button" phx-click="join_room">
                   Entrar na sala
@@ -198,7 +302,7 @@ defmodule ForkaWeb.RoomInviteLive do
                   Voltar para as salas
                 </.button>
               </div>
-            <% else %>
+            <% true -> %>
               <div class="flex flex-wrap items-center gap-3">
                 <.button
                   id="invite-login-link"
@@ -214,10 +318,18 @@ defmodule ForkaWeb.RoomInviteLive do
                   Criar conta
                 </.button>
               </div>
-            <% end %>
           <% end %>
         </div>
       </.card>
+      <.seat_leave_modal
+        :if={@seat && @confirm_switch?}
+        id="seat-switch-confirm"
+        seat={@seat}
+        viewer_id={@current_scope.player.id}
+        confirm_event="confirm_switch_seat"
+        cancel_event="cancel_switch_seat"
+        confirm_label={gettext("Leave and join")}
+      />
     </div>
     """
   end

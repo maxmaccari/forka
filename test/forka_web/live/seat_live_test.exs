@@ -143,4 +143,178 @@ defmodule ForkaWeb.SeatLiveTest do
                "Você já está em uma sala. Saia dela antes de criar outra."
     end
   end
+
+  describe "invite page for a seated player" do
+    test "AC-05 & AC-06: a lobby seat shows the notice and Leave and join moves the seat",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      caio = insert(:player, username: "caio")
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/#{b.id}/join")
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
+      refute has_element?(lv, "#invite-join-button")
+
+      lv |> element("#seat-notice-switch") |> render_click()
+      assert has_element?(lv, "#seat-switch-confirm-handoff", "bruno")
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               lv |> element("#seat-switch-confirm-confirm") |> render_click()
+
+      assert to == "/rooms/#{b.id}"
+      b_id = b.id
+      assert {:ok, %{id: ^b_id}} = Games.current_seat(Scope.for_player(lia))
+      assert Games.get_game_summary(a.id).owner.id == bruno.id
+    end
+
+    test "EDGE-03: a Match seat links back to the Match without Leave and join", %{conn: conn} do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      insert_list(6, :word)
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Partida", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+      :ok = Games.start_game(Scope.for_player(lia), a.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/#{b.id}/join")
+      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}/match"]|)
+      refute has_element?(lv, "#seat-notice-switch")
+
+      render_hook(lv, "confirm_switch_seat", %{"consequence" => "member"})
+      assert has_element?(lv, "#seat-notice")
+      a_id = a.id
+      assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(lia))
+
+      assert Enum.map(Games.get_game_summary(b.id).players, fn {_pos, gp} -> gp.player.id end) ==
+               [caio.id]
+    end
+
+    test "AC-06: a confirm outside an open dialog moves nobody", %{conn: conn} do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+      a_id = a.id
+
+      {:ok, lv, _html} = conn |> log_in_player(bruno) |> live(~p"/rooms/#{b.id}/join")
+
+      render_hook(lv, "confirm_switch_seat", %{"consequence" => "member"})
+      assert has_element?(lv, "#seat-notice")
+      assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(bruno))
+
+      lv |> element("#seat-notice-switch") |> render_click()
+      lv |> element("#seat-switch-confirm-cancel") |> render_click()
+      refute has_element?(lv, "#seat-switch-confirm")
+      render_hook(lv, "confirm_switch_seat", %{"consequence" => "member"})
+      assert has_element?(lv, "#seat-notice")
+      assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(bruno))
+    end
+
+    test "AC-05: the notice gives way to Join when the seat ends elsewhere, dialog open or not",
+         %{conn: conn} do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      {:ok, lv, _html} = conn |> log_in_player(bruno) |> live(~p"/rooms/#{b.id}/join")
+      lv |> element("#seat-notice-switch") |> render_click()
+      assert has_element?(lv, "#seat-switch-confirm")
+
+      :ok = Games.leave_game(Scope.for_player(bruno), a.id)
+      _ = render(lv)
+
+      refute has_element?(lv, "#seat-notice")
+      refute has_element?(lv, "#seat-switch-confirm")
+      assert has_element?(lv, "#invite-join-button")
+    end
+
+    test "AC-06: an ended source with a stale open dialog shows no error about the destination",
+         %{conn: conn} do
+      lia = insert(:player)
+      caio = insert(:player)
+
+      ended =
+        insert(:game,
+          owner: lia,
+          status: :finished,
+          game_player: [%Forka.Games.Schemas.GamePlayer{player_id: lia.id, position: 0}]
+        )
+
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/#{b.id}/join")
+      assert has_element?(lv, "#invite-join-button")
+
+      # The seat the page holds is stale: the room ended after the page read it. The status
+      # cannot be flipped in the database here (the GameServer caches it), so the stale seat
+      # is planted in the LiveView.
+      stale = %Forka.Games.RoomLobby{
+        id: ended.id,
+        name: "Velha",
+        status: :lobby,
+        is_owner?: true,
+        participant?: true,
+        players: []
+      }
+
+      :sys.replace_state(lv.pid, fn state ->
+        socket =
+          state.socket
+          |> Phoenix.Component.assign(:seat, stale)
+          |> Phoenix.Component.assign(:confirm_switch?, true)
+
+        %{state | socket: socket}
+      end)
+
+      render_hook(lv, "confirm_switch_seat", %{"consequence" => "archive"})
+
+      refute has_element?(lv, "#seat-switch-confirm")
+      refute has_element?(lv, "#seat-notice")
+      # The error state is the first branch of the invite's `cond`, so the join button only
+      # renders when no error state (such as "Partida em andamento") was set.
+      assert has_element?(lv, "#invite-join-button")
+    end
+
+    test "AC-05: Entrar in the room list lands on the notice, not on an error", %{conn: conn} do
+      lia = insert(:player)
+      caio = insert(:player)
+      {:ok, _a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+      conn = log_in_player(conn, lia)
+
+      {:ok, lv, _html} = live(conn, ~p"/")
+      _ = render_async(lv)
+
+      {:ok, invite_lv, _html} =
+        lv
+        |> element(~s|#rooms-list button[phx-value-id="#{b.id}"]|)
+        |> render_click()
+        |> follow_redirect(conn, ~p"/rooms/#{b.id}/join")
+
+      assert has_element?(invite_lv, "#seat-notice", "Sala A")
+      refute has_element?(invite_lv, "#invite-join-button")
+    end
+
+    test "AC-05: a join refused by a seat taken after mount shows the notice", %{conn: conn} do
+      lia = insert(:player)
+      caio = insert(:player)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/#{b.id}/join")
+      {:ok, _a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+
+      lv |> element("#invite-join-button") |> render_click()
+
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#invite-join-button")
+    end
+  end
 end
