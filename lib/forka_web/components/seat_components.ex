@@ -61,8 +61,12 @@ defmodule ForkaWeb.SeatComponents do
     """
   end
 
-  @doc "Tells a seated player, on another room's invite page, which room holds their seat."
+  @doc """
+  Tells a seated player, on another room's invite page, which room holds their seat.
+  `switchable?` is false when that other room cannot be joined: only the way back is offered.
+  """
   attr :seat, RoomLobby, required: true
+  attr :switchable?, :boolean, default: true
 
   def seat_notice(assigns) do
     ~H"""
@@ -76,7 +80,9 @@ defmodule ForkaWeb.SeatComponents do
           {gettext("You are already in the room")}
           <span class="wrap-anywhere">{@seat.name}</span>
         </h2>
-        <p class="mt-1 text-sm text-ink-muted">{seat_notice_hint(@seat.status)}</p>
+        <p :if={@switchable? or @seat.status == :playing} class="mt-1 text-sm text-ink-muted">
+          {seat_notice_hint(@seat.status)}
+        </p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <%= if @seat.status == :playing do %>
@@ -88,9 +94,10 @@ defmodule ForkaWeb.SeatComponents do
             {gettext("Back to the room")}
           </.button>
           <.button
+            :if={@switchable?}
             id="seat-notice-switch"
             type="button"
-            variant="secondary"
+            variant="danger-link"
             phx-click="ask_switch_seat"
           >
             {gettext("Leave and join")}

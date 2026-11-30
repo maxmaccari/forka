@@ -135,7 +135,11 @@ defmodule ForkaWeb.RoomInviteLive do
     {:noreply, socket}
   end
 
-  def handle_event("ask_switch_seat", _params, %{assigns: %{current_scope: scope}} = socket)
+  def handle_event(
+        "ask_switch_seat",
+        _params,
+        %{assigns: %{current_scope: scope, error_state: nil}} = socket
+      )
       when not is_nil(scope) do
     socket = assign_seat(socket, scope)
 
@@ -156,6 +160,7 @@ defmodule ForkaWeb.RoomInviteLive do
         %{
           assigns: %{
             confirm_switch?: true,
+            error_state: nil,
             current_scope: scope,
             seat: %RoomLobby{id: from_id, status: :lobby},
             invite: %RoomInvite{id: to_id}
@@ -187,7 +192,8 @@ defmodule ForkaWeb.RoomInviteLive do
     end
   end
 
-  # A confirm outside an open dialog on a lobby seat (forged, or after Cancel) changes nothing.
+  # A confirm outside an open dialog on a lobby seat, or for a room that cannot be joined
+  # (forged, or after Cancel), changes nothing.
   def handle_event("confirm_switch_seat", _params, socket),
     do: {:noreply, assign(socket, :confirm_switch?, false)}
 
@@ -277,6 +283,8 @@ defmodule ForkaWeb.RoomInviteLive do
                   <h2 class="text-lg font-bold text-ink">{error_heading(@error_state)}</h2>
                   <p class="mt-1 text-sm text-ink-muted">{error_description(@error_state)}</p>
                 </div>
+
+                <.seat_notice :if={@seat} seat={@seat} switchable?={false} />
 
                 <div class="flex flex-wrap items-center gap-3">
                   <.button

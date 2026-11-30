@@ -71,11 +71,21 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
     {:ok, :joined} = Games.join_room(Scope.for_player(heir), a.id)
     {:ok, b} = Games.create_room(Scope.for_player(other), %{name: "Sala B", max_players: 4})
 
+    {:ok, full} =
+      Games.create_room(Scope.for_player(insert(:player)), %{name: "Sala C", max_players: 2})
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), full.id)
+
     conn
     |> log_in(owner)
     |> visit(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#seat-card-room")
+    |> assert_fits(width)
+    |> visit(~p"/rooms/#{full.id}/join")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("h2", text: "Sala cheia")
+    |> assert_has("#seat-notice", text: long)
     |> assert_fits(width)
     |> visit(~p"/rooms/#{b.id}/join")
     |> assert_has("[data-phx-main].phx-connected")

@@ -158,6 +158,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-notice", "Sala A")
       assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
       refute has_element?(lv, "#invite-join-button")
+      assert has_element?(lv, "#seat-notice-switch.text-danger-ink")
 
       lv |> element("#seat-notice-switch") |> render_click()
       assert has_element?(lv, "#seat-switch-confirm-handoff", "bruno")
@@ -315,6 +316,59 @@ defmodule ForkaWeb.SeatLiveTest do
 
       assert has_element?(lv, "#seat-notice", "Sala A")
       refute has_element?(lv, "#invite-join-button")
+    end
+  end
+
+  describe "invite page of a room a seated player cannot join" do
+    setup %{conn: conn} do
+      lia = insert(:player)
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      %{conn: log_in_player(conn, lia), lia: lia, a: a}
+    end
+
+    test "AC-05: a full room keeps the notice and the way back", %{conn: conn, lia: lia, a: a} do
+      {:ok, b} =
+        Games.create_room(Scope.for_player(insert(:player)), %{name: "Sala B", max_players: 2})
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), b.id)
+
+      {:ok, lv, _html} = live(conn, ~p"/rooms/#{b.id}/join")
+
+      assert has_element?(lv, "#room-invite-card h2", "Sala cheia")
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
+      refute has_element?(lv, "#seat-notice-switch")
+
+      # Forged events: with nothing to join, the seat is never given up.
+      render_hook(lv, "ask_switch_seat", %{})
+      refute has_element?(lv, "#seat-switch-confirm")
+      render_hook(lv, "confirm_switch_seat", %{"consequence" => "archive"})
+      a_id = a.id
+      assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(lia))
+    end
+
+    test "AC-05: a playing room keeps the notice and the way back", %{conn: conn, a: a} do
+      insert_list(6, :word)
+      owner = Scope.for_player(insert(:player))
+      {:ok, b} = Games.create_room(owner, %{name: "Sala B", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), b.id)
+      :ok = Games.start_game(owner, b.id)
+
+      {:ok, lv, _html} = live(conn, ~p"/rooms/#{b.id}/join")
+
+      assert has_element?(lv, "#room-invite-card h2", "Partida em andamento")
+      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
+      refute has_element?(lv, "#seat-notice-switch")
+    end
+
+    test "AC-05: a finished room keeps the notice and the way back", %{conn: conn, a: a} do
+      b = insert(:game, status: :finished)
+
+      {:ok, lv, _html} = live(conn, ~p"/rooms/#{b.id}/join")
+
+      assert has_element?(lv, "#room-invite-card h2", "Partida encerrada")
+      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
+      refute has_element?(lv, "#seat-notice-switch")
     end
   end
 end
