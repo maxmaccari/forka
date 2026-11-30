@@ -24,7 +24,7 @@ Keep actor and membership enforcement in Games, with permission checks running a
 
 ## One seat per player
 
-A player holds at most one seat: a `game_players` row in a room that is `:lobby` or `:playing` ([MAX-48](https://linear.app/maxmaccari/issue/MAX-48)). `Games.create_room/2` and `Games.join_room/2` refuse another with `{:error, {:already_seated, game_id}}`; `Games.current_seat/1` reads it. The unscoped `Games.create_game/2` and `GameServer.join_room/2` are setup paths and do not apply the rule. Two joins at the same moment from one player are an accepted risk (no lock).
+A player holds at most one seat: a `game_players` row in a room that is `:lobby` or `:playing` ([MAX-48](https://linear.app/maxmaccari/issue/MAX-48)). `Games.create_room/2` and `Games.join_room/2` refuse another with `{:error, {:already_seated, game_id}}`; `Games.current_seat/1` reads it and `Games.leave_and_join_room/4` moves it. The unscoped `Games.create_game/2` and `GameServer.join_room/2` are setup paths and do not apply the rule. Two joins at the same moment from one player are an accepted risk (no lock).
 
 ## Verified gaps
 
