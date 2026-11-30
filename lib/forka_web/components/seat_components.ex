@@ -1,7 +1,7 @@
 defmodule ForkaWeb.SeatComponents do
   @moduledoc """
-  Components for the room a player is seated in: the "Sua sala" card on the room list
-  and the leave confirmation dialog.
+  Components for the room a player is seated in: the "Sua sala" card on the room list, the
+  notice on another room's invite page, and the leave confirmation dialog.
 
   Maps `Forka.Games.RoomLobby` to Forka UI primitives and semantic tokens.
   """
@@ -60,6 +60,58 @@ defmodule ForkaWeb.SeatComponents do
     </section>
     """
   end
+
+  @doc """
+  Tells a seated player, on another room's invite page, which room holds their seat.
+  `switchable?` is false when that other room cannot be joined: only the way back is offered.
+  """
+  attr :seat, RoomLobby, required: true
+  attr :switchable?, :boolean, default: true
+
+  def seat_notice(assigns) do
+    ~H"""
+    <div
+      id="seat-notice"
+      role="status"
+      class="flex min-w-0 flex-col gap-4 rounded-lg bg-sunken p-4 ring-2 ring-inset ring-line"
+    >
+      <div class="min-w-0">
+        <h2 class="text-lg font-bold text-ink">
+          {gettext("You are already in the room")}
+          <span class="wrap-anywhere">{@seat.name}</span>
+        </h2>
+        <p :if={@switchable? or @seat.status == :playing} class="mt-1 text-sm text-ink-muted">
+          {seat_notice_hint(@seat.status)}
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <%= if @seat.status == :playing do %>
+          <.button id="seat-notice-return" navigate={~p"/rooms/#{@seat.id}/match"}>
+            {gettext("Back to the match")}
+          </.button>
+        <% else %>
+          <.button id="seat-notice-return" navigate={~p"/rooms/#{@seat.id}"}>
+            {gettext("Back to the room")}
+          </.button>
+          <.button
+            :if={@switchable?}
+            id="seat-notice-switch"
+            type="button"
+            variant="danger-link"
+            phx-click="ask_switch_seat"
+          >
+            {gettext("Leave and join")}
+          </.button>
+        <% end %>
+      </div>
+    </div>
+    """
+  end
+
+  defp seat_notice_hint(:playing),
+    do: gettext("Your match is in progress. You can join another room when it ends.")
+
+  defp seat_notice_hint(_status), do: gettext("To join this room, leave yours first.")
 
   @doc """
   Renders the confirmation dialog for leaving the seated room. Cancel comes first so it

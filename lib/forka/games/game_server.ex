@@ -178,6 +178,12 @@ defmodule Forka.Games.GameServer do
   end
 
   @doc false
+  def check_join(server, player_id)
+      when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
+    GenServer.call(server_ref(server), {:check_join, player_id})
+  end
+
+  @doc false
   def leave_game(server, player_id, opts \\ [])
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) and is_list(opts) do
     GenServer.call(server_ref(server), {:leave_game, player_id, opts})
@@ -295,6 +301,13 @@ defmodule Forka.Games.GameServer do
     end
   end
 
+  defp attempt_join(game, player_id) do
+    case Repository.get_player(player_id) do
+      %Player{} = player -> Core.join_room(game, player)
+      nil -> {:error, :player_not_found}
+    end
+  end
+
   defp archived_reply({:get_game, opts}, saved), do: Core.to_game_summary(saved, opts)
   defp archived_reply(_request, _saved), do: {:error, :game_archived}
 
@@ -303,22 +316,27 @@ defmodule Forka.Games.GameServer do
   end
 
   defp handle_reconciled_call({:join_room, player_id}, _from, game) do
-    with %Player{} = player <- Repository.get_player(player_id),
-         {:ok, status, new_game} <- Core.join_room(game, player) do
-      saved_game =
-        case status do
-          :joined -> save_and_publish!(game, new_game)
-          _existing -> game
-        end
+    case attempt_join(game, player_id) do
+      {:ok, :joined, new_game} ->
+        {:reply, {:ok, :joined}, save_and_publish!(game, new_game), @timeout_ms}
 
-      {:reply, {:ok, status}, saved_game, @timeout_ms}
-    else
-      nil ->
-        {:reply, {:error, :player_not_found}, game, @timeout_ms}
+      {:ok, status, _unchanged} ->
+        {:reply, {:ok, status}, game, @timeout_ms}
 
       {:error, error} ->
         {:reply, {:error, error}, game, @timeout_ms}
     end
+  end
+
+  # Answers what `:join_room` would answer now, without saving or publishing anything.
+  defp handle_reconciled_call({:check_join, player_id}, _from, game) do
+    reply =
+      case attempt_join(game, player_id) do
+        {:ok, _status, _discarded} -> :ok
+        {:error, error} -> {:error, error}
+      end
+
+    {:reply, reply, game, @timeout_ms}
   end
 
   defp handle_reconciled_call({:leave_game, player_id, opts}, _from, game) do

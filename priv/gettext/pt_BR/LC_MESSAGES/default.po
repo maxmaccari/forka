@@ -145,3 +145,15 @@ msgstr "Você pode voltar pelo link de convite."
 
 msgid "You left the room."
 msgstr "Você saiu da sala."
+
+msgid "You are already in the room"
+msgstr "Você já está na sala"
+
+msgid "Leave and join"
+msgstr "Sair e entrar"
+
+msgid "Your match is in progress. You can join another room when it ends."
+msgstr "Sua partida está em andamento. Você pode entrar em outra sala quando ela terminar."
+
+msgid "To join this room, leave yours first."
+msgstr "Para entrar nesta sala, saia da sua primeiro."

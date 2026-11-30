@@ -569,6 +569,47 @@ defmodule Forka.Games do
   def leave_game(_scope, _game_id, _opts), do: {:error, :unauthorized}
 
   @doc """
+  Leaves `from_game_id` and then joins `to_game_id` for the scoped player ("Sair e entrar").
+  A target that `join_room/2` would refuse now (missing, archived, full or past its lobby) is
+  refused first, with the same error, and the player keeps their seat. The leave takes the same `opts` as `leave_game/3`, except that an empty list means
+  `confirm: false`, so an owner gets `{:error, {:confirmation_required, %RoomLobby{}}}` until
+  they pass the confirmation. A player who is no longer in `from_game_id` just joins. Other
+  leave errors come back as `{:error, {:leave_failed, reason}}`, apart from `:unauthorized`.
+  The check, the leave and the join are separate commands: when the target changes between
+  the check and the join, the player has already left.
+  """
+  @spec leave_and_join_room(Scope.t() | nil, Ecto.UUID.t(), Ecto.UUID.t(), keyword()) ::
+          {:ok, :joined | :already_joined | :returning_participant}
+          | {:error,
+             :unauthorized
+             | {:confirmation_required, RoomLobby.t()}
+             | {:leave_failed, atom()}
+             | term()}
+  def leave_and_join_room(scope, from_game_id, to_game_id, opts) when is_list(opts) do
+    opts = if opts == [], do: [confirm: false], else: opts
+
+    with :ok <- check_joinable(scope, to_game_id),
+         :ok <- leave_for_switch(scope, from_game_id, opts) do
+      join_room(scope, to_game_id)
+    end
+  end
+
+  # Without `ensure_free_seat/2`: the player still holds the seat they are about to leave.
+  defp check_joinable(scope, game_id) do
+    with_scoped_game(scope, game_id, fn pid, actor_id -> GameServer.check_join(pid, actor_id) end)
+  end
+
+  defp leave_for_switch(scope, game_id, opts) do
+    case leave_game(scope, game_id, opts) do
+      :ok -> :ok
+      {:error, reason} when reason in [:not_a_participant, :game_archived, :not_found] -> :ok
+      {:error, {:confirmation_required, _lobby}} = error -> error
+      {:error, :unauthorized} = error -> error
+      {:error, reason} -> {:error, {:leave_failed, reason}}
+    end
+  end
+
+  @doc """
   Removes a player from every non-archived room they own or participate in.
 
   Each affected room is updated through its `GameServer` so live clients stay in sync:

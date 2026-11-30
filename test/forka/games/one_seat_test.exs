@@ -155,6 +155,170 @@ defmodule Forka.Games.OneSeatTest do
     end
   end
 
+  describe "leave_and_join_room/4" do
+    test "AC-06: a member leaves room A and joins room B" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      assert {:ok, :joined} =
+               Games.leave_and_join_room(Scope.for_player(bruno), a.id, b.id, confirm: false)
+
+      assert seated_ids(a.id) == [lia.id]
+      assert seated_ids(b.id) == [caio.id, bruno.id]
+    end
+
+    test "AC-06: the owner must confirm, then ownership passes and the owner joins B" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      lia_scope = Scope.for_player(lia)
+      {:ok, a} = Games.create_room(lia_scope, %{name: "Sala A", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      assert {:error, {:confirmation_required, %RoomLobby{name: "Sala A", is_owner?: true}}} =
+               Games.leave_and_join_room(lia_scope, a.id, b.id, confirm: false)
+
+      assert seated_ids(a.id) == [lia.id, bruno.id]
+
+      # An empty options list is not a confirmation either.
+      assert {:error, {:confirmation_required, %RoomLobby{name: "Sala A"}}} =
+               Games.leave_and_join_room(lia_scope, a.id, b.id, [])
+
+      assert seated_ids(a.id) == [lia.id, bruno.id]
+      assert seated_ids(b.id) == [caio.id]
+
+      assert {:ok, :joined} =
+               Games.leave_and_join_room(lia_scope, a.id, b.id, confirm: {:handoff, bruno.id})
+
+      assert Games.get_game_summary(a.id).owner.id == bruno.id
+      assert seated_ids(b.id) == [caio.id, lia.id]
+      b_id = b.id
+      assert {:ok, %RoomLobby{id: ^b_id}} = Games.current_seat(lia_scope)
+    end
+
+    test "AC-06: an owner alone archives room A and joins B" do
+      lia = insert(:player)
+      caio = insert(:player)
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      assert {:ok, :joined} =
+               Games.leave_and_join_room(Scope.for_player(lia), a.id, b.id, confirm: :archive)
+
+      assert Repository.get_game_status(a.id) == {:ok, :archived}
+      assert seated_ids(b.id) == [caio.id, lia.id]
+    end
+
+    test "EDGE-03: a Match seat cannot switch; a seatless player just joins; no scope is refused" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      dora = insert(:player)
+      insert_list(6, :word)
+      {:ok, match} = Games.create_room(Scope.for_player(lia), %{name: "Partida", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), match.id)
+      :ok = Games.start_game(Scope.for_player(lia), match.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      assert Games.leave_and_join_room(Scope.for_player(bruno), match.id, b.id, confirm: false) ==
+               {:error, {:leave_failed, :game_already_started}}
+
+      assert seated_ids(b.id) == [caio.id]
+
+      assert {:ok, :joined} =
+               Games.leave_and_join_room(Scope.for_player(dora), match.id, b.id, confirm: false)
+
+      assert length(seated_ids(match.id)) == 2
+      assert Games.leave_and_join_room(nil, match.id, b.id, []) == {:error, :unauthorized}
+    end
+
+    test "EDGE-03: an ended source keeps its participant row; the leave error stays the source's" do
+      lia = insert(:player)
+      caio = insert(:player)
+
+      ended =
+        insert(:game,
+          owner: lia,
+          status: :finished,
+          game_player: [%GamePlayer{player_id: lia.id, position: 0}]
+        )
+
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      assert Games.leave_and_join_room(Scope.for_player(lia), ended.id, b.id, confirm: false) ==
+               {:error, {:leave_failed, :game_already_started}}
+
+      assert seated_ids(b.id) == [caio.id]
+      assert Games.current_seat(Scope.for_player(lia)) == {:error, :not_seated}
+    end
+  end
+
+  describe "leave_and_join_room/4 when the target cannot be joined" do
+    test "EDGE-04: a full target is refused and the owner keeps the room and ownership" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      lia_scope = Scope.for_player(lia)
+      {:ok, a} = Games.create_room(lia_scope, %{name: "Sala A", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+
+      {:ok, b} =
+        Games.create_room(Scope.for_player(insert(:player)), %{name: "Cheia", max_players: 2})
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), b.id)
+
+      assert Games.leave_and_join_room(lia_scope, a.id, b.id, confirm: {:handoff, bruno.id}) ==
+               {:error, :maximum_players}
+
+      assert_seat_kept(lia, a.id, [lia.id, bruno.id])
+    end
+
+    test "EDGE-04: a playing target is refused and a solo owner's room is not archived" do
+      insert_list(6, :word)
+      lia = insert(:player)
+      owner = Scope.for_player(insert(:player))
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, b} = Games.create_room(owner, %{name: "Sala B", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), b.id)
+      :ok = Games.start_game(owner, b.id)
+
+      assert Games.leave_and_join_room(Scope.for_player(lia), a.id, b.id, confirm: :archive) ==
+               {:error, :game_already_started}
+
+      assert_seat_kept(lia, a.id, [lia.id])
+    end
+
+    test "EDGE-04: a finished, archived or missing target is refused and the seat stays" do
+      lia = insert(:player)
+      scope = Scope.for_player(lia)
+      {:ok, a} = Games.create_room(scope, %{name: "Sala A", max_players: 4})
+
+      targets = [
+        {insert(:game, status: :finished).id, :game_ended},
+        {insert(:game, status: :archived).id, :game_archived},
+        {Ecto.UUID.generate(), :not_found}
+      ]
+
+      for {target_id, reason} <- targets do
+        assert Games.leave_and_join_room(scope, a.id, target_id, confirm: :archive) ==
+                 {:error, reason}
+
+        assert_seat_kept(lia, a.id, [lia.id])
+      end
+    end
+  end
+
+  defp assert_seat_kept(owner, room_id, player_ids) do
+    assert seated_ids(room_id) == player_ids
+    assert Games.get_game_summary(room_id).owner.id == owner.id
+    assert Repository.get_game_status(room_id) == {:ok, :lobby}
+    assert {:ok, %RoomLobby{id: ^room_id}} = Games.current_seat(Scope.for_player(owner))
+  end
+
   defp seated_ids(game_id) do
     game_id
     |> Games.get_game_summary()
