@@ -319,6 +319,29 @@ defmodule ForkaWeb.SeatLiveTest do
     end
   end
 
+  describe "the invited room changes while the dialog is open" do
+    test "EDGE-04: a started target is refused and the player keeps the room", %{conn: conn} do
+      insert_list(6, :word)
+      edu = insert(:player)
+      fabi = Scope.for_player(insert(:player))
+      {:ok, a} = Games.create_room(Scope.for_player(edu), %{name: "Sala do Edu", max_players: 4})
+      {:ok, b} = Games.create_room(fabi, %{name: "Sala B", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), b.id)
+
+      {:ok, lv, _html} = conn |> log_in_player(edu) |> live(~p"/rooms/#{b.id}/join")
+      :ok = Games.start_game(fabi, b.id)
+      lv |> element("#seat-notice-switch") |> render_click()
+      lv |> element("#seat-switch-confirm-confirm") |> render_click()
+
+      assert has_element?(lv, "#room-invite-card h2", "Partida em andamento")
+      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
+      refute has_element?(lv, "#seat-notice-switch")
+      refute has_element?(lv, "#seat-switch-confirm")
+      a_id = a.id
+      assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(edu))
+    end
+  end
+
   describe "invite page of a room a seated player cannot join" do
     setup %{conn: conn} do
       lia = insert(:player)

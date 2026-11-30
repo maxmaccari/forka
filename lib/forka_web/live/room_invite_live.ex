@@ -182,7 +182,7 @@ defmodule ForkaWeb.RoomInviteLive do
       {:error, {:already_seated, _seat_id}} ->
         {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
 
-      # The join failed: the error belongs to this invite's room.
+      # The target cannot be joined: the error belongs to this invite's room.
       {:error, reason} ->
         {:noreply,
          socket
