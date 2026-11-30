@@ -1278,7 +1278,7 @@ defmodule ForkaWeb.RoomLiveTest do
       {:ok, archived_game} =
         Games.create_game(owner.id, %{name: "Sala Corrida Arch", max_players: 4})
 
-      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(target), archived_game.id)
+      {:ok, :joined} = GameServer.join_room(archived_game.id, target.id)
 
       owner_conn2 = build_conn() |> log_in_player(owner)
       {:ok, lv2, _} = live(owner_conn2, ~p"/rooms/#{archived_game.id}")

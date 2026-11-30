@@ -22,6 +22,10 @@ The runtime Context dependency graph has two outgoing edges from Games, to Playe
 
 Keep actor and membership enforcement in Games, with permission checks running against the same state used to decide the command. Keep aggregate writes and event inserts inside the Games transaction. Load external Context data beforehand and publish projections for each audience after commit. See the [process recovery ADR](adrs/0001-game-process-ownership.md).
 
+## One seat per player
+
+A player holds at most one seat: a `game_players` row in a room that is `:lobby` or `:playing` ([MAX-48](https://linear.app/maxmaccari/issue/MAX-48)). `Games.create_room/2` and `Games.join_room/2` refuse another with `{:error, {:already_seated, game_id}}`; `Games.current_seat/1` reads it. The unscoped `Games.create_game/2` and `GameServer.join_room/2` are setup paths and do not apply the rule. Two joins at the same moment from one player are an accepted risk (no lock).
+
 ## Verified gaps
 
 | Priority | Gap | Follow-up |

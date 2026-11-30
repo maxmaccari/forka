@@ -119,6 +119,28 @@ defmodule Forka.Games.Repository do
   end
 
   @doc """
+  Returns the ID of the newest `:lobby` or `:playing` game where `player_id` holds a seat,
+  or `nil`. Pass `except: game_id` to ignore that game.
+  """
+  @spec seated_game_id(Ecto.UUID.t(), keyword()) :: Ecto.UUID.t() | nil
+  def seated_game_id(player_id, opts \\ []) when is_binary(player_id) and is_list(opts) do
+    query =
+      from(gp in GamePlayer,
+        join: g in Game,
+        on: g.id == gp.game_id,
+        where: gp.player_id == ^player_id and g.status in [:lobby, :playing],
+        order_by: [desc: g.inserted_at, desc: g.id],
+        limit: 1,
+        select: g.id
+      )
+
+    case Keyword.get(opts, :except) do
+      nil -> Repo.one(query)
+      game_id -> query |> where([_gp, g], g.id != ^game_id) |> Repo.one()
+    end
+  end
+
+  @doc """
   Returns `true` when `game_id` exists in persistence, is not `:archived`, and still
   references `player_id` as its owner or a seated player.
   """

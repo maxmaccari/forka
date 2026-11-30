@@ -110,10 +110,10 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
 
       # Running playing match
       {:ok, playing} =
-        Games.create_room(Scope.for_player(target), %{name: "Em Jogo", max_players: 4})
+        Games.create_game(target.id, %{name: "Em Jogo", max_players: 4})
 
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p2), playing.id)
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p3), playing.id)
+      assert {:ok, :joined} = GameServer.join_room(playing.id, p2.id)
+      assert {:ok, :joined} = GameServer.join_room(playing.id, p3.id)
       assert :ok = Games.start_game(Scope.for_player(target), playing.id)
 
       # Archived room
@@ -169,10 +169,10 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
 
       # Room with p1, p2, and p3 (p1 and p2 deleted in batch -> p3 takes over)
       {:ok, survivor_room} =
-        Games.create_room(Scope.for_player(p1), %{name: "Sobra Caio", max_players: 4})
+        Games.create_game(p1.id, %{name: "Sobra Caio", max_players: 4})
 
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p2), survivor_room.id)
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p3), survivor_room.id)
+      assert {:ok, :joined} = GameServer.join_room(survivor_room.id, p2.id)
+      assert {:ok, :joined} = GameServer.join_room(survivor_room.id, p3.id)
 
       on_exit(fn ->
         if pid = GameServer.whereis(survivor_room.id) do
@@ -269,7 +269,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       {:ok, broken_room} =
         Games.create_room(Scope.for_player(p2), %{name: "Sala Conflito", max_players: 4})
 
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p3), broken_room.id)
+      assert {:ok, :joined} = GameServer.join_room(broken_room.id, p3.id)
 
       broken_pid = GameServer.whereis(broken_room.id)
       task_supervisor = start_supervised!(Task.Supervisor)
@@ -464,9 +464,9 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert {:ok, :joined} = Games.join_room(Scope.for_player(p2), room_a.id)
 
       {:ok, room_b} =
-        Games.create_room(Scope.for_player(owner), %{name: "Sala B F15", max_players: 4})
+        Games.create_game(owner.id, %{name: "Sala B F15", max_players: 4})
 
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p2), room_b.id)
+      assert {:ok, :joined} = GameServer.join_room(room_b.id, p2.id)
 
       pid_a = GameServer.whereis(room_a.id)
       pid_b = GameServer.whereis(room_b.id)
@@ -572,7 +572,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       {:ok, p2_room} =
         Games.create_room(Scope.for_player(p2), %{name: "Sala Bruno F15", max_players: 4})
 
-      assert {:ok, :joined} = Games.join_room(Scope.for_player(p3), p2_room.id)
+      assert {:ok, :joined} = GameServer.join_room(p2_room.id, p3.id)
 
       p2_pid = GameServer.whereis(p2_room.id)
       task_supervisor = start_supervised!(Task.Supervisor)

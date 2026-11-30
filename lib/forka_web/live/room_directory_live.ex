@@ -3,6 +3,8 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   alias Forka.Games
   alias Forka.Games.RoomListItem
+  alias Forka.Games.RoomLobby
+  alias ForkaWeb.SeatComponents
 
   @impl true
   def mount(_params, _session, socket) do
@@ -18,11 +20,17 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> assign(:room_ids, MapSet.new())
       |> assign(:pending_events, [])
       |> stream(:rooms, [])
+      |> assign(:confirm_leave_seat?, false)
+      |> assign_current_seat()
 
     socket =
       if connected?(socket) do
         :ok = Games.subscribe_to_game_list()
-        start_async(socket, :load_rooms, fn -> Games.list_directory_rooms_page() end)
+
+        socket
+        |> subscribe_to_seat()
+        |> assign_current_seat()
+        |> start_async(:load_rooms, fn -> Games.list_directory_rooms_page() end)
       else
         socket
       end
@@ -84,6 +92,42 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_info({:game_list_updated, payload}, socket) do
     {:noreply, apply_room_event(payload, socket)}
   end
+
+  def handle_info(
+        {:room_lobby_updated, %{id: id} = payload},
+        %{assigns: %{seat: %RoomLobby{id: id}}} = socket
+      ) do
+    case Games.room_lobby_from_payload(socket.assigns.current_scope, payload) do
+      {:ok, %RoomLobby{participant?: true, status: status} = seat}
+      when status in [:lobby, :playing] ->
+        {:noreply,
+         socket
+         |> assign(:seat, seat)
+         |> update(:confirm_leave_seat?, &(&1 and status == :lobby))}
+
+      _other ->
+        {:noreply, socket |> assign(:seat, nil) |> assign(:confirm_leave_seat?, false)}
+    end
+  end
+
+  def handle_info({:room_lobby_updated, _payload}, socket), do: {:noreply, socket}
+
+  defp assign_current_seat(%{assigns: %{current_scope: nil}} = socket),
+    do: assign(socket, :seat, nil)
+
+  defp assign_current_seat(socket) do
+    case Games.current_seat(socket.assigns.current_scope) do
+      {:ok, seat} -> assign(socket, :seat, seat)
+      {:error, _reason} -> assign(socket, :seat, nil)
+    end
+  end
+
+  defp subscribe_to_seat(%{assigns: %{seat: %RoomLobby{id: id}, current_scope: scope}} = socket) do
+    _ = Games.subscribe_to_room_lobby(scope, id)
+    socket
+  end
+
+  defp subscribe_to_seat(socket), do: socket
 
   defp apply_room_event(payload, socket) do
     item = Games.room_list_item_from_event(payload)
@@ -207,6 +251,51 @@ defmodule ForkaWeb.RoomDirectoryLive do
     {:noreply, put_flash(socket, :error, "Sala não encontrada.")}
   end
 
+  def handle_event(
+        "ask_leave_seat",
+        _params,
+        %{assigns: %{seat: %RoomLobby{status: :lobby}}} = socket
+      ),
+      do: {:noreply, assign(socket, :confirm_leave_seat?, true)}
+
+  def handle_event("ask_leave_seat", _params, socket), do: {:noreply, socket}
+
+  def handle_event("cancel_leave_seat", _params, socket),
+    do: {:noreply, assign(socket, :confirm_leave_seat?, false)}
+
+  def handle_event(
+        "confirm_leave_seat",
+        params,
+        %{
+          assigns: %{
+            seat: %RoomLobby{id: seat_id, status: :lobby},
+            confirm_leave_seat?: true
+          }
+        } = socket
+      ) do
+    case Games.leave_game(
+           socket.assigns.current_scope,
+           seat_id,
+           SeatComponents.leave_opts(params)
+         ) do
+      :ok ->
+        {:noreply,
+         socket
+         |> assign(:seat, nil)
+         |> assign(:confirm_leave_seat?, false)
+         |> put_flash(:info, gettext("You left the room."))}
+
+      {:error, {:confirmation_required, %RoomLobby{} = seat}} ->
+        {:noreply, assign(socket, :seat, seat)}
+
+      {:error, _reason} ->
+        {:noreply, socket |> assign_current_seat() |> assign(:confirm_leave_seat?, false)}
+    end
+  end
+
+  def handle_event("confirm_leave_seat", _params, socket),
+    do: {:noreply, assign(socket, :confirm_leave_seat?, false)}
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -253,6 +342,17 @@ defmodule ForkaWeb.RoomDirectoryLive do
           <% end %>
         </div>
       </div>
+
+      <.seat_card :if={@seat} seat={@seat} />
+      <.seat_leave_modal
+        :if={@seat && @confirm_leave_seat?}
+        id="seat-leave-confirm"
+        seat={@seat}
+        viewer_id={@current_scope.player.id}
+        confirm_event="confirm_leave_seat"
+        cancel_event="cancel_leave_seat"
+        confirm_label={gettext("Leave the room")}
+      />
 
       <%= cond do %>
         <% @loading? -> %>

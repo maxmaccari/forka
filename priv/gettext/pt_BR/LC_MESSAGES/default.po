@@ -103,3 +103,45 @@ msgstr "Esta sala foi arquivada."
 
 msgid "Room not found."
 msgstr "Sala não encontrada."
+
+msgid "You are already in a room. Leave it before creating another."
+msgstr "Você já está em uma sala. Saia dela antes de criar outra."
+
+msgid "Your room"
+msgstr "Sua sala"
+
+msgid "%{count}/%{max} players"
+msgstr "%{count}/%{max} jogadores"
+
+msgid "Back to the match"
+msgstr "Voltar para a partida"
+
+msgid "Back to the room"
+msgstr "Voltar para a sala"
+
+msgid "Leave the room"
+msgstr "Sair da sala"
+
+msgid "Leave the room?"
+msgstr "Sair da sala?"
+
+msgid "You will leave"
+msgstr "Você sairá de"
+
+msgid "Ownership passes to"
+msgstr "A posse passa para"
+
+msgid "You are the last person in the room. When you leave, it will be archived."
+msgstr "Você é a última pessoa na sala. Ao sair, ela será arquivada."
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Leaving..."
+msgstr "Saindo..."
+
+msgid "You can come back through the invite link."
+msgstr "Você pode voltar pelo link de convite."
+
+msgid "You left the room."
+msgstr "Você saiu da sala."

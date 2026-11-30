@@ -1,0 +1,138 @@
+defmodule ForkaWeb.SeatComponents do
+  @moduledoc """
+  Components for the room a player is seated in: the "Sua sala" card on the room list
+  and the leave confirmation dialog.
+
+  Maps `Forka.Games.RoomLobby` to Forka UI primitives and semantic tokens.
+  """
+  use Phoenix.Component
+  use Gettext, backend: ForkaWeb.Gettext
+  use ForkaWeb, :verified_routes
+
+  import ForkaWeb.CoreComponents
+
+  alias Forka.Games.RoomLobby
+  alias ForkaWeb.RoomComponents
+  alias Phoenix.LiveView.JS
+
+  @doc "Renders the pinned card for the room the viewer is seated in."
+  attr :seat, RoomLobby, required: true
+
+  def seat_card(assigns) do
+    ~H"""
+    <section id="seat-card" aria-labelledby="seat-card-heading" class="flex min-w-0 flex-col gap-2">
+      <p
+        id="seat-card-heading"
+        class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle"
+      >
+        {gettext("Your room")}
+      </p>
+      <.card id="seat-card-room" padding="responsive" layout="inline_header" bordered>
+        <:title>{@seat.name}</:title>
+        <:badge>
+          <.badge tone={RoomComponents.room_status_tone(@seat.status)}>
+            {RoomComponents.room_status_label(@seat.status)}
+          </.badge>
+        </:badge>
+        <p id="seat-card-occupancy" class="text-sm text-ink-subtle tabular-nums">
+          {gettext("%{count}/%{max} players", count: @seat.player_count, max: @seat.max_players)}
+        </p>
+        <:actions>
+          <%= if @seat.status == :playing do %>
+            <.button id="seat-card-return" navigate={~p"/rooms/#{@seat.id}/match"}>
+              {gettext("Back to the match")}
+            </.button>
+          <% else %>
+            <.button
+              id="seat-card-leave"
+              type="button"
+              variant="danger-link"
+              phx-click="ask_leave_seat"
+            >
+              {gettext("Leave the room")}
+            </.button>
+            <.button id="seat-card-return" navigate={~p"/rooms/#{@seat.id}"}>
+              {gettext("Back to the room")}
+            </.button>
+          <% end %>
+        </:actions>
+      </.card>
+    </section>
+    """
+  end
+
+  @doc """
+  Renders the confirmation dialog for leaving the seated room. Cancel comes first so it
+  takes focus, and the solid `danger` button appears only here.
+  """
+  attr :id, :string, required: true
+  attr :seat, RoomLobby, required: true
+  attr :viewer_id, :string, required: true
+  attr :confirm_event, :string, required: true
+  attr :cancel_event, :string, required: true
+  attr :confirm_label, :string, required: true
+
+  def seat_leave_modal(assigns) do
+    assigns = assign(assigns, :next_owner, RoomLobby.next_owner(assigns.seat, assigns.viewer_id))
+
+    ~H"""
+    <.modal id={@id} show role="alertdialog" on_cancel={JS.push(@cancel_event)}>
+      <:title>{gettext("Leave the room?")}</:title>
+      <:description>
+        {gettext("You will leave")} <strong class="wrap-anywhere text-ink">{@seat.name}</strong>.
+        <span :if={@next_owner} id={"#{@id}-handoff"} class="mt-1 block">
+          {gettext("Ownership passes to")} <strong class="wrap-anywhere text-ink">{@next_owner.username}</strong>.
+        </span>
+        <span
+          :if={@seat.is_owner? and is_nil(@next_owner)}
+          id={"#{@id}-archive"}
+          class="mt-1 block"
+        >
+          {gettext("You are the last person in the room. When you leave, it will be archived.")}
+        </span>
+      </:description>
+      <p
+        :if={not (@seat.is_owner? and is_nil(@next_owner))}
+        id={"#{@id}-return-hint"}
+        class="text-sm text-ink-muted"
+      >
+        {gettext("You can come back through the invite link.")}
+      </p>
+      <:actions>
+        <.button id={"#{@id}-cancel"} type="button" variant="secondary" phx-click={@cancel_event}>
+          {gettext("Cancel")}
+        </.button>
+        <.button
+          id={"#{@id}-confirm"}
+          type="button"
+          variant="danger"
+          phx-click={@confirm_event}
+          phx-value-consequence={consequence(@seat, @next_owner)}
+          phx-value-target_id={@next_owner && @next_owner.id}
+          phx-disable-with={gettext("Leaving...")}
+        >
+          {@confirm_label}
+        </.button>
+      </:actions>
+    </.modal>
+    """
+  end
+
+  defp consequence(%RoomLobby{is_owner?: true}, nil), do: "archive"
+  defp consequence(%RoomLobby{is_owner?: true}, _next_owner), do: "handoff"
+  defp consequence(_seat, _next_owner), do: "member"
+
+  @doc "Turns the confirm button's `phx-value-*` params into `Forka.Games.leave_game/3` options."
+  @spec leave_opts(map()) :: keyword()
+  def leave_opts(%{"consequence" => "archive"}), do: [confirm: :archive]
+
+  def leave_opts(%{"consequence" => "handoff", "target_id" => target_id})
+      when is_binary(target_id) do
+    case Ecto.UUID.cast(target_id) do
+      {:ok, valid_id} -> [confirm: {:handoff, valid_id}]
+      :error -> [confirm: false]
+    end
+  end
+
+  def leave_opts(_params), do: [confirm: false]
+end

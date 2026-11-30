@@ -121,7 +121,9 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             pending_events: [],
             rooms_count: 0,
             room_order: [],
-            room_ids: MapSet.new()
+            room_ids: MapSet.new(),
+            seat: nil,
+            confirm_leave_seat?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -172,7 +174,9 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             pending_events: [],
             rooms_count: limit,
             room_order: [],
-            room_ids: MapSet.new()
+            room_ids: MapSet.new(),
+            seat: nil,
+            confirm_leave_seat?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -275,7 +279,9 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             pending_events: [],
             rooms_count: 0,
             room_order: [],
-            room_ids: MapSet.new()
+            room_ids: MapSet.new(),
+            seat: nil,
+            confirm_leave_seat?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
