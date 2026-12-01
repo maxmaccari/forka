@@ -176,22 +176,24 @@ defmodule ForkaWeb.MatchLive do
     ~H"""
     <header
       data-match-header
-      class="sticky top-0 z-30 flex min-h-14 w-full items-center gap-2 border-b border-line bg-surface px-3 py-2 sm:px-4 lg:min-h-16 lg:gap-4 lg:px-6"
+      class="sticky top-0 z-30 flex min-h-14 w-full flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-surface px-3 py-2 sm:px-4 md:flex-nowrap lg:min-h-16 lg:gap-x-4 lg:px-6"
     >
-      <.icon_button
-        id="match-back-to-rooms"
-        icon="hero-arrow-left"
-        aria_label={gettext("Back to rooms")}
-        navigate={~p"/"}
-        class="lg:hidden"
-      />
-      <.link
-        id="match-logo-link"
-        navigate={~p"/"}
-        class="hidden shrink-0 items-center rounded-md py-1 lg:inline-flex"
-      >
-        <Layouts.forka_logo />
-      </.link>
+      <div class="flex shrink-0 items-center">
+        <.icon_button
+          id="match-back-to-rooms"
+          icon="hero-arrow-left"
+          aria_label={gettext("Back to rooms")}
+          navigate={~p"/"}
+          class="lg:hidden"
+        />
+        <.link
+          id="match-logo-link"
+          navigate={~p"/"}
+          class="hidden shrink-0 items-center rounded-md py-1 lg:inline-flex"
+        >
+          <Layouts.forka_logo />
+        </.link>
+      </div>
 
       <div class="min-w-0 flex-1">
         <p
@@ -218,14 +220,21 @@ defmodule ForkaWeb.MatchLive do
         </span>
       </div>
 
-      <div class="flex shrink-0 items-center gap-2">
-        <span :if={@match.current_word_category} id="match-word-category">
-          <.badge tone="accent">{@match.current_word_category}</.badge>
-        </span>
+      <div class="flex shrink-0 items-center gap-2 md:order-last">
         <Layouts.theme_toggle />
         <div :if={@current_player} class="hidden lg:block">
           <Layouts.player_account_menu current_player={@current_player} />
         </div>
+      </div>
+
+      <div
+        :if={@match.current_word_category}
+        id="match-word-category"
+        class="flex w-full min-w-0 md:w-auto md:max-w-xs md:shrink-0"
+      >
+        <.badge tone="accent" class="max-w-full [&>span]:min-w-0 [&>span]:truncate">
+          {@match.current_word_category}
+        </.badge>
       </div>
     </header>
     """

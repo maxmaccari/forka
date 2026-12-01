@@ -307,6 +307,136 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
     )
   end
 
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "MAX-27: long category fits header at 320px", %{conn: conn} do
+    assert_long_category_header(conn, 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "MAX-27: long category fits header at 375px", %{conn: conn} do
+    assert_long_category_header(conn, 375)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1110, height: 800}]
+  test "MAX-27: 18-letter word fits one row at 1110px", %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Ciência", language: "pt")
+
+    for text <- ~w(desenvolvimentista vento nuvem trovão),
+        do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: ["desenvolvimentista"])
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-word-tiles[data-word-count='1']")
+    |> evaluate(
+      """
+      () => {
+        const tilesRoot = document.querySelector('#match-word-tiles');
+        const tiles = Array.from(tilesRoot.querySelectorAll('[data-word-group] span'));
+        const marks = Array.from(tilesRoot.querySelectorAll('[data-word-continuation]'));
+        const rowTops = new Set(tiles.map((t) => Math.round(t.getBoundingClientRect().top)));
+        return {
+          tilesWidth: tilesRoot.clientWidth,
+          rowCount: rowTops.size,
+          visibleMarks: marks.filter((el) => getComputedStyle(el).display !== 'none').length
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["tilesWidth"] >= 732 and m["tilesWidth"] < 768,
+               "expected container between 732px and 768px: #{inspect(m)}"
+
+        assert m["rowCount"] == 1,
+               "expected 18-letter word on 1 row at #{m["tilesWidth"]}px: #{inspect(m)}"
+
+        assert m["visibleMarks"] == 0, "expected 0 continuation marks: #{inspect(m)}"
+      end
+    )
+  end
+
+  defp assert_long_category_header(conn, width) do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+
+    cat =
+      insert(:category,
+        name: "Ciências da Computação e Engenharia de Software",
+        language: "pt"
+      )
+
+    for text <- ~w(algoritmo vento nuvem trovão),
+        do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Supercalifragilisticexpialidocious",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: ["algoritmo"])
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
+    |> evaluate(
+      """
+      () => {
+        const doc = document.documentElement;
+        const header = document.querySelector('header[data-match-header]');
+        const title = document.querySelector('#match-room-name');
+        const progress = document.querySelector('#match-word-progress');
+        const category = document.querySelector('#match-word-category');
+        const toggle = document.querySelector('[data-theme-toggle]');
+        const rect = (el) => {
+          const r = el.getBoundingClientRect();
+          return {left: r.left, right: r.right, width: r.width, height: r.height};
+        };
+        return {
+          innerWidth: window.innerWidth,
+          docScrollWidth: doc.scrollWidth,
+          headerHeight: Math.round(header.getBoundingClientRect().height),
+          title: rect(title),
+          progress: rect(progress),
+          category: rect(category),
+          toggle: rect(toggle)
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+        assert m["docScrollWidth"] <= width, "horizontal overflow at #{width}px: #{inspect(m)}"
+        assert m["headerHeight"] <= 140, "header too tall at #{width}px: #{inspect(m)}"
+
+        for key <- ~w(title progress category toggle) do
+          box = m[key]
+          assert box["width"] > 0 and box["height"] > 0, "#{key} collapsed: #{inspect(m)}"
+          assert box["left"] >= 0 and box["right"] <= width, "#{key} out of bounds: #{inspect(m)}"
+        end
+      end
+    )
+  end
+
   defp assert_wrapped_single_word(conn, word_text, width) do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
