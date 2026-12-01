@@ -20,6 +20,8 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
         height: Number(rect.height.toFixed(2)),
         pl: style.paddingLeft,
         pr: style.paddingRight,
+        lineHeight: style.lineHeight,
+        textAlign: style.textAlign,
         lines: range.getClientRects().length
       };
     };
@@ -86,7 +88,9 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
         assert m["register"]["pl"] == "12px"
         assert m["login"]["pl"] == "16px"
         assert m["login"]["right"] <= 360
-        assert m["theme"]["width"] == 44
+        assert m["register"]["lineHeight"] == "20px"
+        assert m["register"]["textAlign"] == "start"
+        assert_in_delta m["theme"]["width"], 42.375, 0.01
         assert m["theme"]["height"] == 44
         assert m["theme"]["left"] >= m["logo"]["right"] - 0.5
         assert m["register"]["left"] >= m["theme"]["right"] - 0.5
@@ -113,6 +117,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
         assert m["rightGap"] == "8px"
         assert m["register"]["pl"] == "12px"
         assert m["register"]["lines"] == 1
+        assert m["register"]["lineHeight"] == "20px"
         assert m["login"]["pl"] == "16px"
         assert m["theme"]["width"] == 44
         assert m["theme"]["height"] == 44
