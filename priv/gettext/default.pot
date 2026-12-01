@@ -154,7 +154,7 @@ msgstr ""
 msgid "Word"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:214
+#: lib/forka_web/live/match_live.ex:216
 #, elixir-autogen, elixir-format
 msgid "Word %{current} of %{total}"
 msgstr ""
@@ -309,7 +309,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:184
+#: lib/forka_web/live/match_live.ex:185
 #, elixir-autogen, elixir-format
 msgid "Back to rooms"
 msgstr ""
