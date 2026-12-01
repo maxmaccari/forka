@@ -157,3 +157,24 @@ msgstr "Sua partida está em andamento. Você pode entrar em outra sala quando e
 
 msgid "To join this room, leave yours first."
 msgstr "Para entrar nesta sala, saia da sua primeiro."
+
+msgid "%{points} pts"
+msgstr "%{points} pts"
+
+msgid "Out"
+msgstr "Fora"
+
+msgid "You"
+msgstr "Você"
+
+msgid "Turn"
+msgstr "Vez"
+
+msgid "Match finished"
+msgstr "Partida finalizada"
+
+msgid "Match ended"
+msgstr "Partida encerrada"
+
+msgid "Match"
+msgstr "Partida"
