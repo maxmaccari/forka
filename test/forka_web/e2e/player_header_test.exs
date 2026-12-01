@@ -90,7 +90,9 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
         assert m["login"]["right"] <= 360
         assert m["register"]["lineHeight"] == "20px"
         assert m["register"]["textAlign"] == "start"
-        assert_in_delta m["theme"]["width"], 42.375, 0.01
+        # Squeezed below 44px, as before MAX-59. Text metrics move it by platform
+        # (42.375 on macOS, 42.48 on Linux).
+        assert_in_delta m["theme"]["width"], 42.375, 0.5
         assert m["theme"]["height"] == 44
         assert m["theme"]["left"] >= m["logo"]["right"] - 0.5
         assert m["register"]["left"] >= m["theme"]["right"] - 0.5
