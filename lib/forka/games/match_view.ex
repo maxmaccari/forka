@@ -11,7 +11,13 @@ defmodule Forka.Games.MatchView do
   alias Forka.Players.Player, as: AuthPlayer
   alias Forka.Scope
 
-  @type player_entry :: %{id: Ecto.UUID.t(), username: String.t()}
+  @type player_entry :: %{
+          id: Ecto.UUID.t(),
+          username: String.t(),
+          score: non_neg_integer(),
+          lives: non_neg_integer(),
+          status: :alive | :dead
+        }
 
   @type t :: %__MODULE__{
           id: Ecto.UUID.t(),
@@ -28,7 +34,9 @@ defmodule Forka.Games.MatchView do
           current_word_letter_count: non_neg_integer(),
           current_player_id: Ecto.UUID.t() | nil,
           current_player_username: String.t() | nil,
-          your_turn?: boolean()
+          your_turn?: boolean(),
+          viewer_lives: non_neg_integer() | nil,
+          viewer_status: :alive | :dead | nil
         }
 
   defstruct [
@@ -46,7 +54,9 @@ defmodule Forka.Games.MatchView do
     :current_word_letter_count,
     :current_player_id,
     :current_player_username,
-    :your_turn?
+    :your_turn?,
+    :viewer_lives,
+    :viewer_status
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -58,12 +68,36 @@ defmodule Forka.Games.MatchView do
         category_names
       )
       when is_list(category_names) do
+    viewer =
+      summary.players
+      |> players_from_map()
+      |> Enum.find(&(&1.id == viewer_id))
+
+    summary_payload(game_id, summary, category_names, summary.total_words || 0)
+    |> build_view(viewer_id, viewer)
+  end
+
+  @doc "Builds a match-safe PubSub payload from a `%GameState{}`. Never carries unguessed word text or hints."
+  @spec payload(GameState.t(), [String.t()]) :: map()
+  def payload(%GameState{} = state, category_names) when is_list(category_names) do
+    summary = GameSummary.from_game_state(state)
+    summary_payload(state.id, summary, category_names, summary.total_words)
+  end
+
+  @doc "Projects a `%MatchView{}` from a `:match_updated` PubSub payload for a seated viewer scope."
+  @spec from_payload(Scope.t(), map()) :: {:ok, t()} | {:error, :not_a_participant}
+  def from_payload(%Scope{player: %AuthPlayer{id: viewer_id}}, payload) when is_map(payload) do
+    case Enum.find(payload.players, &(&1.id == viewer_id)) do
+      nil -> {:error, :not_a_participant}
+      viewer -> {:ok, build_view(payload, viewer_id, viewer)}
+    end
+  end
+
+  defp summary_payload(game_id, summary, category_names, total_words) do
     players = players_from_map(summary.players)
-    total_words = summary.total_words || 0
-    current_id = summary.current_player_id
     word_summary = summary.current_word_summary
 
-    %__MODULE__{
+    %{
       id: game_id,
       name: summary.name,
       status: summary.game_status,
@@ -76,17 +110,47 @@ defmodule Forka.Games.MatchView do
       current_word_letters: summary.current_word_letters || [],
       current_word_category: word_summary && word_summary.category,
       current_word_letter_count: (word_summary && word_summary.letters) || 0,
+      current_player_id: summary.current_player_id
+    }
+  end
+
+  defp build_view(payload, viewer_id, viewer) do
+    current_id = payload.current_player_id
+
+    %__MODULE__{
+      id: payload.id,
+      name: payload.name,
+      status: payload.status,
+      max_players: payload.max_players,
+      player_count: payload.player_count,
+      players: payload.players,
+      category_names: payload.category_names,
+      total_words: payload.total_words,
+      word_number: payload.word_number,
+      current_word_letters: payload.current_word_letters,
+      current_word_category: payload.current_word_category,
+      current_word_letter_count: payload.current_word_letter_count,
       current_player_id: current_id,
-      current_player_username: find_username(players, current_id),
+      current_player_username: find_username(payload.players, current_id),
       your_turn?:
-        summary.game_status == :playing and not is_nil(current_id) and current_id == viewer_id
+        payload.status == :playing and not is_nil(current_id) and current_id == viewer_id,
+      viewer_lives: viewer && viewer.lives,
+      viewer_status: viewer && viewer.status
     }
   end
 
   defp players_from_map(players_map) do
     players_map
     |> Enum.sort_by(fn {pos, _gp} -> pos end)
-    |> Enum.map(fn {_pos, gp} -> %{id: gp.player.id, username: gp.player.username} end)
+    |> Enum.map(fn {_pos, gp} ->
+      %{
+        id: gp.player.id,
+        username: gp.player.username,
+        score: gp.score || 0,
+        lives: gp.lives || 0,
+        status: gp.status || :alive
+      }
+    end)
   end
 
   defp compute_word_number(:playing, total, remaining)

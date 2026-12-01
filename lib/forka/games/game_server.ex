@@ -18,6 +18,7 @@ defmodule Forka.Games.GameServer do
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameListNotifier
   alias Forka.Games.GameSummary
+  alias Forka.Games.MatchView
   alias Forka.Games.Repository
   alias Forka.Games.RoomLobby
   alias Forka.Games.RoomSettings
@@ -251,6 +252,11 @@ defmodule Forka.Games.GameServer do
   @doc false
   def subscribe_lobby(game_id) when is_binary(game_id) do
     PubSub.subscribe(Forka.PubSub, lobby_topic(game_id))
+  end
+
+  @doc false
+  def subscribe_match(game_id) when is_binary(game_id) do
+    PubSub.subscribe(Forka.PubSub, match_topic(game_id))
   end
 
   @doc false
@@ -530,24 +536,29 @@ defmodule Forka.Games.GameServer do
 
   defp topic(game_id), do: "#{@pubsub_topic_prefix}:#{game_id}"
   defp lobby_topic(game_id), do: "room_lobby:#{game_id}"
+  defp match_topic(game_id), do: "match:#{game_id}"
 
   defp broadcast!(%GameState{id: game_id} = game_state) do
     game_summary = Core.to_game_summary(game_state)
     PubSub.broadcast!(Forka.PubSub, topic(game_id), {@message_tagger, game_summary})
   end
 
-  defp broadcast_lobby!(%GameState{id: game_id} = game_state) do
-    payload = build_lobby_payload(game_state)
+  defp broadcast_lobby!(%GameState{id: game_id} = game_state, category_names) do
+    payload = build_lobby_payload(game_state, category_names)
     PubSub.broadcast!(Forka.PubSub, lobby_topic(game_id), {:room_lobby_updated, payload})
   end
 
-  defp build_lobby_payload(%GameState{} = game_state) do
-    word_options = WordOptions.normalize(game_state.word_options)
+  defp broadcast_match!(%GameState{id: game_id} = game_state, category_names) do
+    payload = MatchView.payload(game_state, category_names)
+    PubSub.broadcast!(Forka.PubSub, match_topic(game_id), {:match_updated, payload})
+  end
 
-    category_names =
-      word_options.category_ids
-      |> Words.list_categories_by_ids()
-      |> Enum.map(& &1.name)
+  defp build_lobby_payload(%GameState{} = game_state) do
+    build_lobby_payload(game_state, resolve_category_names(game_state))
+  end
+
+  defp build_lobby_payload(%GameState{} = game_state, category_names) do
+    word_options = WordOptions.normalize(game_state.word_options)
 
     available_words =
       if game_state.status == :lobby do
@@ -557,6 +568,14 @@ defmodule Forka.Games.GameServer do
       end
 
     RoomLobby.payload(game_state, category_names, available_words)
+  end
+
+  defp resolve_category_names(%GameState{word_options: word_options}) do
+    word_options
+    |> WordOptions.normalize()
+    |> Map.fetch!(:category_ids)
+    |> Words.list_categories_by_ids()
+    |> Enum.map(& &1.name)
   end
 
   defp validate_room_settings(game, settings) do
@@ -597,8 +616,14 @@ defmodule Forka.Games.GameServer do
   end
 
   defp publish_state!(previous, saved) do
+    category_names = resolve_category_names(saved)
     broadcast!(saved)
-    broadcast_lobby!(saved)
+    broadcast_lobby!(saved, category_names)
+
+    if saved.status != :lobby or previous.status != :lobby do
+      broadcast_match!(saved, category_names)
+    end
+
     :ok = GameListNotifier.broadcast_update_if_changed(previous, saved)
   end
 

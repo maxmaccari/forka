@@ -297,6 +297,79 @@ defmodule ForkaWeb.GameComponentsTest do
       tiles = LazyHTML.query(LazyHTML.from_fragment(html), "span.bg-success-300")
       assert Enum.count(tiles) == 5
     end
+
+    test "AC-03, AC-04 & AC-05: wrapped 18-letter single word renders inside one framed word group with a non-hyphen continuation mark between rows" do
+      single_18 = List.duplicate(:hidden, 18)
+      html = render_component(&word_tiles/1, %{id: "wt-18", letters: single_18, wrap: true})
+      doc = LazyHTML.from_fragment(html)
+
+      root = LazyHTML.query(doc, "#wt-18")
+      assert LazyHTML.attribute(root, "data-word-count") == ["1"]
+      assert hd(LazyHTML.attribute(root, "class")) =~ "@container"
+
+      outer = LazyHTML.query(doc, "#wt-18 > div[aria-hidden=true]")
+      [outer_class] = LazyHTML.attribute(outer, "class")
+      assert outer_class =~ "gap-x-6"
+      assert outer_class =~ "gap-y-4"
+
+      groups = LazyHTML.query(doc, "#wt-18 [data-word-group]")
+      assert Enum.count(groups) == 1
+      [group_class] = LazyHTML.attribute(groups, "class")
+      assert group_class =~ "rounded-md"
+      assert group_class =~ "ring-1"
+      assert group_class =~ "ring-line"
+      assert group_class =~ "@3xl:flex-row"
+
+      rows = LazyHTML.query(doc, "#wt-18 [data-word-group] [data-word-row]")
+      assert Enum.count(rows) == 2
+      assert hd(LazyHTML.attribute(rows, "class")) =~ "flex-wrap"
+
+      # Non-hyphen continuation SVG appears between wrapped rows (leading row 2), never as a span or "-"
+      marks = LazyHTML.query(doc, "#wt-18 [data-word-group] svg[data-word-continuation]")
+      assert Enum.count(marks) == 1
+      assert LazyHTML.attribute(marks, "aria-hidden") == ["true"]
+      assert hd(LazyHTML.attribute(marks, "class")) =~ "@3xl:hidden"
+      refute hd(LazyHTML.attribute(marks, "class")) =~ "lg:hidden"
+      refute LazyHTML.text(groups) =~ "-"
+
+      # Only letter tiles are <span> elements inside div[aria-hidden=true] (keeps MAX-25 tileCount exact)
+      tiles = LazyHTML.query(doc, "#wt-18 div[aria-hidden=true] span")
+      assert Enum.count(tiles) == 18
+
+      # Two-word phrase ("computação quântica", 10 + 8) produces 2 separate framed groups with zero continuation marks
+      phrase = [
+        {:found, "c"},
+        {:found, "o"},
+        {:found, "m"},
+        {:found, "p"},
+        {:found, "u"},
+        {:found, "t"},
+        {:found, "a"},
+        {:found, "ç"},
+        {:found, "ã"},
+        {:found, "o"},
+        {:found, " "},
+        {:found, "q"},
+        {:found, "u"},
+        {:found, "â"},
+        {:found, "n"},
+        {:found, "t"},
+        {:found, "i"},
+        {:found, "c"},
+        {:found, "a"}
+      ]
+
+      phrase_doc =
+        LazyHTML.from_fragment(
+          render_component(&word_tiles/1, %{id: "wt-2w", letters: phrase, wrap: true})
+        )
+
+      assert LazyHTML.attribute(LazyHTML.query(phrase_doc, "#wt-2w"), "data-word-count") == ["2"]
+      assert Enum.count(LazyHTML.query(phrase_doc, "#wt-2w [data-word-group]")) == 2
+      assert Enum.empty?(LazyHTML.query(phrase_doc, "#wt-2w [data-word-continuation]"))
+      sr = LazyHTML.text(LazyHTML.query(phrase_doc, ".sr-only"))
+      assert sr =~ "Ç, Ã, O, espaço, Q, U, Â"
+    end
   end
 
   describe "letter_key/1" do
@@ -394,8 +467,8 @@ defmodule ForkaWeb.GameComponentsTest do
         max_players: 4,
         player_count: 2,
         players: [
-          %{id: "p2", username: "bruno"},
-          %{id: "p1", username: "lia"}
+          %{id: "p2", username: "bruno", score: 0, lives: 6, status: :alive},
+          %{id: "p1", username: "lia", score: 0, lives: 6, status: :alive}
         ],
         category_names: ["Clima"],
         total_words: 4,
@@ -405,7 +478,9 @@ defmodule ForkaWeb.GameComponentsTest do
         current_word_letter_count: 2,
         current_player_id: "p2",
         current_player_username: "bruno",
-        your_turn?: false
+        your_turn?: false,
+        viewer_lives: 6,
+        viewer_status: :alive
       }
 
       html = render_component(&turn_order_draw/1, %{match: match, viewer_id: "p1"})
@@ -446,6 +521,97 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert css =~
                ~r/@media \(prefers-reduced-motion: reduce\)[\s\S]*\.forka-draw-rise[\s\S]*animation:\s*none !important/
+    end
+  end
+
+  describe "player_card/1" do
+    test "AC-01: renders single responsive player item with avatar, name, score, ropes, and active turn marker" do
+      player = %{id: "p1", username: "bruno", score: 150, lives: 5, status: :alive}
+
+      html =
+        render_component(&player_card/1, %{
+          player: player,
+          position: 1,
+          is_current?: true,
+          is_viewer?: true,
+          playing?: true
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      item = LazyHTML.query(doc, "#match-player-p1")
+      assert Enum.count(item) == 1
+      assert LazyHTML.attribute(item, "data-turn-position") == ["1"]
+      assert LazyHTML.attribute(item, "aria-current") == ["true"]
+      assert hd(LazyHTML.attribute(item, "class")) =~ "ring-brand"
+      assert LazyHTML.text(item) =~ "bruno"
+      assert LazyHTML.text(item) =~ "150 pts"
+      assert LazyHTML.text(item) =~ "Na vez"
+      assert Enum.count(LazyHTML.query(doc, "#match-player-rope-sm-p1")) == 1
+      assert Enum.count(LazyHTML.query(doc, "#match-player-rope-md-p1")) == 1
+
+      # Eliminated player shows "Fora" badge and no intact rope
+      out_player = %{id: "p2", username: "lia", score: 40, lives: 0, status: :dead}
+
+      out_doc =
+        LazyHTML.from_fragment(
+          render_component(&player_card/1, %{
+            player: out_player,
+            position: 2,
+            is_current?: false,
+            is_viewer?: false,
+            playing?: true
+          })
+        )
+
+      out_item = LazyHTML.query(out_doc, "#match-player-p2")
+      assert LazyHTML.attribute(out_item, "aria-current") == ["false"]
+      assert LazyHTML.text(out_item) =~ "40 pts"
+      assert LazyHTML.text(out_item) =~ "Fora"
+      assert Enum.empty?(LazyHTML.query(out_doc, "#match-player-rope-sm-p2"))
+    end
+  end
+
+  describe "turn_banner/1" do
+    test "AC-01: renders h1 turn heading for viewer turn and avatar plus waiting dots for another player's turn" do
+      base = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :playing,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "bruno", score: 0, lives: 6, status: :alive},
+          %{id: "p2", username: "lia", score: 0, lives: 6, status: :alive}
+        ],
+        category_names: ["Clima"],
+        total_words: 4,
+        word_number: 1,
+        current_word_letters: [:hidden],
+        current_word_category: "Clima",
+        current_word_letter_count: 1,
+        current_player_id: "p1",
+        current_player_username: "bruno",
+        your_turn?: true,
+        viewer_lives: 6,
+        viewer_status: :alive
+      }
+
+      my_doc = LazyHTML.from_fragment(render_component(&turn_banner/1, %{match: base}))
+      assert LazyHTML.text(LazyHTML.query(my_doc, "h1#match-turn-heading")) =~ "Sua vez, bruno!"
+
+      assert LazyHTML.attribute(LazyHTML.query(my_doc, "h1#match-turn-heading"), "aria-live") == [
+               "polite"
+             ]
+
+      assert Enum.empty?(LazyHTML.query(my_doc, ".forka-dots"))
+
+      other_doc =
+        LazyHTML.from_fragment(
+          render_component(&turn_banner/1, %{match: %{base | your_turn?: false}})
+        )
+
+      assert LazyHTML.text(LazyHTML.query(other_doc, "h1#match-turn-heading")) =~ "Vez de bruno"
+      assert Enum.count(LazyHTML.query(other_doc, ".forka-dots")) == 1
     end
   end
 end

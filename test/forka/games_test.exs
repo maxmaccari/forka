@@ -3028,8 +3028,8 @@ defmodule Forka.GamesTest do
       assert {:ok, guest_view} = Games.get_match_view(Scope.for_player(guest), game.id)
 
       assert owner_view.players == [
-               %{id: guest.id, username: "bruno"},
-               %{id: owner.id, username: "lia"}
+               %{id: guest.id, username: "bruno", score: 0, lives: 6, status: :alive},
+               %{id: owner.id, username: "lia", score: 0, lives: 6, status: :alive}
              ]
 
       assert guest_view.players == owner_view.players
@@ -3057,6 +3057,72 @@ defmodule Forka.GamesTest do
       {:ok, archived} = Games.create_game(owner.id, %{name: "Arquivada", max_players: 4})
       :ok = Games.archive_game(Scope.for_player(owner), archived.id)
       assert {:error, :game_archived} = Games.get_match_view(Scope.for_player(owner), archived.id)
+    end
+  end
+
+  describe "subscribe_to_match/2 and match_view_from_payload/2" do
+    test "AC-01 & AC-02: enforces participant scope and broadcasts masked match payload on guess without answer" do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      outsider = insert(:player, username: "caio")
+      cat = insert(:category, name: "Corpo", language: "pt")
+
+      for text <- ~w(coração vento nuvem trovão),
+          do: insert(:word, text: text, category: cat, hint: "Bate no peito")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Noite de palavras",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      assert {:error, :game_not_started} =
+               Games.subscribe_to_match(Scope.for_player(owner), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["coração", "vento", "nuvem", "trovão"]
+      )
+
+      assert :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      assert {:error, :unauthorized} = Games.subscribe_to_match(nil, game.id)
+
+      assert {:error, :not_a_participant} =
+               Games.subscribe_to_match(Scope.for_player(outsider), game.id)
+
+      assert {:error, :not_found} =
+               Games.subscribe_to_match(Scope.for_player(owner), "not-a-uuid")
+
+      assert :ok = Games.subscribe_to_match(Scope.for_player(owner), game.id)
+
+      assert :ok = Games.guess(Scope.for_player(guest), game.id, "c")
+
+      assert_receive {:match_updated, payload}
+      refute inspect(payload) =~ "coração"
+      refute inspect(payload) =~ "ração"
+      refute inspect(payload) =~ "Bate no peito"
+
+      assert {:ok, owner_view} = Games.match_view_from_payload(Scope.for_player(owner), payload)
+
+      assert owner_view.current_word_letters == [
+               {:found, "c"},
+               :hidden,
+               :hidden,
+               :hidden,
+               {:found, "ç"},
+               :hidden,
+               :hidden
+             ]
+
+      assert Enum.find(owner_view.players, &(&1.id == guest.id)).score == 20
+      assert {:error, :unauthorized} = Games.match_view_from_payload(nil, payload)
+
+      assert {:error, :not_a_participant} =
+               Games.match_view_from_payload(Scope.for_player(outsider), payload)
     end
   end
 
