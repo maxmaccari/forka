@@ -317,6 +317,16 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
     assert_long_category_header(conn, 375)
   end
 
+  @tag browser_context_opts: [viewport: %{width: 1024, height: 800}]
+  test "MAX-27: on-turn card full name at 1024px", %{conn: conn} do
+    assert_desktop_on_turn_card_names(conn, 1024)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "MAX-27: on-turn card full name at 1280px", %{conn: conn} do
+    assert_desktop_on_turn_card_names(conn, 1280)
+  end
+
   @tag browser_context_opts: [viewport: %{width: 1110, height: 800}]
   test "MAX-27: 18-letter word fits one row at 1110px", %{conn: conn} do
     owner = insert(:player, username: "lia")
@@ -433,6 +443,102 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
           assert box["width"] > 0 and box["height"] > 0, "#{key} collapsed: #{inspect(m)}"
           assert box["left"] >= 0 and box["right"] <= width, "#{key} out of bounds: #{inspect(m)}"
         end
+      end
+    )
+  end
+
+  defp assert_desktop_on_turn_card_names(conn, width) do
+    owner = insert(:player, username: "beatrizlima")
+    guest = insert(:player, username: "alexandrino")
+    cat = insert(:category, name: "Ciência", language: "pt")
+
+    for text <- ~w(paralelepipedo maravilhosas vento nuvem),
+        do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+    fix_match_draw(
+      player_order: [guest.id, owner.id],
+      word_order: ~w(paralelepipedo maravilhosas vento nuvem)
+    )
+
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    session =
+      conn
+      |> log_in(guest)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-player-#{guest.id}[aria-current='true']")
+
+    # Own player reaches 100 pts while still on turn
+    for letter <- ~w(e p a l), do: :ok = Games.guess(Scope.for_player(guest), game.id, letter)
+
+    session =
+      session
+      |> assert_has("#match-player-score-#{guest.id}", text: "100 pts")
+      |> assert_card_name_not_truncated(guest.id, "alexandrino", true, "100 pts", width)
+
+    # Miss passes turn; other player closes word 1 and reaches 180 pts on turn
+    :ok = Games.guess(Scope.for_player(guest), game.id, "z")
+    for letter <- ~w(r i d o), do: :ok = Games.guess(Scope.for_player(owner), game.id, letter)
+
+    session
+    |> assert_has("#match-player-#{owner.id}[aria-current='true']")
+    |> assert_has("#match-player-score-#{owner.id}", text: "180 pts")
+    |> assert_card_name_not_truncated(owner.id, "beatrizlima", false, "180 pts", width)
+  end
+
+  defp assert_card_name_not_truncated(
+         session,
+         player_id,
+         username,
+         viewer?,
+         expected_score,
+         width
+       ) do
+    evaluate(
+      session,
+      """
+      () => {
+        const playerId = #{inspect(player_id)};
+        const username = #{inspect(username)};
+        const card = document.querySelector(`#match-player-${playerId}`);
+        const nameEl = Array.from(card.querySelectorAll('span')).find((el) =>
+          el.textContent.trim().startsWith(username)
+        );
+        const scoreEl = document.querySelector(`#match-player-score-${playerId}`);
+        const cardRect = card.getBoundingClientRect();
+        const nameRect = nameEl.getBoundingClientRect();
+        return {
+          cardText: card.textContent.replace(/\\s+/g, ' ').trim(),
+          nameText: nameEl.textContent.replace(/\\s+/g, ' ').trim(),
+          scoreText: scoreEl.textContent.trim(),
+          nameScrollWidth: nameEl.scrollWidth,
+          nameClientWidth: nameEl.clientWidth,
+          nameOverflowX: nameRect.right > cardRect.right + 0.5,
+          docScrollWidth: document.documentElement.scrollWidth
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["docScrollWidth"] <= width
+        assert m["nameText"] =~ username
+        if viewer?, do: assert(m["nameText"] =~ "· você")
+        assert m["cardText"] =~ "Na vez"
+        assert m["scoreText"] == expected_score
+        refute m["nameOverflowX"], "name overflows card at #{width}px: #{inspect(m)}"
+
+        assert m["nameScrollWidth"] <= m["nameClientWidth"],
+               "name truncated at #{width}px: #{inspect(m)}"
       end
     )
   end

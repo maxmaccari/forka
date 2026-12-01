@@ -692,25 +692,26 @@ defmodule ForkaWeb.GameComponents do
       >
         {if(@is_viewer?, do: gettext("You"), else: gettext("Turn"))}
       </span>
-      <div class="flex w-full flex-col items-center gap-1 lg:flex-row lg:items-center lg:gap-3">
+      <div class="flex w-full flex-col items-center gap-1 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-3 lg:gap-y-1">
         <.avatar
           name={@player.username}
           player_index={@position}
           size="sm"
           eliminated={@player.status == :dead}
         />
-        <span class="max-w-full truncate text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:text-base">
+        <span class="max-w-full max-lg:truncate text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:wrap-break-word lg:text-base">
           {@player.username}<span
             :if={@is_viewer?}
             class="hidden font-normal text-ink-subtle lg:inline"
           > · {gettext("you")}</span>
         </span>
-        <span class="hidden lg:inline-flex">
-          <.badge :if={@playing? and @is_current?} tone="success">{gettext("On turn")}</.badge>
+        <span class="hidden lg:block lg:basis-full" aria-hidden="true" />
+        <span :if={@playing? and @is_current?} class="hidden lg:inline-flex lg:order-last">
+          <.badge tone="success">{gettext("On turn")}</.badge>
         </span>
         <span
           id={"match-player-score-#{@player.id}"}
-          class="text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:text-sm lg:text-ink-muted"
+          class="text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:mr-auto lg:text-sm lg:text-ink-muted"
         >
           {gettext("%{points} pts", points: @player.score)}
         </span>

@@ -107,7 +107,7 @@ msgid_plural "%{count} words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:785
+#: lib/forka_web/components/game_components.ex:786
 #, elixir-autogen, elixir-format
 msgid "%{name}'s turn"
 msgstr ""
@@ -134,7 +134,7 @@ msgstr ""
 msgid "Let's play!"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:709
+#: lib/forka_web/components/game_components.ex:710
 #, elixir-autogen, elixir-format
 msgid "On turn"
 msgstr ""
@@ -159,7 +159,7 @@ msgstr ""
 msgid "Word %{current} of %{total}"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:781
+#: lib/forka_web/components/game_components.ex:782
 #, elixir-autogen, elixir-format
 msgid "Your turn, %{name}!"
 msgstr ""
@@ -274,27 +274,27 @@ msgstr ""
 msgid "Your match is in progress. You can join another room when it ends."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:715
+#: lib/forka_web/components/game_components.ex:716
 #, elixir-autogen, elixir-format
 msgid "%{points} pts"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:790
+#: lib/forka_web/components/game_components.ex:791
 #, elixir-autogen, elixir-format
 msgid "Match"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:789
+#: lib/forka_web/components/game_components.ex:790
 #, elixir-autogen, elixir-format
 msgid "Match ended"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:788
+#: lib/forka_web/components/game_components.ex:789
 #, elixir-autogen, elixir-format
 msgid "Match finished"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:727
+#: lib/forka_web/components/game_components.ex:728
 #, elixir-autogen, elixir-format
 msgid "Out"
 msgstr ""
