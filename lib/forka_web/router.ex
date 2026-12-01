@@ -58,7 +58,6 @@ defmodule ForkaWeb.Router do
 
     post "/players/log_in", PlayerSessionController, :create
     post "/players/reset_password", LiveFormFallbackController, :player_forgot_password
-    post "/players/reset_password/:token", LiveFormFallbackController, :player_reset_password
   end
 
   scope "/", ForkaWeb do

@@ -13,8 +13,8 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   @pt_br_message "A ação não foi concluída. É preciso ter JavaScript — ative-o ou aguarde a página carregar e tente novamente."
   @en_message "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
 
-  describe "POST /players/reset_password/:token" do
-    test "DW-01/DW-04: redirects back with pt-BR error without changing password or consuming token",
+  describe "POST /players/reset_password with token" do
+    test "DW-01/DW-04: redirects back to token link with pt-BR error without changing password or consuming token",
          %{conn: conn} do
       player = insert(:player)
 
@@ -24,7 +24,8 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
         end)
 
       conn =
-        post(conn, ~p"/players/reset_password/#{token}", %{
+        post(conn, ~p"/players/reset_password", %{
+          "token" => token,
           "player" => %{
             "password" => "NovaSenhaNaoSalva123!",
             "password_confirmation" => "NovaSenhaNaoSalva123!"
@@ -38,13 +39,37 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
       assert Players.get_player_by_reset_password_token(token).id == player.id
     end
 
+    test "encodes untrusted token into a local reset path rather than allowing an open redirect",
+         %{conn: conn} do
+      conn =
+        post(conn, ~p"/players/reset_password", %{
+          "token" => "//evil.com",
+          "player" => %{"password" => "NovaSenhaNaoSalva123!"}
+        })
+
+      assert redirected_to(conn) == "/players/reset_password/%2F%2Fevil.com"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @pt_br_message
+    end
+
+    test "ignores empty token and redirects to /players/reset_password", %{conn: conn} do
+      conn =
+        post(conn, ~p"/players/reset_password", %{
+          "token" => "",
+          "player" => %{"password" => "NovaSenhaNaoSalva123!"}
+        })
+
+      assert redirected_to(conn) == ~p"/players/reset_password"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @pt_br_message
+    end
+
     test "redirects authenticated player to home without hitting fallback", %{conn: conn} do
       player = insert(:player)
 
       conn =
         conn
         |> log_in_player(player)
-        |> post(~p"/players/reset_password/some-token", %{
+        |> post(~p"/players/reset_password", %{
+          "token" => "some-token",
           "player" => %{"password" => "NovaSenhaNaoSalva123!"}
         })
 
