@@ -260,32 +260,71 @@ defmodule ForkaWeb.GameComponents do
       |> assign(:spoken_text, build_spoken_text(words))
 
     ~H"""
-    <div id={@id} class={@class}>
+    <div id={@id} data-word-count={length(@words)} class={["@container w-full", @class]}>
       <p class="sr-only">Palavra: {@spoken_text}</p>
-      <div aria-hidden="true" class="flex flex-wrap items-center justify-center gap-3">
+      <div
+        aria-hidden="true"
+        class={[
+          "flex flex-wrap items-center justify-center",
+          if(@wrap, do: "gap-x-6 gap-y-4", else: "gap-3")
+        ]}
+      >
         <div
           :for={word <- @words}
-          class={[
-            "flex max-w-full gap-1",
+          data-word-group=""
+          class={
             if(@wrap,
-              do: "flex-wrap justify-center",
-              else: "flex-nowrap overflow-x-auto pb-1"
+              do:
+                "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-1 py-2 ring-1 ring-inset ring-line sm:px-2 @3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-1",
+              else: "flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
             )
-          ]}
+          }
         >
-          <span
-            :for={cell <- word}
+          <div
+            :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap))}
+            data-word-row=""
             class={[
-              "inline-flex shrink-0 items-center justify-center font-display font-bold uppercase select-none",
-              tile_size_class(@resolved_size),
-              tile_state_class(cell, @folded_last, @completed)
+              "flex max-w-full items-center justify-center gap-1",
+              if(@wrap, do: "flex-wrap @3xl:contents", else: "flex-nowrap")
             ]}
           >
-            {tile_char(cell)}
-          </span>
+            <.word_continuation_mark :if={@wrap and row_idx > 0} />
+            <span
+              :for={cell <- row}
+              class={[
+                "inline-flex shrink-0 items-center justify-center font-display font-bold uppercase select-none",
+                tile_size_class(@resolved_size),
+                tile_state_class(cell, @folded_last, @completed)
+              ]}
+            >
+              {tile_char(cell)}
+            </span>
+          </div>
         </div>
       </div>
     </div>
+    """
+  end
+
+  defp word_continuation_mark(assigns) do
+    ~H"""
+    <svg
+      data-word-continuation=""
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      fill="none"
+      class="shrink-0 text-ink-subtle @3xl:hidden"
+    >
+      <path
+        d="M3 3v6h9m-2.5-2.5L12 9l-2.5 2.5"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
     """
   end
 
@@ -293,6 +332,16 @@ defmodule ForkaWeb.GameComponents do
     letters
     |> Enum.chunk_by(&(&1 == {:found, " "}))
     |> Enum.reject(&match?([{:found, " "} | _], &1))
+  end
+
+  defp chunk_word_rows(word, false), do: [word]
+  defp chunk_word_rows(word, true) when length(word) <= 11, do: [word]
+
+  defp chunk_word_rows(word, true) do
+    len = length(word)
+    row_count = div(len + 9, 10)
+    chunk_size = div(len + row_count - 1, row_count)
+    Enum.chunk_every(word, chunk_size)
   end
 
   defp resolve_tile_size(:auto, []), do: :md
@@ -310,9 +359,11 @@ defmodule ForkaWeb.GameComponents do
   defp resolve_tile_size(size, _words), do: size
 
   defp tile_size_class(:lg), do: "w-12 h-14 text-3xl rounded-md"
-  defp tile_size_class(:md), do: "w-8 h-10 text-xl rounded-sm"
-  defp tile_size_class(:sm), do: "w-7 h-9 text-lg rounded-sm"
-  defp tile_size_class(:xs), do: "w-5 h-8 text-sm rounded-sm sm:w-6 sm:h-8 sm:text-base"
+  defp tile_size_class(:md), do: "w-8 h-10 text-xl rounded-sm lg:w-11 lg:h-14 lg:text-3xl"
+  defp tile_size_class(:sm), do: "w-7 h-9 text-lg rounded-sm lg:w-10 lg:h-12 lg:text-2xl"
+
+  defp tile_size_class(:xs),
+    do: "w-5 h-8 text-sm rounded-sm sm:w-6 sm:h-8 sm:text-base lg:w-9 lg:h-12 lg:text-2xl"
 
   defp tile_state_class(_cell, _folded_last, true) do
     "bg-success-300 text-success-900 shadow-lip-success"
@@ -573,4 +624,129 @@ defmodule ForkaWeb.GameComponents do
   defp draw_stagger_class(4), do: "forka-rise-4"
   defp draw_stagger_class(5), do: "forka-rise-5"
   defp draw_stagger_class(_), do: "forka-rise-6"
+
+  @doc "Renders a responsive player card for the mobile chip strip and desktop sidebar."
+  attr :player, :map, required: true
+  attr :position, :integer, required: true
+  attr :is_current?, :boolean, required: true
+  attr :is_viewer?, :boolean, required: true
+  attr :playing?, :boolean, required: true
+
+  def player_card(assigns) do
+    ~H"""
+    <li
+      id={"match-player-#{@player.id}"}
+      data-turn-position={@position}
+      aria-current={if(@playing? and @is_current?, do: "true", else: "false")}
+      class={[
+        "relative flex flex-col items-center gap-1 rounded-lg px-2 pt-3 pb-2 text-center shadow-2 dark:shadow-none lg:items-stretch lg:gap-2 lg:px-4 lg:py-3 lg:text-left",
+        if(@player.status == :dead, do: "bg-sunken shadow-none", else: "bg-surface"),
+        if(@playing? and @is_current? and @player.status == :alive,
+          do: "ring-3 ring-inset ring-brand",
+          else: "ring-1 ring-inset ring-line"
+        )
+      ]}
+    >
+      <span
+        :if={@playing? and @is_current?}
+        class="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-brand px-2 py-1 text-xs font-extrabold whitespace-nowrap text-on-brand lg:hidden"
+      >
+        {if(@is_viewer?, do: gettext("You"), else: gettext("Turn"))}
+      </span>
+      <div class="flex w-full flex-col items-center gap-1 lg:flex-row lg:items-center lg:gap-3">
+        <.avatar
+          name={@player.username}
+          player_index={@position}
+          size="sm"
+          eliminated={@player.status == :dead}
+        />
+        <span class="max-w-full truncate text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:text-base">
+          {@player.username}<span
+            :if={@is_viewer?}
+            class="hidden font-normal text-ink-subtle lg:inline"
+          > · {gettext("you")}</span>
+        </span>
+        <span class="hidden lg:inline-flex">
+          <.badge :if={@playing? and @is_current?} tone="success">{gettext("On turn")}</.badge>
+        </span>
+        <span
+          id={"match-player-score-#{@player.id}"}
+          class="text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:text-sm lg:text-ink-muted"
+        >
+          {gettext("%{points} pts", points: @player.score)}
+        </span>
+      </div>
+      <%= if @player.status == :alive do %>
+        <span class="lg:hidden">
+          <.rope id={"match-player-rope-sm-#{@player.id}"} tries={@player.lives} size={:sm} />
+        </span>
+        <span class="hidden lg:inline-flex">
+          <.rope id={"match-player-rope-md-#{@player.id}"} tries={@player.lives} size={:md} />
+        </span>
+      <% else %>
+        <div>
+          <.badge tone="danger">{gettext("Out")}</.badge>
+        </div>
+      <% end %>
+    </li>
+    """
+  end
+
+  @doc "Renders the match turn banner with an active-player avatar and waiting dots for other turns."
+  attr :match, Forka.Games.MatchView, required: true
+
+  def turn_banner(assigns) do
+    current_index =
+      case Enum.find_index(assigns.match.players, &(&1.id == assigns.match.current_player_id)) do
+        nil -> 1
+        idx -> idx + 1
+      end
+
+    other_turn? =
+      assigns.match.status == :playing and not assigns.match.your_turn? and
+        not is_nil(assigns.match.current_player_username)
+
+    assigns =
+      assigns
+      |> assign(:current_index, current_index)
+      |> assign(:other_turn?, other_turn?)
+
+    ~H"""
+    <div id="match-turn-banner" class="flex flex-wrap items-center justify-center gap-3 text-center">
+      <.avatar
+        :if={@other_turn?}
+        name={@match.current_player_username}
+        player_index={@current_index}
+        size="sm"
+        class="ring-3 ring-brand"
+      />
+      <h1
+        id="match-turn-heading"
+        aria-live="polite"
+        class="font-display text-2xl font-bold leading-tight text-ink sm:text-3xl lg:text-4xl"
+      >
+        {turn_heading(@match)}
+      </h1>
+      <span
+        :if={@other_turn?}
+        class="forka-dots inline-flex items-center gap-1 text-ink-subtle"
+        aria-hidden="true"
+      >
+        <i /><i /><i />
+      </span>
+    </div>
+    """
+  end
+
+  defp turn_heading(%{status: :playing, your_turn?: true, current_player_username: name}) do
+    gettext("Your turn, %{name}!", name: name)
+  end
+
+  defp turn_heading(%{status: :playing, current_player_username: name}) when is_binary(name) do
+    gettext("%{name}'s turn", name: name)
+  end
+
+  defp turn_heading(%{status: :finished}), do: gettext("Match finished")
+  defp turn_heading(%{status: :game_over}), do: gettext("Match ended")
+  defp turn_heading(_match), do: gettext("Match")
 end

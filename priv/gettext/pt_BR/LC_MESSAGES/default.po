@@ -160,3 +160,24 @@ msgstr "Para entrar nesta sala, saia da sua primeiro."
 
 msgid "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
 msgstr "A ação não foi concluída. É preciso ter JavaScript — ative-o ou aguarde a página carregar e tente novamente."
+
+msgid "%{points} pts"
+msgstr "%{points} pts"
+
+msgid "Out"
+msgstr "Fora"
+
+msgid "You"
+msgstr "Você"
+
+msgid "Turn"
+msgstr "Vez"
+
+msgid "Match finished"
+msgstr "Partida finalizada"
+
+msgid "Match ended"
+msgstr "Partida encerrada"
+
+msgid "Match"
+msgstr "Partida"
