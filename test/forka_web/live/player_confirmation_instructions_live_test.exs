@@ -24,6 +24,24 @@ defmodule ForkaWeb.PlayerConfirmationInstructionsLiveTest do
       assert html =~ "Entrar"
     end
 
+    test "MAX-58: resend form emits POST action with safe return_to, CSRF token, and live fallback marker",
+         %{conn: conn} do
+      return_to = "/rooms/#{Ecto.UUID.generate()}/join"
+      {:ok, lv, _html} = live(conn, ~p"/players/confirm?return_to=#{return_to}")
+
+      assert has_element?(
+               lv,
+               ~s|form#resend_confirmation_form[method="post"][action="/players/confirm?return_to=#{URI.encode_www_form(return_to)}"][data-live-fallback] input[name="_csrf_token"]|
+             )
+
+      {:ok, lv_unsafe, _html} = live(conn, ~p"/players/confirm?return_to=//evil.com")
+
+      assert has_element?(
+               lv_unsafe,
+               ~s|form#resend_confirmation_form[method="post"][action="/players/confirm"][data-live-fallback] input[name="_csrf_token"]|
+             )
+    end
+
     test "sends a new confirmation token", %{conn: conn, player: player} do
       {:ok, lv, _html} = live(conn, ~p"/players/confirm")
 

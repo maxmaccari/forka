@@ -30,6 +30,20 @@ defmodule ForkaWeb.PlayerSettingsLiveTest do
       assert html =~ "Alterar senha"
     end
 
+    test "MAX-58: email form emits POST action, CSRF token, and live fallback marker", %{
+      conn: conn
+    } do
+      {:ok, lv, _html} =
+        conn
+        |> log_in_player(insert(:player))
+        |> live(~p"/players/settings")
+
+      assert has_element?(
+               lv,
+               ~s|form#email_form[method="post"][action="/players/settings"][data-live-fallback] input[name="_csrf_token"]|
+             )
+    end
+
     test "redirects if player is not logged in", %{conn: conn} do
       assert {:error, redirect} = live(conn, ~p"/players/settings")
 

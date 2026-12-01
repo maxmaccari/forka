@@ -23,8 +23,11 @@ defmodule ForkaWeb.PlayerSettingsLive do
           <.simple_form
             for={@email_form}
             id="email_form"
+            action={~p"/players/settings"}
+            method="post"
             phx-submit="update_email"
             phx-change="validate_email"
+            data-live-fallback
           >
             <.input
               field={@email_form[:username]}

@@ -12,7 +12,14 @@ defmodule ForkaWeb.PlayerConfirmationInstructionsLive do
           <:subtitle>Enviaremos um novo link de confirmação para sua caixa de entrada.</:subtitle>
         </.header>
 
-        <.simple_form for={@form} id="resend_confirmation_form" phx-submit="send_instructions">
+        <.simple_form
+          for={@form}
+          id="resend_confirmation_form"
+          action={~p"/players/confirm?#{ForkaWeb.PlayerAuth.return_to_query(@return_to)}"}
+          method="post"
+          phx-submit="send_instructions"
+          data-live-fallback
+        >
           <.input
             field={@form[:email]}
             type="email"

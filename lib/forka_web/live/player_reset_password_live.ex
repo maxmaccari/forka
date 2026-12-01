@@ -15,8 +15,15 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
         <.simple_form
           for={@form}
           id="reset_password_form"
+          action={
+            if assigns[:token],
+              do: ~p"/players/reset_password/#{@token}",
+              else: ~p"/players/reset_password"
+          }
+          method="post"
           phx-submit="reset_password"
           phx-change="validate"
+          data-live-fallback
         >
           <:alert>
             <.alert :if={@check_errors} tone="danger" role="alert" class="w-full">

@@ -11,27 +11,28 @@
 msgid ""
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1165
+#: lib/forka_web/components/core_components.ex:1178
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:307
+#: lib/forka_web/components/core_components.ex:320
 #, elixir-autogen, elixir-format
 msgid "Attempting to reconnect"
 msgstr ""
 
 #: lib/forka_web/components/core_components.ex:296
+#: lib/forka_web/components/core_components.ex:300
 #, elixir-autogen, elixir-format
 msgid "Error!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:321
+#: lib/forka_web/components/core_components.ex:334
 #, elixir-autogen, elixir-format
 msgid "Hang in there while we get back on track"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:314
+#: lib/forka_web/components/core_components.ex:327
 #, elixir-autogen, elixir-format
 msgid "Something went wrong!"
 msgstr ""
@@ -41,7 +42,7 @@ msgstr ""
 msgid "Success!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:300
+#: lib/forka_web/components/core_components.ex:313
 #, elixir-autogen, elixir-format
 msgid "We can't find the internet"
 msgstr ""
@@ -277,4 +278,15 @@ msgstr ""
 #: lib/forka_web/components/seat_components.ex:112
 #, elixir-autogen, elixir-format
 msgid "Your match is in progress. You can join another room when it ends."
+msgstr ""
+
+#: lib/forka_web/controllers/live_form_fallback_controller.ex:46
+#, elixir-autogen, elixir-format
+msgid "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
+msgstr ""
+
+#: lib/forka_web/components/core_components.ex:306
+#: lib/forka_web/components/layouts/admin.html.heex:70
+#, elixir-autogen, elixir-format
+msgid "Action not completed because the page is still connecting. Please try again in a moment."
 msgstr ""

@@ -16,6 +16,20 @@ defmodule ForkaWeb.Admin.AdminSettingsLiveTest do
       assert html =~ "Change Password"
     end
 
+    test "MAX-58: email form emits POST action, CSRF token, and live fallback marker", %{
+      conn: conn
+    } do
+      {:ok, lv, _html} =
+        conn
+        |> log_in_admin(insert(:admin))
+        |> live(~p"/admin/settings")
+
+      assert has_element?(
+               lv,
+               ~s|form#email_form[method="post"][action="/admin/settings"][data-live-fallback] input[name="_csrf_token"]|
+             )
+    end
+
     test "redirects if admin is not logged in", %{conn: conn} do
       assert {:error, redirect} = live(conn, ~p"/admin/settings")
 

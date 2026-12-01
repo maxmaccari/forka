@@ -16,6 +16,17 @@ defmodule ForkaWeb.AdminConfirmationInstructionsLiveTest do
       assert html =~ "Resend confirmation instructions"
     end
 
+    test "MAX-58: resend form emits POST action, CSRF token, and live fallback marker", %{
+      conn: conn
+    } do
+      {:ok, lv, _html} = live(conn, ~p"/admin/confirm")
+
+      assert has_element?(
+               lv,
+               ~s|form#resend_confirmation_form[method="post"][action="/admin/confirm"][data-live-fallback] input[name="_csrf_token"]|
+             )
+    end
+
     test "sends a new confirmation token", %{conn: conn, admin: admin} do
       {:ok, lv, _html} = live(conn, ~p"/admin/confirm")
 

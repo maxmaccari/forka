@@ -20,6 +20,18 @@ defmodule ForkaWeb.PlayerForgotPasswordLiveTest do
       assert has_element?(lv, ~s|a[href="#{~p"/players/log_in"}"]|, "Entrar")
     end
 
+    test "MAX-58: forgot password form emits POST action, CSRF token, and live fallback marker",
+         %{
+           conn: conn
+         } do
+      {:ok, lv, _html} = live(conn, ~p"/players/reset_password")
+
+      assert has_element?(
+               lv,
+               ~s|form#reset_password_form[method="post"][action="/players/reset_password"][data-live-fallback] input[name="_csrf_token"]|
+             )
+    end
+
     test "redirects if already logged in", %{conn: conn} do
       result =
         conn

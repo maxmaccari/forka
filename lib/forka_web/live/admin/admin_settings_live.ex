@@ -20,8 +20,11 @@ defmodule ForkaWeb.Admin.AdminSettingsLive do
           <.admin_simple_form
             for={@email_form}
             id="email_form"
+            action={~p"/admin/settings"}
+            method="post"
             phx-submit="update_email"
             phx-change="validate_email"
+            data-live-fallback
           >
             <.admin_input field={@email_form[:email]} type="email" label="Email" required />
             <.admin_input

@@ -34,6 +34,18 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       assert html =~ "Redefinir senha"
     end
 
+    test "MAX-58: reset form emits POST action, CSRF token, and live fallback marker", %{
+      conn: conn,
+      token: token
+    } do
+      {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
+
+      assert has_element?(
+               lv,
+               ~s|form#reset_password_form[method="post"][action="/players/reset_password/#{token}"][data-live-fallback] input[name="_csrf_token"]|
+             )
+    end
+
     test "does not render reset password with invalid token", %{conn: conn} do
       {:error, {:redirect, to}} = live(conn, ~p"/players/reset_password/invalid")
 

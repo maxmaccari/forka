@@ -707,5 +707,21 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert persistent_class =~ "pointer-events-auto"
       refute persistent_class =~ "cursor-pointer"
     end
+
+    test "MAX-58: renders hidden #live-not-ready notice inside #flash-group that hides on phx-connected" do
+      html = render_component(&flash_group/1, %{flash: %{}})
+      doc = LazyHTML.from_fragment(html)
+      el = LazyHTML.query(doc, "#flash-group > #live-not-ready")
+
+      assert Enum.count(el) == 1
+      assert LazyHTML.attribute(el, "role") == ["alert"]
+      assert LazyHTML.attribute(el, "hidden") == [""]
+      assert Enum.empty?(LazyHTML.query(el, "button"))
+
+      assert LazyHTML.text(el) =~
+               "Action not completed because the page is still connecting. Please try again in a moment."
+
+      assert hd(LazyHTML.attribute(el, "phx-connected")) =~ "#live-not-ready"
+    end
   end
 end
