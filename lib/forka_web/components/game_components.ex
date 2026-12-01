@@ -260,7 +260,7 @@ defmodule ForkaWeb.GameComponents do
       |> assign(:spoken_text, build_spoken_text(words))
 
     ~H"""
-    <div id={@id} data-word-count={length(@words)} class={@class}>
+    <div id={@id} data-word-count={length(@words)} class={["@container w-full", @class]}>
       <p class="sr-only">Palavra: {@spoken_text}</p>
       <div
         aria-hidden="true"
@@ -275,7 +275,7 @@ defmodule ForkaWeb.GameComponents do
           class={
             if(@wrap,
               do:
-                "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-2 py-2 ring-1 ring-inset ring-line lg:flex-row lg:flex-wrap lg:justify-center lg:gap-1",
+                "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-2 py-2 ring-1 ring-inset ring-line @3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-1",
               else: "flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
             )
           }
@@ -285,7 +285,7 @@ defmodule ForkaWeb.GameComponents do
             data-word-row=""
             class={[
               "flex max-w-full items-center justify-center gap-1",
-              if(@wrap, do: "lg:contents", else: "flex-nowrap")
+              if(@wrap, do: "flex-wrap @3xl:contents", else: "flex-nowrap")
             ]}
           >
             <.word_continuation_mark :if={@wrap and row_idx > 0} />
@@ -315,7 +315,7 @@ defmodule ForkaWeb.GameComponents do
       width="14"
       height="14"
       fill="none"
-      class="shrink-0 text-ink-subtle lg:hidden"
+      class="shrink-0 text-ink-subtle @3xl:hidden"
     >
       <path
         d="M3 3v6h9m-2.5-2.5L12 9l-2.5 2.5"

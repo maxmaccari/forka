@@ -306,6 +306,24 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     assert_full_room_name(conn, "Supercalifragilisticexpialidocious", 375)
   end
 
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "F-01a: 10-letter word fits at 375px", %{conn: conn} do
+    assert_word_fits_panel(conn, "computação", 375)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "F-01b: 10-letter word fits at 320px", %{conn: conn} do
+    assert_word_fits_panel(conn, "computação", 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1440, height: 900}]
+  test "F-01c: 18-letter word wraps cleanly at 1440px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "desenvolvimentista", 1440)
+    assert m["rowCount"] == 2
+    assert m["rowTileCounts"] == [9, 9]
+    assert m["visibleMarks"] == 1
+  end
+
   defp assert_long_word_fits(conn, word_text, width) do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
@@ -365,6 +383,99 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
                "expected no hidden sideways-scrolling row at #{width}px: #{inspect(m)}"
       end
     )
+  end
+
+  defp assert_word_fits_panel(conn, word_text, width) do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Ciência", language: "pt")
+
+    for text <- [word_text, "vento", "nuvem", "trovão"],
+        do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: [word_text])
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    expected_count = String.length(word_text)
+    parent = self()
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-word-tiles")
+    |> evaluate(
+      """
+      () => {
+        const doc = document.documentElement;
+        const panel = document.querySelector('#match-first-word');
+        const panelRect = panel.getBoundingClientRect();
+        const tilesRoot = document.querySelector('#match-word-tiles');
+        const groups = Array.from(tilesRoot.querySelectorAll('[data-word-group]'));
+        const spans = Array.from(tilesRoot.querySelectorAll('div[aria-hidden="true"] span'));
+        const marks = Array.from(tilesRoot.querySelectorAll('[data-word-continuation]'));
+        const visibleMarks = marks.filter((el) => getComputedStyle(el).display !== 'none').length;
+
+        const rowBuckets = new Map();
+        for (const span of spans) {
+          const top = Math.round(span.getBoundingClientRect().top);
+          rowBuckets.set(top, (rowBuckets.get(top) || 0) + 1);
+        }
+
+        const outsidePanel = spans.filter((s) => {
+          const r = s.getBoundingClientRect();
+          return r.left < panelRect.left - 0.5 || r.right > panelRect.right + 0.5;
+        }).length;
+
+        const outsideGroup = groups.reduce((acc, g) => {
+          const gr = g.getBoundingClientRect();
+          const gSpans = Array.from(g.querySelectorAll('span'));
+          return acc + gSpans.filter((s) => {
+            const r = s.getBoundingClientRect();
+            return r.left < gr.left - 0.5 || r.right > gr.right + 0.5;
+          }).length;
+        }, 0);
+
+        return {
+          innerWidth: window.innerWidth,
+          docScrollWidth: doc.scrollWidth,
+          tileCount: spans.length,
+          rowCount: rowBuckets.size,
+          rowTileCounts: Array.from(rowBuckets.entries()).sort((a, b) => a[0] - b[0]).map((e) => e[1]),
+          visibleMarks,
+          outsidePanel,
+          outsideGroup,
+          overflowingGroups: groups.filter((g) => g.scrollWidth > g.clientWidth).length
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+        assert m["docScrollWidth"] <= width, "page overflow at #{width}px: #{inspect(m)}"
+        assert m["tileCount"] == expected_count
+
+        assert m["outsidePanel"] == 0,
+               "tiles outside #match-first-word at #{width}px: #{inspect(m)}"
+
+        assert m["outsideGroup"] == 0,
+               "tiles outside [data-word-group] at #{width}px: #{inspect(m)}"
+
+        assert m["overflowingGroups"] == 0, "overflowing group at #{width}px: #{inspect(m)}"
+        send(parent, {:word_metrics, m})
+      end
+    )
+
+    assert_receive {:word_metrics, metrics}
+    metrics
   end
 
   defp assert_full_room_name(conn, room_name, width) do

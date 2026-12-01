@@ -305,6 +305,7 @@ defmodule ForkaWeb.GameComponentsTest do
 
       root = LazyHTML.query(doc, "#wt-18")
       assert LazyHTML.attribute(root, "data-word-count") == ["1"]
+      assert hd(LazyHTML.attribute(root, "class")) =~ "@container"
 
       outer = LazyHTML.query(doc, "#wt-18 > div[aria-hidden=true]")
       [outer_class] = LazyHTML.attribute(outer, "class")
@@ -317,15 +318,18 @@ defmodule ForkaWeb.GameComponentsTest do
       assert group_class =~ "rounded-md"
       assert group_class =~ "ring-1"
       assert group_class =~ "ring-line"
+      assert group_class =~ "@3xl:flex-row"
 
       rows = LazyHTML.query(doc, "#wt-18 [data-word-group] [data-word-row]")
       assert Enum.count(rows) == 2
+      assert hd(LazyHTML.attribute(rows, "class")) =~ "flex-wrap"
 
       # Non-hyphen continuation SVG appears between wrapped rows (leading row 2), never as a span or "-"
       marks = LazyHTML.query(doc, "#wt-18 [data-word-group] svg[data-word-continuation]")
       assert Enum.count(marks) == 1
       assert LazyHTML.attribute(marks, "aria-hidden") == ["true"]
-      assert hd(LazyHTML.attribute(marks, "class")) =~ "lg:hidden"
+      assert hd(LazyHTML.attribute(marks, "class")) =~ "@3xl:hidden"
+      refute hd(LazyHTML.attribute(marks, "class")) =~ "lg:hidden"
       refute LazyHTML.text(groups) =~ "-"
 
       # Only letter tiles are <span> elements inside div[aria-hidden=true] (keeps MAX-25 tileCount exact)
