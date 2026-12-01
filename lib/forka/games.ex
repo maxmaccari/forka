@@ -348,6 +348,41 @@ defmodule Forka.Games do
           | {:error,
              :not_found | :unauthorized | :not_a_participant | :game_not_started | :game_archived}
   def get_match_view(%Scope{player: %AuthPlayer{id: viewer_id}} = scope, game_id) do
+    with {:ok, valid_id, summary, category_names} <- fetch_match_summary(viewer_id, game_id) do
+      {:ok, MatchView.from_game_summary(scope, valid_id, summary, category_names)}
+    end
+  end
+
+  def get_match_view(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc "Subscribes a seated participant to match-safe live updates for a started room."
+  @spec subscribe_to_match(Scope.t() | nil, Ecto.UUID.t()) ::
+          :ok
+          | {:error,
+             :not_found
+             | :unauthorized
+             | :not_a_participant
+             | :game_not_started
+             | :game_archived}
+  def subscribe_to_match(%Scope{player: %AuthPlayer{id: viewer_id}}, game_id) do
+    with {:ok, valid_id, _summary, _category_names} <- fetch_match_summary(viewer_id, game_id) do
+      GameServer.subscribe_match(valid_id)
+    end
+  end
+
+  def subscribe_to_match(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc "Projects a `:match_updated` PubSub payload for a seated viewer scope."
+  @spec match_view_from_payload(Scope.t() | nil, map()) ::
+          {:ok, MatchView.t()} | {:error, :unauthorized | :not_a_participant}
+  def match_view_from_payload(%Scope{player: %AuthPlayer{}} = scope, payload)
+      when is_map(payload) do
+    MatchView.from_payload(scope, payload)
+  end
+
+  def match_view_from_payload(_invalid_scope, _payload), do: {:error, :unauthorized}
+
+  defp fetch_match_summary(viewer_id, game_id) do
     with {:ok, valid_id, summary, category_names, _available} <-
            fetch_room_summary_with_categories(game_id) do
       cond do
@@ -358,12 +393,10 @@ defmodule Forka.Games do
           {:error, :game_not_started}
 
         true ->
-          {:ok, MatchView.from_game_summary(scope, valid_id, summary, category_names)}
+          {:ok, valid_id, summary, category_names}
       end
     end
   end
-
-  def get_match_view(_invalid_scope, _game_id), do: {:error, :unauthorized}
 
   @doc "Returns the public invitation preview for an existing non-archived room without starting its GameServer."
   @spec get_room_invite(Ecto.UUID.t()) ::
