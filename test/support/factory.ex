@@ -37,7 +37,8 @@ defmodule Forka.Factory do
       email: email,
       username: username,
       password: password,
-      hashed_password: Bcrypt.hash_pwd_salt(password)
+      hashed_password: Bcrypt.hash_pwd_salt(password),
+      confirmed_at: attrs[:confirmed_at]
     }
   end
 
