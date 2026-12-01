@@ -358,8 +358,8 @@ defmodule ForkaWeb.GameComponents do
   end
 
   defp word_breakpoint_classes(len) when len <= 18 do
-    {"@3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-1", "@3xl:contents",
-     "@3xl:hidden"}
+    {"@word-18:flex-row @word-18:flex-wrap @word-18:justify-center @word-18:gap-1",
+     "@word-18:contents", "@word-18:hidden"}
   end
 
   defp word_breakpoint_classes(_len) do
