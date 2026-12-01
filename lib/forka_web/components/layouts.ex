@@ -73,7 +73,7 @@ defmodule ForkaWeb.Layouts do
       data-theme-toggle
       aria-label="Tema: sistema. Trocar tema"
       class={[
-        "inline-flex size-11 items-center justify-center rounded-md text-ink-muted transition-colors",
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors",
         "hover:bg-sunken hover:text-ink",
         @class
       ]}
@@ -100,11 +100,11 @@ defmodule ForkaWeb.Layouts do
     ~H"""
     <header
       data-player-header
-      class="sticky top-0 z-30 h-16 border-b border-line bg-surface px-4 sm:px-6"
+      class="@container sticky top-0 z-30 h-16 border-b border-line bg-surface px-4 sm:px-6"
     >
-      <div class="mx-auto flex h-full max-w-5xl items-center justify-between gap-4">
+      <div class="mx-auto flex h-full max-w-5xl items-center justify-between gap-2 @xs:gap-4">
         <div class="flex items-center gap-6">
-          <.link navigate={~p"/"} class="inline-flex items-center rounded-md py-1">
+          <.link navigate={~p"/"} class="inline-flex shrink-0 items-center rounded-md py-1">
             <.forka_logo />
           </.link>
 
@@ -137,7 +137,10 @@ defmodule ForkaWeb.Layouts do
           </nav>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class={[
+          "flex items-center",
+          if(@current_player, do: "gap-2", else: "gap-1 @xs:gap-2")
+        ]}>
           <.theme_toggle />
 
           <%= if @current_player do %>
@@ -170,13 +173,13 @@ defmodule ForkaWeb.Layouts do
           <% else %>
             <.link
               navigate={~p"/players/register"}
-              class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-bold text-ink-muted hover:bg-sunken hover:text-ink"
+              class="inline-flex min-h-11 items-center rounded-md px-2 @xs:px-3 text-center text-sm font-bold leading-tight text-ink-muted hover:bg-sunken hover:text-ink"
             >
               Criar conta
             </.link>
             <.link
               navigate={~p"/players/log_in"}
-              class="inline-flex min-h-11 items-center rounded-md bg-brand px-4 font-display text-sm font-bold text-on-brand shadow-lip-brand ring-1 ring-inset ring-brand-lip transition active:translate-y-1 active:shadow-none hover:bg-brand-strong"
+              class="inline-flex min-h-11 shrink-0 items-center rounded-md bg-brand px-3 @xs:px-4 font-display text-sm font-bold text-on-brand shadow-lip-brand ring-1 ring-inset ring-brand-lip transition active:translate-y-1 active:shadow-none hover:bg-brand-strong"
             >
               Entrar
             </.link>
