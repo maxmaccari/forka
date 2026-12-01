@@ -49,7 +49,7 @@ defmodule Forka.Games.Schemas.Word do
     word
     |> cast(attrs, [:text, :category, :hint, :language])
     |> validate_required([:text, :category])
-    |> update_change(:text, &(String.trim(&1) |> sanitize_text() |> String.downcase()))
+    |> update_change(:text, &normalize_stored_text/1)
   end
 
   @doc false
@@ -80,14 +80,8 @@ defmodule Forka.Games.Schemas.Word do
   """
   @spec new(String.t(), String.t(), String.t() | nil, String.t()) :: t()
   def new(text, category, hint \\ nil, language \\ "en") do
-    sanitized_text =
-      text
-      |> String.trim()
-      |> sanitize_text()
-      |> String.downcase()
-
     %__MODULE__{
-      text: sanitized_text,
+      text: normalize_stored_text(text),
       category: category,
       hint: hint,
       language: language
@@ -117,6 +111,14 @@ defmodule Forka.Games.Schemas.Word do
     language = Map.get(map, :language, "en")
 
     new(text, category, hint, language)
+  end
+
+  defp normalize_stored_text(text) do
+    text
+    |> String.normalize(:nfc)
+    |> String.trim()
+    |> sanitize_text()
+    |> String.downcase()
   end
 
   defp sanitize_text(text) do
@@ -150,11 +152,12 @@ defmodule Forka.Games.Schemas.Word do
   """
   @spec check_word_letters(t(), [String.t()]) :: [{:found, String.t()} | :hidden]
   def check_word_letters(%__MODULE__{text: text}, letters) when is_list(letters) do
+    guessed = MapSet.new(letters, &String.downcase/1)
     normalized_text = text |> normalized_text() |> String.graphemes()
     displayable_text = String.graphemes(text)
 
     for {letter, display_letter} <- Enum.zip(normalized_text, displayable_text) do
-      if letter in letters or letter in [" ", "-"] do
+      if MapSet.member?(guessed, letter) or letter in [" ", "-"] do
         {:found, display_letter}
       else
         :hidden

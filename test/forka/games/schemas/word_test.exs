@@ -132,4 +132,46 @@ defmodule Forka.Games.Schemas.WordTest do
     assert Word.normalized_key(Word.new("cafe", "other")) == "cafe"
     assert Word.normalized_key(Word.new("Coração", "pt")) == "coracao"
   end
+
+  test "AC-03 & AC-04: preserves pt-BR accents, Ç, NFC form, and shows separators from the start" do
+    # Decomposed NFD input ("corac\u0327a\u0303o") is stored as NFC and preserves accents and ç
+    decomposed = "corac\u0327a\u0303o-de-lea\u0303o e\u0301 o\u0302"
+    word = Word.new(decomposed, "Expressões", nil, "pt")
+
+    assert word.text == String.normalize(word.text, :nfc)
+    assert word.text == "coração-de-leão é ô"
+
+    # Separators ("-" and " ") show from the start with zero guesses; all letters stay :hidden
+    initial = Word.check_word_letters(word, [])
+    assert Enum.at(initial, 7) == {:found, "-"}
+    assert Enum.at(initial, 10) == {:found, "-"}
+    assert Enum.at(initial, 15) == {:found, " "}
+    assert Enum.at(initial, 17) == {:found, " "}
+    assert Enum.count(initial, &(&1 == :hidden)) == 15
+
+    # Guessing base letters (even uppercase) reveals accented letters and ç as written
+    revealed = Word.check_word_letters(word, ["C", "A", "E", "O"])
+
+    assert revealed == [
+             {:found, "c"},
+             {:found, "o"},
+             :hidden,
+             {:found, "a"},
+             {:found, "ç"},
+             {:found, "ã"},
+             {:found, "o"},
+             {:found, "-"},
+             :hidden,
+             {:found, "e"},
+             {:found, "-"},
+             :hidden,
+             {:found, "e"},
+             {:found, "ã"},
+             {:found, "o"},
+             {:found, " "},
+             {:found, "é"},
+             {:found, " "},
+             {:found, "ô"}
+           ]
+  end
 end
