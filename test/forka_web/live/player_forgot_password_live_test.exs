@@ -20,6 +20,37 @@ defmodule ForkaWeb.PlayerForgotPasswordLiveTest do
       assert has_element?(lv, ~s|a[href="#{~p"/players/log_in"}"]|, "Entrar")
     end
 
+    test "MAX-58: forgot password form emits POST action and only binds phx-submit when connected",
+         %{
+           conn: conn
+         } do
+      disconnected_doc =
+        conn
+        |> get(~p"/players/reset_password")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      disconnected_form =
+        LazyHTML.query(
+          disconnected_doc,
+          ~s|form#reset_password_form[method="post"][action="/players/reset_password"]|
+        )
+
+      assert Enum.count(disconnected_form) == 1
+      assert LazyHTML.attribute(disconnected_form, "phx-submit") == []
+
+      assert Enum.count(
+               LazyHTML.query(disconnected_form, ~s|input[type="hidden"][name="_csrf_token"]|)
+             ) == 1
+
+      {:ok, lv, _html} = live(conn, ~p"/players/reset_password")
+
+      assert has_element?(
+               lv,
+               ~s|form#reset_password_form[method="post"][action="/players/reset_password"][phx-submit="send_email"] input[name="_csrf_token"]|
+             )
+    end
+
     test "redirects if already logged in", %{conn: conn} do
       result =
         conn

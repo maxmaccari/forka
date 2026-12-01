@@ -23,8 +23,10 @@ defmodule ForkaWeb.PlayerSettingsLive do
           <.simple_form
             for={@email_form}
             id="email_form"
-            phx-submit="update_email"
-            phx-change="validate_email"
+            action={~p"/players/settings"}
+            method="post"
+            phx-submit={@live_form_ready? && "update_email"}
+            phx-change={@live_form_ready? && "validate_email"}
           >
             <.input
               field={@email_form[:username]}
@@ -149,6 +151,7 @@ defmodule ForkaWeb.PlayerSettingsLive do
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
+      |> assign(:live_form_ready?, connected?(socket))
 
     {:ok, socket}
   end

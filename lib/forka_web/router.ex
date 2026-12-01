@@ -57,6 +57,7 @@ defmodule ForkaWeb.Router do
     end
 
     post "/players/log_in", PlayerSessionController, :create
+    post "/players/reset_password", LiveFormFallbackController, :player_forgot_password
   end
 
   scope "/", ForkaWeb do
@@ -70,6 +71,8 @@ defmodule ForkaWeb.Router do
       live "/players/settings", PlayerSettingsLive, :edit
       live "/players/settings/confirm_email/:token", PlayerSettingsLive, :confirm_email
     end
+
+    post "/players/settings", LiveFormFallbackController, :player_settings
   end
 
   scope "/", ForkaWeb do
@@ -86,6 +89,7 @@ defmodule ForkaWeb.Router do
     pipe_through [:browser]
 
     delete "/players/log_out", PlayerSessionController, :delete
+    post "/players/confirm", LiveFormFallbackController, :player_confirmation_instructions
 
     live_session :current_player,
       on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.PlayerAuth, :mount_current_player}] do
@@ -116,6 +120,7 @@ defmodule ForkaWeb.Router do
     pipe_through [:browser, :admin_layout]
 
     delete "/admin/log_out", AdminSessionController, :delete
+    post "/admin/confirm", LiveFormFallbackController, :admin_confirmation_instructions
 
     live_session :current_admin,
       on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.AdminAuth, :mount_current_admin}] do
@@ -128,6 +133,7 @@ defmodule ForkaWeb.Router do
     pipe_through [:browser, :admin_layout, :admin, :require_authenticated_admin]
 
     get "/", RedirectController, :redirect_to_categories
+    post "/settings", ForkaWeb.LiveFormFallbackController, :admin_settings, alias: false
 
     backpex_routes()
 

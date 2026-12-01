@@ -324,3 +324,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Your rope"
 msgstr ""
+
+#: lib/forka_web/controllers/live_form_fallback_controller.ex:49
+#, elixir-autogen, elixir-format
+msgid "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
+msgstr ""

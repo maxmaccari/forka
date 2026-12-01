@@ -30,6 +30,39 @@ defmodule ForkaWeb.PlayerSettingsLiveTest do
       assert html =~ "Alterar senha"
     end
 
+    test "MAX-58: email form emits POST action and only binds LiveView events when connected", %{
+      conn: conn
+    } do
+      authed_conn = log_in_player(conn, insert(:player))
+
+      disconnected_doc =
+        authed_conn
+        |> get(~p"/players/settings")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      disconnected_form =
+        LazyHTML.query(
+          disconnected_doc,
+          ~s|form#email_form[method="post"][action="/players/settings"]|
+        )
+
+      assert Enum.count(disconnected_form) == 1
+      assert LazyHTML.attribute(disconnected_form, "phx-submit") == []
+      assert LazyHTML.attribute(disconnected_form, "phx-change") == []
+
+      assert Enum.count(
+               LazyHTML.query(disconnected_form, ~s|input[type="hidden"][name="_csrf_token"]|)
+             ) == 1
+
+      {:ok, lv, _html} = live(authed_conn, ~p"/players/settings")
+
+      assert has_element?(
+               lv,
+               ~s|form#email_form[method="post"][action="/players/settings"][phx-submit="update_email"][phx-change="validate_email"] input[name="_csrf_token"]|
+             )
+    end
+
     test "redirects if player is not logged in", %{conn: conn} do
       assert {:error, redirect} = live(conn, ~p"/players/settings")
 

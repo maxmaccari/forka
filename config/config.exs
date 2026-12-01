@@ -70,6 +70,9 @@ config :logger, :console,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# Filter sensitive parameters from Phoenix logs (keeps Phoenix's defaults plus "email")
+config :phoenix, :filter_parameters, ["password", "token", "email"]
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

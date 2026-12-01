@@ -12,7 +12,13 @@ defmodule ForkaWeb.PlayerForgotPasswordLive do
           <:subtitle>Enviaremos um link para você criar uma nova senha.</:subtitle>
         </.header>
 
-        <.simple_form for={@form} id="reset_password_form" phx-submit="send_email">
+        <.simple_form
+          for={@form}
+          id="reset_password_form"
+          action={~p"/players/reset_password"}
+          method="post"
+          phx-submit={@live_form_ready? && "send_email"}
+        >
           <.input
             field={@form[:email]}
             type="email"
@@ -51,6 +57,7 @@ defmodule ForkaWeb.PlayerForgotPasswordLive do
     {:ok,
      socket
      |> assign(:page_title, "Recuperar senha")
+     |> assign(:live_form_ready?, connected?(socket))
      |> assign(:form, to_form(%{}, as: "player"))}
   end
 
