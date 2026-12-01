@@ -324,6 +324,18 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     assert m["visibleMarks"] == 1
   end
 
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "QA-1c: 8-letter word fits one row at 375px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "abacates", 375)
+    assert m["rowCount"] == 1
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "QA-1d: 9-letter word fits one row at 375px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "chocolate", 375)
+    assert m["rowCount"] == 1
+  end
+
   defp assert_long_word_fits(conn, word_text, width) do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")

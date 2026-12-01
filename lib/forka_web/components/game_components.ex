@@ -275,7 +275,7 @@ defmodule ForkaWeb.GameComponents do
           class={
             if(@wrap,
               do:
-                "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-2 py-2 ring-1 ring-inset ring-line @3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-1",
+                "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-1 py-2 ring-1 ring-inset ring-line sm:px-2 @3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-1",
               else: "flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
             )
           }
