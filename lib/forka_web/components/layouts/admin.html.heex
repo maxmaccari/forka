@@ -58,20 +58,6 @@
     </Backpex.HTML.Layout.sidebar_item>
   </:sidebar>
   <Backpex.HTML.Layout.flash_messages flash={@flash} />
-  <div
-    id="live-not-ready"
-    role="alert"
-    hidden
-    phx-connected={JS.set_attribute({"hidden", ""}, to: "#live-not-ready")}
-    class="alert alert-error my-4"
-  >
-    <.icon name="hero-x-circle" class="size-5" />
-    <span>
-      {gettext(
-        "Action not completed because the page is still connecting. Please try again in a moment."
-      )}
-    </span>
-  </div>
   <%= if assigns[:inner_block] do %>
     {render_slot(@inner_block)}
   <% else %>

@@ -22,9 +22,8 @@ defmodule ForkaWeb.Admin.AdminSettingsLive do
             id="email_form"
             action={~p"/admin/settings"}
             method="post"
-            phx-submit="update_email"
-            phx-change="validate_email"
-            data-live-fallback
+            phx-submit={@live_form_ready? && "update_email"}
+            phx-change={@live_form_ready? && "validate_email"}
           >
             <.admin_input field={@email_form[:email]} type="email" label="Email" required />
             <.admin_input
@@ -118,6 +117,7 @@ defmodule ForkaWeb.Admin.AdminSettingsLive do
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
       |> assign(:fluid?, false)
+      |> assign(:live_form_ready?, connected?(socket))
 
     {:ok, socket, layout: {ForkaWeb.Layouts, :admin}}
   end

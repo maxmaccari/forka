@@ -7,7 +7,6 @@ import topbar from "../vendor/topbar"
 import { Hooks as BackpexHooks, backpexParams } from 'backpex';
 import { initThemeToggle } from "./theme"
 import { initFlashFocusReveal } from "./flash_focus"
-import { initLiveFormFallback } from "./live_form_fallback"
 import GameKeyboard from "./hooks/game_keyboard"
 import RopeFeedback from "./hooks/rope_feedback"
 import SegmentedControl from "./hooks/segmented_control"
@@ -15,7 +14,6 @@ import ShareInvite from "./hooks/share_invite"
 
 initThemeToggle()
 initFlashFocusReveal()
-initLiveFormFallback()
 
 const Hooks = {
   GameKeyboard,

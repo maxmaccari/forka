@@ -166,42 +166,6 @@ defmodule ForkaWeb.LayoutsTest do
     refute admin_group_class =~ "top-16"
   end
 
-  test "MAX-58: player and admin layouts render localized hidden #live-not-ready notices", %{
-    conn: conn
-  } do
-    player_doc = home_document(conn)
-    player_notice = LazyHTML.query(player_doc, "#flash-group > #live-not-ready")
-
-    assert Enum.count(player_notice) == 1
-    assert LazyHTML.attribute(player_notice, "hidden") == [""]
-
-    assert LazyHTML.text(player_notice) =~
-             "A ação não foi concluída porque a página ainda está conectando. Tente novamente em instantes."
-
-    admin_confirm_doc =
-      conn |> get(~p"/admin/confirm") |> html_response(200) |> LazyHTML.from_document()
-
-    admin_confirm_notice = LazyHTML.query(admin_confirm_doc, "#flash-group > #live-not-ready")
-    assert Enum.count(admin_confirm_notice) == 1
-    assert LazyHTML.attribute(admin_confirm_notice, "hidden") == [""]
-
-    assert LazyHTML.text(admin_confirm_notice) =~
-             "Action not completed because the page is still connecting. Please try again in a moment."
-
-    %{conn: admin_conn} = register_and_log_in_admin(%{conn: conn})
-
-    admin_settings_doc =
-      admin_conn |> get(~p"/admin/settings") |> html_response(200) |> LazyHTML.from_document()
-
-    admin_settings_notice = LazyHTML.query(admin_settings_doc, "#live-not-ready")
-    assert Enum.count(admin_settings_notice) == 1
-    assert LazyHTML.attribute(admin_settings_notice, "role") == ["alert"]
-    assert LazyHTML.attribute(admin_settings_notice, "hidden") == [""]
-
-    assert LazyHTML.text(admin_settings_notice) =~
-             "Action not completed because the page is still connecting. Please try again in a moment."
-  end
-
   defp home_document(conn) do
     conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
   end

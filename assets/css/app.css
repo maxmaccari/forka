@@ -286,11 +286,6 @@ body:has(> header[data-player-header]) {
   display: block;
 }
 
-#live-not-ready[hidden],
-.phx-connected #live-not-ready {
-  display: none;
-}
-
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--color-brand-ink);
   outline-offset: 2px;

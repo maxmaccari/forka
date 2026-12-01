@@ -17,8 +17,7 @@ defmodule ForkaWeb.PlayerConfirmationInstructionsLive do
           id="resend_confirmation_form"
           action={~p"/players/confirm?#{ForkaWeb.PlayerAuth.return_to_query(@return_to)}"}
           method="post"
-          phx-submit="send_instructions"
-          data-live-fallback
+          phx-submit={@live_form_ready? && "send_instructions"}
         >
           <.input
             field={@form[:email]}
@@ -59,6 +58,7 @@ defmodule ForkaWeb.PlayerConfirmationInstructionsLive do
      socket
      |> assign(:page_title, "Reenviar confirmação")
      |> assign(:return_to, ForkaWeb.PlayerAuth.safe_return_to(params["return_to"]))
+     |> assign(:live_form_ready?, connected?(socket))
      |> assign(:form, to_form(%{}, as: "player"))}
   end
 

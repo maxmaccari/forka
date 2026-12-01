@@ -34,15 +34,46 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       assert html =~ "Redefinir senha"
     end
 
-    test "MAX-58: reset form emits POST action, CSRF token, and live fallback marker", %{
-      conn: conn,
-      token: token
-    } do
+    test "MAX-58: reset form posts to /players/reset_password with hidden token and only binds LiveView events when connected",
+         %{
+           conn: conn,
+           token: token
+         } do
+      disconnected_doc =
+        conn
+        |> get(~p"/players/reset_password/#{token}")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      disconnected_form =
+        LazyHTML.query(
+          disconnected_doc,
+          ~s|form#reset_password_form[method="post"][action="/players/reset_password"]|
+        )
+
+      assert Enum.count(disconnected_form) == 1
+      assert LazyHTML.attribute(disconnected_form, "phx-submit") == []
+      assert LazyHTML.attribute(disconnected_form, "phx-change") == []
+
+      assert Enum.count(
+               LazyHTML.query(disconnected_form, ~s|input[type="hidden"][name="_csrf_token"]|)
+             ) == 1
+
+      assert LazyHTML.attribute(
+               LazyHTML.query(disconnected_form, ~s|input[type="hidden"][name="token"]|),
+               "value"
+             ) == [token]
+
       {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
 
       assert has_element?(
                lv,
-               ~s|form#reset_password_form[method="post"][action="/players/reset_password/#{token}"][data-live-fallback] input[name="_csrf_token"]|
+               ~s|form#reset_password_form[method="post"][action="/players/reset_password"][phx-submit="reset_password"][phx-change="validate"] input[name="_csrf_token"]|
+             )
+
+      assert has_element?(
+               lv,
+               ~s|form#reset_password_form input[type="hidden"][name="token"][value="#{token}"]|
              )
     end
 

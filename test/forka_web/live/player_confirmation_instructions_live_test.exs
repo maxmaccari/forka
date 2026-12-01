@@ -24,21 +24,42 @@ defmodule ForkaWeb.PlayerConfirmationInstructionsLiveTest do
       assert html =~ "Entrar"
     end
 
-    test "MAX-58: resend form emits POST action with safe return_to, CSRF token, and live fallback marker",
+    test "MAX-58: resend form emits POST action with safe return_to and only binds phx-submit when connected",
          %{conn: conn} do
       return_to = "/rooms/#{Ecto.UUID.generate()}/join"
+      safe_action = "/players/confirm?return_to=#{URI.encode_www_form(return_to)}"
+
+      disconnected_doc =
+        conn
+        |> get(~p"/players/confirm?return_to=#{return_to}")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      disconnected_form =
+        LazyHTML.query(
+          disconnected_doc,
+          ~s|form#resend_confirmation_form[method="post"][action="#{safe_action}"]|
+        )
+
+      assert Enum.count(disconnected_form) == 1
+      assert LazyHTML.attribute(disconnected_form, "phx-submit") == []
+
+      assert Enum.count(
+               LazyHTML.query(disconnected_form, ~s|input[type="hidden"][name="_csrf_token"]|)
+             ) == 1
+
       {:ok, lv, _html} = live(conn, ~p"/players/confirm?return_to=#{return_to}")
 
       assert has_element?(
                lv,
-               ~s|form#resend_confirmation_form[method="post"][action="/players/confirm?return_to=#{URI.encode_www_form(return_to)}"][data-live-fallback] input[name="_csrf_token"]|
+               ~s|form#resend_confirmation_form[method="post"][action="#{safe_action}"][phx-submit="send_instructions"] input[name="_csrf_token"]|
              )
 
       {:ok, lv_unsafe, _html} = live(conn, ~p"/players/confirm?return_to=//evil.com")
 
       assert has_element?(
                lv_unsafe,
-               ~s|form#resend_confirmation_form[method="post"][action="/players/confirm"][data-live-fallback] input[name="_csrf_token"]|
+               ~s|form#resend_confirmation_form[method="post"][action="/players/confirm"][phx-submit="send_instructions"] input[name="_csrf_token"]|
              )
     end
 

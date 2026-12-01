@@ -13,8 +13,6 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
 
   @pt_br_fallback "A ação não foi concluída. É preciso ter JavaScript — ative-o ou aguarde a página carregar e tente novamente."
   @en_fallback "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
-  @pt_br_connecting "A ação não foi concluída porque a página ainda está conectando. Tente novamente em instantes."
-  @en_connecting "Action not completed because the page is still connecting. Please try again in a moment."
 
   setup :set_swoosh_global
 
@@ -191,10 +189,11 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
         |> fill_in("Confirmar nova senha", with: secret_password)
         |> click_button("Redefinir senha")
         |> assert_path(~p"/players/reset_password/#{token}", query_params: %{})
-        |> assert_has("#live-not-ready", text: @pt_br_connecting)
+        |> assert_has("#flash-error", text: @pt_br_fallback)
 
       assert Players.get_player_by_email_and_password(player.email, "Password1!456")
       refute Players.get_player_by_email_and_password(player.email, secret_password)
+      assert Players.get_player_by_reset_password_token(token).id == player.id
 
       # 2. Admin settings email change (Backpex layout / admin.html.heex)
       conn
@@ -212,7 +211,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
         |> click_button("Change Email")
       end)
       |> assert_path(~p"/admin/settings", query_params: %{})
-      |> assert_has("#live-not-ready", text: @en_connecting)
+      |> assert_has("#flash-error", text: @en_fallback)
 
       assert Backoffice.get_admin_by_email(admin.email)
       refute Backoffice.get_admin_by_email("admin-changed@example.com")
@@ -220,6 +219,58 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     after
       {:ok, _} = Page.unroute_all(conn.page_id, timeout: timeout)
     end
+  end
+
+  test "DW-05: reset form while join is pending", %{conn: conn} do
+    player = insert(:player, email: "join-pendente@example.com")
+    token = create_reset_token!(player)
+    secret_password = "NovaSenhaJoinPendente123!"
+    timeout = Config.global(:timeout)
+
+    # Allow the WebSocket transport to open so liveSocket.isConnected() is true,
+    # while holding LiveView's phx_join so the view stays unjoined.
+    {:ok, _} =
+      Page.add_init_script(
+        conn.page_id,
+        source: """
+        (() => {
+          const RealWebSocket = window.WebSocket;
+          let resolveDelayed;
+          window.__joinDelayed = new Promise((resolve) => { resolveDelayed = resolve; });
+          window.__delayedPhxJoins = [];
+          window.WebSocket = class DelayedJoinWebSocket extends RealWebSocket {
+            send(data) {
+              if (typeof data === "string" && data.includes('"phx_join"') && data.includes('"lv:')) {
+                window.__delayedPhxJoins.push(data);
+                resolveDelayed(true);
+                return;
+              }
+              return super.send(data);
+            }
+          };
+        })();
+        """,
+        timeout: timeout
+      )
+
+    with_recorded_requests(conn, fn conn ->
+      conn
+      |> visit(~p"/players/reset_password/#{token}")
+      |> evaluate(
+        "window.__joinDelayed.then(() => Boolean(window.liveSocket?.isConnected()) && !document.querySelector('[data-phx-main].phx-connected'))",
+        &assert(&1)
+      )
+      |> fill_in("Nova senha", with: secret_password)
+      |> fill_in("Confirmar nova senha", with: secret_password)
+      |> click_button("Redefinir senha")
+      |> assert_path(~p"/players/reset_password/#{token}", query_params: %{})
+      |> assert_has("#flash-error", text: @pt_br_fallback)
+
+      assert_no_url_leaks!([secret_password])
+      assert Players.get_player_by_email_and_password(player.email, "Password1!456")
+      refute Players.get_player_by_email_and_password(player.email, secret_password)
+      assert Players.get_player_by_reset_password_token(token).id == player.id
+    end)
   end
 
   defp with_recorded_requests(conn, opts \\ [], fun) do

@@ -160,6 +160,3 @@ msgstr "Para entrar nesta sala, saia da sua primeiro."
 
 msgid "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
 msgstr "A ação não foi concluída. É preciso ter JavaScript — ative-o ou aguarde a página carregar e tente novamente."
-
-msgid "Action not completed because the page is still connecting. Please try again in a moment."
-msgstr "A ação não foi concluída porque a página ainda está conectando. Tente novamente em instantes."

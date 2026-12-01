@@ -17,9 +17,8 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
           id="reset_password_form"
           action={~p"/players/reset_password"}
           method="post"
-          phx-submit="reset_password"
-          phx-change="validate"
-          data-live-fallback
+          phx-submit={@live_form_ready? && "reset_password"}
+          phx-change={@live_form_ready? && "validate"}
         >
           <input :if={assigns[:token]} type="hidden" name="token" value={@token} />
           <:alert>
@@ -71,7 +70,11 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
   def mount(params, _session, socket) do
     socket =
       socket
-      |> assign(page_title: "Redefinir senha", check_errors: false)
+      |> assign(
+        page_title: "Redefinir senha",
+        check_errors: false,
+        live_form_ready?: connected?(socket)
+      )
       |> assign_player_and_token(params)
 
     form_source =

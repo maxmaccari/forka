@@ -17,8 +17,7 @@ defmodule ForkaWeb.PlayerForgotPasswordLive do
           id="reset_password_form"
           action={~p"/players/reset_password"}
           method="post"
-          phx-submit="send_email"
-          data-live-fallback
+          phx-submit={@live_form_ready? && "send_email"}
         >
           <.input
             field={@form[:email]}
@@ -58,6 +57,7 @@ defmodule ForkaWeb.PlayerForgotPasswordLive do
     {:ok,
      socket
      |> assign(:page_title, "Recuperar senha")
+     |> assign(:live_form_ready?, connected?(socket))
      |> assign(:form, to_form(%{}, as: "player"))}
   end
 

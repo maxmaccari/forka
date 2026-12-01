@@ -295,19 +295,6 @@ defmodule ForkaWeb.CoreComponents do
       <.flash kind={:info} title={gettext("Success!")} flash={@flash} class="z-10" />
       <.flash kind={:error} title={gettext("Error!")} flash={@flash} class="z-10" />
       <.flash
-        id="live-not-ready"
-        kind={:error}
-        title={gettext("Error!")}
-        dismissible={false}
-        class="z-20"
-        phx-connected={JS.set_attribute({"hidden", ""}, to: "#live-not-ready")}
-        hidden
-      >
-        {gettext(
-          "Action not completed because the page is still connecting. Please try again in a moment."
-        )}
-      </.flash>
-      <.flash
         id="client-error"
         kind={:error}
         title={gettext("We can't find the internet")}

@@ -16,8 +16,7 @@ defmodule ForkaWeb.AdminConfirmationInstructionsLive do
         id="resend_confirmation_form"
         action={~p"/admin/confirm"}
         method="post"
-        phx-submit="send_instructions"
-        data-live-fallback
+        phx-submit={@live_form_ready? && "send_instructions"}
       >
         <.input field={@form[:email]} type="email" placeholder="Email" required />
         <:actions>
@@ -35,7 +34,7 @@ defmodule ForkaWeb.AdminConfirmationInstructionsLive do
   end
 
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, form: to_form(%{}, as: "admin"))}
+    {:ok, assign(socket, form: to_form(%{}, as: "admin"), live_form_ready?: connected?(socket))}
   end
 
   def handle_event("send_instructions", %{"admin" => %{"email" => email}}, socket) do

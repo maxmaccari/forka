@@ -16,14 +16,33 @@ defmodule ForkaWeb.AdminConfirmationInstructionsLiveTest do
       assert html =~ "Resend confirmation instructions"
     end
 
-    test "MAX-58: resend form emits POST action, CSRF token, and live fallback marker", %{
+    test "MAX-58: resend form emits POST action and only binds phx-submit when connected", %{
       conn: conn
     } do
+      disconnected_doc =
+        conn
+        |> get(~p"/admin/confirm")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      disconnected_form =
+        LazyHTML.query(
+          disconnected_doc,
+          ~s|form#resend_confirmation_form[method="post"][action="/admin/confirm"]|
+        )
+
+      assert Enum.count(disconnected_form) == 1
+      assert LazyHTML.attribute(disconnected_form, "phx-submit") == []
+
+      assert Enum.count(
+               LazyHTML.query(disconnected_form, ~s|input[type="hidden"][name="_csrf_token"]|)
+             ) == 1
+
       {:ok, lv, _html} = live(conn, ~p"/admin/confirm")
 
       assert has_element?(
                lv,
-               ~s|form#resend_confirmation_form[method="post"][action="/admin/confirm"][data-live-fallback] input[name="_csrf_token"]|
+               ~s|form#resend_confirmation_form[method="post"][action="/admin/confirm"][phx-submit="send_instructions"] input[name="_csrf_token"]|
              )
     end
 
