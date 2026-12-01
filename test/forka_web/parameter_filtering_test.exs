@@ -31,9 +31,10 @@ defmodule ForkaWeb.ParameterFilteringTest do
     assert filtered["locale"] == "pt_BR"
   end
 
-  test "F-01: JavaScript-off reset POST adds no endpoint log line containing the reset token", %{
-    conn: conn
-  } do
+  test "F-01/F-04: reset fallback chain logs no line containing the reset token while keeping other request logging",
+       %{
+         conn: conn
+       } do
     player = insert(:player)
 
     token =
@@ -41,42 +42,64 @@ defmodule ForkaWeb.ParameterFilteringTest do
         Players.deliver_player_reset_password_instructions(player, url)
       end)
 
-    page_conn = get(conn, ~p"/players/reset_password/#{token}")
-    doc = page_conn |> html_response(200) |> LazyHTML.from_document()
-    form_el = LazyHTML.query(doc, "form#reset_password_form")
-
-    [action] = LazyHTML.attribute(form_el, "action")
-    token_inputs = LazyHTML.query(form_el, ~s|input[name="token"]|)
-
-    params = %{
-      "player" => %{
-        "password" => "NovaSenhaSemJs123!",
-        "password_confirmation" => "NovaSenhaSemJs123!"
-      }
-    }
-
-    params =
-      case LazyHTML.attribute(token_inputs, "value") do
-        [hidden_token] -> Map.put(params, "token", hidden_token)
-        [] -> params
-      end
-
     previous_level = Logger.level()
     Logger.configure(level: :debug)
 
-    on_exit(fn ->
-      Logger.configure(level: previous_level)
-    end)
+    {{{initial_conn, post_conn, redirect_conn}, log}, {other_conn, other_log}} =
+      try do
+        chain =
+          with_log([level: :debug], fn ->
+            initial_conn = get(conn, ~p"/players/reset_password/#{token}")
+            doc = initial_conn |> html_response(200) |> LazyHTML.from_document()
+            form_el = LazyHTML.query(doc, "form#reset_password_form")
 
-    {post_conn, log} =
-      with_log([level: :debug], fn ->
-        post(recycle(page_conn), action, params)
-      end)
+            [action] = LazyHTML.attribute(form_el, "action")
 
+            [hidden_token] =
+              LazyHTML.attribute(LazyHTML.query(form_el, ~s|input[name="token"]|), "value")
+
+            params = %{
+              "token" => hidden_token,
+              "player" => %{
+                "password" => "NovaSenhaSemJs123!",
+                "password_confirmation" => "NovaSenhaSemJs123!"
+              }
+            }
+
+            post_conn = post(recycle(initial_conn), action, params)
+            redirect_path = redirected_to(post_conn)
+            redirect_conn = get(recycle(post_conn), redirect_path)
+
+            {initial_conn, post_conn, redirect_conn}
+          end)
+
+        other =
+          with_log([level: :info], fn ->
+            get(build_conn(), ~p"/players/reset_password")
+          end)
+
+        {chain, other}
+      after
+        Logger.configure(level: previous_level)
+      end
+
+    assert html_response(initial_conn, 200) =~ "Redefinir senha"
     assert redirected_to(post_conn) == ~p"/players/reset_password/#{token}"
+
+    assert html_response(redirect_conn, 200) =~
+             "A ação não foi concluída. É preciso ter JavaScript — ative-o ou aguarde a página carregar e tente novamente."
+
+    assert Players.get_player_by_reset_password_token(token).id == player.id
+    assert Players.get_player_by_email_and_password(player.email, player.password)
+    refute Players.get_player_by_email_and_password(player.email, "NovaSenhaSemJs123!")
+
     assert log =~ "POST /players/reset_password"
     assert log =~ ~s("token" => "[FILTERED]")
     refute log =~ token
     refute log =~ "NovaSenhaSemJs123!"
+
+    assert html_response(other_conn, 200) =~ "Esqueceu a senha?"
+    assert other_log =~ "GET /players/reset_password"
+    assert other_log =~ "Sent 200 in"
   end
 end
