@@ -283,6 +283,11 @@ msgstr ""
 msgid "Your match is in progress. You can join another room when it ends."
 msgstr ""
 
+#: lib/forka_web/controllers/live_form_fallback_controller.ex:49
+#, elixir-autogen, elixir-format
+msgid "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
+msgstr ""
+
 #: lib/forka_web/components/game_components.ex:676
 #, elixir-autogen, elixir-format
 msgid "%{points} pts"

@@ -11,7 +11,13 @@ defmodule ForkaWeb.AdminConfirmationInstructionsLive do
         <:subtitle>We'll send a new confirmation link to your inbox</:subtitle>
       </.header>
 
-      <.simple_form for={@form} id="resend_confirmation_form" phx-submit="send_instructions">
+      <.simple_form
+        for={@form}
+        id="resend_confirmation_form"
+        action={~p"/admin/confirm"}
+        method="post"
+        phx-submit={@live_form_ready? && "send_instructions"}
+      >
         <.input field={@form[:email]} type="email" placeholder="Email" required />
         <:actions>
           <.button phx-disable-with="Sending..." class="w-full">
@@ -28,7 +34,7 @@ defmodule ForkaWeb.AdminConfirmationInstructionsLive do
   end
 
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, form: to_form(%{}, as: "admin"))}
+    {:ok, assign(socket, form: to_form(%{}, as: "admin"), live_form_ready?: connected?(socket))}
   end
 
   def handle_event("send_instructions", %{"admin" => %{"email" => email}}, socket) do

@@ -55,7 +55,10 @@ defmodule ForkaWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+
+  plug Plug.Telemetry,
+    event_prefix: [:phoenix, :endpoint],
+    log: {__MODULE__, :log_level, []}
 
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
@@ -66,4 +69,9 @@ defmodule ForkaWeb.Endpoint do
   plug Plug.Head
   plug Plug.Session, @session_options
   plug ForkaWeb.Router
+
+  # Suppress endpoint path logging for token-bearing reset links so tokens never reach logs.
+  @doc false
+  def log_level(%{path_info: ["players", "reset_password", _token | _]}), do: false
+  def log_level(_conn), do: :info
 end
