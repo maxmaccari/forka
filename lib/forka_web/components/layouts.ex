@@ -150,32 +150,7 @@ defmodule ForkaWeb.Layouts do
           <.theme_toggle class={if(!@current_player, do: "@max-xs:shrink-0")} />
 
           <%= if @current_player do %>
-            <details class="relative">
-              <summary
-                aria-label="Conta"
-                class="flex size-11 cursor-pointer list-none items-center justify-center rounded-full hover:bg-sunken"
-              >
-                <.avatar initial={String.first(@current_player.email)} player_index={1} size="sm" />
-              </summary>
-              <div class="absolute right-0 z-40 mt-2 w-60 rounded-lg bg-surface p-2 shadow-3 ring-1 ring-line">
-                <p class="truncate px-3 py-2 text-xs font-extrabold text-ink-subtle">
-                  {@current_player.email}
-                </p>
-                <.link
-                  navigate={~p"/players/settings"}
-                  class="flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-ink hover:bg-sunken"
-                >
-                  Minha conta
-                </.link>
-                <.link
-                  href={~p"/players/log_out"}
-                  method="delete"
-                  class="flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-danger-ink hover:bg-danger-soft"
-                >
-                  Sair
-                </.link>
-              </div>
-            </details>
+            <.player_account_menu current_player={@current_player} />
           <% else %>
             <.link
               navigate={~p"/players/register"}
@@ -193,6 +168,40 @@ defmodule ForkaWeb.Layouts do
         </div>
       </div>
     </header>
+    """
+  end
+
+  @doc "Renders the player account dropdown menu shared by the global and Match headers."
+  attr :current_player, :any, required: true
+
+  def player_account_menu(assigns) do
+    ~H"""
+    <details class="relative">
+      <summary
+        aria-label="Conta"
+        class="flex size-11 cursor-pointer list-none items-center justify-center rounded-full hover:bg-sunken"
+      >
+        <.avatar initial={String.first(@current_player.email)} player_index={1} size="sm" />
+      </summary>
+      <div class="absolute right-0 z-40 mt-2 w-60 rounded-lg bg-surface p-2 shadow-3 ring-1 ring-line">
+        <p class="truncate px-3 py-2 text-xs font-extrabold text-ink-subtle">
+          {@current_player.email}
+        </p>
+        <.link
+          navigate={~p"/players/settings"}
+          class="flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-ink hover:bg-sunken"
+        >
+          Minha conta
+        </.link>
+        <.link
+          href={~p"/players/log_out"}
+          method="delete"
+          class="flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-danger-ink hover:bg-danger-soft"
+        >
+          Sair
+        </.link>
+      </div>
+    </details>
     """
   end
 

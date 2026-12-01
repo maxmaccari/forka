@@ -272,23 +272,14 @@ defmodule ForkaWeb.GameComponents do
         <div
           :for={word <- @words}
           data-word-group=""
-          class={
-            if(@wrap,
-              do:
-                "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-1 py-2 ring-1 ring-inset ring-line sm:px-2 @3xl:flex-row @3xl:flex-wrap @3xl:justify-center @3xl:gap-1",
-              else: "flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
-            )
-          }
+          class={word_group_classes(@wrap, length(word))}
         >
           <div
             :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap))}
             data-word-row=""
-            class={[
-              "flex max-w-full items-center justify-center gap-1",
-              if(@wrap, do: "flex-wrap @3xl:contents", else: "flex-nowrap")
-            ]}
+            class={word_row_classes(@wrap, length(word))}
           >
-            <.word_continuation_mark :if={@wrap and row_idx > 0} />
+            <.word_continuation_mark :if={@wrap and row_idx > 0} len={length(word)} />
             <span
               :for={cell <- row}
               class={[
@@ -306,7 +297,12 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
+  attr :len, :integer, required: true
+
   defp word_continuation_mark(assigns) do
+    {_group_bp, _row_bp, mark_bp} = word_breakpoint_classes(assigns.len)
+    assigns = assign(assigns, :mark_bp, mark_bp)
+
     ~H"""
     <svg
       data-word-continuation=""
@@ -315,7 +311,7 @@ defmodule ForkaWeb.GameComponents do
       width="14"
       height="14"
       fill="none"
-      class="shrink-0 text-ink-subtle @3xl:hidden"
+      class={["shrink-0 text-ink-subtle", @mark_bp]}
     >
       <path
         d="M3 3v6h9m-2.5-2.5L12 9l-2.5 2.5"
@@ -326,6 +322,49 @@ defmodule ForkaWeb.GameComponents do
       />
     </svg>
     """
+  end
+
+  defp word_group_classes(false, _len),
+    do: "flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
+
+  defp word_group_classes(true, len) do
+    {group_bp, _row_bp, _mark_bp} = word_breakpoint_classes(len)
+
+    [
+      "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-1 py-2 ring-1 ring-inset ring-line sm:px-2",
+      group_bp
+    ]
+  end
+
+  defp word_row_classes(false, _len),
+    do: "flex max-w-full items-center justify-center gap-1 flex-nowrap"
+
+  defp word_row_classes(true, len) do
+    {_group_bp, row_bp, _mark_bp} = word_breakpoint_classes(len)
+    ["flex max-w-full items-center justify-center gap-1 flex-wrap", row_bp]
+  end
+
+  defp word_breakpoint_classes(len) when len <= 12 do
+    {"@lg:flex-row @lg:flex-wrap @lg:justify-center @lg:gap-1", "@lg:contents", "@lg:hidden"}
+  end
+
+  defp word_breakpoint_classes(len) when len <= 14 do
+    {"@xl:flex-row @xl:flex-wrap @xl:justify-center @xl:gap-1", "@xl:contents", "@xl:hidden"}
+  end
+
+  defp word_breakpoint_classes(len) when len <= 16 do
+    {"@word-16:flex-row @word-16:flex-wrap @word-16:justify-center @word-16:gap-1",
+     "@word-16:contents", "@word-16:hidden"}
+  end
+
+  defp word_breakpoint_classes(len) when len <= 18 do
+    {"@word-18:flex-row @word-18:flex-wrap @word-18:justify-center @word-18:gap-1",
+     "@word-18:contents", "@word-18:hidden"}
+  end
+
+  defp word_breakpoint_classes(_len) do
+    {"@4xl:flex-row @4xl:flex-wrap @4xl:justify-center @4xl:gap-1", "@4xl:contents",
+     "@4xl:hidden"}
   end
 
   defp split_word_groups(letters) do
@@ -653,25 +692,26 @@ defmodule ForkaWeb.GameComponents do
       >
         {if(@is_viewer?, do: gettext("You"), else: gettext("Turn"))}
       </span>
-      <div class="flex w-full flex-col items-center gap-1 lg:flex-row lg:items-center lg:gap-3">
+      <div class="flex w-full flex-col items-center gap-1 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-3 lg:gap-y-1">
         <.avatar
           name={@player.username}
           player_index={@position}
           size="sm"
           eliminated={@player.status == :dead}
         />
-        <span class="max-w-full truncate text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:text-base">
+        <span class="max-w-full max-lg:truncate text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:wrap-break-word lg:text-base">
           {@player.username}<span
             :if={@is_viewer?}
             class="hidden font-normal text-ink-subtle lg:inline"
           > · {gettext("you")}</span>
         </span>
-        <span class="hidden lg:inline-flex">
-          <.badge :if={@playing? and @is_current?} tone="success">{gettext("On turn")}</.badge>
+        <span class="hidden lg:block lg:basis-full" aria-hidden="true" />
+        <span :if={@playing? and @is_current?} class="hidden lg:inline-flex lg:order-last">
+          <.badge tone="success">{gettext("On turn")}</.badge>
         </span>
         <span
           id={"match-player-score-#{@player.id}"}
-          class="text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:text-sm lg:text-ink-muted"
+          class="text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:mr-auto lg:text-sm lg:text-ink-muted"
         >
           {gettext("%{points} pts", points: @player.score)}
         </span>

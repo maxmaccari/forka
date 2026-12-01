@@ -181,3 +181,12 @@ msgstr "Partida encerrada"
 
 msgid "Match"
 msgstr "Partida"
+
+msgid "Players"
+msgstr "Jogadores"
+
+msgid "Your rope"
+msgstr "Sua corda"
+
+msgid "Back to rooms"
+msgstr "Voltar para as salas"

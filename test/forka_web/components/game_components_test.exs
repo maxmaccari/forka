@@ -318,7 +318,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert group_class =~ "rounded-md"
       assert group_class =~ "ring-1"
       assert group_class =~ "ring-line"
-      assert group_class =~ "@3xl:flex-row"
+      assert group_class =~ "@word-18:flex-row"
 
       rows = LazyHTML.query(doc, "#wt-18 [data-word-group] [data-word-row]")
       assert Enum.count(rows) == 2
@@ -328,7 +328,7 @@ defmodule ForkaWeb.GameComponentsTest do
       marks = LazyHTML.query(doc, "#wt-18 [data-word-group] svg[data-word-continuation]")
       assert Enum.count(marks) == 1
       assert LazyHTML.attribute(marks, "aria-hidden") == ["true"]
-      assert hd(LazyHTML.attribute(marks, "class")) =~ "@3xl:hidden"
+      assert hd(LazyHTML.attribute(marks, "class")) =~ "@word-18:hidden"
       refute hd(LazyHTML.attribute(marks, "class")) =~ "lg:hidden"
       refute LazyHTML.text(groups) =~ "-"
 
