@@ -324,6 +324,123 @@ defmodule ForkaWeb.E2E.AccountTest do
     assert Players.get_player_by_email_and_password(player.email, new_password)
   end
 
+  test "MAX-60: player changes e-mail and rejects reused link", %{conn: conn} do
+    old_email = "antigo@example.com"
+    new_email = "novo@example.com"
+    player = insert(:player, email: old_email, confirmed_at: ~U[2026-01-01 00:00:00Z])
+
+    conn =
+      conn
+      |> log_in(player)
+      |> click(~s|summary[aria-label="Conta"]|)
+      |> click_link("Minha conta")
+      |> assert_path(~p"/players/settings")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("h1", text: "Minha conta")
+      |> assert_has(~s|form#email_form[phx-submit="update_email"]|)
+      |> within("#email_form", fn session ->
+        session
+        |> fill_in("E-mail", with: new_email)
+        |> fill_in("Senha atual", with: "Password1!456")
+        |> click_button("Alterar e-mail")
+      end)
+      |> assert_path(~p"/players/settings")
+      |> assert_has("#flash-info", text: "Enviamos um link de confirmação para o novo e-mail.")
+
+    # E-mail stays unchanged in the database and on a fresh settings load until confirmed.
+    assert Players.get_player!(player.id).email == old_email
+    refute Players.get_player_by_email(new_email)
+
+    conn =
+      conn
+      |> visit(~p"/players/settings")
+      |> assert_path(~p"/players/settings")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has(~s|#email_form input[name="player[email]"]|, value: old_email)
+
+    confirm_path = receive_email_path!(new_email, "Update email instructions")
+    assert String.starts_with?(confirm_path, "/players/settings/confirm_email/")
+
+    conn =
+      conn
+      |> visit(confirm_path)
+      |> assert_path(~p"/players/settings")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#flash-info", text: "E-mail alterado com sucesso!")
+      |> assert_has(~s|#email_form input[name="player[email]"]|, value: new_email)
+
+    assert Players.get_player!(player.id).email == new_email
+    refute Players.get_player_by_email(old_email)
+
+    # Opening the same confirmation link a second time is rejected and changes nothing.
+    conn
+    |> visit(confirm_path)
+    |> assert_path(~p"/players/settings")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#flash-error", text: "O link de alteração de e-mail é inválido ou expirou.")
+    |> assert_has(~s|#email_form input[name="player[email]"]|, value: new_email)
+
+    assert Players.get_player!(player.id).email == new_email
+    refute Players.get_player_by_email(old_email)
+  end
+
+  test "MAX-60: invalid e-mail change link shows pt-BR error", %{conn: conn} do
+    player = insert(:player, email: "manter@example.com", confirmed_at: ~U[2026-01-01 00:00:00Z])
+
+    conn
+    |> log_in(player)
+    |> visit(~p"/players/settings/confirm_email/token-invalido")
+    |> assert_path(~p"/players/settings")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#flash-error", text: "O link de alteração de e-mail é inválido ou expirou.")
+    |> assert_has(~s|#email_form input[name="player[email]"]|, value: player.email)
+
+    assert Players.get_player!(player.id).email == player.email
+  end
+
+  test "MAX-60: protected page redirects and returns after sign-in", %{conn: conn} do
+    player = insert(:player, email: "retorno@example.com", confirmed_at: ~U[2026-01-01 00:00:00Z])
+
+    conn
+    |> visit(~p"/players/settings")
+    |> assert_path(~p"/players/log_in", query_params: %{})
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#flash-error", text: "Você precisa entrar para acessar esta página.")
+    |> refute_has(~s|summary[aria-label="Conta"]|)
+    |> complete_protected_sign_in(player)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 390, height: 844}, is_mobile: true]
+  test "MAX-60: protected page returns after sign-in on mobile", %{conn: conn} do
+    player =
+      insert(:player,
+        email: "retorno-mobile@example.com",
+        confirmed_at: ~U[2026-01-01 00:00:00Z]
+      )
+
+    conn
+    |> visit(~p"/players/settings")
+    |> assert_path(~p"/players/log_in", query_params: %{})
+    |> assert_has("[data-phx-main].phx-connected")
+    |> evaluate("window.innerWidth", &assert(&1 == 390))
+    |> assert_has("#flash-error", text: "Você precisa entrar para acessar esta página.")
+    |> refute_has(~s|summary[aria-label="Conta"]|)
+    |> complete_protected_sign_in(player)
+  end
+
+  defp complete_protected_sign_in(conn, player) do
+    conn
+    |> fill_in("E-mail ou nome de usuário", with: player.email)
+    |> fill_in("Senha", with: "Password1!456")
+    |> click_button("Entrar")
+    |> assert_path(~p"/players/settings")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#flash-info", text: "Bem-vindo de volta!")
+    |> assert_has("h1", text: "Minha conta")
+    |> assert_has(~s|#email_form input[name="player[email]"]|, value: player.email)
+    |> assert_has(~s|summary[aria-label="Conta"]|)
+  end
+
   defp receive_email_path!(recipient_email, expected_subject) do
     assert_receive {:email, %Email{subject: ^expected_subject, to: to, text_body: body}}, 2_000
 
