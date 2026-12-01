@@ -100,11 +100,20 @@ defmodule ForkaWeb.Layouts do
     ~H"""
     <header
       data-player-header
-      class="sticky top-0 z-30 h-16 border-b border-line bg-surface px-4 sm:px-6"
+      class="@container sticky top-0 z-30 h-16 border-b border-line bg-surface px-4 sm:px-6"
     >
-      <div class="mx-auto flex h-full max-w-5xl items-center justify-between gap-4">
+      <div class={[
+        "mx-auto flex h-full max-w-5xl items-center justify-between gap-4",
+        !@current_player && "@max-xs:gap-2"
+      ]}>
         <div class="flex items-center gap-6">
-          <.link navigate={~p"/"} class="inline-flex items-center rounded-md py-1">
+          <.link
+            navigate={~p"/"}
+            class={[
+              "inline-flex items-center rounded-md py-1",
+              !@current_player && "@max-xs:shrink-0"
+            ]}
+          >
             <.forka_logo />
           </.link>
 
@@ -137,8 +146,8 @@ defmodule ForkaWeb.Layouts do
           </nav>
         </div>
 
-        <div class="flex items-center gap-2">
-          <.theme_toggle />
+        <div class={["flex items-center gap-2", !@current_player && "@max-xs:gap-1"]}>
+          <.theme_toggle class={if(!@current_player, do: "@max-xs:shrink-0")} />
 
           <%= if @current_player do %>
             <details class="relative">
@@ -170,13 +179,13 @@ defmodule ForkaWeb.Layouts do
           <% else %>
             <.link
               navigate={~p"/players/register"}
-              class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-bold text-ink-muted hover:bg-sunken hover:text-ink"
+              class="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-bold text-ink-muted @max-xs:px-2 @max-xs:text-center hover:bg-sunken hover:text-ink"
             >
               Criar conta
             </.link>
             <.link
               navigate={~p"/players/log_in"}
-              class="inline-flex min-h-11 items-center rounded-md bg-brand px-4 font-display text-sm font-bold text-on-brand shadow-lip-brand ring-1 ring-inset ring-brand-lip transition active:translate-y-1 active:shadow-none hover:bg-brand-strong"
+              class="inline-flex min-h-11 items-center rounded-md bg-brand px-4 @max-xs:shrink-0 @max-xs:px-3 font-display text-sm font-bold text-on-brand shadow-lip-brand ring-1 ring-inset ring-brand-lip transition active:translate-y-1 active:shadow-none hover:bg-brand-strong"
             >
               Entrar
             </.link>
