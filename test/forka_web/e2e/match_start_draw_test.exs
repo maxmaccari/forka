@@ -317,8 +317,16 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1440, height: 900}]
-  test "F-01c: 18-letter word wraps cleanly at 1440px", %{conn: conn} do
+  test "F-01c: 18-letter word fits one row at 1440px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "desenvolvimentista", 1440)
+    assert m["rowCount"] == 1
+    assert m["rowTileCounts"] == [18]
+    assert m["visibleMarks"] == 0
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1024, height: 768}]
+  test "F-01d: 18-letter word wraps cleanly at 1024px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "desenvolvimentista", 1024)
     assert m["rowCount"] == 2
     assert m["rowTileCounts"] == [9, 9]
     assert m["visibleMarks"] == 1
@@ -507,12 +515,12 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     |> evaluate(
       """
       () => {
-        const h1 = document.querySelector('h1');
+        const roomName = document.querySelector('#match-room-name');
         const doc = document.documentElement;
         return {
-          text: h1.textContent.trim(),
-          scrollWidth: h1.scrollWidth,
-          clientWidth: h1.clientWidth,
+          text: roomName.textContent.trim(),
+          scrollWidth: roomName.scrollWidth,
+          clientWidth: roomName.clientWidth,
           innerWidth: window.innerWidth,
           docScrollWidth: doc.scrollWidth
         };

@@ -227,5 +227,106 @@ defmodule ForkaWeb.MatchLiveTest do
       flash = assert_redirect(lv2, ~p"/")
       assert flash["error"] == "Esta sala foi arquivada."
     end
+
+    test "AC-01, AC-02, AC-03 & AC-04: dedicated match shell syncs masked word, accents/Ç, scores, ropes, and turn without reload and never leaks answer",
+         %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Tecnologia", language: "pt")
+
+      for text <- ["computação quântica", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Física avançada")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Noite de palavras",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["computação quântica", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      # Dead-render check proves root.html.heex hides the global player_header on /rooms/:id/match
+      dead_html =
+        conn
+        |> log_in_player(guest)
+        |> get(~p"/rooms/#{game.id}/match")
+        |> html_response(200)
+
+      refute dead_html =~ "data-player-header"
+      assert dead_html =~ "data-match-header"
+
+      {:ok, guest_lv, guest_html} =
+        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, owner_html} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      # Dedicated full-bleed match layout, initial board state, and zero answer leakage
+      for {lv, html} <- [{guest_lv, guest_html}, {owner_lv, owner_html}] do
+        assert has_element?(lv, "#match-shell")
+        assert has_element?(lv, "header[data-match-header]")
+        assert has_element?(lv, "#match-room-name", "Noite de palavras")
+        assert has_element?(lv, "#match-word-progress", "Palavra 1 de 4")
+        assert has_element?(lv, "#match-word-category", "Tecnologia")
+        assert has_element?(lv, "#match-word-tiles[data-word-count='2']")
+        assert has_element?(lv, "#match-player-score-#{guest.id}", "0 pts")
+        assert has_element?(lv, "#match-player-score-#{owner.id}", "0 pts")
+        assert has_element?(lv, "#match-viewer-rope", "6 de 6")
+        refute String.downcase(html) =~ "computação"
+        refute String.downcase(html) =~ "quântica"
+        refute html =~ "Física avançada"
+
+        assigns_dump = inspect(:sys.get_state(lv.pid).socket.assigns)
+        refute String.downcase(assigns_dump) =~ "computação"
+        refute String.downcase(assigns_dump) =~ "quântica"
+        refute assigns_dump =~ "Física avançada"
+      end
+
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Vez de bruno")
+      assert has_element?(owner_lv, "#match-turn-banner .forka-dots")
+
+      # Hit "c" -> reveals C and Ç as written, +30 pts for bruno, live on both LiveViews with no reload
+      :ok = Games.guess(Scope.for_player(guest), game.id, "c")
+      guest_after_c = render(guest_lv)
+      owner_after_c = render(owner_lv)
+
+      for {lv, html} <- [{guest_lv, guest_after_c}, {owner_lv, owner_after_c}] do
+        assert has_element?(lv, "#match-player-score-#{guest.id}", "30 pts")
+        assert html =~ "Ç"
+        refute String.downcase(html) =~ "computação"
+        refute String.downcase(html) =~ "quântica"
+      end
+
+      # Hit "a" -> reveals A, Ã, Â as written (+40 pts -> 70 pts)
+      :ok = Games.guess(Scope.for_player(guest), game.id, "a")
+
+      for lv <- [guest_lv, owner_lv] do
+        html = render(lv)
+        assert has_element?(lv, "#match-player-score-#{guest.id}", "70 pts")
+        assert html =~ "Ã"
+        assert html =~ "Â"
+      end
+
+      # Miss "z" -> bruno's rope drops to 5, turn passes to lia live on both views
+      :ok = Games.guess(Scope.for_player(guest), game.id, "z")
+      _ = render(guest_lv)
+      _ = render(owner_lv)
+
+      assert has_element?(guest_lv, "#match-viewer-rope", "5 de 6")
+      assert has_element?(owner_lv, "#match-viewer-rope", "6 de 6")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Vez de lia")
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(guest_lv, ~s|#match-player-#{owner.id}[aria-current="true"]|)
+      assert has_element?(owner_lv, ~s|#match-player-#{owner.id}[aria-current="true"]|)
+    end
   end
 end

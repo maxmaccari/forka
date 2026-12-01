@@ -102,13 +102,15 @@ defmodule ForkaWeb.E2ECase do
   Opens a second isolated browser session (separate cookies and localStorage)
   sharing the current test's database sandbox.
   """
-  def second_session(context) do
+  def second_session(context, overrides \\ %{}) when is_map(overrides) do
+    merged = Map.merge(context, overrides)
+
     config =
-      context
+      merged
       |> Map.take(PlaywrightConfig.setup_keys())
       |> PlaywrightConfig.validate!()
 
-    PlaywrightCase.new_session(config, context)
+    PlaywrightCase.new_session(config, merged)
   end
 
   defp terminate_game_servers do

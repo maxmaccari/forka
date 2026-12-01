@@ -66,10 +66,19 @@ defmodule ForkaWeb.Router do
       on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.PlayerAuth, :ensure_authenticated}] do
       live "/rooms/new", RoomFormLive, :new
       live "/rooms/:id", RoomLive, :show
-      live "/rooms/:id/match", MatchLive, :show
       live "/rooms/:id/settings", RoomFormLive, :edit
       live "/players/settings", PlayerSettingsLive, :edit
       live "/players/settings/confirm_email/:token", PlayerSettingsLive, :confirm_email
+    end
+  end
+
+  scope "/", ForkaWeb do
+    pipe_through [:browser, :require_authenticated_player, :hide_player_header]
+
+    live_session :require_authenticated_match,
+      layout: {ForkaWeb.Layouts, :match},
+      on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.PlayerAuth, :ensure_authenticated}] do
+      live "/rooms/:id/match", MatchLive, :show
     end
   end
 
@@ -166,6 +175,8 @@ defmodule ForkaWeb.Router do
   end
 
   defp put_current_path(conn, _opts), do: assign(conn, :current_path, conn.request_path)
+
+  defp hide_player_header(conn, _opts), do: assign(conn, :hide_player_header, true)
 
   defp put_admin_locale(conn, _opts) do
     Gettext.put_locale(ForkaWeb.Gettext, "en")

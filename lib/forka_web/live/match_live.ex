@@ -22,7 +22,7 @@ defmodule ForkaWeb.MatchLive do
 
   defp mount_active_match(socket, scope, game_id, initial_match, show_draw?) do
     if connected?(socket) do
-      with :ok <- Games.subscribe_to_room_lobby(scope, game_id),
+      with :ok <- Games.subscribe_to_match(scope, game_id),
            {:ok, fresh_match} <- Games.get_match_view(scope, game_id) do
         assign_match(socket, fresh_match, show_draw?)
       else
@@ -65,31 +65,28 @@ defmodule ForkaWeb.MatchLive do
   end
 
   @impl true
-  def handle_info({:room_lobby_updated, payload}, socket) do
+  def handle_info({:match_updated, payload}, socket) do
     scope = socket.assigns.current_scope
 
-    case Games.room_lobby_from_payload(scope, payload) do
-      {:ok, %{status: :archived}} ->
-        {:noreply, redirect_match_error(socket, socket.assigns.match.id, :game_archived)}
+    case payload.status do
+      :archived ->
+        {:noreply, redirect_match_error(socket, payload.id, :game_archived)}
 
-      {:ok, %{participant?: false}} ->
-        {:noreply, push_navigate(socket, to: ~p"/")}
+      :lobby ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{payload.id}")}
 
-      {:ok, %{status: :lobby, id: id}} ->
-        {:noreply, push_navigate(socket, to: ~p"/rooms/#{id}")}
-
-      {:ok, %{id: id}} ->
-        case Games.get_match_view(scope, id) do
+      _other ->
+        case Games.match_view_from_payload(scope, payload) do
           {:ok, %MatchView{} = match} ->
             {:ok, updated} = assign_match(socket, match, socket.assigns.show_draw?)
             {:noreply, updated}
 
-          {:error, reason} ->
-            {:noreply, redirect_match_error(socket, id, reason)}
-        end
+          {:error, :not_a_participant} ->
+            {:noreply, push_navigate(socket, to: ~p"/")}
 
-      {:error, _reason} ->
-        {:noreply, socket}
+          {:error, _reason} ->
+            {:noreply, socket}
+        end
     end
   end
 
@@ -97,134 +94,144 @@ defmodule ForkaWeb.MatchLive do
   def render(assigns) do
     ~H"""
     <%= if @show_draw? do %>
-      <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
+      <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
+        <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
+      </main>
     <% else %>
-      <div id="match-stage" class="mx-auto max-w-3xl">
-        <Layouts.subpage_header
-          title={@match.name}
-          back_to={~p"/"}
-          back_label="Voltar para as salas"
+      <.match_header match={@match} current_player={@current_player} />
+
+      <div id="match-stage" class="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <aside
+          aria-label={gettext("Players")}
+          class="flex flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:shrink-0 lg:border-r-2 lg:border-line lg:px-6 lg:py-6"
         >
-          <:actions>
-            <.badge tone={ForkaWeb.RoomComponents.room_status_tone(@match.status)}>
-              {ForkaWeb.RoomComponents.room_status_label(@match.status)}
-            </.badge>
+          <h2 class="hidden font-display text-xl font-bold text-ink lg:block">
+            {gettext("Players")}
+          </h2>
+          <ol
+            id="match-players-order"
+            class={[
+              "grid gap-2 pt-2 lg:flex lg:flex-col lg:gap-3 lg:pt-0",
+              player_grid_class(@match.player_count)
+            ]}
+          >
+            <.player_card
+              :for={{player, idx} <- Enum.with_index(@match.players, 1)}
+              :key={player.id}
+              player={player}
+              position={idx}
+              is_current?={player.id == @match.current_player_id}
+              is_viewer?={player.id == @current_scope.player.id}
+              playing?={@match.status == :playing}
+            />
+          </ol>
+          <p class="mt-auto hidden text-sm text-ink-subtle lg:block">
+            {gettext("Order drawn at the start. Whoever completes a word starts the next one.")}
+          </p>
+        </aside>
+
+        <main
+          id="match-stage-card"
+          class="flex min-w-0 flex-1 flex-col items-center gap-6 px-3 py-4 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8"
+        >
+          <.turn_banner match={@match} />
+
+          <section
+            :if={@match.status == :playing}
+            id="match-first-word"
+            aria-label={gettext("Word")}
+            class="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-3 py-2"
+          >
             <span
-              :if={@match.status == :playing and @match.word_number}
-              id="match-word-progress"
-              class="text-sm font-bold text-ink-muted tabular-nums"
+              id="match-word-length"
+              class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle tabular-nums"
             >
-              {gettext("Word %{current} of %{total}",
-                current: @match.word_number,
-                total: @match.total_words
-              )}
+              {ngettext("1 letter", "%{count} letters", @match.current_word_letter_count)}
             </span>
-          </:actions>
-        </Layouts.subpage_header>
+            <.word_tiles
+              id="match-word-tiles"
+              letters={@match.current_word_letters}
+              wrap
+              class="w-full min-w-0"
+            />
+          </section>
 
-        <.card id="match-stage-card" padding="responsive" bordered>
-          <div class="space-y-6">
-            <%= if @match.status == :playing do %>
-              <h2
-                id="match-turn-heading"
-                aria-live="polite"
-                class="text-center font-display text-2xl font-bold text-ink sm:text-3xl"
-              >
-                {turn_heading(@match)}
-              </h2>
-
-              <section
-                id="match-first-word"
-                aria-label={gettext("Word")}
-                class="flex flex-col items-center gap-4 rounded-lg bg-canvas px-2 py-6 sm:px-4"
-              >
-                <div class="flex flex-wrap items-center justify-center gap-2">
-                  <span :if={@match.current_word_category} id="match-word-category">
-                    <.badge tone="accent">{@match.current_word_category}</.badge>
-                  </span>
-                  <span id="match-word-length" class="text-sm font-bold text-ink-subtle tabular-nums">
-                    {ngettext("1 letter", "%{count} letters", @match.current_word_letter_count)}
-                  </span>
-                </div>
-                <.word_tiles
-                  id="match-word-tiles"
-                  letters={@match.current_word_letters}
-                  wrap
-                  class="w-full min-w-0"
-                />
-              </section>
-            <% else %>
-              <h2 class="font-display text-2xl font-bold text-ink">
-                {match_heading(@match.status)}
-              </h2>
-            <% end %>
-
-            <div>
-              <h3 class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle">
-                {gettext("Turn order")}
-              </h3>
-              <ol id="match-players-order" class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <li
-                  :for={{player, idx} <- Enum.with_index(@match.players, 1)}
-                  :key={player.id}
-                  id={"match-player-#{player.id}"}
-                  data-turn-position={idx}
-                  aria-current={
-                    if(@match.status == :playing and player.id == @match.current_player_id,
-                      do: "true",
-                      else: "false"
-                    )
-                  }
-                  class={[
-                    "flex min-h-12 items-center gap-3 rounded-md px-3 py-2",
-                    if(@match.status == :playing and player.id == @match.current_player_id,
-                      do: "bg-surface ring-2 ring-inset ring-brand",
-                      else: "bg-sunken"
-                    )
-                  ]}
-                >
-                  <span class="font-display text-sm font-bold text-ink-subtle tabular-nums">
-                    {idx}º
-                  </span>
-                  <.avatar name={player.username} player_index={idx} size="sm" />
-                  <span class="min-w-0 flex-1 truncate text-sm font-extrabold text-ink">
-                    {player.username}<span
-                      :if={player.id == @current_scope.player.id}
-                      class="font-normal text-ink-subtle"
-                    > · {gettext("you")}</span>
-                  </span>
-                  <.badge
-                    :if={@match.status == :playing and player.id == @match.current_player_id}
-                    tone="success"
-                  >
-                    {gettext("On turn")}
-                  </.badge>
-                </li>
-              </ol>
-              <p class="mt-3 text-sm text-ink-subtle">
-                {gettext("Order drawn at the start. Whoever completes a word starts the next one.")}
-              </p>
-            </div>
-
-            <div class="flex flex-wrap gap-3">
-              <.button id="match-back-to-rooms" variant="secondary" navigate={~p"/"}>
-                Voltar para as salas
-              </.button>
-            </div>
+          <div
+            :if={@match.status == :playing and not is_nil(@match.viewer_lives)}
+            id="match-viewer-rope"
+            class="flex w-full items-center justify-between gap-3 rounded-md bg-surface px-4 py-2 ring-1 ring-inset ring-line sm:w-auto sm:justify-center sm:gap-4"
+          >
+            <span class="text-sm font-extrabold text-ink-muted">
+              {gettext("Your rope")}
+            </span>
+            <.rope id="match-viewer-rope-svg" tries={@match.viewer_lives} size={:md} />
           </div>
-        </.card>
+        </main>
       </div>
     <% end %>
     """
   end
 
-  defp turn_heading(%{your_turn?: true, current_player_username: name}),
-    do: gettext("Your turn, %{name}!", name: name)
+  defp match_header(assigns) do
+    ~H"""
+    <header
+      data-match-header
+      class="sticky top-0 z-30 flex min-h-14 w-full items-center gap-2 border-b border-line bg-surface px-3 py-2 sm:px-4 lg:min-h-16 lg:gap-4 lg:px-6"
+    >
+      <.icon_button
+        id="match-back-to-rooms"
+        icon="hero-arrow-left"
+        aria_label={gettext("Back to rooms")}
+        navigate={~p"/"}
+        class="lg:hidden"
+      />
+      <.link
+        id="match-logo-link"
+        navigate={~p"/"}
+        class="hidden shrink-0 items-center rounded-md py-1 lg:inline-flex"
+      >
+        <Layouts.forka_logo />
+      </.link>
 
-  defp turn_heading(%{current_player_username: name}),
-    do: gettext("%{name}'s turn", name: name)
+      <div class="min-w-0 flex-1">
+        <p
+          id="match-room-name"
+          class="min-w-0 wrap-break-word font-display text-base font-semibold leading-tight text-ink lg:inline lg:text-xl"
+        >
+          {@match.name}
+        </p>
+        <span
+          :if={@match.status == :playing and @match.word_number}
+          class="hidden text-ink-subtle lg:inline"
+        >
+          {" · "}
+        </span>
+        <span
+          :if={@match.status == :playing and @match.word_number}
+          id="match-word-progress"
+          class="block font-display text-sm font-semibold text-ink-muted tabular-nums lg:inline lg:text-xl"
+        >
+          {gettext("Word %{current} of %{total}",
+            current: @match.word_number,
+            total: @match.total_words
+          )}
+        </span>
+      </div>
 
-  defp match_heading(:finished), do: "Partida finalizada"
-  defp match_heading(:game_over), do: "Partida encerrada"
-  defp match_heading(_status), do: "Partida"
+      <div class="flex shrink-0 items-center gap-2">
+        <span :if={@match.current_word_category} id="match-word-category">
+          <.badge tone="accent">{@match.current_word_category}</.badge>
+        </span>
+        <Layouts.theme_toggle />
+        <div :if={@current_player} class="hidden lg:block">
+          <Layouts.player_account_menu current_player={@current_player} />
+        </div>
+      </div>
+    </header>
+    """
+  end
+
+  defp player_grid_class(count) when count <= 2, do: "grid-cols-2"
+  defp player_grid_class(3), do: "grid-cols-2 min-[420px]:grid-cols-3"
+  defp player_grid_class(_count), do: "grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4"
 end
