@@ -77,7 +77,8 @@ defmodule Forka.Games.Core.GameLogic do
              | :not_player_turn
              | :game_archived
              | :game_not_playing
-             | :letter_already_guessed}
+             | :letter_already_guessed
+             | :invalid_letter}
   def guess(%GameState{status: :archived}, player_id, letter)
       when is_binary(player_id) and is_binary(letter),
       do: {:error, :game_archived}

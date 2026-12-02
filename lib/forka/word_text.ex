@@ -15,6 +15,36 @@ defmodule Forka.WordText do
   def supported_letters, do: @supported_letters
 
   @doc """
+  Normalizes a single guessed letter to its lowercase ASCII base letter (`"a"`..`"z"`).
+
+  Folds case and diacritics (e.g. `"A"` -> `{:ok, "a"}`, `"Ç"` -> `{:ok, "c"}`,
+  `"ã"` -> `{:ok, "a"}`). Returns `:error` for empty strings, spaces, hyphens, digits,
+  multi-character strings, oversized payloads, or unsupported letters.
+  """
+  @spec normalize_letter(term()) :: {:ok, String.t()} | :error
+  def normalize_letter(letter) when is_binary(letter) and byte_size(letter) <= 16 do
+    case String.next_grapheme(letter) do
+      {grapheme, ""} ->
+        folded =
+          grapheme
+          |> String.normalize(:nfd)
+          |> String.replace(~r/\p{Mn}/u, "")
+          |> String.downcase()
+
+        if MapSet.member?(@supported_normalized_letters, folded) do
+          {:ok, folded}
+        else
+          :error
+        end
+
+      _other ->
+        :error
+    end
+  end
+
+  def normalize_letter(_other), do: :error
+
+  @doc """
   Normalizes dictionary word text for distinctness comparison by folding accents and
   diacritics, stripping non-letter/space/hyphen characters, collapsing repeated spaces
   and hyphens, trimming, and downcasing.

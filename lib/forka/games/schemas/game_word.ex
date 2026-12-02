@@ -17,6 +17,7 @@ defmodule Forka.Games.Schemas.GameWord do
   alias Forka.Games.Schemas.Game
   alias Forka.Games.Schemas.Guess
   alias Forka.Games.Schemas.Word
+  alias Forka.WordText
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -98,16 +99,22 @@ defmodule Forka.Games.Schemas.GameWord do
       %Forka.Games.Schemas.Guess{letter: \"h\", guessed_by_player_id: \"player1\", correct?: true}
   """
   @spec guess(t(), String.t(), Ecto.UUID.t()) ::
-          {:ok, t(), Guess.t()} | {:error, :letter_already_guessed}
+          {:ok, t(), Guess.t()} | {:error, :letter_already_guessed | :invalid_letter}
   def guess(%__MODULE__{guesses: guesses, word: word} = game_word, letter, guessed_by_player_id) do
-    if can_guess_letter?(guesses, letter) do
-      correct? = Word.contain_letter?(word, letter)
-      guess = Guess.new(letter, guessed_by_player_id, correct?)
-      new_guesses = [guess | guesses]
+    case WordText.normalize_letter(letter) do
+      {:ok, normalized} ->
+        if can_guess_letter?(guesses, normalized) do
+          correct? = Word.contain_letter?(word, normalized)
+          guess = Guess.new(normalized, guessed_by_player_id, correct?)
+          new_guesses = [guess | guesses]
 
-      {:ok, check_finished(%{game_word | guesses: new_guesses}, guessed_by_player_id), guess}
-    else
-      {:error, :letter_already_guessed}
+          {:ok, check_finished(%{game_word | guesses: new_guesses}, guessed_by_player_id), guess}
+        else
+          {:error, :letter_already_guessed}
+        end
+
+      :error ->
+        {:error, :invalid_letter}
     end
   end
 

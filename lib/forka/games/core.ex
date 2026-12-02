@@ -476,6 +476,7 @@ defmodule Forka.Games.Core do
       - `:not_player_turn`: The player attempting to guess is not the current player
       - `:game_not_playing`: The game is not in playing state
       - `:letter_already_guessed`: The letter has already been guessed for this word
+      - `:invalid_letter`: The guess is not a single supported letter
       - `:game_archived`: The game is archived and cannot be modified
   """
   @spec guess(GameState.t(), Ecto.UUID.t(), String.t()) ::
@@ -485,7 +486,8 @@ defmodule Forka.Games.Core do
              | :not_player_turn
              | :game_archived
              | :game_not_playing
-             | :letter_already_guessed}
+             | :letter_already_guessed
+             | :invalid_letter}
   defdelegate guess(game_state, player_id, letter), to: GameLogic
 
   @doc """

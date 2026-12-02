@@ -177,5 +177,77 @@ defmodule Forka.Games.MatchViewTest do
       outsider = build_games_player("caio")
       assert {:error, :not_a_participant} = MatchView.from_payload(scope_for(outsider), payload)
     end
+
+    test "MAX-54: projects guessed letter states and last_revealed_letter across hits, misses, and next word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      # Initial state: empty guesses and nil last_revealed_letter
+      {:ok, initial} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(playing, ["Escola"]))
+
+      assert initial.guesses == %{}
+      assert initial.last_revealed_letter == nil
+
+      # Hit "c" -> guesses has "C" => :correct, last_revealed_letter is "C"
+      {:ok, after_c} = Core.guess(playing, guest.id, "c")
+      hit_payload = MatchView.payload(after_c, ["Escola"])
+      refute inspect(hit_payload) =~ "lição"
+      refute inspect(hit_payload) =~ "Dica secreta"
+      assert hit_payload.guesses == %{"C" => :correct}
+      assert hit_payload.last_revealed_letter == "C"
+
+      {:ok, hit_view} = MatchView.from_payload(scope_for(guest), hit_payload)
+      assert hit_view.guesses == %{"C" => :correct}
+      assert hit_view.last_revealed_letter == "C"
+
+      summary_hit =
+        MatchView.from_game_summary(scope_for(guest), state.id, Core.to_game_summary(after_c), [
+          "Escola"
+        ])
+
+      assert summary_hit == hit_view
+
+      # Miss "z" -> guesses adds "Z" => :wrong, last_revealed_letter clears to nil
+      {:ok, after_z} = Core.guess(after_c, guest.id, "z")
+
+      {:ok, miss_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(after_z, ["Escola"]))
+
+      assert miss_view.guesses == %{"C" => :correct, "Z" => :wrong}
+      assert miss_view.last_revealed_letter == nil
+
+      # Closing word 1 ("lição") advances to word 2 ("vento") with fresh empty guesses
+      {:ok, s} = Core.guess(after_z, owner.id, "l")
+      {:ok, s} = Core.guess(s, owner.id, "i")
+      {:ok, s} = Core.guess(s, owner.id, "a")
+      {:ok, next_word_state} = Core.guess(s, owner.id, "o")
+
+      {:ok, next_word_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(next_word_state, ["Escola"]))
+
+      assert next_word_view.word_number == 2
+      assert next_word_view.guesses == %{}
+      assert next_word_view.last_revealed_letter == nil
+    end
   end
 end

@@ -64,4 +64,36 @@ defmodule Forka.Games.Schemas.GameWordTest do
     assert length(player1_guesses) == 2
     assert Enum.all?(player1_guesses, &(&1.guessed_by_player_id == "player1"))
   end
+
+  test "DW-04: normalizes uppercase and accented guesses, reveals Ã and Ç, and rejects duplicates" do
+    game_word = GameWord.new(Word.new("coração-azul", "expressões", nil, "pt"))
+
+    assert {:ok, gw, %Guess{letter: "c", correct?: true}} = GameWord.guess(game_word, "Ç", "p1")
+    assert {:error, :letter_already_guessed} = GameWord.guess(gw, "c", "p1")
+    assert {:ok, gw, %Guess{letter: "a", correct?: true}} = GameWord.guess(gw, "A", "p1")
+    assert {:error, :letter_already_guessed} = GameWord.guess(gw, "ã", "p1")
+
+    assert GameWord.display_word_letters(gw) == [
+             {:found, "c"},
+             :hidden,
+             :hidden,
+             {:found, "a"},
+             {:found, "ç"},
+             {:found, "ã"},
+             :hidden,
+             {:found, "-"},
+             {:found, "a"},
+             :hidden,
+             :hidden,
+             :hidden
+           ]
+  end
+
+  test "SEC-S3: rejects separators, digits, empty, and multi-char guesses with :invalid_letter" do
+    game_word = GameWord.new(Word.new("guarda-chuva azul", "clima", nil, "pt"))
+
+    for invalid <- ["-", " ", "", "ab", "1", "!", "ß"] do
+      assert GameWord.guess(game_word, invalid, "p1") == {:error, :invalid_letter}
+    end
+  end
 end
