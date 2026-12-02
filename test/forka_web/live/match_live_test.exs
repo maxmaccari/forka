@@ -64,7 +64,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}"
     end
 
-    test "AC-03 & EDGE-01: late load skips draw and renders drawn order, turn, and masked first word with no keyboard",
+    test "AC-03 & EDGE-01: late load skips draw and renders drawn order, turn, masked first word, and keyboard",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = started_room_fixture()
 
@@ -97,8 +97,11 @@ defmodule ForkaWeb.MatchLiveTest do
              )
 
       assert has_element?(guest_lv, ~s|#match-back-to-rooms[href="/"]|)
-      refute has_element?(guest_lv, ~s|[data-keyboard]|)
-      refute has_element?(guest_lv, ~s|[phx-hook="GameKeyboard"]|)
+
+      assert has_element?(
+               guest_lv,
+               ~s|section#match-keyboard[phx-hook="GameKeyboard"][data-disabled="false"]|
+             )
 
       {:ok, owner_lv, owner_html} =
         build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
@@ -108,6 +111,11 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, "#match-word-category", "Clima")
       assert has_element?(owner_lv, "#match-word-length", "11 letras")
       refute String.downcase(owner_html) =~ "guarda"
+
+      assert has_element?(
+               owner_lv,
+               ~s|section#match-keyboard[phx-hook="GameKeyboard"][data-disabled="true"]|
+             )
     end
 
     test "AC-01, AC-02 & AC-03: live start shows draw once per player, Bora jogar reveals match, reload skips draw",
@@ -327,6 +335,245 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
       assert has_element?(guest_lv, ~s|#match-player-#{owner.id}[aria-current="true"]|)
       assert has_element?(owner_lv, ~s|#match-player-#{owner.id}[aria-current="true"]|)
+    end
+  end
+
+  describe "MAX-54 letter guessing" do
+    defp accent_match_fixture do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Tarefa secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Acentos",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      %{game: game, owner: owner, guest: guest}
+    end
+
+    test "F-03: the typing shortcut can be turned off and on again", %{conn: conn} do
+      %{game: game, guest: guest} = accent_match_fixture()
+
+      {:ok, lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="on"]|)
+      assert has_element?(lv, ~s|#match-keyboard-shortcuts-toggle[aria-pressed="true"]|)
+
+      lv |> element("#match-keyboard-shortcuts-toggle") |> render_click()
+      assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="off"]|)
+      assert has_element?(lv, ~s|#match-keyboard-shortcuts-toggle[aria-pressed="false"]|)
+
+      lv |> element("#match-keyboard-shortcuts-toggle") |> render_click()
+      assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="on"]|)
+    end
+
+    test "DW-01, DW-03 & DW-04: clicking right and wrong keys updates word, accents/Ç, scores, ropes, turn, and keyboard states on both LiveViews",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = accent_match_fixture()
+
+      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      # On turn: keyboard active with desktop helper note; waiting player disabled with wait note
+      assert has_element?(guest_lv, ~s|#match-keyboard[data-disabled="false"]|)
+
+      assert has_element?(
+               guest_lv,
+               "#match-keyboard [data-keyboard-desktop-note]",
+               "Clique numa letra ou digite no teclado. Acentos e Ç contam como a letra base."
+             )
+
+      assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="true"]|)
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard-wait-note",
+               "Aguarde sua vez. As letras de bruno aparecem aqui ao vivo."
+             )
+
+      assert has_element?(
+               owner_lv,
+               ~s|#match-keyboard button[data-letter="C"][disabled][aria-describedby="match-keyboard-wait-note"]|
+             )
+
+      # Click C -> reveals Ç (+10 pts), keeps turn, marks C as "C, certa" on both views, highlights newly revealed tile
+      guest_lv |> element(~s|#match-keyboard button[data-letter="C"]|) |> render_click()
+
+      for lv <- [guest_lv, owner_lv] do
+        html = render(lv)
+        assert html =~ "Ç"
+        assert has_element?(lv, "#match-word-tiles span.bg-accent.forka-pop", "Ç")
+        assert has_element?(lv, "#match-player-score-#{guest.id}", "10 pts")
+
+        assert has_element?(
+                 lv,
+                 ~s|#match-keyboard button[data-letter="C"][disabled][aria-label="C, certa"]|
+               )
+
+        refute String.downcase(html) =~ "lição"
+      end
+
+      # Click A -> reveals Ã (+10 pts -> 20 pts), keeps turn, marks A as "A, certa"
+      guest_lv |> element(~s|#match-keyboard button[data-letter="A"]|) |> render_click()
+
+      for lv <- [guest_lv, owner_lv] do
+        html = render(lv)
+        assert html =~ "Ã"
+        assert has_element?(lv, "#match-word-tiles span.bg-accent.forka-pop", "Ã")
+        assert has_element?(lv, "#match-player-score-#{guest.id}", "20 pts")
+
+        assert has_element?(
+                 lv,
+                 ~s|#match-keyboard button[data-letter="A"][disabled][aria-label="A, certa"]|
+               )
+      end
+
+      # Click wrong letter Z -> bruno loses 1 try (5 de 6), Z becomes "Z, errada", turn passes to lia
+      guest_lv |> element(~s|#match-keyboard button[data-letter="Z"]|) |> render_click()
+      _ = render(guest_lv)
+      _ = render(owner_lv)
+
+      assert has_element?(guest_lv, "#match-viewer-rope", "5 de 6")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Vez de lia")
+      assert has_element?(guest_lv, ~s|#match-keyboard[data-disabled="true"]|)
+
+      assert has_element?(
+               guest_lv,
+               ~s|#match-keyboard button[data-letter="Z"][disabled][aria-label="Z, errada"]|
+             )
+
+      assert has_element?(
+               guest_lv,
+               "#match-keyboard-wait-note",
+               "Aguarde sua vez. As letras de lia aparecem aqui ao vivo."
+             )
+
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="false"]|)
+
+      assert has_element?(
+               owner_lv,
+               ~s|#match-keyboard button[data-letter="C"][disabled][aria-label="C, certa"]|
+             )
+
+      assert has_element?(
+               owner_lv,
+               ~s|#match-keyboard button[data-letter="A"][disabled][aria-label="A, certa"]|
+             )
+
+      assert has_element?(
+               owner_lv,
+               ~s|#match-keyboard button[data-letter="Z"][disabled][aria-label="Z, errada"]|
+             )
+
+      assert has_element?(owner_lv, ~s|#match-keyboard button[data-letter="X"]:not([disabled])|)
+    end
+
+    test "DW-03 & SEC-S2/S3: server refuses out-of-turn, turn-change race, duplicate, and forged invalid guesses quietly",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = accent_match_fixture()
+
+      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      # Forged out-of-turn guess from owner is refused quietly
+      render_hook(owner_lv, "guess_letter", %{"letter" => "L"})
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+      assert has_element?(owner_lv, ~s|#match-keyboard button[data-letter="L"][aria-label="L"]|)
+      refute has_element?(owner_lv, "#flash-error")
+
+      # Forged invalid payloads from on-turn player are refused quietly without losing a try or turn
+      for payload <- [
+            %{"letter" => "-"},
+            %{"letter" => "ab"},
+            %{"letter" => "1"},
+            %{"letter" => ""},
+            %{}
+          ] do
+        render_hook(guest_lv, "guess_letter", payload)
+      end
+
+      _ = render(guest_lv)
+      assert has_element?(guest_lv, "#match-viewer-rope", "6 de 6")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+
+      # Duplicate guess forged after valid hit is refused quietly
+      guest_lv |> element(~s|#match-keyboard button[data-letter="C"]|) |> render_click()
+      _ = render(guest_lv)
+      render_hook(guest_lv, "guess_letter", %{"letter" => "C"})
+      _ = render(guest_lv)
+      assert has_element?(guest_lv, "#match-player-score-#{guest.id}", "10 pts")
+
+      # Guess at turn-change instant: guest misses -> turn changes -> guest's late forged guess is refused
+      guest_lv |> element(~s|#match-keyboard button[data-letter="Z"]|) |> render_click()
+      _ = render(guest_lv)
+      render_hook(guest_lv, "guess_letter", %{"letter" => "L"})
+      _ = render(guest_lv)
+      _ = render(owner_lv)
+
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(owner_lv, ~s|#match-keyboard button[data-letter="L"]:not([disabled])|)
+      refute has_element?(guest_lv, "#flash-error")
+    end
+
+    test "EDGE-01 & JS-off: hides keyboard on ended match, disables keyboard for eliminated player with design wait note, and dead-render uses button type=button",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = accent_match_fixture()
+
+      # Dead render (JS-off) uses <button type="button"> keys with no form submission
+      dead_html =
+        conn
+        |> log_in_player(guest)
+        |> get(~p"/rooms/#{game.id}/match")
+        |> html_response(200)
+
+      dead_doc = LazyHTML.from_fragment(dead_html)
+      keys = LazyHTML.query(dead_doc, "#match-keyboard button[data-letter]")
+      assert Enum.count(keys) == 26
+      assert LazyHTML.attribute(keys, "type") |> Enum.uniq() == ["button"]
+      assert Enum.empty?(LazyHTML.query(dead_doc, "#match-keyboard form"))
+
+      # Eliminated player sees disabled keyboard with the design's wait copy (Partida.dc.html:288)
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      :ok = Games.give_up_game(Scope.for_player(guest), game.id)
+      _ = render(guest_lv)
+
+      assert has_element?(guest_lv, ~s|#match-keyboard[data-disabled="true"]|)
+
+      assert has_element?(
+               guest_lv,
+               "#match-keyboard-wait-note",
+               "Aguarde sua vez. As letras de lia aparecem aqui ao vivo."
+             )
+
+      # When match ends (:game_over), keyboard is hidden
+      :ok = Games.give_up_game(Scope.for_player(owner), game.id)
+      _ = render(guest_lv)
+      refute has_element?(guest_lv, "#match-keyboard")
     end
   end
 end

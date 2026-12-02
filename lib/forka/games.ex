@@ -38,6 +38,7 @@ defmodule Forka.Games do
   alias Forka.Repo
   alias Forka.Scope
   alias Forka.Words
+  alias Forka.WordText
 
   @directory_limit 60
 
@@ -758,11 +759,18 @@ defmodule Forka.Games do
              | :not_a_participant
              | :game_not_playing
              | :not_player_turn
-             | :letter_already_guessed}
+             | :letter_already_guessed
+             | :invalid_letter}
   def guess(%Scope{player: %AuthPlayer{}} = scope, game_id, letter) when is_binary(letter) do
-    with_scoped_game(scope, game_id, fn pid, actor_id ->
-      GameServer.guess(pid, actor_id, letter)
-    end)
+    case WordText.normalize_letter(letter) do
+      {:ok, normalized} ->
+        with_scoped_game(scope, game_id, fn pid, actor_id ->
+          GameServer.guess(pid, actor_id, normalized)
+        end)
+
+      :error ->
+        {:error, :invalid_letter}
+    end
   end
 
   def guess(_invalid_scope, _game_id, _letter), do: {:error, :unauthorized}

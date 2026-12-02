@@ -64,4 +64,35 @@ defmodule Forka.Games.Schemas.GameWordTest do
     assert length(player1_guesses) == 2
     assert Enum.all?(player1_guesses, &(&1.guessed_by_player_id == "player1"))
   end
+
+  test "DW-04: canonical lowercase guesses reveal accented tiles and reject duplicates" do
+    game_word = GameWord.new(Word.new("coração-azul", "expressões", nil, "pt"))
+
+    assert {:ok, gw, %Guess{letter: "c", correct?: true}} = GameWord.guess(game_word, "c", "p1")
+    assert {:error, :letter_already_guessed} = GameWord.guess(gw, "c", "p1")
+    assert {:ok, gw, %Guess{letter: "a", correct?: true}} = GameWord.guess(gw, "a", "p1")
+    assert {:error, :letter_already_guessed} = GameWord.guess(gw, "a", "p1")
+
+    assert GameWord.display_word_letters(gw) == [
+             {:found, "c"},
+             :hidden,
+             :hidden,
+             {:found, "a"},
+             {:found, "ç"},
+             {:found, "ã"},
+             :hidden,
+             {:found, "-"},
+             {:found, "a"},
+             :hidden,
+             :hidden,
+             :hidden
+           ]
+  end
+
+  test "F-02: takes the canonical letter as given without renormalizing or revalidating" do
+    game_word = GameWord.new(Word.new("coração-azul", "expressões", nil, "pt"))
+
+    assert {:ok, _gw, %Guess{letter: "ç", correct?: false}} = GameWord.guess(game_word, "ç", "p1")
+    assert {:ok, _gw, %Guess{letter: "!", correct?: false}} = GameWord.guess(game_word, "!", "p1")
+  end
 end

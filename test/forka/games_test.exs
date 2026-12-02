@@ -1103,6 +1103,64 @@ defmodule Forka.GamesTest do
       assert {:error, :not_player_turn} =
                Games.guess(Scope.for_player(non_current_player), game.id, "a")
     end
+
+    test "DW-04 & SEC-S3: folds uppercase/accented letters, reveals Ã and Ç, and rejects invalid letters without side effects" do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Corpo", language: "pt")
+
+      for text <- ["coração", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Acentos",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      fix_match_draw(player_order: [guest.id, owner.id], word_order: ["coração"])
+      :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      guest_scope = Scope.for_player(guest)
+      assert :ok = Games.subscribe_to_match(guest_scope, game.id)
+      flush_messages()
+
+      # Invalid scope still wins over invalid letter
+      assert {:error, :unauthorized} = Games.guess(nil, game.id, "1")
+
+      # Invalid letters fail at Context boundary with no broadcast, life loss, or turn change
+      for invalid <- ["-", " ", "", "ab", "1", "😀"] do
+        assert {:error, :invalid_letter} = Games.guess(guest_scope, game.id, invalid)
+        refute_receive {:match_updated, _}
+      end
+
+      {:ok, before_view} = Games.get_match_view(guest_scope, game.id)
+      assert before_view.viewer_lives == 6
+      assert before_view.current_player_id == guest.id
+
+      # Raw accented letters fold once at Context boundary: ç -> c (reveals C/Ç), ã -> a (reveals A/Ã)
+      assert :ok = Games.guess(guest_scope, game.id, "ç")
+      assert_receive {:match_updated, _}
+      assert {:error, :letter_already_guessed} = Games.guess(guest_scope, game.id, "C")
+
+      assert :ok = Games.guess(guest_scope, game.id, "ã")
+      assert_receive {:match_updated, _}
+      assert {:error, :letter_already_guessed} = Games.guess(guest_scope, game.id, "A")
+
+      {:ok, after_view} = Games.get_match_view(guest_scope, game.id)
+
+      assert after_view.current_word_letters == [
+               {:found, "c"},
+               :hidden,
+               :hidden,
+               {:found, "a"},
+               {:found, "ç"},
+               {:found, "ã"},
+               :hidden
+             ]
+    end
   end
 
   describe "game completion scenarios" do

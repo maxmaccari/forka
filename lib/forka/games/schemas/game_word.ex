@@ -84,7 +84,7 @@ defmodule Forka.Games.Schemas.GameWord do
 
   ## Parameters
     - game_word: The current GameWord struct
-    - letter: The letter being guessed
+    - letter: The canonical letter being guessed (already normalized by `Forka.Games.guess/3`)
     - guessed_by_player_id: ID of the player making the guess
 
   ## Returns

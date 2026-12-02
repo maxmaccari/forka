@@ -36,7 +36,9 @@ defmodule Forka.Games.MatchView do
           current_player_username: String.t() | nil,
           your_turn?: boolean(),
           viewer_lives: non_neg_integer() | nil,
-          viewer_status: :alive | :dead | nil
+          viewer_status: :alive | :dead | nil,
+          guesses: %{String.t() => :correct | :wrong},
+          last_revealed_letter: String.t() | nil
         }
 
   defstruct [
@@ -56,7 +58,9 @@ defmodule Forka.Games.MatchView do
     :current_player_username,
     :your_turn?,
     :viewer_lives,
-    :viewer_status
+    :viewer_status,
+    guesses: %{},
+    last_revealed_letter: nil
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -110,7 +114,9 @@ defmodule Forka.Games.MatchView do
       current_word_letters: summary.current_word_letters || [],
       current_word_category: word_summary && word_summary.category,
       current_word_letter_count: (word_summary && word_summary.letters) || 0,
-      current_player_id: summary.current_player_id
+      current_player_id: summary.current_player_id,
+      guesses: guesses_from_summary(summary.guesses),
+      last_revealed_letter: last_revealed_letter(summary.guesses)
     }
   end
 
@@ -135,7 +141,9 @@ defmodule Forka.Games.MatchView do
       your_turn?:
         payload.status == :playing and not is_nil(current_id) and current_id == viewer_id,
       viewer_lives: viewer && viewer.lives,
-      viewer_status: viewer && viewer.status
+      viewer_status: viewer && viewer.status,
+      guesses: payload.guesses,
+      last_revealed_letter: payload.last_revealed_letter
     }
   end
 
@@ -162,4 +170,18 @@ defmodule Forka.Games.MatchView do
 
   defp find_username(_players, nil), do: nil
   defp find_username(players, id), do: Enum.find_value(players, &if(&1.id == id, do: &1.username))
+
+  defp guesses_from_summary(guesses) when is_list(guesses) do
+    Map.new(guesses, fn guess ->
+      state = if guess.correct?, do: :correct, else: :wrong
+      {String.upcase(guess.letter), state}
+    end)
+  end
+
+  defp guesses_from_summary(_other), do: %{}
+
+  defp last_revealed_letter([%{correct?: true, letter: letter} | _]) when is_binary(letter),
+    do: String.upcase(letter)
+
+  defp last_revealed_letter(_guesses), do: nil
 end
