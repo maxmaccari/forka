@@ -28,7 +28,8 @@ RUN mkdir config
 COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
-RUN mix assets.setup
+# npm runs later in assets.deploy, once assets/ is copied.
+RUN mix tailwind.install --if-missing && mix esbuild.install --if-missing
 
 COPY priv priv
 COPY lib lib
