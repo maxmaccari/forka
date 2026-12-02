@@ -93,21 +93,21 @@ msgstr ""
 msgid "You need at least 2 players to start the match."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:690
+#: lib/forka_web/components/game_components.ex:693
 #, elixir-autogen, elixir-format
 msgid "%{count} player"
 msgid_plural "%{count} players"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:691
+#: lib/forka_web/components/game_components.ex:694
 #, elixir-autogen, elixir-format
 msgid "%{count} word"
 msgid_plural "%{count} words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:828
+#: lib/forka_web/components/game_components.ex:831
 #, elixir-autogen, elixir-format
 msgid "%{name}'s turn"
 msgstr ""
@@ -119,22 +119,22 @@ msgid_plural "%{count} letters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:645
+#: lib/forka_web/components/game_components.ex:648
 #, elixir-autogen, elixir-format
 msgid "Drawing turn order"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:648
+#: lib/forka_web/components/game_components.ex:651
 #, elixir-autogen, elixir-format
 msgid "Drawn once for the whole match. Whoever completes a word starts the next one."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:685
+#: lib/forka_web/components/game_components.ex:688
 #, elixir-autogen, elixir-format
 msgid "Let's play!"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:752
+#: lib/forka_web/components/game_components.ex:755
 #, elixir-autogen, elixir-format
 msgid "On turn"
 msgstr ""
@@ -144,7 +144,7 @@ msgstr ""
 msgid "Order drawn at the start. Whoever completes a word starts the next one."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:664
+#: lib/forka_web/components/game_components.ex:667
 #, elixir-autogen, elixir-format
 msgid "Position"
 msgstr ""
@@ -159,13 +159,13 @@ msgstr ""
 msgid "Word %{current} of %{total}"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:824
+#: lib/forka_web/components/game_components.ex:827
 #, elixir-autogen, elixir-format
 msgid "Your turn, %{name}!"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:671
-#: lib/forka_web/components/game_components.ex:748
+#: lib/forka_web/components/game_components.ex:674
+#: lib/forka_web/components/game_components.ex:751
 #, elixir-autogen, elixir-format
 msgid "you"
 msgstr ""
@@ -274,37 +274,37 @@ msgstr ""
 msgid "Your match is in progress. You can join another room when it ends."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:758
+#: lib/forka_web/components/game_components.ex:761
 #, elixir-autogen, elixir-format
 msgid "%{points} pts"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:833
+#: lib/forka_web/components/game_components.ex:836
 #, elixir-autogen, elixir-format
 msgid "Match"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:832
+#: lib/forka_web/components/game_components.ex:835
 #, elixir-autogen, elixir-format
 msgid "Match ended"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:831
+#: lib/forka_web/components/game_components.ex:834
 #, elixir-autogen, elixir-format
 msgid "Match finished"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:770
+#: lib/forka_web/components/game_components.ex:773
 #, elixir-autogen, elixir-format
 msgid "Out"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:735
+#: lib/forka_web/components/game_components.ex:738
 #, elixir-autogen, elixir-format
 msgid "Turn"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:735
+#: lib/forka_web/components/game_components.ex:738
 #, elixir-autogen, elixir-format
 msgid "You"
 msgstr ""
@@ -362,12 +362,12 @@ msgstr ""
 msgid "Wait for your turn. %{name}'s letters appear here live."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:592
+#: lib/forka_web/components/game_components.ex:595
 #, elixir-autogen, elixir-format
 msgid "Typing shortcut: off. Turn on"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:591
+#: lib/forka_web/components/game_components.ex:594
 #, elixir-autogen, elixir-format
 msgid "Typing shortcut: on. Turn off"
 msgstr ""

@@ -120,17 +120,31 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
       |> assert_has("h1#match-turn-heading", text: "Vez de lia")
       |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
 
+    # Narrow width (375px): typing switch is visible; when off, physical keys are ignored
+    # while on-screen keys still guess
     phone =
       phone
       |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
       |> assert_has(~s|section#match-keyboard[data-disabled="false"]|)
       |> assert_has(~s|#match-keyboard button[data-letter="Z"][disabled][aria-label="Z, errada"]|)
+      |> assert_has("#match-keyboard-shortcuts-toggle",
+        text: "Atalho de digitação: ligado. Desligar"
+      )
+      |> click("#match-keyboard-shortcuts-toggle")
+      |> assert_has(~s|section#match-keyboard[data-shortcuts="off"]|)
+      |> assert_has("#match-keyboard-shortcuts-toggle",
+        text: "Atalho de digitação: desligado. Ligar"
+      )
+      |> press("body", "l")
 
-    # Player 2 taps wrong letter X on phone -> rope drops to 5, turn passes back to player 1
+    # Player 2 taps wrong letter X on phone -> rope drops to 5, turn passes back to player 1, L stayed unguessed
     phone =
       phone
       |> click(~s|#match-keyboard button[data-letter="X"]|)
       |> assert_has(~s|#match-keyboard button[data-letter="X"][disabled][aria-label="X, errada"]|)
+      |> assert_has(~s|#match-keyboard button[data-letter="L"][aria-label="L"]|)
+      |> refute_has("#match-word-tiles [data-word-group]", text: "L")
+      |> assert_has("#match-player-score-#{owner.id}", text: "0 pts")
       |> assert_has("#match-viewer-rope", text: "5 de 6")
       |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
       |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
@@ -158,6 +172,40 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
         end
       )
     end
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 640, height: 800}]
+  test "MAX-54: shortcut switch works at 640px", %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Escola", language: "pt")
+    for text <- ~w(lição vento nuvem trovão), do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: ["lição"])
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-keyboard-shortcuts-toggle",
+      text: "Atalho de digitação: ligado. Desligar"
+    )
+    |> click("#match-keyboard-shortcuts-toggle")
+    |> assert_has(~s|section#match-keyboard[data-shortcuts="off"]|)
+    |> press("body", "l")
+    |> click(~s|#match-keyboard button[data-letter="C"]|)
+    |> assert_has("#match-word-tiles", text: "Ç")
+    |> assert_has("#match-player-score-#{guest.id}", text: "10 pts")
+    |> assert_has(~s|#match-keyboard button[data-letter="L"]:not([disabled])|)
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
@@ -204,6 +252,8 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
           const main = document.querySelector('#match-stage-card');
           const rope = document.querySelector('#match-viewer-rope');
           const kb = document.querySelector('#match-keyboard');
+          const toggle = document.querySelector('#match-keyboard-shortcuts-toggle');
+          const toggleRect = toggle.getBoundingClientRect();
           const keys = Array.from(kb.querySelectorAll('button[data-letter]'));
           const rects = keys.map((k) => k.getBoundingClientRect());
           const firstRowTop = Math.round(rects[0].top);
@@ -217,6 +267,10 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
             innerHeight: window.innerHeight,
             docScrollWidth: document.documentElement.scrollWidth,
             docScrollHeight: document.documentElement.scrollHeight,
+            toggleVisible: toggleRect.width > 0 && toggleRect.height > 0,
+            toggleHeight: Math.round(toggleRect.height),
+            toggleLeft: toggleRect.left,
+            toggleRight: toggleRect.right,
             keyCount: keys.length,
             firstRowCount,
             minWidth: Math.round(minWidth),
@@ -235,6 +289,12 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
           assert m["innerWidth"] == width
           assert m["innerHeight"] == height
           assert m["docScrollWidth"] <= width, "horizontal overflow at #{width}px: #{inspect(m)}"
+          assert m["toggleVisible"], "shortcut switch hidden at #{width}px: #{inspect(m)}"
+          assert m["toggleHeight"] >= 44, "shortcut switch < 44px at #{width}px: #{inspect(m)}"
+
+          assert m["toggleLeft"] >= 0 and m["toggleRight"] <= width + 0.5,
+                 "shortcut switch clipped at #{width}px: #{inspect(m)}"
+
           assert m["keyCount"] == 26
 
           assert m["firstRowCount"] == expected_cols,

@@ -543,7 +543,7 @@ defmodule ForkaWeb.GameComponents do
       phx-hook="GameKeyboard"
       data-disabled={to_string(@is_waiting)}
       data-shortcuts={if(@shortcuts, do: "on", else: "off")}
-      class={["@container", @class]}
+      class={["@container flex flex-col", @class]}
     >
       <p :if={@is_waiting} id={@wait_note_id} aria-live="polite" class="sr-only">
         {@sr_wait_text}
@@ -579,13 +579,16 @@ defmodule ForkaWeb.GameComponents do
       >
         {@desktop_note}
       </p>
-      <div :if={@on_toggle_shortcuts} class="hidden justify-center pt-2 @kb-13:flex">
+      <div
+        :if={@on_toggle_shortcuts}
+        class="order-first flex justify-center pb-2 @kb-13:order-none @kb-13:pt-2 @kb-13:pb-0"
+      >
         <button
           type="button"
           id={"#{@id}-shortcuts-toggle"}
           phx-click={@on_toggle_shortcuts}
           aria-pressed={to_string(@shortcuts)}
-          class="min-h-11 rounded-md px-3 text-sm font-semibold text-brand-ink underline decoration-2 underline-offset-4 hover:text-ink"
+          class="min-h-11 rounded-md px-3 text-center text-sm font-semibold text-brand-ink underline decoration-2 underline-offset-4 hover:text-ink"
         >
           {if @shortcuts,
             do: gettext("Typing shortcut: on. Turn off"),
