@@ -1,0 +1,299 @@
+defmodule ForkaWeb.E2E.MatchWordCompleteTest do
+  # Runs in Chromium (`mix test.e2e`). Uses `async: false` (shared sandbox)
+  # because rooms run under `Forka.GamesSupervisor` and fix `:match_draw`.
+  use ForkaWeb.E2ECase, async: false
+
+  import Forka.TestHelpers, only: [fix_match_draw: 1]
+
+  alias Forka.Games
+  alias Forka.Scope
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "MAX-31: word complete journey", %{conn: conn} = context do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Escola", language: "pt")
+
+    for text <- ["lição", "vento", "nuvem", "trovão"],
+        do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+    fix_match_draw(
+      player_order: [guest.id, owner.id],
+      word_order: ["lição", "vento", "nuvem", "trovão"]
+    )
+
+    :ok = Games.start_game(owner_scope, game.id)
+
+    # Stage word 1 ("lição") one letter ("o") from complete on player 1's turn with worn rope (5 de 6)
+    :ok = Games.guess(guest_scope, game.id, "z")
+    :ok = Games.guess(owner_scope, game.id, "x")
+    for l <- ~w(l i c a), do: :ok = Games.guess(guest_scope, game.id, l)
+
+    desktop =
+      conn
+      |> log_in(guest)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> assert_has("#match-viewer-rope", text: "5 de 6")
+
+    phone =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(owner)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
+
+    # Player 1 guesses the final letter ("O")
+    desktop = click(desktop, ~s|#match-keyboard button[data-letter="O"]|)
+
+    # Both browsers show final letter, guess points, bonus, renewed rope, and closer opens next word
+    for session <- [desktop, phone] do
+      session
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-gain", text: "+60 pts")
+      |> assert_has("#word-complete-heading", text: "Palavra completa!")
+      |> assert_has("#word-complete-subtitle", text: "bruno acertou o O e fechou a palavra.")
+      |> assert_has("#word-complete-word-tiles", text: "Palavra: L, I, Ç, Ã, O")
+      |> assert_has("#word-complete-heal-card", text: "Cura!")
+      |> assert_has("#word-complete-heal-card", text: "bruno ganhou uma corda nova")
+      |> assert_has("#word-complete-letter-points", text: "+10")
+      |> assert_has("#word-complete-bonus-points", text: "+50")
+      |> assert_has("#word-complete-closer-total", text: "100")
+      |> assert_has("#word-complete-next-word", text: "bruno começa a próxima")
+      |> assert_has("#word-complete-next-word", text: "Palavra 2 de 4.")
+      |> evaluate(
+        "() => document.documentElement.innerHTML.toLowerCase()",
+        [is_function: true],
+        fn html ->
+          refute html =~ "vento"
+          refute html =~ "dica secreta"
+        end
+      )
+    end
+
+    # DR-02: the dialog takes focus on its continue button in both browsers
+    for session <- [desktop, phone] do
+      session
+      |> assert_has("#word-complete-continue-button:focus")
+      |> evaluate(
+        "document.activeElement && document.activeElement.id",
+        &assert(&1 == "word-complete-continue-button")
+      )
+    end
+
+    # Typing while completion dialog is open is ignored by GameKeyboard
+    desktop =
+      desktop
+      |> press("body", "v")
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#match-player-score-#{guest.id}", text: "100 pts")
+
+    # Both advance to Word 2 with player 1 on turn and renewed 6 de 6 rope
+    desktop =
+      desktop
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-turn-heading:focus")
+      |> evaluate(
+        "document.activeElement && document.activeElement.id",
+        &assert(&1 == "match-turn-heading")
+      )
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> assert_has("#match-viewer-rope", text: "6 de 6")
+      |> assert_has(~s|#match-player-#{guest.id}[aria-current="true"]|)
+      |> assert_has(~s|#match-keyboard button[data-letter="V"]:not([disabled])|)
+
+    phone =
+      phone
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
+      |> assert_has(~s|#match-player-#{guest.id}[aria-current="true"]|)
+      |> assert_has("#match-player-score-#{guest.id}", text: "100 pts")
+
+    # Reloading lands directly on Word 2 without replaying Cura
+    phone
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> refute_has("#match-word-complete-stage")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+    |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
+
+    _ = desktop
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "MAX-31: final word reaches results", %{conn: conn} = context do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- ["sol", "mar", "lua", "céu"], do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Fim de jogo",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: ["sol", "mar", "lua", "céu"])
+    :ok = Games.start_game(owner_scope, game.id)
+
+    for l <- ~w(s o l m a r l u a c e), do: :ok = Games.guess(guest_scope, game.id, l)
+
+    desktop =
+      conn
+      |> log_in(guest)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 4 de 4")
+
+    phone =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(owner)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    desktop = click(desktop, ~s|#match-keyboard button[data-letter="U"]|)
+
+    for session <- [desktop, phone] do
+      session
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-final-note", text: "Última palavra da partida!")
+      |> click_button("#word-complete-continue-button", "Ver placar final")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("h1#match-turn-heading", text: "Partida finalizada")
+      |> refute_has("#match-keyboard")
+    end
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "MAX-31: 18-letter complete at 320px", %{conn: conn} do
+    assert_long_word_completion_layout(conn, 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "MAX-31: 18-letter complete at 375px", %{conn: conn} do
+    assert_long_word_completion_layout(conn, 375)
+  end
+
+  defp assert_long_word_completion_layout(conn, width) do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Ciência", language: "pt")
+
+    for text <- ["desenvolvimentista", "vento", "nuvem", "trovão"],
+        do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Palavra longa",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+    fix_match_draw(
+      player_order: [guest.id, owner.id],
+      word_order: ["desenvolvimentista", "vento", "nuvem", "trovão"]
+    )
+
+    :ok = Games.start_game(owner_scope, game.id)
+
+    # Leave "desenvolvimentista" one letter ("a") from complete
+    for l <- ~w(d e s n v o l i m t), do: :ok = Games.guess(guest_scope, game.id, l)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> click(~s|#match-keyboard button[data-letter="A"]|)
+    |> assert_has("#match-word-complete-stage")
+    |> assert_has("#word-complete-bonus-points", text: "+180")
+    |> evaluate(
+      """
+      () => {
+        const doc = document.documentElement;
+        const dialog = document.querySelector('#match-word-complete-stage');
+        const container = document.querySelector('#word-complete-container');
+        const tilesRoot = document.querySelector('#word-complete-word-tiles');
+        const groups = Array.from(tilesRoot.querySelectorAll('[data-word-group]'));
+        const tiles = Array.from(tilesRoot.querySelectorAll('[data-word-group] span'));
+        const marks = Array.from(tilesRoot.querySelectorAll('[data-word-continuation]'));
+        const rope = document.querySelector('#word-complete-rope-md');
+        const scores = document.querySelector('#word-complete-scores');
+        const btn = document.querySelector('#word-complete-continue-button');
+        const outOfBounds = (els) => els.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left < -0.5 || r.right > window.innerWidth + 0.5;
+        }).length;
+        return {
+          innerWidth: window.innerWidth,
+          docScrollWidth: doc.scrollWidth,
+          dialogScrollWidth: dialog.scrollWidth,
+          containerRight: Math.round(container.getBoundingClientRect().right),
+          groupCount: groups.length,
+          tileCount: tiles.length,
+          visibleMarks: marks.filter((el) => getComputedStyle(el).display !== 'none').length,
+          overflowingGroups: groups.filter((g) => g.scrollWidth > g.clientWidth).length,
+          tilesOutOfBounds: outOfBounds(tiles),
+          ropeWidth: Math.round(rope.getBoundingClientRect().width),
+          ropeRight: Math.round(rope.getBoundingClientRect().right),
+          scoresScrollWidth: scores.scrollWidth,
+          scoresClientWidth: scores.clientWidth,
+          btnHeight: Math.round(btn.getBoundingClientRect().height),
+          btnRight: Math.round(btn.getBoundingClientRect().right)
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+        assert m["docScrollWidth"] <= width, "doc overflow at #{width}px: #{inspect(m)}"
+        assert m["dialogScrollWidth"] <= width, "dialog overflow at #{width}px: #{inspect(m)}"
+        assert m["containerRight"] <= width + 1, "container clipped at #{width}px: #{inspect(m)}"
+        assert m["groupCount"] == 1
+        assert m["tileCount"] == 18
+        assert m["visibleMarks"] >= 1, "expected continuation mark at #{width}px: #{inspect(m)}"
+        assert m["overflowingGroups"] == 0, "group overflow at #{width}px: #{inspect(m)}"
+        assert m["tilesOutOfBounds"] == 0, "tiles clipped at #{width}px: #{inspect(m)}"
+        assert m["ropeWidth"] > 0 and m["ropeRight"] <= width + 1, "rope clipped: #{inspect(m)}"
+
+        assert m["scoresScrollWidth"] <= m["scoresClientWidth"] + 1,
+               "scores overflow: #{inspect(m)}"
+
+        assert m["btnHeight"] >= 44, "CTA button < 44px: #{inspect(m)}"
+        assert m["btnRight"] <= width + 1, "CTA button clipped: #{inspect(m)}"
+      end
+    )
+  end
+end

@@ -727,4 +727,152 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(LazyHTML.query(other_doc, ".forka-dots")) == 1
     end
   end
+
+  describe "word_tiles/1 on_dark" do
+    test "MAX-31: wrapped completed tiles on dark hero stage use hero-2 surface and hero-muted continuation mark" do
+      letters = "desenvolvimentista" |> String.graphemes() |> Enum.map(&{:found, &1})
+
+      html =
+        render_component(&word_tiles/1, %{
+          id: "wt-dark-18",
+          letters: letters,
+          completed: true,
+          wrap: true,
+          on_dark: true
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      group = LazyHTML.query(doc, "#wt-dark-18 [data-word-group]")
+      [group_class] = LazyHTML.attribute(group, "class")
+      assert group_class =~ "bg-hero-2/70"
+      refute group_class =~ "bg-surface/70"
+
+      mark = LazyHTML.query(doc, "#wt-dark-18 svg[data-word-continuation]")
+      assert Enum.count(mark) == 1
+      assert hd(LazyHTML.attribute(mark, "class")) =~ "text-hero-muted"
+
+      tiles = LazyHTML.query(doc, "#wt-dark-18 span.bg-success-300")
+      assert Enum.count(tiles) == 18
+    end
+  end
+
+  describe "keyboard/1 word_number" do
+    test "MAX-31: every letter key names the word it guesses on" do
+      html = render_component(&keyboard/1, %{id: "kb-word", word_number: 2})
+      doc = LazyHTML.from_fragment(html)
+
+      keys = LazyHTML.query(doc, "#kb-word button[data-letter]")
+      assert Enum.count(keys) == 26
+      assert Enum.uniq(LazyHTML.attribute(keys, "phx-value-word")) == ["2"]
+
+      no_word_html = render_component(&keyboard/1, %{id: "kb-no-word"})
+      no_word_doc = LazyHTML.from_fragment(no_word_html)
+      assert Enum.empty?(LazyHTML.query(no_word_doc, "#kb-no-word button[phx-value-word]"))
+    end
+  end
+
+  describe "word_complete_stage/1" do
+    defp sample_completion(overrides \\ %{}) do
+      Map.merge(
+        %{
+          tick: 7,
+          word: "sinfônico",
+          letters: "sinfônico" |> String.graphemes() |> Enum.map(&{:found, &1}),
+          category: "Música",
+          letter: "C",
+          letter_count: 9,
+          letter_points: 10,
+          bonus_points: 90,
+          total_points: 100,
+          closer_id: "p1",
+          closer_username: "lia",
+          closer_position: 1,
+          closer_score: 150,
+          rope_renewed?: true,
+          next_word_number: 2,
+          total_words: 8,
+          final_word?: false
+        },
+        overrides
+      )
+    end
+
+    test "MAX-31: renders Cura.dc.html dialog with sticker, final letter, completed tiles, renewed rope, score breakdown, and closer-starts-next" do
+      html = render_component(&word_complete_stage/1, %{completion: sample_completion()})
+      doc = LazyHTML.from_fragment(html)
+
+      dialog = LazyHTML.query(doc, "#match-word-complete-stage")
+      assert LazyHTML.attribute(dialog, "role") == ["dialog"]
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["word-complete-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["word-complete-subtitle"]
+
+      # Opening moves focus to the continue button; closing hands it to the turn heading
+      [on_mount] = LazyHTML.attribute(dialog, "phx-mounted")
+      assert on_mount =~ "focus"
+      assert on_mount =~ "#word-complete-continue-button"
+      [on_remove] = LazyHTML.attribute(dialog, "phx-remove")
+      assert on_remove =~ "focus"
+      assert on_remove =~ "#match-turn-heading"
+
+      # No live region is inserted with the dialog (MatchLive owns a persistent one)
+      assert Enum.empty?(LazyHTML.query(doc, ~s|#match-word-complete-stage [role="status"]|))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-gain")) =~ "+100 pts"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-heading")) =~ "Palavra completa!"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-subtitle")) =~
+               "lia acertou o C e fechou a palavra."
+
+      assert Enum.count(LazyHTML.query(doc, "#word-complete-word-tiles span.bg-success-300")) == 9
+
+      heal = LazyHTML.query(doc, "#word-complete-heal-card")
+      assert LazyHTML.text(heal) =~ "Cura!"
+      assert LazyHTML.text(heal) =~ "lia ganhou uma corda nova"
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#word-complete-rope-md"), "data-tries") == [
+               "6"
+             ]
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#word-complete-rope-lg"), "data-tries") == [
+               "6"
+             ]
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-letter-points")) =~ "+10"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-letter-points")) =~ "letra C"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-bonus-points")) =~ "+90"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-bonus-points")) =~
+               "bônus, 9 letras"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-closer-total")) =~ "150"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-closer-total")) =~ "total de lia"
+
+      next_box = LazyHTML.query(doc, "#word-complete-next-word")
+      assert LazyHTML.text(next_box) =~ "lia começa a próxima"
+      assert LazyHTML.text(next_box) =~ "Quem fecha a palavra abre a seguinte. Palavra 2 de 8."
+      assert Enum.empty?(LazyHTML.query(doc, "#word-complete-final-note"))
+
+      btn = LazyHTML.query(doc, "#word-complete-continue-button")
+      assert LazyHTML.attribute(btn, "type") == ["button"]
+      assert LazyHTML.attribute(btn, "phx-click") == ["dismiss_word_completion"]
+      assert LazyHTML.text(btn) =~ "Próxima palavra"
+    end
+
+    test "MAX-31: renders final-word variant with Ver placar final CTA and no closer-starts-next box" do
+      html =
+        render_component(&word_complete_stage/1, %{
+          completion: sample_completion(%{final_word?: true, next_word_number: nil})
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      assert Enum.empty?(LazyHTML.query(doc, "#word-complete-next-word"))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-final-note")) =~
+               "Última palavra da partida!"
+
+      btn = LazyHTML.query(doc, "#word-complete-continue-button")
+      assert LazyHTML.text(btn) =~ "Ver placar final"
+    end
+  end
 end
