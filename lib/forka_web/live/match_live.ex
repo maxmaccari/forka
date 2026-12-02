@@ -65,6 +65,33 @@ defmodule ForkaWeb.MatchLive do
   end
 
   @impl true
+  def handle_event("guess_letter", %{"letter" => letter}, socket) when is_binary(letter) do
+    if socket.assigns.show_draw? do
+      {:noreply, socket}
+    else
+      game_id = socket.assigns.match.id
+      result = Games.guess(socket.assigns.current_scope, game_id, letter)
+      handle_guess_result(socket, game_id, result)
+    end
+  end
+
+  def handle_event("guess_letter", _params, socket), do: {:noreply, socket}
+
+  defp handle_guess_result(socket, _game_id, :ok), do: {:noreply, socket}
+
+  defp handle_guess_result(socket, _game_id, {:error, reason})
+       when reason in [
+              :not_player_turn,
+              :letter_already_guessed,
+              :invalid_letter,
+              :game_not_playing
+            ],
+       do: {:noreply, socket}
+
+  defp handle_guess_result(socket, game_id, {:error, reason}),
+    do: {:noreply, redirect_match_error(socket, game_id, reason)}
+
+  @impl true
   def handle_info({:match_updated, payload}, socket) do
     scope = socket.assigns.current_scope
 
@@ -103,7 +130,7 @@ defmodule ForkaWeb.MatchLive do
       <div id="match-stage" class="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
           aria-label={gettext("Players")}
-          class="flex flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:shrink-0 lg:border-r-2 lg:border-line lg:px-6 lg:py-6"
+          class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:border-r-2 lg:border-line lg:px-6 lg:py-6"
         >
           <h2 class="hidden font-display text-xl font-bold text-ink lg:block">
             {gettext("Players")}
@@ -132,7 +159,7 @@ defmodule ForkaWeb.MatchLive do
 
         <main
           id="match-stage-card"
-          class="flex min-w-0 flex-1 flex-col items-center gap-6 px-3 py-4 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8"
+          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8"
         >
           <.turn_banner match={@match} />
 
@@ -140,7 +167,7 @@ defmodule ForkaWeb.MatchLive do
             :if={@match.status == :playing}
             id="match-first-word"
             aria-label={gettext("Word")}
-            class="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-3 py-2"
+            class="flex w-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 py-2"
           >
             <span
               id="match-word-length"
@@ -151,6 +178,7 @@ defmodule ForkaWeb.MatchLive do
             <.word_tiles
               id="match-word-tiles"
               letters={@match.current_word_letters}
+              last_letter={@match.last_revealed_letter}
               wrap
               class="w-full min-w-0"
             />
@@ -159,13 +187,23 @@ defmodule ForkaWeb.MatchLive do
           <div
             :if={@match.status == :playing and not is_nil(@match.viewer_lives)}
             id="match-viewer-rope"
-            class="flex w-full items-center justify-between gap-3 rounded-md bg-surface px-4 py-2 ring-1 ring-inset ring-line sm:w-auto sm:justify-center sm:gap-4"
+            class="flex w-full shrink-0 items-center justify-between gap-3 rounded-md bg-surface px-4 py-2 ring-1 ring-inset ring-line sm:w-auto sm:justify-center sm:gap-4"
           >
             <span class="text-sm font-extrabold text-ink-muted">
               {gettext("Your rope")}
             </span>
             <.rope id="match-viewer-rope-svg" tries={@match.viewer_lives} size={:md} />
           </div>
+
+          <.keyboard
+            :if={@match.status == :playing}
+            id="match-keyboard"
+            guesses={@match.guesses}
+            waiting={not @match.your_turn?}
+            wait_message={keyboard_wait_message(@match)}
+            desktop_note={keyboard_desktop_note(@match)}
+            class="w-full max-w-3xl shrink-0"
+          />
         </main>
       </div>
     <% end %>
@@ -243,4 +281,17 @@ defmodule ForkaWeb.MatchLive do
   defp player_grid_class(count) when count <= 2, do: "grid-cols-2"
   defp player_grid_class(3), do: "grid-cols-2 min-[420px]:grid-cols-3"
   defp player_grid_class(_count), do: "grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4"
+
+  defp keyboard_wait_message(%MatchView{current_player_username: name})
+       when is_binary(name) do
+    gettext("Wait for your turn. %{name}'s letters appear here live.", name: name)
+  end
+
+  defp keyboard_wait_message(_match), do: gettext("Wait for your turn")
+
+  defp keyboard_desktop_note(%MatchView{your_turn?: true}) do
+    gettext("Click a letter or type on your keyboard. Accents and Ç count as the base letter.")
+  end
+
+  defp keyboard_desktop_note(match), do: keyboard_wait_message(match)
 end

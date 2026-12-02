@@ -398,6 +398,22 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.attribute(LazyHTML.query(wait_doc, "button"), "disabled") == [""]
     end
+
+    test "MAX-54: uses text-lg on md keys and passes aria-describedby through" do
+      html =
+        render_component(&letter_key/1, %{
+          letter: "m",
+          waiting: true,
+          "aria-describedby": "kb-1-wait-note"
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      btn = LazyHTML.query(doc, "button")
+      assert LazyHTML.attribute(btn, "aria-label") == ["M"]
+      assert LazyHTML.attribute(btn, "aria-describedby") == ["kb-1-wait-note"]
+      assert LazyHTML.attribute(btn, "disabled") == [""]
+      assert hd(LazyHTML.attribute(btn, "class")) =~ "min-h-12 text-lg"
+    end
   end
 
   describe "keyboard/1" do
@@ -455,6 +471,92 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.attribute(LazyHTML.query(map_doc, ~s|button[data-letter="D"]|), "disabled") ==
                []
+    end
+
+    test "MAX-54: matches MAX-5 design section landmark, phone trailing wait slot, desktop helper note, and aria-describedby" do
+      guesses = %{"A" => :correct, "Z" => :wrong}
+
+      # Waiting state (PartidaOutro.dc.html + PartidaDesktopOutro.dc.html)
+      wait_html =
+        render_component(&keyboard/1, %{
+          id: "kb-wait",
+          guesses: guesses,
+          waiting: true,
+          wait_message: "Aguarde sua vez. As letras de bruno aparecem aqui ao vivo.",
+          phone_wait_message: "Aguarde sua vez",
+          desktop_note: "Aguarde sua vez. As letras de bruno aparecem aqui ao vivo."
+        })
+
+      wait_doc = LazyHTML.from_fragment(wait_html)
+      section = LazyHTML.query(wait_doc, "section#kb-wait")
+      assert Enum.count(section) == 1
+      assert LazyHTML.attribute(section, "aria-label") == ["Letras"]
+      assert LazyHTML.attribute(section, "phx-hook") == ["GameKeyboard"]
+      assert LazyHTML.attribute(section, "data-disabled") == ["true"]
+
+      sr_note = LazyHTML.query(wait_doc, "#kb-wait-wait-note")
+      assert LazyHTML.attribute(sr_note, "aria-live") == ["polite"]
+      assert hd(LazyHTML.attribute(sr_note, "class")) =~ "sr-only"
+
+      assert LazyHTML.text(sr_note) =~
+               "Aguarde sua vez. As letras de bruno aparecem aqui ao vivo."
+
+      # Phone trailing slot sits inside the grid; hidden at @kb-13
+      phone_slot = LazyHTML.query(wait_doc, "#kb-wait > div.grid > p[data-keyboard-phone-wait]")
+      assert Enum.count(phone_slot) == 1
+      assert LazyHTML.attribute(phone_slot, "aria-hidden") == ["true"]
+      assert hd(LazyHTML.attribute(phone_slot, "class")) =~ "col-span-4"
+      assert hd(LazyHTML.attribute(phone_slot, "class")) =~ "@kb-7:col-span-2"
+      assert hd(LazyHTML.attribute(phone_slot, "class")) =~ "@kb-13:hidden"
+      assert LazyHTML.text(phone_slot) =~ "Aguarde sua vez"
+
+      # Desktop note sits below the grid; shown at @kb-13
+      desktop_note = LazyHTML.query(wait_doc, "#kb-wait > p[data-keyboard-desktop-note]")
+      assert Enum.count(desktop_note) == 1
+      assert hd(LazyHTML.attribute(desktop_note, "class")) =~ "hidden"
+      assert hd(LazyHTML.attribute(desktop_note, "class")) =~ "@kb-13:block"
+
+      assert LazyHTML.text(desktop_note) =~
+               "Aguarde sua vez. As letras de bruno aparecem aqui ao vivo."
+
+      # Free waiting key links to sr_note via aria-describedby; used keys keep certa/errada without describedby
+      m_btn = LazyHTML.query(wait_doc, ~s|button[data-letter="M"]|)
+      assert LazyHTML.attribute(m_btn, "disabled") == [""]
+      assert LazyHTML.attribute(m_btn, "aria-label") == ["M"]
+      assert LazyHTML.attribute(m_btn, "aria-describedby") == ["kb-wait-wait-note"]
+
+      a_btn = LazyHTML.query(wait_doc, ~s|button[data-letter="A"]|)
+      assert LazyHTML.attribute(a_btn, "aria-label") == ["A, certa"]
+      assert LazyHTML.attribute(a_btn, "aria-describedby") == []
+
+      z_btn = LazyHTML.query(wait_doc, ~s|button[data-letter="Z"]|)
+      assert LazyHTML.attribute(z_btn, "aria-label") == ["Z, errada"]
+      assert LazyHTML.attribute(z_btn, "aria-describedby") == []
+
+      # Active turn state (Partida.dc.html + PartidaDesktop.dc.html)
+      active_html =
+        render_component(&keyboard/1, %{
+          id: "kb-turn",
+          guesses: guesses,
+          waiting: false,
+          desktop_note:
+            "Clique numa letra ou digite no teclado. Acentos e Ç contam como a letra base."
+        })
+
+      active_doc = LazyHTML.from_fragment(active_html)
+
+      assert LazyHTML.attribute(LazyHTML.query(active_doc, "section#kb-turn"), "data-disabled") ==
+               ["false"]
+
+      assert Enum.empty?(LazyHTML.query(active_doc, "#kb-turn-wait-note"))
+      assert Enum.empty?(LazyHTML.query(active_doc, "[data-keyboard-phone-wait]"))
+
+      active_m = LazyHTML.query(active_doc, ~s|button[data-letter="M"]|)
+      assert LazyHTML.attribute(active_m, "disabled") == []
+      assert LazyHTML.attribute(active_m, "aria-describedby") == []
+
+      active_note = LazyHTML.query(active_doc, "[data-keyboard-desktop-note]")
+      assert LazyHTML.text(active_note) =~ "Clique numa letra ou digite no teclado."
     end
   end
 

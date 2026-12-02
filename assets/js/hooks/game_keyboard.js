@@ -2,6 +2,7 @@ const GameKeyboard = {
   mounted() {
     this._onKeyDown = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.repeat || e.isComposing) return
       if (this.el.dataset.disabled === "true") return
 
       const target = e.target
@@ -25,7 +26,7 @@ const GameKeyboard = {
         .replace(/[\u0300-\u036f]/g, "")
         .toUpperCase()
 
-      if (!folded) return
+      if (!/^[A-Z]$/.test(folded)) return
 
       const btn = Array.from(
         this.el.querySelectorAll("button[data-letter]:not(:disabled)")

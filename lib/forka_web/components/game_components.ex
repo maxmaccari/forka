@@ -450,18 +450,13 @@ defmodule ForkaWeb.GameComponents do
   attr :waiting, :boolean, default: false
   attr :size, :atom, default: :md, values: [:md, :lg]
   attr :class, :string, default: nil
-  attr :rest, :global, include: ~w(disabled phx-click phx-value-letter)
+  attr :rest, :global, include: ~w(disabled phx-click phx-value-letter aria-describedby)
 
   def letter_key(assigns) do
     upcase = String.upcase(assigns.letter)
     is_disabled = assigns.state != :free or assigns.waiting or assigns.rest[:disabled] == true
 
-    aria_label =
-      case assigns.state do
-        :free -> upcase
-        :correct -> "#{upcase}, certa"
-        :wrong -> "#{upcase}, errada"
-      end
+    aria_label = key_aria_label(assigns.state, upcase)
 
     assigns =
       assigns
@@ -488,7 +483,11 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
-  defp key_size_class(:md), do: "min-h-12 text-base"
+  defp key_aria_label(:free, upcase), do: upcase
+  defp key_aria_label(:correct, upcase), do: gettext("%{letter}, correct", letter: upcase)
+  defp key_aria_label(:wrong, upcase), do: gettext("%{letter}, wrong", letter: upcase)
+
+  defp key_size_class(:md), do: "min-h-12 text-lg"
   defp key_size_class(:lg), do: "h-14 text-lg"
 
   defp key_state_class(:correct, _waiting) do
@@ -515,31 +514,36 @@ defmodule ForkaWeb.GameComponents do
   attr :disabled, :boolean, default: false
   attr :waiting, :boolean, default: false
   attr :wait_message, :string, default: nil
+  attr :phone_wait_message, :string, default: nil
+  attr :desktop_note, :string, default: nil
   attr :on_guess, :string, default: "guess_letter"
   attr :size, :atom, default: :md, values: [:md, :lg]
   attr :class, :string, default: nil
 
   def keyboard(assigns) do
     state_map = normalize_guesses(assigns.guesses)
+    is_waiting = assigns.waiting or assigns.disabled
+    wait_note_id = "#{assigns.id}-wait-note"
 
     assigns =
       assigns
       |> assign(:alphabet, @alphabet)
       |> assign(:state_map, state_map)
+      |> assign(:is_waiting, is_waiting)
+      |> assign(:wait_note_id, wait_note_id)
+      |> assign(:sr_wait_text, assigns.wait_message || gettext("Wait for your turn"))
+      |> assign(:phone_wait_text, assigns.phone_wait_message || gettext("Wait for your turn"))
 
     ~H"""
-    <div
+    <section
       id={@id}
+      aria-label={gettext("Letters")}
       phx-hook="GameKeyboard"
-      data-disabled={to_string(@disabled or @waiting)}
+      data-disabled={to_string(@is_waiting)}
       class={["@container", @class]}
     >
-      <p
-        :if={@waiting && @wait_message}
-        aria-live="polite"
-        class="mb-3 text-center text-sm font-bold text-ink-muted"
-      >
-        {@wait_message}
+      <p :if={@is_waiting} id={@wait_note_id} aria-live="polite" class="sr-only">
+        {@sr_wait_text}
       </p>
       <div class="grid grid-cols-6 gap-1 @kb-7:grid-cols-7 @kb-13:grid-cols-13 @kb-13:gap-2">
         <.letter_key
@@ -547,15 +551,37 @@ defmodule ForkaWeb.GameComponents do
           :key={letter}
           letter={letter}
           state={Map.get(@state_map, letter, :free)}
-          waiting={@waiting or @disabled}
+          waiting={@is_waiting}
           size={@size}
+          aria-describedby={
+            key_described_by(Map.get(@state_map, letter, :free), @is_waiting, @wait_note_id)
+          }
           phx-click={@on_guess}
           phx-value-letter={letter}
         />
+        <p
+          :if={@is_waiting}
+          data-keyboard-phone-wait=""
+          aria-hidden="true"
+          class="col-span-4 flex items-center justify-center text-center text-xs font-extrabold leading-tight text-ink-muted @kb-7:col-span-2 @kb-13:hidden"
+        >
+          {@phone_wait_text}
+        </p>
       </div>
-    </div>
+      <p
+        :if={@desktop_note}
+        data-keyboard-desktop-note=""
+        aria-hidden={if(@is_waiting, do: "true")}
+        class="hidden pt-3 text-center text-sm text-ink-subtle @kb-13:block"
+      >
+        {@desktop_note}
+      </p>
+    </section>
     """
   end
+
+  defp key_described_by(:free, true, wait_note_id), do: wait_note_id
+  defp key_described_by(_state, _waiting, _wait_note_id), do: nil
 
   defp normalize_guesses(guesses) when is_map(guesses) do
     Map.new(guesses, fn {k, v} -> {String.upcase(to_string(k)), v} end)

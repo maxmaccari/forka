@@ -190,3 +190,21 @@ msgstr "Sua corda"
 
 msgid "Back to rooms"
 msgstr "Voltar para as salas"
+
+msgid "Letters"
+msgstr "Letras"
+
+msgid "%{letter}, correct"
+msgstr "%{letter}, certa"
+
+msgid "%{letter}, wrong"
+msgstr "%{letter}, errada"
+
+msgid "Wait for your turn"
+msgstr "Aguarde sua vez"
+
+msgid "Wait for your turn. %{name}'s letters appear here live."
+msgstr "Aguarde sua vez. As letras de %{name} aparecem aqui ao vivo."
+
+msgid "Click a letter or type on your keyboard. Accents and Ç count as the base letter."
+msgstr "Clique numa letra ou digite no teclado. Acentos e Ç contam como a letra base."
