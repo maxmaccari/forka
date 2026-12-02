@@ -801,19 +801,29 @@ defmodule ForkaWeb.GameComponentsTest do
       html = render_component(&word_complete_stage/1, %{completion: sample_completion()})
       doc = LazyHTML.from_fragment(html)
 
-      dialog = LazyHTML.query(doc, "#match-word-complete-stage")
-      assert LazyHTML.attribute(dialog, "role") == ["dialog"]
+      root = LazyHTML.query(doc, "#match-word-complete-stage")
+      dialog = LazyHTML.query(doc, ~s|#match-word-complete-stage [role="dialog"]|)
+      container = LazyHTML.query(doc, "#match-word-complete-stage-container")
+
       assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
       assert LazyHTML.attribute(dialog, "aria-labelledby") == ["word-complete-heading"]
       assert LazyHTML.attribute(dialog, "aria-describedby") == ["word-complete-subtitle"]
+      assert hd(LazyHTML.attribute(dialog, "class")) =~ "items-end"
+      assert Enum.count(LazyHTML.query(doc, "#match-word-complete-stage-bg")) == 1
+      assert LazyHTML.attribute(container, "phx-key") == ["escape"]
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-click-away"))
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-window-keydown"))
+      assert Enum.count(LazyHTML.query(doc, "#match-word-complete-stage button")) == 1
 
       # Opening moves focus to the continue button; closing hands it to the turn heading
-      [on_mount] = LazyHTML.attribute(dialog, "phx-mounted")
+      [on_mount] = LazyHTML.attribute(root, "phx-mounted")
       assert on_mount =~ "focus"
       assert on_mount =~ "#word-complete-continue-button"
-      [on_remove] = LazyHTML.attribute(dialog, "phx-remove")
+      [on_remove] = LazyHTML.attribute(root, "phx-remove")
       assert on_remove =~ "focus"
       assert on_remove =~ "#match-turn-heading"
+      [on_cancel] = LazyHTML.attribute(root, "data-cancel")
+      assert on_cancel =~ "dismiss_word_completion"
 
       # No live region is inserted with the dialog (MatchLive owns a persistent one)
       assert Enum.empty?(LazyHTML.query(doc, ~s|#match-word-complete-stage [role="status"]|))

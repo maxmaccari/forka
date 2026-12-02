@@ -7,6 +7,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
 
   alias Forka.Games
   alias Forka.Scope
+  alias PlaywrightEx.Page
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
   test "MAX-31: word complete journey", %{conn: conn} = context do
@@ -73,6 +74,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
       |> assert_has("#word-complete-word-tiles", text: "Palavra: L, I, Ç, Ã, O")
       |> assert_has("#word-complete-heal-card", text: "Cura!")
       |> assert_has("#word-complete-heal-card", text: "bruno ganhou uma corda nova")
+      |> assert_has(~s|#word-complete-heal-card [data-tries="6"]:visible|)
       |> assert_has("#word-complete-letter-points", text: "+10")
       |> assert_has("#word-complete-bonus-points", text: "+50")
       |> assert_has("#word-complete-closer-total", text: "100")
@@ -213,7 +215,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
 
     {:ok, game} =
       Games.create_game(owner.id, %{
-        name: "Palavra longa",
+        name: "Supercalifragilisticoespialidosoincrivelsala",
         max_players: 4,
         word_options: %{language: "pt", category_ids: [cat.id]}
       })
@@ -241,10 +243,11 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
     |> assert_has("#word-complete-bonus-points", text: "+180")
     |> evaluate(
       """
-      () => {
+      async () => {
         const doc = document.documentElement;
         const dialog = document.querySelector('#match-word-complete-stage');
-        const container = document.querySelector('#word-complete-container');
+        const container = document.querySelector('#match-word-complete-stage-container');
+        await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
         const tilesRoot = document.querySelector('#word-complete-word-tiles');
         const groups = Array.from(tilesRoot.querySelectorAll('[data-word-group]'));
         const tiles = Array.from(tilesRoot.querySelectorAll('[data-word-group] span'));
@@ -260,6 +263,8 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
           innerWidth: window.innerWidth,
           docScrollWidth: doc.scrollWidth,
           dialogScrollWidth: dialog.scrollWidth,
+          containerBottom: Math.round(container.getBoundingClientRect().bottom),
+          viewportHeight: window.innerHeight,
           containerRight: Math.round(container.getBoundingClientRect().right),
           groupCount: groups.length,
           tileCount: tiles.length,
@@ -281,6 +286,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
         assert m["docScrollWidth"] <= width, "doc overflow at #{width}px: #{inspect(m)}"
         assert m["dialogScrollWidth"] <= width, "dialog overflow at #{width}px: #{inspect(m)}"
         assert m["containerRight"] <= width + 1, "container clipped at #{width}px: #{inspect(m)}"
+        assert m["containerBottom"] >= m["viewportHeight"] - 24
         assert m["groupCount"] == 1
         assert m["tileCount"] == 18
         assert m["visibleMarks"] >= 1, "expected continuation mark at #{width}px: #{inspect(m)}"
@@ -295,5 +301,91 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
         assert m["btnRight"] <= width + 1, "CTA button clipped: #{inspect(m)}"
       end
     )
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "MAX-31: Cura bottom sheet closes on Escape and backdrop click and restores focus to turn heading",
+       %{conn: conn} = context do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- ["sol", "mar", "lua", "céu"], do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Folha inferior",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: ["sol", "mar", "lua", "céu"])
+    :ok = Games.start_game(owner_scope, game.id)
+
+    for l <- ~w(s o), do: :ok = Games.guess(guest_scope, game.id, l)
+
+    desktop =
+      conn
+      |> log_in(guest)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
+
+    other =
+      context
+      |> second_session()
+      |> log_in(owner)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    # Complete word 1 -> Cura opens anchored at the bottom
+    desktop =
+      desktop
+      |> click(~s|#match-keyboard button[data-letter="L"]|)
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-continue-button:focus")
+      |> evaluate(
+        """
+        async () => {
+          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          const rect = document.querySelector('#match-word-complete-stage-container').getBoundingClientRect();
+          return {bottom: Math.round(rect.bottom), viewportHeight: window.innerHeight};
+        }
+        """,
+        [is_function: true],
+        fn %{"bottom" => bottom, "viewportHeight" => vh} ->
+          assert bottom >= vh - 24
+        end
+      )
+
+    other =
+      other
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-continue-button:focus")
+
+    # Escape closes Cura on desktop, advances to Word 2, and moves focus to the turn heading
+    desktop =
+      desktop
+      |> press("#word-complete-continue-button", "Escape")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-turn-heading:focus")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+
+    # Backdrop click (outside the sheet) closes Cura and moves focus to the turn heading
+    other
+    |> step("click backdrop", fn %{page_id: page_id} = session ->
+      {:ok, _} = Page.mouse_move(page_id, x: 16, y: 16, timeout: 2000)
+      {:ok, _} = Page.mouse_down(page_id, timeout: 2000)
+      {:ok, _} = Page.mouse_up(page_id, timeout: 2000)
+      session
+    end)
+    |> refute_has("#match-word-complete-stage")
+    |> assert_has("#match-turn-heading:focus")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+
+    _ = desktop
   end
 end

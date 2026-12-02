@@ -811,191 +811,181 @@ defmodule ForkaWeb.GameComponents do
 
   def word_complete_stage(assigns) do
     ~H"""
-    <div
+    <.bottom_sheet
       id="match-word-complete-stage"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="word-complete-heading"
-      aria-describedby="word-complete-subtitle"
-      phx-mounted={JS.focus(to: "#word-complete-continue-button")}
-      phx-remove={JS.focus(to: "#match-turn-heading")}
-      class="fixed inset-0 z-40 overflow-y-auto bg-hero/60 p-2 sm:p-6"
+      show
+      variant="cura"
+      on_cancel={JS.push("dismiss_word_completion")}
+      aria_labelledby="word-complete-heading"
+      aria_describedby="word-complete-subtitle"
+      focus_on_open="#word-complete-continue-button"
+      focus_on_close="#match-turn-heading"
     >
-      <div class="flex min-h-full items-center justify-center">
-        <.focus_wrap
-          id="word-complete-container"
-          phx-window-keydown="dismiss_word_completion"
-          phx-key="escape"
-          class="w-full max-w-lg rounded-xl bg-linear-to-b from-hero to-hero-2 px-3 py-6 text-center text-hero-ink shadow-5 ring-1 ring-hero-muted/20 dark:shadow-none sm:p-8"
+      <div class="flex flex-col items-center gap-6">
+        <div class="flex flex-col items-center gap-3">
+          <span
+            id="word-complete-gain"
+            class="inline-block -rotate-2 rounded-sm bg-accent px-3 py-1 font-display text-base font-bold text-on-player shadow-lip-accent tabular-nums"
+          >
+            {gettext("+%{points} pts", points: @completion.total_points)}
+          </span>
+          <h2
+            id="word-complete-heading"
+            class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
+          >
+            {gettext("Word complete!")}
+          </h2>
+          <p id="word-complete-subtitle" class="max-w-prose text-base text-hero-muted">
+            {gettext("%{name} guessed %{letter} and completed the word.",
+              name: @completion.closer_username,
+              letter: @completion.letter
+            )}
+          </p>
+        </div>
+
+        <.word_tiles
+          id="word-complete-word-tiles"
+          letters={@completion.letters}
+          completed
+          wrap
+          on_dark
+          class="w-full min-w-0"
+        />
+
+        <section
+          id="word-complete-heal-card"
+          aria-labelledby="word-complete-heal-heading"
+          class="forka-rise flex w-full flex-col items-center gap-4 rounded-xl border-b-4 border-hero bg-hero-2 p-4 sm:p-6"
         >
-          <div class="flex flex-col items-center gap-6">
-            <div class="flex flex-col items-center gap-3">
-              <span
-                id="word-complete-gain"
-                class="inline-block -rotate-2 rounded-sm bg-accent px-3 py-1 font-display text-base font-bold text-on-player shadow-lip-accent tabular-nums"
+          <div class="flex w-full items-center justify-center gap-3">
+            <.avatar
+              name={@completion.closer_username}
+              player_index={@completion.closer_position}
+              size="lg"
+            />
+            <div class="min-w-0 text-left">
+              <h3
+                id="word-complete-heal-heading"
+                class="font-display text-2xl font-bold leading-tight text-hero-ink"
               >
-                {gettext("+%{points} pts", points: @completion.total_points)}
-              </span>
-              <h2
-                id="word-complete-heading"
-                class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
-              >
-                {gettext("Word complete!")}
-              </h2>
-              <p id="word-complete-subtitle" class="max-w-prose text-base text-hero-muted">
-                {gettext("%{name} guessed %{letter} and completed the word.",
-                  name: @completion.closer_username,
-                  letter: @completion.letter
-                )}
+                {gettext("Heal!")}
+              </h3>
+              <p class="wrap-break-word text-sm text-hero-muted">
+                {gettext("%{name} earned a new rope", name: @completion.closer_username)}
               </p>
             </div>
-
-            <.word_tiles
-              id="word-complete-word-tiles"
-              letters={@completion.letters}
-              completed
-              wrap
-              on_dark
-              class="w-full min-w-0"
-            />
-
-            <section
-              id="word-complete-heal-card"
-              aria-labelledby="word-complete-heal-heading"
-              class="forka-rise flex w-full flex-col items-center gap-4 rounded-xl border-b-4 border-hero bg-hero-2 p-4 sm:p-6"
-            >
-              <div class="flex w-full items-center justify-center gap-3">
-                <.avatar
-                  name={@completion.closer_username}
-                  player_index={@completion.closer_position}
-                  size="lg"
-                />
-                <div class="min-w-0 text-left">
-                  <h3
-                    id="word-complete-heal-heading"
-                    class="font-display text-2xl font-bold leading-tight text-hero-ink"
-                  >
-                    {gettext("Heal!")}
-                  </h3>
-                  <p class="wrap-break-word text-sm text-hero-muted">
-                    {gettext("%{name} earned a new rope", name: @completion.closer_username)}
-                  </p>
-                </div>
-              </div>
-
-              <span class="sm:hidden">
-                <.rope id="word-complete-rope-md" tries={6} size={:md} on_dark />
-              </span>
-              <span class="hidden sm:inline-flex">
-                <.rope id="word-complete-rope-lg" tries={6} size={:lg} on_dark />
-              </span>
-
-              <dl
-                id="word-complete-scores"
-                class="grid w-full grid-cols-3 gap-2 pt-2 text-center"
-              >
-                <div
-                  id="word-complete-letter-points"
-                  class="flex min-w-0 flex-col-reverse items-center gap-1"
-                >
-                  <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
-                    {gettext("letter %{letter}", letter: @completion.letter)}
-                  </dt>
-                  <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
-                    +{@completion.letter_points}
-                  </dd>
-                </div>
-                <div
-                  id="word-complete-bonus-points"
-                  class="flex min-w-0 flex-col-reverse items-center gap-1"
-                >
-                  <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
-                    {ngettext(
-                      "bonus, 1 letter",
-                      "bonus, %{count} letters",
-                      @completion.letter_count
-                    )}
-                  </dt>
-                  <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
-                    +{@completion.bonus_points}
-                  </dd>
-                </div>
-                <div
-                  id="word-complete-closer-total"
-                  class="flex min-w-0 flex-col-reverse items-center gap-1"
-                >
-                  <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
-                    {gettext("%{name}'s total", name: @completion.closer_username)}
-                  </dt>
-                  <dd class="font-display text-xl font-bold text-accent tabular-nums sm:text-2xl">
-                    {@completion.closer_score}
-                  </dd>
-                </div>
-              </dl>
-            </section>
-
-            <section
-              :if={not @completion.final_word?}
-              id="word-complete-next-word"
-              aria-labelledby="word-complete-next-heading"
-              class="flex w-full items-center gap-3 rounded-lg p-4 text-left ring-2 ring-inset ring-hero-muted/40"
-            >
-              <.avatar
-                name={@completion.closer_username}
-                player_index={@completion.closer_position}
-                size="md"
-                class="ring-3 ring-brand"
-              />
-              <div class="min-w-0 flex-1">
-                <h3
-                  id="word-complete-next-heading"
-                  class="wrap-break-word font-display text-lg font-bold leading-tight text-hero-ink"
-                >
-                  {gettext("%{name} starts the next word", name: @completion.closer_username)}
-                </h3>
-                <p class="text-sm text-hero-muted">
-                  {gettext(
-                    "Whoever completes a word opens the next one. Word %{current} of %{total}.",
-                    current: @completion.next_word_number,
-                    total: @completion.total_words
-                  )}
-                </p>
-              </div>
-            </section>
-
-            <section
-              :if={@completion.final_word?}
-              id="word-complete-final-note"
-              aria-labelledby="word-complete-final-heading"
-              class="flex w-full flex-col gap-1 rounded-lg p-4 ring-2 ring-inset ring-hero-muted/40"
-            >
-              <h3
-                id="word-complete-final-heading"
-                class="font-display text-lg font-bold leading-tight text-hero-ink"
-              >
-                {gettext("Final word of the match!")}
-              </h3>
-              <p class="text-sm text-hero-muted">
-                {gettext("All words have been completed.")}
-              </p>
-            </section>
-
-            <.button
-              id="word-complete-continue-button"
-              type="button"
-              variant="primary"
-              size="lg"
-              full
-              phx-click="dismiss_word_completion"
-            >
-              {if @completion.final_word?,
-                do: gettext("View final score"),
-                else: gettext("Next word")}
-            </.button>
           </div>
-        </.focus_wrap>
+
+          <span class="sm:hidden">
+            <.rope id="word-complete-rope-md" tries={6} size={:md} on_dark />
+          </span>
+          <span class="hidden sm:inline-flex">
+            <.rope id="word-complete-rope-lg" tries={6} size={:lg} on_dark />
+          </span>
+
+          <dl id="word-complete-scores" class="grid w-full grid-cols-3 gap-2 pt-2 text-center">
+            <div
+              id="word-complete-letter-points"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {gettext("letter %{letter}", letter: @completion.letter)}
+              </dt>
+              <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
+                +{@completion.letter_points}
+              </dd>
+            </div>
+            <div
+              id="word-complete-bonus-points"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {ngettext(
+                  "bonus, 1 letter",
+                  "bonus, %{count} letters",
+                  @completion.letter_count
+                )}
+              </dt>
+              <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
+                +{@completion.bonus_points}
+              </dd>
+            </div>
+            <div
+              id="word-complete-closer-total"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {gettext("%{name}'s total", name: @completion.closer_username)}
+              </dt>
+              <dd class="font-display text-xl font-bold text-accent tabular-nums sm:text-2xl">
+                {@completion.closer_score}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section
+          :if={not @completion.final_word?}
+          id="word-complete-next-word"
+          aria-labelledby="word-complete-next-heading"
+          class="flex w-full items-center gap-3 rounded-lg p-4 text-left ring-2 ring-inset ring-hero-muted/40"
+        >
+          <.avatar
+            name={@completion.closer_username}
+            player_index={@completion.closer_position}
+            size="md"
+            class="ring-3 ring-brand"
+          />
+          <div class="min-w-0 flex-1">
+            <h3
+              id="word-complete-next-heading"
+              class="wrap-break-word font-display text-lg font-bold leading-tight text-hero-ink"
+            >
+              {gettext("%{name} starts the next word", name: @completion.closer_username)}
+            </h3>
+            <p class="text-sm text-hero-muted">
+              {gettext(
+                "Whoever completes a word opens the next one. Word %{current} of %{total}.",
+                current: @completion.next_word_number,
+                total: @completion.total_words
+              )}
+            </p>
+          </div>
+        </section>
+
+        <section
+          :if={@completion.final_word?}
+          id="word-complete-final-note"
+          aria-labelledby="word-complete-final-heading"
+          class="flex w-full flex-col gap-1 rounded-lg p-4 ring-2 ring-inset ring-hero-muted/40"
+        >
+          <h3
+            id="word-complete-final-heading"
+            class="font-display text-lg font-bold leading-tight text-hero-ink"
+          >
+            {gettext("Final word of the match!")}
+          </h3>
+          <p class="text-sm text-hero-muted">
+            {gettext("All words have been completed.")}
+          </p>
+        </section>
       </div>
-    </div>
+
+      <:actions>
+        <.button
+          id="word-complete-continue-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_word_completion"
+        >
+          {if @completion.final_word?,
+            do: gettext("View final score"),
+            else: gettext("Next word")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
     """
   end
 
