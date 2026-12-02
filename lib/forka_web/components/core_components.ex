@@ -43,7 +43,11 @@ defmodule ForkaWeb.CoreComponents do
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
       class="relative z-50 hidden"
     >
-      <div id={"#{@id}-bg"} class="fixed inset-0 bg-hero/60 transition-opacity" aria-hidden="true" />
+      <div
+        id={"#{@id}-bg"}
+        class="fixed inset-0 bg-hero/60 transition-opacity motion-reduce:transition-none"
+        aria-hidden="true"
+      />
       <div
         class="fixed inset-0 overflow-y-auto"
         aria-labelledby={"#{@id}-title"}
@@ -130,7 +134,11 @@ defmodule ForkaWeb.CoreComponents do
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
       class={if(@variant == "cura", do: "fixed inset-0 z-50 hidden", else: "relative z-50 hidden")}
     >
-      <div id={"#{@id}-bg"} class="fixed inset-0 bg-hero/60 transition-opacity" aria-hidden="true" />
+      <div
+        id={"#{@id}-bg"}
+        class="fixed inset-0 bg-hero/60 transition-opacity motion-reduce:transition-none"
+        aria-hidden="true"
+      />
       <div
         class={[
           "fixed inset-0 flex items-end justify-center",
@@ -148,7 +156,7 @@ defmodule ForkaWeb.CoreComponents do
           phx-key="escape"
           phx-click-away={JS.exec("data-cancel", to: "##{@id}")}
           class={[
-            "forka-pop relative hidden w-full max-w-lg max-h-full overflow-y-auto rounded-xl shadow-5 ring-1 transition dark:shadow-none",
+            "forka-pop relative hidden w-full max-w-lg max-h-full overflow-y-auto rounded-xl shadow-5 ring-1 transition motion-reduce:transition-none dark:shadow-none",
             sheet_surface_classes(@variant, @tone)
           ]}
         >
@@ -1306,9 +1314,9 @@ defmodule ForkaWeb.CoreComponents do
       to: selector,
       time: 300,
       transition:
-        {"transition-all transform ease-out duration-300",
-         "opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95",
-         "opacity-100 translate-y-0 sm:scale-100"}
+        {"transition-all transform ease-out duration-300 motion-reduce:transition-none",
+         "opacity-0 motion-safe:translate-y-4 motion-safe:sm:translate-y-0 motion-safe:sm:scale-95",
+         "opacity-100 motion-safe:translate-y-0 motion-safe:sm:scale-100"}
     )
   end
 
@@ -1317,9 +1325,9 @@ defmodule ForkaWeb.CoreComponents do
       to: selector,
       time: 200,
       transition:
-        {"transition-all transform ease-in duration-200",
-         "opacity-100 translate-y-0 sm:scale-100",
-         "opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"}
+        {"transition-all transform ease-in duration-200 motion-reduce:transition-none",
+         "opacity-100 motion-safe:translate-y-0 motion-safe:sm:scale-100",
+         "opacity-0 motion-safe:translate-y-4 motion-safe:sm:translate-y-0 motion-safe:sm:scale-95"}
     )
   end
 
@@ -1356,7 +1364,9 @@ defmodule ForkaWeb.CoreComponents do
     |> JS.show(
       to: "##{id}-bg",
       time: 300,
-      transition: {"transition-all transform ease-out duration-300", "opacity-0", "opacity-100"}
+      transition:
+        {"transition-all transform ease-out duration-300 motion-reduce:transition-none",
+         "opacity-0", "opacity-100"}
     )
     |> show("##{id}-container")
     |> JS.add_class("overflow-hidden", to: "body")
@@ -1366,7 +1376,9 @@ defmodule ForkaWeb.CoreComponents do
     js
     |> JS.hide(
       to: "##{id}-bg",
-      transition: {"transition-all transform ease-in duration-200", "opacity-100", "opacity-0"}
+      transition:
+        {"transition-all transform ease-in duration-200 motion-reduce:transition-none",
+         "opacity-100", "opacity-0"}
     )
     |> hide("##{id}-container")
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})

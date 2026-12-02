@@ -388,4 +388,64 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
 
     _ = desktop
   end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}, reduced_motion: "reduce"]
+  test "MAX-31: Cura sheet stays still with reduced motion", %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Escola", language: "pt")
+
+    for text <- ["lição", "vento", "nuvem", "trovão"],
+        do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+    fix_match_draw(
+      player_order: [guest.id, owner.id],
+      word_order: ["lição", "vento", "nuvem", "trovão"]
+    )
+
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+    for l <- ~w(l i c a), do: :ok = Games.guess(guest_scope, game.id, l)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> click(~s|#match-keyboard button[data-letter="O"]|)
+    |> assert_has("#match-word-complete-stage")
+    |> evaluate(
+      """
+      () => {
+        const panel = getComputedStyle(document.querySelector('#match-word-complete-stage-container'));
+        const bg = getComputedStyle(document.querySelector('#match-word-complete-stage-bg'));
+        return {
+          translate: panel.translate,
+          scale: panel.scale,
+          panelTransition: panel.transitionProperty,
+          bgTransition: bg.transitionProperty
+        };
+      }
+      """,
+      [is_function: true],
+      fn result ->
+        assert result == %{
+                 "translate" => "none",
+                 "scale" => "none",
+                 "panelTransition" => "none",
+                 "bgTransition" => "none"
+               }
+      end
+    )
+    |> press("#word-complete-continue-button", "Escape")
+    |> refute_has("#match-word-complete-stage")
+  end
 end
