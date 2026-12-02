@@ -38,6 +38,7 @@ defmodule ForkaWeb.MatchLive do
      socket
      |> assign(:page_title, "#{match.name} · Partida")
      |> assign(:match, match)
+     |> assign_new(:shortcuts?, fn -> true end)
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
 
@@ -60,6 +61,10 @@ defmodule ForkaWeb.MatchLive do
   end
 
   @impl true
+  def handle_event("toggle_shortcuts", _params, socket) do
+    {:noreply, update(socket, :shortcuts?, &(not &1))}
+  end
+
   def handle_event("dismiss_draw", _params, socket) do
     {:noreply, assign(socket, :show_draw?, false)}
   end
@@ -201,6 +206,8 @@ defmodule ForkaWeb.MatchLive do
             waiting={not @match.your_turn?}
             wait_message={keyboard_wait_message(@match)}
             desktop_note={keyboard_desktop_note(@match)}
+            shortcuts={@shortcuts?}
+            on_toggle_shortcuts="toggle_shortcuts"
             class="w-full max-w-3xl shrink-0"
           />
         </main>

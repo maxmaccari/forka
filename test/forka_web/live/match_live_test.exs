@@ -366,6 +366,22 @@ defmodule ForkaWeb.MatchLiveTest do
       %{game: game, owner: owner, guest: guest}
     end
 
+    test "F-03: the typing shortcut can be turned off and on again", %{conn: conn} do
+      %{game: game, guest: guest} = accent_match_fixture()
+
+      {:ok, lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="on"]|)
+      assert has_element?(lv, ~s|#match-keyboard-shortcuts-toggle[aria-pressed="true"]|)
+
+      lv |> element("#match-keyboard-shortcuts-toggle") |> render_click()
+      assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="off"]|)
+      assert has_element?(lv, ~s|#match-keyboard-shortcuts-toggle[aria-pressed="false"]|)
+
+      lv |> element("#match-keyboard-shortcuts-toggle") |> render_click()
+      assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="on"]|)
+    end
+
     test "DW-01, DW-03 & DW-04: clicking right and wrong keys updates word, accents/Ç, scores, ropes, turn, and keyboard states on both LiveViews",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = accent_match_fixture()

@@ -208,3 +208,9 @@ msgstr "Aguarde sua vez. As letras de %{name} aparecem aqui ao vivo."
 
 msgid "Click a letter or type on your keyboard. Accents and Ç count as the base letter."
 msgstr "Clique numa letra ou digite no teclado. Acentos e Ç contam como a letra base."
+
+msgid "Typing shortcut: on. Turn off"
+msgstr "Atalho de digitação: ligado. Desligar"
+
+msgid "Typing shortcut: off. Turn on"
+msgstr "Atalho de digitação: desligado. Ligar"

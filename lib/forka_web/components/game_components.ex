@@ -517,6 +517,8 @@ defmodule ForkaWeb.GameComponents do
   attr :phone_wait_message, :string, default: nil
   attr :desktop_note, :string, default: nil
   attr :on_guess, :string, default: "guess_letter"
+  attr :shortcuts, :boolean, default: true, doc: "whether typing a letter guesses it (WCAG 2.1.4)"
+  attr :on_toggle_shortcuts, :string, default: nil, doc: "event that turns the shortcut on or off"
   attr :size, :atom, default: :md, values: [:md, :lg]
   attr :class, :string, default: nil
 
@@ -540,6 +542,7 @@ defmodule ForkaWeb.GameComponents do
       aria-label={gettext("Letters")}
       phx-hook="GameKeyboard"
       data-disabled={to_string(@is_waiting)}
+      data-shortcuts={if(@shortcuts, do: "on", else: "off")}
       class={["@container", @class]}
     >
       <p :if={@is_waiting} id={@wait_note_id} aria-live="polite" class="sr-only">
@@ -576,6 +579,19 @@ defmodule ForkaWeb.GameComponents do
       >
         {@desktop_note}
       </p>
+      <div :if={@on_toggle_shortcuts} class="hidden justify-center pt-2 @kb-13:flex">
+        <button
+          type="button"
+          id={"#{@id}-shortcuts-toggle"}
+          phx-click={@on_toggle_shortcuts}
+          aria-pressed={to_string(@shortcuts)}
+          class="min-h-11 rounded-md px-3 text-sm font-semibold text-brand-ink underline decoration-2 underline-offset-4 hover:text-ink"
+        >
+          {if @shortcuts,
+            do: gettext("Typing shortcut: on. Turn off"),
+            else: gettext("Typing shortcut: off. Turn on")}
+        </button>
+      </div>
     </section>
     """
   end

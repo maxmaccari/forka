@@ -3,7 +3,7 @@ const GameKeyboard = {
     this._onKeyDown = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.repeat || e.isComposing) return
-      if (this.el.dataset.disabled === "true") return
+      if (this.el.dataset.disabled === "true" || this.el.dataset.shortcuts === "off") return
 
       const target = e.target
       if (
