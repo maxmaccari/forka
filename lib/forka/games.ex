@@ -749,8 +749,15 @@ defmodule Forka.Games do
     end)
   end
 
-  @doc "Submits a letter guess for the scoped authenticated participant on their turn."
-  @spec guess(Scope.t() | nil, Ecto.UUID.t(), String.t()) ::
+  @doc """
+  Submits a letter guess for the scoped authenticated participant on their turn.
+
+  `word_number` is the 1-based number of the word the player saw when they guessed. When it
+  is given and that word has already closed, the guess is refused with
+  `{:error, :word_changed}`, so a letter sent just as a word completes never counts on the
+  next word. `nil` skips the check.
+  """
+  @spec guess(Scope.t() | nil, Ecto.UUID.t(), String.t(), pos_integer() | nil) ::
           :ok
           | {:error,
              :unauthorized
@@ -759,13 +766,18 @@ defmodule Forka.Games do
              | :not_a_participant
              | :game_not_playing
              | :not_player_turn
+             | :word_changed
              | :letter_already_guessed
              | :invalid_letter}
-  def guess(%Scope{player: %AuthPlayer{}} = scope, game_id, letter) when is_binary(letter) do
+  def guess(scope, game_id, letter, word_number \\ nil)
+
+  def guess(%Scope{player: %AuthPlayer{}} = scope, game_id, letter, word_number)
+      when is_binary(letter) and
+             (is_nil(word_number) or (is_integer(word_number) and word_number > 0)) do
     case WordText.normalize_letter(letter) do
       {:ok, normalized} ->
         with_scoped_game(scope, game_id, fn pid, actor_id ->
-          GameServer.guess(pid, actor_id, normalized)
+          GameServer.guess(pid, actor_id, normalized, word_number)
         end)
 
       :error ->
@@ -773,7 +785,7 @@ defmodule Forka.Games do
     end
   end
 
-  def guess(_invalid_scope, _game_id, _letter), do: {:error, :unauthorized}
+  def guess(_invalid_scope, _game_id, _letter, _word_number), do: {:error, :unauthorized}
 
   @doc """
   Transfers ownership of a non-archived game to a participating player for the scoped authenticated owner.

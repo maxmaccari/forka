@@ -70,19 +70,22 @@ defmodule Forka.Games.Core.GameLogic do
   end
 
   @doc false
-  @spec guess(GameState.t(), Ecto.UUID.t(), String.t()) ::
+  @spec guess(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil) ::
           {:ok, GameState.t()}
           | {:error,
              :not_a_participant
              | :not_player_turn
              | :game_archived
              | :game_not_playing
+             | :word_changed
              | :letter_already_guessed}
-  def guess(%GameState{status: :archived}, player_id, letter)
+  def guess(game_state, player_id, letter, word_number \\ nil)
+
+  def guess(%GameState{status: :archived}, player_id, letter, _word_number)
       when is_binary(player_id) and is_binary(letter),
       do: {:error, :game_archived}
 
-  def guess(%GameState{} = game_state, player_id, letter)
+  def guess(%GameState{} = game_state, player_id, letter, word_number)
       when is_binary(player_id) and is_binary(letter) do
     cond do
       not participant?(game_state, player_id) ->
@@ -91,6 +94,9 @@ defmodule Forka.Games.Core.GameLogic do
       game_state.status != :playing ->
         {:error, :game_not_playing}
 
+      not current_word?(game_state, word_number) ->
+        {:error, :word_changed}
+
       not current_player?(game_state, player_id) ->
         {:error, :not_player_turn}
 
@@ -98,6 +104,14 @@ defmodule Forka.Games.Core.GameLogic do
         process_guess(game_state, player_id, letter)
     end
   end
+
+  defp current_word?(_game_state, nil), do: true
+
+  defp current_word?(%GameState{current_game_word_index: index}, word_number)
+       when is_integer(index) and is_integer(word_number),
+       do: index + 1 == word_number
+
+  defp current_word?(_game_state, _word_number), do: false
 
   defp current_player?(game, player_id) do
     case get_current_player(game) do
@@ -159,10 +173,12 @@ defmodule Forka.Games.Core.GameLogic do
   end
 
   defp handle_guess_result(game_state, new_game_word, %Guess{correct?: true} = guess) do
+    breakdown = word_score_breakdown(new_game_word, guess.letter)
+
     game_state
-    |> handle_player_score(new_game_word, guess)
+    |> handle_player_score(new_game_word, breakdown)
     |> update_game_state_with_guess(new_game_word)
-    |> maybe_handle_word_completion(new_game_word)
+    |> maybe_handle_word_completion(new_game_word, guess, breakdown)
   end
 
   defp handle_guess_result(game_state, new_game_word, %Guess{correct?: false}) do
@@ -172,10 +188,21 @@ defmodule Forka.Games.Core.GameLogic do
     |> handle_next_player()
   end
 
-  defp maybe_handle_word_completion(game_state, game_word) do
+  defp maybe_handle_word_completion(game_state, game_word, %Guess{letter: letter}, breakdown) do
     if GameWord.finished?(game_word) do
+      payload = %{
+        player_id: game_word.finished_by_id,
+        word: game_word.word.text,
+        category: game_word.word.category,
+        letter: letter,
+        letter_count: breakdown.letter_count,
+        letter_points: breakdown.letter_points,
+        bonus_points: breakdown.bonus_points,
+        total_points: breakdown.total_points
+      }
+
       game_state
-      |> push_event(:word_completed, game_word)
+      |> push_event(:word_completed, payload)
       |> handle_word_completion()
     else
       game_state
@@ -185,29 +212,39 @@ defmodule Forka.Games.Core.GameLogic do
   defp handle_player_score(
          %GameState{game_players: game_players, current_game_player_index: player_index} =
            game_state,
-         %GameWord{word: word} = game_word,
-         %Guess{letter: letter}
+         %GameWord{} = game_word,
+         breakdown
        ) do
     %GamePlayer{} = game_player = Map.get(game_players, player_index)
-    base_score = Word.letters_count_in_word(word, letter) * 10
 
     {updated_player, score} =
       if GameWord.finished?(game_word) do
-        score = base_score + Word.letters_count(word) * 10
-
         updated_game_player =
           game_player
-          |> GamePlayer.add_score(score)
+          |> GamePlayer.add_score(breakdown.total_points)
           |> GamePlayer.reset_lives()
 
-        {updated_game_player, score}
+        {updated_game_player, breakdown.total_points}
       else
-        {GamePlayer.add_score(game_player, base_score), base_score}
+        {GamePlayer.add_score(game_player, breakdown.letter_points), breakdown.letter_points}
       end
 
     game_state
     |> update_game_player(player_index, updated_player)
     |> push_event(:player_scored, %{player_id: game_player.player.id, score: score})
+  end
+
+  defp word_score_breakdown(%GameWord{word: word}, letter) do
+    letter_points = Word.letters_count_in_word(word, letter) * 10
+    letter_count = Word.letters_count(word)
+    bonus_points = letter_count * 10
+
+    %{
+      letter_count: letter_count,
+      letter_points: letter_points,
+      bonus_points: bonus_points,
+      total_points: letter_points + bonus_points
+    }
   end
 
   defp reduce_player_lives(

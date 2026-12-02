@@ -3214,6 +3214,117 @@ defmodule Forka.GamesTest do
     {Task.await(first_task, 5_000), Task.await(second_task, 5_000)}
   end
 
+  describe "MAX-31 match completion broadcasts" do
+    test "DW-01 & DW-04: closing a word broadcasts confirmed word_completion after Postgres JSONB persistence" do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Broadcast",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      owner_scope = Forka.Scope.for_player(owner)
+      guest_scope = Forka.Scope.for_player(guest)
+      {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(owner_scope, game.id)
+
+      # Leave "lição" one letter ("o") from complete on bruno's turn with 5 lives
+      :ok = Games.guess(guest_scope, game.id, "z")
+      :ok = Games.guess(owner_scope, game.id, "x")
+      for l <- ~w(l i c a), do: :ok = Games.guess(guest_scope, game.id, l)
+
+      :ok = Games.subscribe_to_match(owner_scope, game.id)
+      :ok = Games.guess(guest_scope, game.id, "o")
+
+      assert_receive {:match_updated, payload}
+      refute inspect(payload) =~ "vento"
+      refute inspect(payload) =~ "Dica secreta"
+
+      assert %{
+               word: "lição",
+               letter: "O",
+               letter_count: 5,
+               letter_points: 10,
+               bonus_points: 50,
+               total_points: 60,
+               closer_id: closer_id,
+               closer_username: "bruno",
+               closer_position: 1,
+               closer_score: 100,
+               rope_renewed?: true,
+               next_word_number: 2,
+               total_words: 4,
+               final_word?: false
+             } = payload.word_completion
+
+      assert closer_id == guest.id
+      assert {:ok, view} = Games.match_view_from_payload(owner_scope, payload)
+      assert view.word_completion == payload.word_completion
+      assert Enum.find(view.players, &(&1.id == guest.id)).lives == 6
+    end
+
+    test "DW-04: a letter sent for a word that already closed is refused, changes nothing and broadcasts nothing" do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Corrida",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      owner_scope = Forka.Scope.for_player(owner)
+      guest_scope = Forka.Scope.for_player(guest)
+      {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(owner_scope, game.id)
+
+      # bruno closes "lição" on word 1, naming the word each time (5 letters x 10 + 50 bonus = 100)
+      for l <- ~w(l i c a o), do: :ok = Games.guess(guest_scope, game.id, l, 1)
+
+      :ok = Games.subscribe_to_match(owner_scope, game.id)
+
+      # A "v" typed on word 1 that reaches the server after the word closed is refused
+      assert {:error, :word_changed} = Games.guess(guest_scope, game.id, "v", 1)
+      refute_receive {:match_updated, _payload}
+
+      assert {:ok, view} = Games.get_match_view(guest_scope, game.id)
+      assert view.word_number == 2
+      assert view.your_turn? == true
+      assert view.guesses == %{}
+      assert Enum.find(view.players, &(&1.id == guest.id)).score == 100
+
+      # The same letter named for word 2 counts
+      :ok = Games.guess(guest_scope, game.id, "v", 2)
+      assert_receive {:match_updated, payload}
+      assert {:ok, after_view} = Games.match_view_from_payload(owner_scope, payload)
+      assert Enum.find(after_view.players, &(&1.id == guest.id)).score == 110
+    end
+  end
+
   defp stop_game_server(game_id) do
     if pid = GameServer.whereis(game_id) do
       DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
