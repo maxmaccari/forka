@@ -217,6 +217,17 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "word_tiles/1" do
+    test "F-04: the spoken word is a persistent polite live region" do
+      html = render_component(&word_tiles/1, %{letters: [{:found, "c"}, :hidden]})
+
+      matches =
+        html
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query(~s|p.sr-only[aria-live="polite"][aria-atomic="true"]|)
+
+      assert length(LazyHTML.to_tree(matches)) == 1
+    end
+
     test "groups multi-word phrases, preserves hyphens and accents, and reads sr-only text" do
       letters = [
         {:found, "a"},

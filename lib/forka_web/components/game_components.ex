@@ -261,7 +261,7 @@ defmodule ForkaWeb.GameComponents do
 
     ~H"""
     <div id={@id} data-word-count={length(@words)} class={["@container w-full", @class]}>
-      <p class="sr-only">Palavra: {@spoken_text}</p>
+      <p class="sr-only" aria-live="polite" aria-atomic="true">Palavra: {@spoken_text}</p>
       <div
         aria-hidden="true"
         class={[

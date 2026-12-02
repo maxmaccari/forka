@@ -1140,13 +1140,14 @@ defmodule Forka.GamesTest do
       assert before_view.viewer_lives == 6
       assert before_view.current_player_id == guest.id
 
-      # Uppercase C reveals C and Ç; uppercase A reveals A and Ã
-      assert :ok = Games.guess(guest_scope, game.id, "C")
+      # Raw accented letters fold once at Context boundary: ç -> c (reveals C/Ç), ã -> a (reveals A/Ã)
+      assert :ok = Games.guess(guest_scope, game.id, "ç")
       assert_receive {:match_updated, _}
-      assert {:error, :letter_already_guessed} = Games.guess(guest_scope, game.id, "ç")
+      assert {:error, :letter_already_guessed} = Games.guess(guest_scope, game.id, "C")
 
-      assert :ok = Games.guess(guest_scope, game.id, "A")
+      assert :ok = Games.guess(guest_scope, game.id, "ã")
       assert_receive {:match_updated, _}
+      assert {:error, :letter_already_guessed} = Games.guess(guest_scope, game.id, "A")
 
       {:ok, after_view} = Games.get_match_view(guest_scope, game.id)
 

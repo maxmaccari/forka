@@ -64,7 +64,6 @@ defmodule ForkaWeb.MatchLive do
     {:noreply, assign(socket, :show_draw?, false)}
   end
 
-  @impl true
   def handle_event("guess_letter", %{"letter" => letter}, socket) when is_binary(letter) do
     if socket.assigns.show_draw? do
       {:noreply, socket}

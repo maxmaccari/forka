@@ -112,7 +112,7 @@ msgstr[1] ""
 msgid "%{name}'s turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:176
+#: lib/forka_web/live/match_live.ex:175
 #, elixir-autogen, elixir-format
 msgid "1 letter"
 msgid_plural "%{count} letters"
@@ -139,7 +139,7 @@ msgstr ""
 msgid "On turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:156
+#: lib/forka_web/live/match_live.ex:155
 #, elixir-autogen, elixir-format
 msgid "Order drawn at the start. Whoever completes a word starts the next one."
 msgstr ""
@@ -149,12 +149,12 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:169
+#: lib/forka_web/live/match_live.ex:168
 #, elixir-autogen, elixir-format
 msgid "Word"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:254
+#: lib/forka_web/live/match_live.ex:253
 #, elixir-autogen, elixir-format
 msgid "Word %{current} of %{total}"
 msgstr ""
@@ -309,18 +309,18 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:223
+#: lib/forka_web/live/match_live.ex:222
 #, elixir-autogen, elixir-format
 msgid "Back to rooms"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:132
-#: lib/forka_web/live/match_live.ex:136
+#: lib/forka_web/live/match_live.ex:131
+#: lib/forka_web/live/match_live.ex:135
 #, elixir-autogen, elixir-format
 msgid "Players"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:193
+#: lib/forka_web/live/match_live.ex:192
 #, elixir-autogen, elixir-format
 msgid "Your rope"
 msgstr ""
@@ -347,17 +347,17 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:534
 #: lib/forka_web/components/game_components.ex:535
-#: lib/forka_web/live/match_live.ex:290
+#: lib/forka_web/live/match_live.ex:289
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:293
+#: lib/forka_web/live/match_live.ex:292
 #, elixir-autogen, elixir-format
 msgid "Click a letter or type on your keyboard. Accents and Ç count as the base letter."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:287
+#: lib/forka_web/live/match_live.ex:286
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn. %{name}'s letters appear here live."
 msgstr ""
