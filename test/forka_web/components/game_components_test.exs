@@ -777,6 +777,35 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(LazyHTML.query(watching_doc, "h1#match-turn-heading")) =~
                "Você está assistindo · vez de bruno"
     end
+
+    test "MAX-30: shows Todo mundo caiu! on :game_over" do
+      match = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :game_over,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "bruno", score: 50, lives: 0, status: :dead},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead}
+        ],
+        category_names: ["Clima"],
+        total_words: 4,
+        word_number: nil,
+        current_word_letters: [],
+        current_word_category: nil,
+        current_word_letter_count: 0,
+        current_player_id: nil,
+        current_player_username: nil,
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      doc = LazyHTML.from_fragment(render_component(&turn_banner/1, %{match: match}))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h1#match-turn-heading")) =~ "Todo mundo caiu!"
+    end
   end
 
   describe "word_tiles/1 on_dark" do
@@ -1034,6 +1063,81 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(leave_link) =~ "Sair para a lista de salas"
       assert LazyHTML.attribute(leave_link, "href") == ["/"]
       assert hd(LazyHTML.attribute(leave_link, "class")) =~ "text-hero-link"
+    end
+  end
+
+  describe "all_out_stage/1 and all_out_summary/1" do
+    test "DW-05: all-out ending is a moment sheet with Todo mundo caiu!, the leader sentence and one primary action" do
+      base = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :game_over,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "lia", score: 80, lives: 0, status: :dead},
+          %{id: "p2", username: "bruno", score: 40, lives: 0, status: :dead}
+        ],
+        category_names: [],
+        total_words: 4,
+        word_number: nil,
+        current_word_letters: [],
+        current_word_category: nil,
+        current_word_letter_count: 0,
+        current_player_id: nil,
+        current_player_username: nil,
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      doc = LazyHTML.from_fragment(render_component(&all_out_stage/1, %{match: base}))
+      root = LazyHTML.query(doc, "#match-all-out-stage")
+      panel = LazyHTML.query(doc, "#match-all-out-stage-container")
+      dialog = LazyHTML.query(doc, ~s|#match-all-out-stage [role="dialog"]|)
+
+      # Partida.dc.html:112-118 end sheet on the shared moment bottom sheet
+      assert Enum.count(root) == 1
+      assert hd(LazyHTML.attribute(root, "class")) =~ "fixed inset-0 z-50"
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#all-out-continue-button"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["all-out-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["all-out-subtitle"]
+      assert hd(LazyHTML.attribute(panel, "class")) =~ "bg-hero"
+      refute hd(LazyHTML.attribute(panel, "class")) =~ "bg-linear-to-b"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h2#all-out-heading")) =~ "Todo mundo caiu!"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#all-out-subtitle")) =~
+               "Ninguém sobrou para fechar a palavra. lia termina na frente com 80 pontos."
+
+      # One primary action, no links and no standings list after the end
+      assert Enum.count(LazyHTML.query(doc, "#match-all-out-stage button")) == 1
+      assert Enum.empty?(LazyHTML.query(doc, "#match-all-out-stage a"))
+      assert Enum.empty?(LazyHTML.query(doc, "#match-all-out-stage ol"))
+
+      continue_btn = LazyHTML.query(doc, "#all-out-continue-button")
+      assert LazyHTML.text(continue_btn) =~ "Ver placar final"
+      assert LazyHTML.attribute(continue_btn, "phx-click") == ["dismiss_all_out"]
+
+      # Board summary after closing or reloading; a tie omits the single-leader claim
+      tied = %{
+        base
+        | players: [
+            %{id: "p1", username: "lia", score: 40, lives: 0, status: :dead},
+            %{id: "p2", username: "bruno", score: 40, lives: 0, status: :dead}
+          ]
+      }
+
+      board_doc =
+        LazyHTML.from_fragment(
+          render_component(&all_out_summary/1, %{id: "match-all-out-summary", match: tied})
+        )
+
+      board_summary = LazyHTML.query(board_doc, "p#match-all-out-summary")
+      assert LazyHTML.text(board_summary) =~ "Ninguém sobrou para fechar a palavra."
+      refute LazyHTML.text(board_summary) =~ "termina na frente"
+      assert hd(LazyHTML.attribute(board_summary, "class")) =~ "text-ink-muted"
     end
   end
 end

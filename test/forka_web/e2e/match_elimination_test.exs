@@ -131,6 +131,58 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "MAX-30: all-out ends match", %{conn: conn} = context do
+    %{game: game, p1: p1, p2: p2} =
+      stage_elimination_match(misses: ~w(z x b d f g h j k m))
+
+    p1_session =
+      conn
+      |> log_in(p1)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    p2_session =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    # Player 2 eliminated -> Player 1 takes 6th miss -> both get the Todo mundo caiu! sheet
+    p2_session =
+      p2_session
+      |> click(~s|#match-keyboard button[data-letter="N"]|)
+      |> assert_has("#match-eliminated-stage")
+
+    p1_session =
+      p1_session
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> click(~s|#match-keyboard button[data-letter="P"]|)
+
+    for session <- [p1_session, p2_session] do
+      session
+      |> refute_has("#match-eliminated-stage")
+      |> refute_has("#match-keyboard")
+      |> assert_has("#match-all-out-stage h2#all-out-heading", text: "Todo mundo caiu!")
+      |> assert_has("#all-out-subtitle", text: "lia termina na frente com 20 pontos.")
+      |> assert_has("#all-out-continue-button", text: "Ver placar final")
+    end
+
+    # Player 1 had no sheet open: focus lands on the one action, closing returns it to the heading
+    p1_session
+    |> assert_has("#all-out-continue-button:focus")
+    |> click_button("#all-out-continue-button", "Ver placar final")
+    |> refute_has("#match-all-out-stage")
+    |> assert_has("#match-turn-heading:focus")
+    |> assert_has("h1#match-turn-heading", text: "Todo mundo caiu!")
+    |> assert_has("#match-all-out-summary", text: "lia termina na frente com 20 pontos.")
+    |> click("#match-logo-link")
+    |> assert_path(~p"/")
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
   test "MAX-30: Cura replaces an open elimination sheet and keeps focus and scroll lock",
        %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} =
@@ -181,6 +233,98 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
   test "MAX-30: phone 375px layout", %{conn: conn} do
     assert_phone_elimination_layout(conn, 375)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "MAX-30: all-out 320px", %{conn: conn} = context do
+    assert_phone_all_out_layout(conn, context, 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "MAX-30: all-out 375px", %{conn: conn} = context do
+    assert_phone_all_out_layout(conn, context, 375)
+  end
+
+  defp assert_phone_all_out_layout(conn, context, width) do
+    %{game: game, p1: p1, p2: p2} =
+      stage_elimination_match(
+        word_1: "desenvolvimentista",
+        room_name: "Supercalifragilisticoespialidosoincrivelsala",
+        misses: ~w(b c f g h j k p q r),
+        lia_scores?: false
+      )
+
+    p2_session =
+      conn
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> click(~s|#match-keyboard button[data-letter="W"]|)
+      |> assert_has("#match-eliminated-stage")
+
+    _p1_session =
+      context
+      |> second_session(%{browser_context_opts: [viewport: %{width: 1280, height: 800}]})
+      |> log_in(p1)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> click(~s|#match-keyboard button[data-letter="U"]|)
+
+    p2_session =
+      p2_session
+      |> assert_has("#match-all-out-stage")
+      |> refute_has("#match-eliminated-stage")
+      |> evaluate(
+        """
+        async () => {
+          const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
+          await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+          const panel = document.querySelector('#match-all-out-stage-container');
+          const btn = document.querySelector('#all-out-continue-button');
+          return {
+            innerWidth: window.innerWidth,
+            docScrollWidth: document.documentElement.scrollWidth,
+            panelRight: Math.round(panel.getBoundingClientRect().right),
+            btnHeight: Math.round(btn.getBoundingClientRect().height),
+            btnRight: Math.round(btn.getBoundingClientRect().right)
+          };
+        }
+        """,
+        [is_function: true],
+        fn m ->
+          assert m["innerWidth"] == width
+
+          assert m["docScrollWidth"] <= width,
+                 "all-out sheet overflow at #{width}px: #{inspect(m)}"
+
+          assert m["panelRight"] <= width + 1, "panel clipped at #{width}px: #{inspect(m)}"
+          assert m["btnHeight"] >= 44, "CTA < 44px at #{width}px: #{inspect(m)}"
+          assert m["btnRight"] <= width + 1, "CTA clipped at #{width}px: #{inspect(m)}"
+        end
+      )
+
+    p2_session
+    |> click_button("#all-out-continue-button", "Ver placar final")
+    |> refute_has("#match-all-out-stage")
+    |> assert_has("h1#match-turn-heading", text: "Todo mundo caiu!")
+    |> assert_has("#match-all-out-summary")
+    |> evaluate(
+      """
+      async () => {
+        const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
+        await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+        return {
+          innerWidth: window.innerWidth,
+          docScrollWidth: document.documentElement.scrollWidth
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+        assert m["docScrollWidth"] <= width, "ended board overflow at #{width}px: #{inspect(m)}"
+      end
+    )
   end
 
   defp assert_phone_elimination_layout(conn, width) do

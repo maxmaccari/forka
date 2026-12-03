@@ -306,3 +306,15 @@ msgstr "Sua corda rompeu. Você está fora até o fim da partida com %{points} p
 
 msgid "%{name} is out until the end of the match with %{points} pts locked."
 msgstr "%{name} está fora até o fim da partida com %{points} pts travados."
+
+msgid "Everyone is out!"
+msgstr "Todo mundo caiu!"
+
+msgid "Nobody was left to complete the word. %{name} finishes ahead with %{points} points."
+msgstr "Ninguém sobrou para fechar a palavra. %{name} termina na frente com %{points} pontos."
+
+msgid "Nobody was left to complete the word."
+msgstr "Ninguém sobrou para fechar a palavra."
+
+msgid "Everyone is out! Nobody was left to complete the word."
+msgstr "Todo mundo caiu! Ninguém sobrou para fechar a palavra."

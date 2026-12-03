@@ -1058,7 +1058,7 @@ defmodule ForkaWeb.GameComponents do
   end
 
   defp turn_heading(%{status: :finished}), do: gettext("Match finished")
-  defp turn_heading(%{status: :game_over}), do: gettext("Match ended")
+  defp turn_heading(%{status: :game_over}), do: gettext("Everyone is out!")
   defp turn_heading(_match), do: gettext("Match")
 
   @doc """
@@ -1153,6 +1153,74 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
+  @doc """
+  Renders the all-out ending (`Partida.dc.html` end sheet, "Todo mundo caiu!") on the
+  shared `bottom_sheet/1` (`variant="moment"`, solid `bg-hero`) with one primary action.
+
+  The action closes the sheet onto the board, where the turn heading and
+  `all_out_summary/1` keep the ending until MAX-34 adds the results screen.
+  """
+  attr :match, MatchView, required: true
+
+  def all_out_stage(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-all-out-stage"
+      show
+      variant="moment"
+      on_cancel={JS.push("dismiss_all_out")}
+      aria_labelledby="all-out-heading"
+      aria_describedby="all-out-subtitle"
+      focus_on_open="#all-out-continue-button"
+      focus_on_close="#match-turn-heading"
+    >
+      <div class="flex flex-col items-center gap-3">
+        <h2
+          id="all-out-heading"
+          class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
+        >
+          {gettext("Everyone is out!")}
+        </h2>
+        <.all_out_summary id="all-out-subtitle" match={@match} on_dark />
+      </div>
+
+      <:actions>
+        <.button
+          id="all-out-continue-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_all_out"
+        >
+          {gettext("View final score")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
+
+  @doc "Renders the all-out sentence: nobody is left, plus the sole leader's score when one player leads."
+  attr :id, :string, required: true
+  attr :match, MatchView, required: true
+  attr :on_dark, :boolean, default: false
+
+  def all_out_summary(assigns) do
+    assigns = assign(assigns, :leaders, MatchView.leaders(assigns.match))
+
+    ~H"""
+    <p
+      id={@id}
+      class={[
+        "max-w-prose text-center text-base",
+        if(@on_dark, do: "text-hero-muted", else: "text-ink-muted")
+      ]}
+    >
+      {all_out_sentence(@leaders)}
+    </p>
+    """
+  end
+
   attr :entries, :list, required: true
   attr :viewer_id, :string, required: true
 
@@ -1198,4 +1266,16 @@ defmodule ForkaWeb.GameComponents do
   defp standing_tag(%{id: id}, id), do: gettext("you")
   defp standing_tag(%{status: :dead}, _viewer_id), do: gettext("out")
   defp standing_tag(_entry, _viewer_id), do: nil
+
+  defp all_out_sentence([%{username: name, score: score}]) do
+    gettext(
+      "Nobody was left to complete the word. %{name} finishes ahead with %{points} points.",
+      name: name,
+      points: score
+    )
+  end
+
+  defp all_out_sentence(_tied_or_empty) do
+    gettext("Nobody was left to complete the word.")
+  end
 end

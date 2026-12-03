@@ -44,6 +44,7 @@ defmodule ForkaWeb.MatchLive do
      |> assign_new(:elimination, fn -> nil end)
      |> assign_new(:dismissed_elimination_tick, fn -> nil end)
      |> assign_new(:elimination_announcement, fn -> nil end)
+     |> assign_new(:all_out?, fn -> false end)
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
 
@@ -98,6 +99,10 @@ defmodule ForkaWeb.MatchLive do
      socket
      |> assign(:elimination, nil)
      |> assign(:dismissed_elimination_tick, tick)}
+  end
+
+  def handle_event("dismiss_all_out", _params, socket) do
+    {:noreply, assign(socket, :all_out?, false)}
   end
 
   def handle_event("guess_letter", %{"letter" => letter, "word" => word}, socket)
@@ -177,6 +182,8 @@ defmodule ForkaWeb.MatchLive do
     announcement =
       next_elimination_announcement(match, viewer_id, socket.assigns.elimination_announcement)
 
+    all_out? = next_all_out?(match, socket.assigns)
+
     {:ok, updated} = assign_match(socket, match, show_draw?)
 
     updated
@@ -184,7 +191,15 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:elimination, elimination)
     |> assign(:dismissed_elimination_tick, dismissed_elim_tick)
     |> assign(:elimination_announcement, announcement)
+    |> assign(:all_out?, all_out?)
   end
+
+  # Opens on the live :playing -> :game_over step, stays as the viewer left it afterwards.
+  defp next_all_out?(%MatchView{status: :game_over}, %{match: %MatchView{status: :playing}}),
+    do: true
+
+  defp next_all_out?(%MatchView{status: :game_over}, %{all_out?: open?}), do: open?
+  defp next_all_out?(_match, _assigns), do: false
 
   defp next_elimination_state(
          %MatchView{status: status},
@@ -219,6 +234,10 @@ defmodule ForkaWeb.MatchLive do
 
   defp dismissed_tick(%{elimination: %{tick: tick}}), do: tick
   defp dismissed_tick(%{dismissed_elimination_tick: tick}), do: tick
+
+  defp next_elimination_announcement(%MatchView{status: :game_over}, _viewer_id, _prev) do
+    gettext("Everyone is out! Nobody was left to complete the word.")
+  end
 
   defp next_elimination_announcement(
          %MatchView{elimination: %{player_id: viewer_id, score: score}},
@@ -310,6 +329,12 @@ defmodule ForkaWeb.MatchLive do
         >
           <.turn_banner match={@match} />
 
+          <.all_out_summary
+            :if={@match.status == :game_over}
+            id="match-all-out-summary"
+            match={@match}
+          />
+
           <section
             :if={@match.status == :playing}
             id="match-first-word"
@@ -365,6 +390,7 @@ defmodule ForkaWeb.MatchLive do
         elimination={@elimination}
         viewer_id={@current_scope.player.id}
       />
+      <.all_out_stage :if={@all_out?} match={@match} />
     <% end %>
     """
   end
