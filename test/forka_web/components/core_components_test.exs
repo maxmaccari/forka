@@ -5,6 +5,8 @@ defmodule ForkaWeb.CoreComponentsTest do
   import ForkaWeb.CoreComponents
 
   alias Phoenix.Component
+  alias Phoenix.HTML
+  alias Phoenix.LiveView.JS
 
   describe "button/1" do
     test "renders variants, sizes, full width, and disabled state" do
@@ -420,6 +422,70 @@ defmodule ForkaWeb.CoreComponentsTest do
         assert Enum.empty?(LazyHTML.query(s_doc, ".sticky.top-0 #s-#{tone}-description"))
         assert LazyHTML.text(s_doc) =~ "Cura!"
       end
+    end
+
+    test "bottom_sheet cura variant uses hero gradient, omits close header, and honors focus targets" do
+      html =
+        render_component(&bottom_sheet/1, %{
+          id: "cura-sheet",
+          show: true,
+          variant: "cura",
+          on_cancel: JS.push("dismiss_word_completion"),
+          aria_labelledby: "cura-heading",
+          aria_describedby: "cura-subtitle",
+          focus_on_open: "#cura-cta",
+          focus_on_close: "#match-turn-heading",
+          inner_block: [
+            %{
+              __slot__: :inner_block,
+              inner_block: fn _, _ ->
+                HTML.raw(
+                  ~s|<h2 id="cura-heading">Palavra completa!</h2><p id="cura-subtitle">Detalhes</p>|
+                )
+              end
+            }
+          ],
+          actions: [
+            %{
+              __slot__: :actions,
+              inner_block: fn _, _ ->
+                HTML.raw(~s|<button id="cura-cta" type="button">Próxima</button>|)
+              end
+            }
+          ]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      root = LazyHTML.query(doc, "#cura-sheet")
+      dialog = LazyHTML.query(doc, ~s|#cura-sheet [role="dialog"]|)
+      container = LazyHTML.query(doc, "#cura-sheet-container")
+
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["cura-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["cura-subtitle"]
+      assert hd(LazyHTML.attribute(dialog, "class")) =~ "items-end"
+
+      assert Enum.count(LazyHTML.query(doc, "#cura-sheet-bg")) == 1
+      assert Enum.empty?(LazyHTML.query(doc, ".sticky.top-0"))
+      assert Enum.empty?(LazyHTML.query(doc, ~s|button[aria-label="fechar"]|))
+
+      container_class = hd(LazyHTML.attribute(container, "class"))
+      assert container_class =~ "bg-linear-to-b"
+      assert container_class =~ "from-hero"
+      assert container_class =~ "to-hero-2"
+      assert LazyHTML.attribute(container, "phx-key") == ["escape"]
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-click-away"))
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-window-keydown"))
+
+      [on_mount] = LazyHTML.attribute(root, "phx-mounted")
+      assert on_mount =~ "focus"
+      assert on_mount =~ "#cura-cta"
+      [on_remove] = LazyHTML.attribute(root, "phx-remove")
+      assert on_remove =~ "focus"
+      assert on_remove =~ "#match-turn-heading"
+      [on_cancel] = LazyHTML.attribute(root, "data-cancel")
+      assert on_cancel =~ "dismiss_word_completion"
+      assert on_cancel =~ "phx-remove"
     end
 
     test "alert, status_toast, flash, empty_state, table, list, back render cleanly" do

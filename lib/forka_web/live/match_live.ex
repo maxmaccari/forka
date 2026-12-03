@@ -39,6 +39,8 @@ defmodule ForkaWeb.MatchLive do
      |> assign(:page_title, "#{match.name} · Partida")
      |> assign(:match, match)
      |> assign_new(:shortcuts?, fn -> true end)
+     |> assign_new(:word_completion, fn -> nil end)
+     |> assign_new(:dismissed_completion_tick, fn -> nil end)
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
 
@@ -69,23 +71,42 @@ defmodule ForkaWeb.MatchLive do
     {:noreply, assign(socket, :show_draw?, false)}
   end
 
-  def handle_event("guess_letter", %{"letter" => letter}, socket) when is_binary(letter) do
-    if socket.assigns.show_draw? do
-      {:noreply, socket}
-    else
+  def handle_event("dismiss_word_completion", _params, socket) do
+    tick =
+      case socket.assigns.word_completion do
+        %{tick: t} -> t
+        _ -> socket.assigns.dismissed_completion_tick
+      end
+
+    {:noreply,
+     socket
+     |> assign(:word_completion, nil)
+     |> assign(:dismissed_completion_tick, tick)}
+  end
+
+  def handle_event("guess_letter", %{"letter" => letter, "word" => word}, socket)
+      when is_binary(letter) and is_binary(word) do
+    with false <- guesses_paused?(socket.assigns),
+         {word_number, ""} when word_number > 0 <- Integer.parse(word) do
       game_id = socket.assigns.match.id
-      result = Games.guess(socket.assigns.current_scope, game_id, letter)
+      result = Games.guess(socket.assigns.current_scope, game_id, letter, word_number)
       handle_guess_result(socket, game_id, result)
+    else
+      _paused_or_bad_word -> {:noreply, socket}
     end
   end
 
   def handle_event("guess_letter", _params, socket), do: {:noreply, socket}
+
+  defp guesses_paused?(%{show_draw?: show_draw?, word_completion: completion}),
+    do: show_draw? or not is_nil(completion)
 
   defp handle_guess_result(socket, _game_id, :ok), do: {:noreply, socket}
 
   defp handle_guess_result(socket, _game_id, {:error, reason})
        when reason in [
               :not_player_turn,
+              :word_changed,
               :letter_already_guessed,
               :invalid_letter,
               :game_not_playing
@@ -109,8 +130,7 @@ defmodule ForkaWeb.MatchLive do
       _other ->
         case Games.match_view_from_payload(scope, payload) do
           {:ok, %MatchView{} = match} ->
-            {:ok, updated} = assign_match(socket, match, socket.assigns.show_draw?)
-            {:noreply, updated}
+            {:noreply, apply_live_match_update(socket, match)}
 
           {:error, :not_a_participant} ->
             {:noreply, push_navigate(socket, to: ~p"/")}
@@ -121,9 +141,38 @@ defmodule ForkaWeb.MatchLive do
     end
   end
 
+  defp apply_live_match_update(socket, %MatchView{} = match) do
+    {completion, show_draw?} =
+      next_completion_state(
+        match.word_completion,
+        socket.assigns.dismissed_completion_tick,
+        socket.assigns.show_draw?
+      )
+
+    {:ok, updated} = assign_match(socket, match, show_draw?)
+    assign(updated, :word_completion, completion)
+  end
+
+  defp next_completion_state(%{tick: tick} = completion, dismissed_tick, _show_draw?)
+       when tick != dismissed_tick do
+    {completion, false}
+  end
+
+  defp next_completion_state(%{tick: tick}, tick, show_draw?), do: {nil, show_draw?}
+  defp next_completion_state(nil, _dismissed_tick, show_draw?), do: {nil, show_draw?}
+
   @impl true
   def render(assigns) do
     ~H"""
+    <p id="match-word-complete-status" role="status" class="sr-only">
+      <%= if @word_completion do %>
+        {gettext("Word complete! %{name} guessed %{letter} and scored %{points} points.",
+          name: @word_completion.closer_username,
+          letter: @word_completion.letter,
+          points: @word_completion.total_points
+        )}
+      <% end %>
+    </p>
     <%= if @show_draw? do %>
       <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
         <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
@@ -202,6 +251,7 @@ defmodule ForkaWeb.MatchLive do
           <.keyboard
             :if={@match.status == :playing}
             id="match-keyboard"
+            word_number={@match.word_number}
             guesses={@match.guesses}
             waiting={not @match.your_turn?}
             wait_message={keyboard_wait_message(@match)}
@@ -212,6 +262,8 @@ defmodule ForkaWeb.MatchLive do
           />
         </main>
       </div>
+
+      <.word_complete_stage :if={@word_completion} completion={@word_completion} />
     <% end %>
     """
   end

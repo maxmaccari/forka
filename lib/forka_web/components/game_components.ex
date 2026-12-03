@@ -10,6 +10,7 @@ defmodule ForkaWeb.GameComponents do
   import ForkaWeb.CoreComponents
 
   alias Forka.WordText
+  alias Phoenix.LiveView.JS
 
   @alphabet WordText.supported_letters()
   @neck_half_heights {0.0, 1.0, 1.8, 2.6, 3.4, 4.2, 5.0}
@@ -245,6 +246,7 @@ defmodule ForkaWeb.GameComponents do
   attr :completed, :boolean, default: false
   attr :size, :atom, default: :auto, values: [:auto, :lg, :md, :sm, :xs]
   attr :wrap, :boolean, default: false
+  attr :on_dark, :boolean, default: false
   attr :class, :string, default: nil
 
   def word_tiles(assigns) do
@@ -272,14 +274,18 @@ defmodule ForkaWeb.GameComponents do
         <div
           :for={word <- @words}
           data-word-group=""
-          class={word_group_classes(@wrap, length(word))}
+          class={word_group_classes(@wrap, length(word), @on_dark)}
         >
           <div
             :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap))}
             data-word-row=""
             class={word_row_classes(@wrap, length(word))}
           >
-            <.word_continuation_mark :if={@wrap and row_idx > 0} len={length(word)} />
+            <.word_continuation_mark
+              :if={@wrap and row_idx > 0}
+              len={length(word)}
+              on_dark={@on_dark}
+            />
             <span
               :for={cell <- row}
               class={[
@@ -298,6 +304,7 @@ defmodule ForkaWeb.GameComponents do
   end
 
   attr :len, :integer, required: true
+  attr :on_dark, :boolean, default: false
 
   defp word_continuation_mark(assigns) do
     {_group_bp, _row_bp, mark_bp} = word_breakpoint_classes(assigns.len)
@@ -311,7 +318,7 @@ defmodule ForkaWeb.GameComponents do
       width="14"
       height="14"
       fill="none"
-      class={["shrink-0 text-ink-subtle", @mark_bp]}
+      class={["shrink-0", if(@on_dark, do: "text-hero-muted", else: "text-ink-subtle"), @mark_bp]}
     >
       <path
         d="M3 3v6h9m-2.5-2.5L12 9l-2.5 2.5"
@@ -324,14 +331,18 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
-  defp word_group_classes(false, _len),
+  defp word_group_classes(false, _len, _on_dark),
     do: "flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
 
-  defp word_group_classes(true, len) do
+  defp word_group_classes(true, len, on_dark) do
     {group_bp, _row_bp, _mark_bp} = word_breakpoint_classes(len)
 
     [
-      "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-1 py-2 ring-1 ring-inset ring-line sm:px-2",
+      "flex max-w-full flex-col items-center gap-2 rounded-md px-1 py-2 ring-1 ring-inset sm:px-2",
+      if(on_dark,
+        do: "bg-hero-2/70 ring-hero-muted/30",
+        else: "bg-surface/70 ring-line"
+      ),
       group_bp
     ]
   end
@@ -450,7 +461,9 @@ defmodule ForkaWeb.GameComponents do
   attr :waiting, :boolean, default: false
   attr :size, :atom, default: :md, values: [:md, :lg]
   attr :class, :string, default: nil
-  attr :rest, :global, include: ~w(disabled phx-click phx-value-letter aria-describedby)
+
+  attr :rest, :global,
+    include: ~w(disabled phx-click phx-value-letter phx-value-word aria-describedby)
 
   def letter_key(assigns) do
     upcase = String.upcase(assigns.letter)
@@ -517,6 +530,11 @@ defmodule ForkaWeb.GameComponents do
   attr :phone_wait_message, :string, default: nil
   attr :desktop_note, :string, default: nil
   attr :on_guess, :string, default: "guess_letter"
+
+  attr :word_number, :integer,
+    default: nil,
+    doc: "number of the word on screen; each key sends it as phx-value-word"
+
   attr :shortcuts, :boolean, default: true, doc: "whether typing a letter guesses it (WCAG 2.1.4)"
   attr :on_toggle_shortcuts, :string, default: nil, doc: "event that turns the shortcut on or off"
   attr :size, :atom, default: :md, values: [:md, :lg]
@@ -561,6 +579,7 @@ defmodule ForkaWeb.GameComponents do
           }
           phx-click={@on_guess}
           phx-value-letter={letter}
+          phx-value-word={@word_number}
         />
         <p
           :if={@is_waiting}
@@ -777,6 +796,199 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
+  @doc """
+  Renders the word-complete celebration dialog (`Cura.dc.html`) over the match board.
+
+  On open, focus moves to the continue button and the dialog is announced by its heading
+  and subtitle; on close (button, Escape or auto-clear), focus returns to the turn heading.
+  The live announcement lives in `MatchLive`'s persistent `#match-word-complete-status`.
+
+  Uses enabled UI profile exceptions (`.agents/rules/ui-profile.md` §6):
+  - `EX-02`: vertical hero gradient (`from-hero to-hero-2`) for the Cura moment only.
+  - `EX-08`: single tilted `+pts` sticker tag (`-rotate-2 bg-accent text-on-player`).
+  """
+  attr :completion, :map, required: true
+
+  def word_complete_stage(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-word-complete-stage"
+      show
+      variant="cura"
+      on_cancel={JS.push("dismiss_word_completion")}
+      aria_labelledby="word-complete-heading"
+      aria_describedby="word-complete-subtitle"
+      focus_on_open="#word-complete-continue-button"
+      focus_on_close="#match-turn-heading"
+    >
+      <div class="flex flex-col items-center gap-6">
+        <div class="flex flex-col items-center gap-3">
+          <span
+            id="word-complete-gain"
+            class="inline-block -rotate-2 rounded-sm bg-accent px-3 py-1 font-display text-base font-bold text-on-player shadow-lip-accent tabular-nums"
+          >
+            {gettext("+%{points} pts", points: @completion.total_points)}
+          </span>
+          <h2
+            id="word-complete-heading"
+            class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
+          >
+            {gettext("Word complete!")}
+          </h2>
+          <p id="word-complete-subtitle" class="max-w-prose text-base text-hero-muted">
+            {gettext("%{name} guessed %{letter} and completed the word.",
+              name: @completion.closer_username,
+              letter: @completion.letter
+            )}
+          </p>
+        </div>
+
+        <.word_tiles
+          id="word-complete-word-tiles"
+          letters={@completion.letters}
+          completed
+          wrap
+          on_dark
+          class="w-full min-w-0"
+        />
+
+        <section
+          id="word-complete-heal-card"
+          aria-labelledby="word-complete-heal-heading"
+          class="forka-rise flex w-full flex-col items-center gap-4 rounded-xl border-b-4 border-hero bg-hero-2 p-4 sm:p-6"
+        >
+          <div class="flex w-full items-center justify-center gap-3">
+            <.avatar
+              name={@completion.closer_username}
+              player_index={@completion.closer_position}
+              size="lg"
+            />
+            <div class="min-w-0 text-left">
+              <h3
+                id="word-complete-heal-heading"
+                class="font-display text-2xl font-bold leading-tight text-hero-ink"
+              >
+                {gettext("Heal!")}
+              </h3>
+              <p class="wrap-break-word text-sm text-hero-muted">
+                {gettext("%{name} earned a new rope", name: @completion.closer_username)}
+              </p>
+            </div>
+          </div>
+
+          <span class="sm:hidden">
+            <.rope id="word-complete-rope-md" tries={6} size={:md} on_dark />
+          </span>
+          <span class="hidden sm:inline-flex">
+            <.rope id="word-complete-rope-lg" tries={6} size={:lg} on_dark />
+          </span>
+
+          <dl id="word-complete-scores" class="grid w-full grid-cols-3 gap-2 pt-2 text-center">
+            <div
+              id="word-complete-letter-points"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {gettext("letter %{letter}", letter: @completion.letter)}
+              </dt>
+              <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
+                +{@completion.letter_points}
+              </dd>
+            </div>
+            <div
+              id="word-complete-bonus-points"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {ngettext(
+                  "bonus, 1 letter",
+                  "bonus, %{count} letters",
+                  @completion.letter_count
+                )}
+              </dt>
+              <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
+                +{@completion.bonus_points}
+              </dd>
+            </div>
+            <div
+              id="word-complete-closer-total"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {gettext("%{name}'s total", name: @completion.closer_username)}
+              </dt>
+              <dd class="font-display text-xl font-bold text-accent tabular-nums sm:text-2xl">
+                {@completion.closer_score}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section
+          :if={not @completion.final_word?}
+          id="word-complete-next-word"
+          aria-labelledby="word-complete-next-heading"
+          class="flex w-full items-center gap-3 rounded-lg p-4 text-left ring-2 ring-inset ring-hero-muted/40"
+        >
+          <.avatar
+            name={@completion.closer_username}
+            player_index={@completion.closer_position}
+            size="md"
+            class="ring-3 ring-brand"
+          />
+          <div class="min-w-0 flex-1">
+            <h3
+              id="word-complete-next-heading"
+              class="wrap-break-word font-display text-lg font-bold leading-tight text-hero-ink"
+            >
+              {gettext("%{name} starts the next word", name: @completion.closer_username)}
+            </h3>
+            <p class="text-sm text-hero-muted">
+              {gettext(
+                "Whoever completes a word opens the next one. Word %{current} of %{total}.",
+                current: @completion.next_word_number,
+                total: @completion.total_words
+              )}
+            </p>
+          </div>
+        </section>
+
+        <section
+          :if={@completion.final_word?}
+          id="word-complete-final-note"
+          aria-labelledby="word-complete-final-heading"
+          class="flex w-full flex-col gap-1 rounded-lg p-4 ring-2 ring-inset ring-hero-muted/40"
+        >
+          <h3
+            id="word-complete-final-heading"
+            class="font-display text-lg font-bold leading-tight text-hero-ink"
+          >
+            {gettext("Final word of the match!")}
+          </h3>
+          <p class="text-sm text-hero-muted">
+            {gettext("All words have been completed.")}
+          </p>
+        </section>
+      </div>
+
+      <:actions>
+        <.button
+          id="word-complete-continue-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_word_completion"
+        >
+          {if @completion.final_word?,
+            do: gettext("View final score"),
+            else: gettext("Next word")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
+
   @doc "Renders the match turn banner with an active-player avatar and waiting dots for other turns."
   attr :match, Forka.Games.MatchView, required: true
 
@@ -807,6 +1019,7 @@ defmodule ForkaWeb.GameComponents do
       />
       <h1
         id="match-turn-heading"
+        tabindex="-1"
         aria-live="polite"
         class="font-display text-2xl font-bold leading-tight text-ink sm:text-3xl lg:text-4xl"
       >

@@ -43,7 +43,11 @@ defmodule ForkaWeb.CoreComponents do
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
       class="relative z-50 hidden"
     >
-      <div id={"#{@id}-bg"} class="fixed inset-0 bg-hero/60 transition-opacity" aria-hidden="true" />
+      <div
+        id={"#{@id}-bg"}
+        class="fixed inset-0 bg-hero/60 transition-opacity motion-reduce:transition-none"
+        aria-hidden="true"
+      />
       <div
         class="fixed inset-0 overflow-y-auto"
         aria-labelledby={"#{@id}-title"}
@@ -100,12 +104,22 @@ defmodule ForkaWeb.CoreComponents do
 
   @doc """
   Renders an anchored bottom sheet for game moments and mobile-first confirmations.
+
+  With `variant="cura"`, uses the enabled `EX-02` vertical hero gradient
+  (`from-hero to-hero-2`, `.agents/rules/ui-profile.md` §6), omits the sticky
+  close header so a single celebration CTA closes the sheet, and accepts
+  custom ARIA labels and explicit open/close focus targets.
   """
   attr :id, :string, required: true
   attr :show, :boolean, default: false
+  attr :variant, :string, default: "default", values: ~w(default cura)
   attr :tone, :string, default: "hero", values: ~w(hero light)
   attr :role, :string, default: "dialog", values: ~w(dialog alertdialog)
   attr :on_cancel, JS, default: %JS{}
+  attr :aria_labelledby, :string, default: nil
+  attr :aria_describedby, :string, default: nil
+  attr :focus_on_open, :string, default: nil
+  attr :focus_on_close, :string, default: nil
   slot :title
   slot :description
   slot :inner_block, required: true
@@ -115,16 +129,23 @@ defmodule ForkaWeb.CoreComponents do
     ~H"""
     <div
       id={@id}
-      phx-mounted={@show && show_modal(@id)}
-      phx-remove={hide_modal(@id)}
+      phx-mounted={@show && sheet_show_js(@id, @focus_on_open)}
+      phx-remove={sheet_hide_js(@id, @focus_on_close)}
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
-      class="relative z-50 hidden"
+      class={if(@variant == "cura", do: "fixed inset-0 z-50 hidden", else: "relative z-50 hidden")}
     >
-      <div id={"#{@id}-bg"} class="fixed inset-0 bg-hero/60 transition-opacity" aria-hidden="true" />
       <div
-        class="fixed inset-0 flex items-end justify-center p-3"
-        aria-labelledby={"#{@id}-title"}
-        aria-describedby={"#{@id}-description"}
+        id={"#{@id}-bg"}
+        class="fixed inset-0 bg-hero/60 transition-opacity motion-reduce:transition-none"
+        aria-hidden="true"
+      />
+      <div
+        class={[
+          "fixed inset-0 flex items-end justify-center",
+          if(@variant == "cura", do: "p-2 sm:p-3", else: "p-3")
+        ]}
+        aria-labelledby={@aria_labelledby || "#{@id}-title"}
+        aria-describedby={@aria_describedby || "#{@id}-description"}
         role={@role}
         aria-modal="true"
         tabindex="0"
@@ -135,65 +156,82 @@ defmodule ForkaWeb.CoreComponents do
           phx-key="escape"
           phx-click-away={JS.exec("data-cancel", to: "##{@id}")}
           class={[
-            "forka-pop relative hidden w-full max-w-lg max-h-full overflow-y-auto rounded-xl shadow-5 ring-1 transition dark:shadow-none",
-            if(@tone == "hero",
-              do: "bg-hero text-hero-ink ring-line/20",
-              else: "bg-surface text-ink ring-line"
-            )
+            "forka-pop relative hidden w-full max-w-lg max-h-full overflow-y-auto rounded-xl shadow-5 ring-1 transition motion-reduce:transition-none dark:shadow-none",
+            sheet_surface_classes(@variant, @tone)
           ]}
         >
           <div id={"#{@id}-content"}>
-            <div class={[
-              "sticky top-0 z-10 flex items-center justify-between gap-4 px-6 pt-6 pb-3",
-              if(@tone == "hero", do: "bg-hero", else: "bg-surface")
-            ]}>
-              <h2
-                :if={@title != []}
-                id={"#{@id}-title"}
-                class="min-w-0 flex-1 truncate font-display text-2xl font-bold"
-              >
-                {render_slot(@title)}
-              </h2>
-              <div :if={@title == []} class="flex-1" />
-              <button
-                type="button"
-                phx-click={JS.exec("data-cancel", to: "##{@id}")}
-                aria-label={gettext("close")}
-                class={[
-                  "inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-colors",
-                  if(@tone == "hero",
-                    do: "text-hero-muted hover:bg-hero-2 hover:text-hero-ink",
-                    else: "text-ink-muted hover:bg-sunken hover:text-ink"
-                  )
-                ]}
-              >
-                <.icon name="hero-x-mark-solid" class="size-5" />
-              </button>
-            </div>
-            <div class="px-6 pb-6">
-              <p
-                :if={@description != []}
-                id={"#{@id}-description"}
-                class={[
-                  "mb-4 text-sm",
-                  if(@tone == "hero", do: "text-hero-muted", else: "text-ink-muted")
-                ]}
-              >
-                {render_slot(@description)}
-              </p>
-              <div class={@title != [] && @description == [] && "mt-2"}>
-                {render_slot(@inner_block)}
+            <%= if @variant == "cura" do %>
+              <div class="px-3 py-6 text-center sm:p-8">
+                <div>
+                  {render_slot(@inner_block)}
+                </div>
+                <div :if={@actions != []} class="mt-6">
+                  {render_slot(@actions)}
+                </div>
               </div>
-              <div :if={@actions != []} class="mt-6 flex flex-wrap justify-end gap-3">
-                {render_slot(@actions)}
+            <% else %>
+              <div class={[
+                "sticky top-0 z-10 flex items-center justify-between gap-4 px-6 pt-6 pb-3",
+                if(@tone == "hero", do: "bg-hero", else: "bg-surface")
+              ]}>
+                <h2
+                  :if={@title != []}
+                  id={"#{@id}-title"}
+                  class="min-w-0 flex-1 truncate font-display text-2xl font-bold"
+                >
+                  {render_slot(@title)}
+                </h2>
+                <div :if={@title == []} class="flex-1" />
+                <button
+                  type="button"
+                  phx-click={JS.exec("data-cancel", to: "##{@id}")}
+                  aria-label={gettext("close")}
+                  class={[
+                    "inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-colors",
+                    if(@tone == "hero",
+                      do: "text-hero-muted hover:bg-hero-2 hover:text-hero-ink",
+                      else: "text-ink-muted hover:bg-sunken hover:text-ink"
+                    )
+                  ]}
+                >
+                  <.icon name="hero-x-mark-solid" class="size-5" />
+                </button>
               </div>
-            </div>
+              <div class="px-6 pb-6">
+                <p
+                  :if={@description != []}
+                  id={"#{@id}-description"}
+                  class={[
+                    "mb-4 text-sm",
+                    if(@tone == "hero", do: "text-hero-muted", else: "text-ink-muted")
+                  ]}
+                >
+                  {render_slot(@description)}
+                </p>
+                <div class={@title != [] && @description == [] && "mt-2"}>
+                  {render_slot(@inner_block)}
+                </div>
+                <div :if={@actions != []} class="mt-6 flex flex-wrap justify-end gap-3">
+                  {render_slot(@actions)}
+                </div>
+              </div>
+            <% end %>
           </div>
         </.focus_wrap>
       </div>
     </div>
     """
   end
+
+  defp sheet_surface_classes("cura", _tone),
+    do: "bg-linear-to-b from-hero to-hero-2 text-hero-ink ring-hero-muted/20"
+
+  defp sheet_surface_classes("default", "hero"),
+    do: "bg-hero text-hero-ink ring-line/20"
+
+  defp sheet_surface_classes("default", "light"),
+    do: "bg-surface text-ink ring-line"
 
   @doc """
   Renders a flash notice positioned to fill a bounded, positioned parent container.
@@ -1276,9 +1314,9 @@ defmodule ForkaWeb.CoreComponents do
       to: selector,
       time: 300,
       transition:
-        {"transition-all transform ease-out duration-300",
-         "opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95",
-         "opacity-100 translate-y-0 sm:scale-100"}
+        {"transition-all transform ease-out duration-300 motion-reduce:transition-none",
+         "opacity-0 motion-safe:translate-y-4 motion-safe:sm:translate-y-0 motion-safe:sm:scale-95",
+         "opacity-100 motion-safe:translate-y-0 motion-safe:sm:scale-100"}
     )
   end
 
@@ -1287,9 +1325,9 @@ defmodule ForkaWeb.CoreComponents do
       to: selector,
       time: 200,
       transition:
-        {"transition-all transform ease-in duration-200",
-         "opacity-100 translate-y-0 sm:scale-100",
-         "opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"}
+        {"transition-all transform ease-in duration-200 motion-reduce:transition-none",
+         "opacity-100 motion-safe:translate-y-0 motion-safe:sm:scale-100",
+         "opacity-0 motion-safe:translate-y-4 motion-safe:sm:translate-y-0 motion-safe:sm:scale-95"}
     )
   end
 
@@ -1304,27 +1342,47 @@ defmodule ForkaWeb.CoreComponents do
 
   def show_modal(js \\ %JS{}, id) when is_binary(id) do
     js
-    |> JS.show(to: "##{id}")
-    |> JS.show(
-      to: "##{id}-bg",
-      time: 300,
-      transition: {"transition-all transform ease-out duration-300", "opacity-0", "opacity-100"}
-    )
-    |> show("##{id}-container")
-    |> JS.add_class("overflow-hidden", to: "body")
+    |> show_modal_shell(id)
     |> JS.focus_first(to: "##{id}-content")
   end
 
   def hide_modal(js \\ %JS{}, id) do
     js
+    |> hide_modal_shell(id)
+    |> JS.pop_focus()
+  end
+
+  defp sheet_show_js(id, nil), do: show_modal(id)
+  defp sheet_show_js(id, target), do: show_modal_shell(%JS{}, id) |> JS.focus(to: target)
+
+  defp sheet_hide_js(id, nil), do: hide_modal(id)
+  defp sheet_hide_js(id, target), do: hide_modal_shell(%JS{}, id) |> JS.focus(to: target)
+
+  defp show_modal_shell(js, id) do
+    js
+    |> JS.show(to: "##{id}")
+    |> JS.show(
+      to: "##{id}-bg",
+      time: 300,
+      transition:
+        {"transition-all transform ease-out duration-300 motion-reduce:transition-none",
+         "opacity-0", "opacity-100"}
+    )
+    |> show("##{id}-container")
+    |> JS.add_class("overflow-hidden", to: "body")
+  end
+
+  defp hide_modal_shell(js, id) do
+    js
     |> JS.hide(
       to: "##{id}-bg",
-      transition: {"transition-all transform ease-in duration-200", "opacity-100", "opacity-0"}
+      transition:
+        {"transition-all transform ease-in duration-200 motion-reduce:transition-none",
+         "opacity-100", "opacity-0"}
     )
     |> hide("##{id}-container")
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
     |> JS.remove_class("overflow-hidden", to: "body")
-    |> JS.pop_focus()
   end
 
   @doc """

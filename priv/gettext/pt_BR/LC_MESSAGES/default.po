@@ -214,3 +214,50 @@ msgstr "Atalho de digitação: ligado. Desligar"
 
 msgid "Typing shortcut: off. Turn on"
 msgstr "Atalho de digitação: desligado. Ligar"
+
+  msgid "+%{points} pts"
+  msgstr "+%{points} pts"
+
+  msgid "Word complete!"
+  msgstr "Palavra completa!"
+
+  msgid "%{name} guessed %{letter} and completed the word."
+  msgstr "%{name} acertou o %{letter} e fechou a palavra."
+
+  msgid "Heal!"
+  msgstr "Cura!"
+
+  msgid "%{name} earned a new rope"
+  msgstr "%{name} ganhou uma corda nova"
+
+  msgid "letter %{letter}"
+  msgstr "letra %{letter}"
+
+  msgid "bonus, 1 letter"
+  msgid_plural "bonus, %{count} letters"
+  msgstr[0] "bônus, 1 letra"
+  msgstr[1] "bônus, %{count} letras"
+
+  msgid "%{name}'s total"
+  msgstr "total de %{name}"
+
+  msgid "%{name} starts the next word"
+  msgstr "%{name} começa a próxima"
+
+  msgid "Whoever completes a word opens the next one. Word %{current} of %{total}."
+  msgstr "Quem fecha a palavra abre a seguinte. Palavra %{current} de %{total}."
+
+  msgid "Final word of the match!"
+  msgstr "Última palavra da partida!"
+
+  msgid "All words have been completed."
+  msgstr "Todas as palavras foram concluídas."
+
+  msgid "Next word"
+  msgstr "Próxima palavra"
+
+  msgid "View final score"
+  msgstr "Ver placar final"
+
+msgid "Word complete! %{name} guessed %{letter} and scored %{points} points."
+msgstr "Palavra completa! %{name} acertou o %{letter} e fez %{points} pontos."

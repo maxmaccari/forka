@@ -19,6 +19,26 @@ defmodule Forka.Games.MatchView do
           status: :alive | :dead
         }
 
+  @type word_completion :: %{
+          tick: non_neg_integer(),
+          word: String.t(),
+          letters: [{:found, String.t()}],
+          category: String.t() | nil,
+          letter: String.t(),
+          letter_count: non_neg_integer(),
+          letter_points: non_neg_integer(),
+          bonus_points: non_neg_integer(),
+          total_points: non_neg_integer(),
+          closer_id: Ecto.UUID.t(),
+          closer_username: String.t(),
+          closer_position: pos_integer(),
+          closer_score: non_neg_integer(),
+          rope_renewed?: boolean(),
+          next_word_number: pos_integer() | nil,
+          total_words: non_neg_integer(),
+          final_word?: boolean()
+        }
+
   @type t :: %__MODULE__{
           id: Ecto.UUID.t(),
           name: String.t(),
@@ -38,7 +58,8 @@ defmodule Forka.Games.MatchView do
           viewer_lives: non_neg_integer() | nil,
           viewer_status: :alive | :dead | nil,
           guesses: %{String.t() => :correct | :wrong},
-          last_revealed_letter: String.t() | nil
+          last_revealed_letter: String.t() | nil,
+          word_completion: word_completion() | nil
         }
 
   defstruct [
@@ -60,7 +81,8 @@ defmodule Forka.Games.MatchView do
     :viewer_lives,
     :viewer_status,
     guesses: %{},
-    last_revealed_letter: nil
+    last_revealed_letter: nil,
+    word_completion: nil
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -100,6 +122,7 @@ defmodule Forka.Games.MatchView do
   defp summary_payload(game_id, summary, category_names, total_words) do
     players = players_from_map(summary.players)
     word_summary = summary.current_word_summary
+    word_number = compute_word_number(summary.game_status, total_words, summary.remaining_words)
 
     %{
       id: game_id,
@@ -110,13 +133,14 @@ defmodule Forka.Games.MatchView do
       players: players,
       category_names: category_names,
       total_words: total_words,
-      word_number: compute_word_number(summary.game_status, total_words, summary.remaining_words),
+      word_number: word_number,
       current_word_letters: summary.current_word_letters || [],
       current_word_category: word_summary && word_summary.category,
       current_word_letter_count: (word_summary && word_summary.letters) || 0,
       current_player_id: summary.current_player_id,
       guesses: guesses_from_summary(summary.guesses),
-      last_revealed_letter: last_revealed_letter(summary.guesses)
+      last_revealed_letter: last_revealed_letter(summary.guesses),
+      word_completion: word_completion_from_summary(summary, players, word_number, total_words)
     }
   end
 
@@ -143,8 +167,86 @@ defmodule Forka.Games.MatchView do
       viewer_lives: viewer && viewer.lives,
       viewer_status: viewer && viewer.status,
       guesses: payload.guesses,
-      last_revealed_letter: payload.last_revealed_letter
+      last_revealed_letter: payload.last_revealed_letter,
+      word_completion: payload.word_completion
     }
+  end
+
+  defp word_completion_from_summary(summary, players, word_number, total_words) do
+    case find_word_completed_event(summary.last_events) do
+      nil ->
+        nil
+
+      event ->
+        build_word_completion(event, players, summary.game_status, word_number, total_words)
+    end
+  end
+
+  defp find_word_completed_event(events) when is_list(events) do
+    Enum.find(events, &(&1.type == :word_completed))
+  end
+
+  defp find_word_completed_event(_events), do: nil
+
+  defp build_word_completion(
+         %{tick: tick, payload: %{} = payload},
+         players,
+         status,
+         word_number,
+         total_words
+       ) do
+    with {:ok, fields} <- extract_completion_fields(payload),
+         {closer, closer_position} <- find_player_with_position(players, fields.player_id) do
+      final_word? = status == :finished
+
+      %{
+        tick: tick,
+        word: fields.word,
+        letters: fields.word |> String.graphemes() |> Enum.map(&{:found, &1}),
+        category: event_field(payload, :category, "category"),
+        letter: String.upcase(fields.letter),
+        letter_count: fields.letter_count,
+        letter_points: fields.letter_points,
+        bonus_points: fields.bonus_points,
+        total_points: fields.total_points,
+        closer_id: fields.player_id,
+        closer_username: closer.username,
+        closer_position: closer_position,
+        closer_score: closer.score,
+        rope_renewed?: true,
+        next_word_number: if(final_word?, do: nil, else: word_number),
+        total_words: total_words,
+        final_word?: final_word?
+      }
+    else
+      _other -> nil
+    end
+  end
+
+  defp build_word_completion(_event, _players, _status, _word_number, _total_words), do: nil
+
+  @completion_text_fields ~w(player_id word letter)a
+  @completion_number_fields ~w(letter_count letter_points bonus_points total_points)a
+
+  defp extract_completion_fields(payload) do
+    text = Map.new(@completion_text_fields, &{&1, event_field(payload, &1, Atom.to_string(&1))})
+
+    numbers =
+      Map.new(@completion_number_fields, &{&1, event_field(payload, &1, Atom.to_string(&1))})
+
+    if Enum.all?(Map.values(text), &is_binary/1) and Enum.all?(Map.values(numbers), &is_integer/1),
+      do: {:ok, Map.merge(text, numbers)},
+      else: :error
+  end
+
+  defp event_field(payload, atom_key, string_key) do
+    Map.get(payload, atom_key, Map.get(payload, string_key))
+  end
+
+  defp find_player_with_position(players, player_id) do
+    players
+    |> Enum.with_index(1)
+    |> Enum.find(fn {player, _pos} -> player.id == player_id end)
   end
 
   defp players_from_map(players_map) do

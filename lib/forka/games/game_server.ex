@@ -217,9 +217,9 @@ defmodule Forka.Games.GameServer do
   end
 
   @doc false
-  def guess(server, player_id, letter)
+  def guess(server, player_id, letter, word_number \\ nil)
       when (is_pid(server) or is_binary(server)) and is_binary(letter) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:guess, letter, player_id})
+    GenServer.call(server_ref(server), {:guess, letter, player_id, word_number})
   end
 
   @doc false
@@ -417,8 +417,8 @@ defmodule Forka.Games.GameServer do
     end
   end
 
-  defp handle_reconciled_call({:guess, letter, player_id}, _from, game) do
-    case Core.guess(game, player_id, letter) do
+  defp handle_reconciled_call({:guess, letter, player_id, word_number}, _from, game) do
+    case Core.guess(game, player_id, letter, word_number) do
       {:ok, new_game} ->
         saved_game = save_and_publish!(game, new_game)
 
