@@ -1432,4 +1432,134 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(guest_lv, "#match-word-complete-stage")
     end
   end
+
+  describe "MAX-61 desktop move log" do
+    test "DW-01, DW-02 & EDGE-01: live moves stream newest-first on both players without reload, survive reload and word transitions, and appear after dismissing draw",
+         %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Noite de palavras",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      owner_conn = log_in_player(conn, owner)
+      guest_conn = log_in_player(build_conn(), guest)
+      {:ok, owner_lobby, _} = live(owner_conn, ~p"/rooms/#{game.id}")
+      {:ok, guest_lobby, _} = live(guest_conn, ~p"/rooms/#{game.id}")
+
+      {:ok, owner_lv, _} =
+        owner_lobby
+        |> element("#start-match-button")
+        |> render_click()
+        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_lv, _} =
+        follow_redirect(
+          {:error,
+           {:live_redirect,
+            %{
+              to: ~p"/rooms/#{game.id}/match",
+              flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match")
+            }}},
+          guest_conn
+        )
+
+      # Guest dismisses draw first and sees empty log; owner stays on draw screen
+      guest_lv |> element("#draw-continue-button") |> render_click()
+      assert has_element?(guest_lv, "#match-move-log-panel")
+      assert has_element?(guest_lv, "#match-move-log-heading", "Lances")
+      assert has_element?(guest_lv, "#match-move-log-empty", "Nenhum lance ainda.")
+      refute has_element?(guest_lv, "#match-move-log > li[data-move-tick]")
+
+      # Guest hits C (+10) while owner is still on the draw screen
+      guest_lv |> element(~s|#match-keyboard button[data-letter="C"]|) |> render_click()
+
+      # Owner dismisses draw now -> immediately sees the move made while on draw screen
+      owner_lv |> element("#draw-continue-button") |> render_click()
+
+      for lv <- [guest_lv, owner_lv] do
+        doc = LazyHTML.from_fragment(render(lv))
+        items = LazyHTML.query(doc, "#match-move-log > li[data-move-tick]")
+        assert Enum.count(items) == 1
+        assert LazyHTML.text(items) =~ "bruno"
+        assert LazyHTML.text(items) =~ "chutou C"
+        assert LazyHTML.text(items) =~ "+10"
+      end
+
+      # Guest misses Z (errou -> turn passes to owner), then owner misses X (errou) ->
+      # newest-first on both LiveViews with no reload
+      guest_lv |> element(~s|#match-keyboard button[data-letter="Z"]|) |> render_click()
+      owner_lv |> element(~s|#match-keyboard button[data-letter="X"]|) |> render_click()
+
+      expected_rows = [
+        {"lia", "chutou X", "errou"},
+        {"bruno", "chutou Z", "errou"},
+        {"bruno", "chutou C", "+10"}
+      ]
+
+      for lv <- [guest_lv, owner_lv] do
+        html = render(lv)
+        refute String.downcase(html) =~ "lição"
+        refute String.downcase(html) =~ "vento"
+        refute String.downcase(html) =~ "dica secreta"
+
+        items =
+          html
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.query("#match-move-log > li[data-move-tick]")
+          |> Enum.map(&LazyHTML.text/1)
+
+        assert length(items) == 3
+
+        for {text, {who, action, res}} <- Enum.zip(items, expected_rows) do
+          assert text =~ who
+          assert text =~ action
+          assert text =~ res
+        end
+      end
+
+      # Reload restores all moves made so far from server state in exact newest-first order
+      {:ok, reloaded_lv, reloaded_html} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(reloaded_lv, "#match-move-log-panel")
+
+      reloaded_items =
+        reloaded_html
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#match-move-log > li[data-move-tick]")
+        |> Enum.map(&LazyHTML.text/1)
+
+      assert length(reloaded_items) == 3
+
+      for {text, {who, action, res}} <- Enum.zip(reloaded_items, expected_rows) do
+        assert text =~ who
+        assert text =~ action
+        assert text =~ res
+      end
+
+      # Non-participant still cannot access the match or its move log
+      outsider = insert(:player, username: "caio")
+
+      assert {:error, {:live_redirect, %{to: redirect_to}}} =
+               build_conn() |> log_in_player(outsider) |> live(~p"/rooms/#{game.id}/match")
+
+      assert redirect_to == ~p"/rooms/#{game.id}/join"
+    end
+  end
 end

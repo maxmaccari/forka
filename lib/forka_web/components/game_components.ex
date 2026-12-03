@@ -1392,4 +1392,79 @@ defmodule ForkaWeb.GameComponents do
     </.bottom_sheet>
     """
   end
+
+  @doc """
+  Renders the desktop move log panel (`PartidaDesktop.dc.html`, `Lances`) beside the board.
+
+  Hidden below `xl` (`1280px`) so phone and narrow desktop boards remain unchanged.
+  Wraps the `<ol>` in a `relative min-h-0 flex-1` container with `absolute inset-0 overflow-y-auto`
+  so the aside stretches to the board row's height without growing or bounding the page.
+  Newest moves appear at the top of the stream list so a scrolling panel keeps the latest
+  move in view with pure CSS (no client hook). Uses `CoreComponents.avatar/1` and
+  `CoreComponents.badge/1`.
+  """
+  attr :moves, :any,
+    required: true,
+    doc: "LiveView stream (or `{dom_id, move}` list) ordered newest first"
+
+  def move_log(assigns) do
+    ~H"""
+    <aside
+      id="match-move-log-panel"
+      aria-labelledby="match-move-log-heading"
+      class="hidden xl:flex xl:w-68 xl:shrink-0 xl:flex-col xl:gap-3 xl:border-l-2 xl:border-line xl:px-4 xl:py-6"
+    >
+      <h2 id="match-move-log-heading" class="shrink-0 font-display text-xl font-bold text-ink">
+        {gettext("Moves")}
+      </h2>
+      <div class="relative min-h-0 flex-1">
+        <ol
+          id="match-move-log"
+          phx-update="stream"
+          aria-live="polite"
+          class="absolute inset-0 flex flex-col gap-2 overflow-y-auto"
+        >
+          <li
+            id="match-move-log-empty"
+            class="hidden only:block rounded-md bg-sunken px-3 py-4 text-center text-sm text-ink-subtle ring-1 ring-inset ring-line"
+          >
+            {gettext("No moves yet.")}
+          </li>
+          <.move_log_item :for={{dom_id, move} <- @moves} id={dom_id} move={move} />
+        </ol>
+      </div>
+    </aside>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :move, :map, required: true
+
+  defp move_log_item(assigns) do
+    ~H"""
+    <li
+      id={@id}
+      data-move-tick={@move.tick}
+      data-move-kind={@move.kind}
+      class="flex shrink-0 items-center gap-2 rounded-md bg-sunken px-3 py-2 text-sm ring-1 ring-inset ring-line"
+    >
+      <.avatar name={@move.username} player_index={@move.player_index} size="xs" />
+      <span class="min-w-0 flex-1 wrap-break-word leading-snug text-ink-muted">
+        <strong class="font-extrabold text-ink">{@move.username}</strong>{" "}{gettext(
+          "guessed %{letter}",
+          letter: @move.letter
+        )}
+      </span>
+      <.badge tone={move_badge_tone(@move.kind)} class="shrink-0 tabular-nums">
+        {move_badge_label(@move)}
+      </.badge>
+    </li>
+    """
+  end
+
+  defp move_badge_tone(:correct), do: "success"
+  defp move_badge_tone(:wrong), do: "danger"
+
+  defp move_badge_label(%{kind: :correct, points: points}), do: "+#{points}"
+  defp move_badge_label(%{kind: :wrong}), do: gettext("missed")
 end
