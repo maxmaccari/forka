@@ -206,6 +206,40 @@ defmodule Forka.Games.Core.GameLogicTest do
       # Try to give up in an archived game
       assert {:error, :game_archived} = GameLogic.give_up_game(archived_game, player1.id)
     end
+
+    test "MAX-32: preserves score, leaves turn alone for non-current player, and refuses already-out player in playing and all-out",
+         %{game_state: game, player1: player1, player2: player2} do
+      # Player 1 scores 10 on "cat", then misses so turn passes to Player 2
+      {:ok, game} = GameLogic.guess(game, player1.id, "c")
+      {:ok, game} = GameLogic.guess(game, player1.id, "z")
+      assert GameLogic.get_current_player(game).id == player2.id
+
+      # Non-current Player 1 gives up -> score locked at 10, turn stays on Player 2
+      {:ok, after_p1} = GameLogic.give_up_game(game, player1.id)
+      {_idx, p1_state} = find_game_player_by_id(after_p1, player1.id)
+      assert p1_state.status == :dead
+      assert p1_state.lives == 0
+      assert p1_state.score == 10
+      assert GameLogic.get_current_player(after_p1).id == player2.id
+      assert_last_events(after_p1, [%{type: :player_gave_up, payload: %{player_id: player1.id}}])
+
+      # Repeat give-up by already-dead Player 1 while match is still :playing is refused
+      assert {:error, :player_already_out} = GameLogic.give_up_game(after_p1, player1.id)
+
+      # Last remaining player (Player 2) gives up -> :game_over; repeat by either dead seat
+      # still returns :player_already_out
+      {:ok, ended} = GameLogic.give_up_game(after_p1, player2.id)
+      assert ended.status == :game_over
+      assert {:error, :player_already_out} = GameLogic.give_up_game(ended, player2.id)
+      assert {:error, :player_already_out} = GameLogic.give_up_game(ended, player1.id)
+
+      # Outsider and archived precedence stay intact
+      outsider = build_games_player("Outsider")
+      assert {:error, :not_a_participant} = GameLogic.give_up_game(ended, outsider.id)
+
+      assert {:error, :game_archived} =
+               GameLogic.give_up_game(%{ended | status: :archived}, player2.id)
+    end
   end
 
   describe "guess/3" do

@@ -501,11 +501,14 @@ defmodule Forka.Games.Core do
   ## Returns
     - `{:ok, updated_game_state}` if player successfully gave up
     - `{:error, :not_a_participant}` if player is not seated in the game state
+    - `{:error, :player_already_out}` if the player is already out
     - `{:error, :game_not_playing}` if the game is not in playing state
     - `{:error, :game_archived}` if the game is archived and cannot be modified
   """
   @spec give_up_game(GameState.t(), Ecto.UUID.t()) ::
-          {:ok, GameState.t()} | {:error, :not_a_participant | :game_archived | :game_not_playing}
+          {:ok, GameState.t()}
+          | {:error,
+             :not_a_participant | :game_archived | :game_not_playing | :player_already_out}
   defdelegate give_up_game(game_state, player_id), to: GameLogic
 
   @doc """

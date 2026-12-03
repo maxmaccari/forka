@@ -606,4 +606,96 @@ defmodule Forka.Games.MatchViewTest do
       assert MatchView.leaders(%MatchView{players: []}) == []
     end
   end
+
+  describe "MAX-32 viewer_score and give_up" do
+    test "projects viewer_score and transient :player_gave_up across atom and DB string keys, clears on next tick and :game_over, and never leaks word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # Lia scores 20 pts ('c', 'a'), then gives up on her turn
+      {:ok, s} = Core.guess(playing, owner.id, "c")
+      {:ok, s} = Core.guess(s, owner.id, "a")
+      {:ok, after_give_up} = Core.give_up_game(s, owner.id)
+
+      payload = MatchView.payload(after_give_up, ["Escola"])
+      refute inspect(payload) =~ "lição"
+      refute inspect(payload) =~ "Dica secreta"
+
+      assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+      assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+
+      expected_give_up = %{
+        tick: after_give_up.tick,
+        player_id: owner.id,
+        username: "lia",
+        score: 20
+      }
+
+      assert owner_view.viewer_score == 20
+      assert guest_view.viewer_score == 0
+      assert owner_view.give_up == expected_give_up
+      assert guest_view.give_up == expected_give_up
+      assert owner_view.elimination == nil
+      assert guest_view.elimination == nil
+      assert owner_view.viewer_status == :dead
+      assert owner_view.viewer_lives == 0
+      assert owner_view.your_turn? == false
+      assert guest_view.your_turn? == true
+
+      # PostgreSQL JSONB reload with string key "player_id" projects identically
+      stringified_events =
+        Enum.map(after_give_up.events, fn
+          %{type: :player_gave_up, payload: %{player_id: id}} = ev ->
+            %{ev | payload: %{"player_id" => id}}
+
+          ev ->
+            ev
+        end)
+
+      summary = Core.to_game_summary(%{after_give_up | events: stringified_events})
+      from_db_view = MatchView.from_game_summary(scope_for(owner), state.id, summary, ["Escola"])
+      assert from_db_view == owner_view
+
+      # Next guess by Bruno clears transient give_up on the new tick
+      {:ok, after_guess} = Core.guess(after_give_up, guest.id, "l")
+
+      {:ok, next_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(after_guess, ["Escola"]))
+
+      assert next_view.give_up == nil
+      assert next_view.viewer_score == 20
+      assert next_view.viewer_status == :dead
+
+      # Last remaining player (Bruno) gives up -> :game_over, give_up is nil, Lia leads
+      {:ok, ended} = Core.give_up_game(after_guess, guest.id)
+
+      {:ok, ended_view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(ended, ["Escola"]))
+
+      assert ended_view.status == :game_over
+      assert ended_view.give_up == nil
+      assert ended_view.elimination == nil
+      assert ended_view.viewer_score == 10
+      assert [%{username: "lia", score: 20}] = MatchView.leaders(ended_view)
+    end
+  end
 end
