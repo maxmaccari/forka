@@ -1422,6 +1422,8 @@ defmodule ForkaWeb.GameComponents do
           id="match-move-log"
           phx-update="stream"
           aria-live="polite"
+          aria-labelledby="match-move-log-heading"
+          tabindex="0"
           class="absolute inset-0 flex flex-col gap-2 overflow-y-auto"
         >
           <li

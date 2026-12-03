@@ -1253,6 +1253,8 @@ defmodule ForkaWeb.GameComponentsTest do
       list = LazyHTML.query(empty_doc, "ol#match-move-log")
       assert LazyHTML.attribute(list, "phx-update") == ["stream"]
       assert LazyHTML.attribute(list, "aria-live") == ["polite"]
+      assert LazyHTML.attribute(list, "aria-labelledby") == ["match-move-log-heading"]
+      assert LazyHTML.attribute(list, "tabindex") == ["0"]
       [list_class] = LazyHTML.attribute(list, "class")
       assert list_class =~ "absolute"
       assert list_class =~ "inset-0"

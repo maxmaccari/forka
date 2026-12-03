@@ -631,17 +631,17 @@ msgstr ""
 msgid "Moves"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1431
+#: lib/forka_web/components/game_components.ex:1433
 #, elixir-autogen, elixir-format
 msgid "No moves yet."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1453
+#: lib/forka_web/components/game_components.ex:1455
 #, elixir-autogen, elixir-format
 msgid "guessed %{letter}"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1469
+#: lib/forka_web/components/game_components.ex:1471
 #, elixir-autogen, elixir-format
 msgid "missed"
 msgstr ""

@@ -7,6 +7,8 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
 
   alias Forka.Games
   alias Forka.Scope
+  alias PhoenixTest.Playwright.Config
+  alias PlaywrightEx.{Connection, Supervisor}
 
   defp stage_match(opts \\ []) do
     words = Keyword.get(opts, :words, ["lição", "vento", "nuvem", "trovão"])
@@ -114,11 +116,16 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
       |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
       |> assert_panel_scrolls_with_newest_visible(20, "D")
 
-    # One more live guess keeps newest move at top and in view with no page scroll
+    # One more live guess keeps newest move at top and in view with no page scroll,
+    # then Tab reaches the list with visible focus and keyboard scrolling works.
     session
     |> click(~s|#match-keyboard button[data-letter="A"]|)
     |> assert_has(~s|#match-keyboard button[data-letter="A"][disabled]|)
     |> assert_panel_scrolls_with_newest_visible(21, "A")
+    |> press("#match-keyboard-shortcuts-toggle", "Tab")
+    |> assert_log_keyboard_focus()
+    |> page_press("PageDown")
+    |> assert_log_keyboard_scrolled()
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 600}]
@@ -331,5 +338,90 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
         assert m["newestBottom"] <= m["listBottom"] + 1
       end
     )
+  end
+
+  defp assert_log_keyboard_focus(session) do
+    evaluate(
+      session,
+      """
+      () => {
+        const list = document.querySelector('#match-move-log');
+        const active = document.activeElement;
+        const style = getComputedStyle(list);
+        return {
+          activeId: active ? active.id : null,
+          tabIndexAttr: list.getAttribute('tabindex'),
+          ariaLabelledby: list.getAttribute('aria-labelledby'),
+          focusVisible: list.matches(':focus-visible'),
+          outlineStyle: style.outlineStyle,
+          outlineWidth: parseFloat(style.outlineWidth) || 0,
+          outlineOffset: style.outlineOffset
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["activeId"] == "match-move-log",
+               "expected Tab to reach #match-move-log, got: #{inspect(m)}"
+
+        assert m["tabIndexAttr"] == "0",
+               "expected tabindex=\"0\" on #match-move-log, got: #{inspect(m)}"
+
+        assert m["ariaLabelledby"] == "match-move-log-heading",
+               "expected aria-labelledby=\"match-move-log-heading\", got: #{inspect(m)}"
+
+        assert m["focusVisible"],
+               "expected :focus-visible on #match-move-log, got: #{inspect(m)}"
+
+        assert m["outlineStyle"] == "solid" and m["outlineWidth"] >= 2 and
+                 m["outlineOffset"] == "2px",
+               "expected [tabindex]:focus-visible ring on #match-move-log, got: #{inspect(m)}"
+      end
+    )
+  end
+
+  defp assert_log_keyboard_scrolled(session) do
+    evaluate(
+      session,
+      """
+      () => new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const list = document.querySelector('#match-move-log');
+            resolve({
+              activeId: document.activeElement ? document.activeElement.id : null,
+              scrollTop: list.scrollTop
+            });
+          });
+        });
+      })
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["activeId"] == "match-move-log"
+
+        assert m["scrollTop"] > 0,
+               "expected PageDown to scroll #match-move-log, got: #{inspect(m)}"
+      end
+    )
+  end
+
+  defp page_press(session, key) do
+    timeout = Config.global(:timeout)
+    conn = Supervisor.connection_name()
+
+    for method <- [:keyboard_down, :keyboard_up] do
+      resp =
+        Connection.send(
+          conn,
+          %{guid: session.page_id, method: method, params: %{key: key}},
+          timeout
+        )
+
+      refute Map.has_key?(resp, :error),
+             "Playwright #{method}(#{inspect(key)}) failed: #{inspect(resp)}"
+    end
+
+    session
   end
 end
