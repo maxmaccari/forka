@@ -261,3 +261,48 @@ msgstr "Atalho de digitação: desligado. Ligar"
 
 msgid "Word complete! %{name} guessed %{letter} and scored %{points} points."
 msgstr "Palavra completa! %{name} acertou o %{letter} e fez %{points} pontos."
+
+msgid "locked score"
+msgstr "pontos travados"
+
+msgid "You are watching · %{name}'s turn"
+msgstr "Você está assistindo · vez de %{name}"
+
+msgid "Your rope snapped"
+msgstr "Sua corda rompeu"
+
+msgid "You used all 6 tries and are out until the end of the match, %{name}."
+msgstr "Você gastou as 6 tentativas e está fora até o fim da partida, %{name}."
+
+msgid "%{points} pts locked"
+msgstr "%{points} pts travados"
+
+msgid "Live standings"
+msgstr "Placar ao vivo"
+
+msgid "Watch until the end"
+msgstr "Assistir até o fim"
+
+msgid "Leave to room list"
+msgstr "Sair para a lista de salas"
+
+msgid "you, out"
+msgstr "você, fora"
+
+msgid "out"
+msgstr "fora"
+
+msgid "You are out"
+msgstr "Você está fora"
+
+msgid "Your rope snapped. You are watching %{name}'s letters live."
+msgstr "Sua corda rompeu. Você acompanha as letras de %{name} ao vivo."
+
+msgid "Your rope snapped. You are out for the rest of the match."
+msgstr "Sua corda rompeu. Você está fora até o fim da partida."
+
+msgid "Your rope snapped. You are out until the end of the match with %{points} pts locked."
+msgstr "Sua corda rompeu. Você está fora até o fim da partida com %{points} pts travados."
+
+msgid "%{name} is out until the end of the match with %{points} pts locked."
+msgstr "%{name} está fora até o fim da partida com %{points} pts travados."

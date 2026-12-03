@@ -682,6 +682,27 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(out_item) =~ "Fora"
       assert Enum.empty?(LazyHTML.query(out_doc, "#match-player-rope-sm-p2"))
     end
+
+    test "MAX-30: eliminated player card shows locked-score indicator and sr-only label alongside Fora badge" do
+      out_player = %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead}
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&player_card/1, %{
+            player: out_player,
+            position: 2,
+            is_current?: false,
+            is_viewer?: false,
+            playing?: true
+          })
+        )
+
+      score_el = LazyHTML.query(doc, "#match-player-score-p2")
+      assert LazyHTML.text(score_el) =~ "40 pts"
+      assert LazyHTML.text(score_el) =~ "pontos travados"
+      assert Enum.count(LazyHTML.query(score_el, ".hero-lock-closed-micro")) == 1
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-player-p2")) =~ "Fora"
+    end
   end
 
   describe "turn_banner/1" do
@@ -725,6 +746,36 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.text(LazyHTML.query(other_doc, "h1#match-turn-heading")) =~ "Vez de bruno"
       assert Enum.count(LazyHTML.query(other_doc, ".forka-dots")) == 1
+    end
+
+    test "MAX-30: shows watching copy for eliminated viewer" do
+      base = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :playing,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "bruno", score: 50, lives: 4, status: :alive},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead}
+        ],
+        category_names: ["Clima"],
+        total_words: 4,
+        word_number: 1,
+        current_word_letters: [:hidden],
+        current_word_category: "Clima",
+        current_word_letter_count: 1,
+        current_player_id: "p1",
+        current_player_username: "bruno",
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      watching_doc = LazyHTML.from_fragment(render_component(&turn_banner/1, %{match: base}))
+
+      assert LazyHTML.text(LazyHTML.query(watching_doc, "h1#match-turn-heading")) =~
+               "Você está assistindo · vez de bruno"
     end
   end
 
@@ -883,6 +934,106 @@ defmodule ForkaWeb.GameComponentsTest do
 
       btn = LazyHTML.query(doc, "#word-complete-continue-button")
       assert LazyHTML.text(btn) =~ "Ver placar final"
+    end
+  end
+
+  describe "eliminated_stage/1" do
+    test "DW-01 & DW-02: renders Eliminado.dc.html on shared moment bottom_sheet with snapped rope, locked score, live standings, and actions" do
+      match = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Noite de palavras",
+        status: :playing,
+        max_players: 4,
+        player_count: 3,
+        players: [
+          %{id: "p1", username: "lia", score: 150, lives: 5, status: :alive},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead},
+          %{id: "p3", username: "caio", score: 70, lives: 3, status: :alive}
+        ],
+        category_names: ["Jogos"],
+        total_words: 6,
+        word_number: 2,
+        current_word_letters: [:hidden],
+        current_word_category: "Jogos",
+        current_word_letter_count: 1,
+        current_player_id: "p3",
+        current_player_username: "caio",
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      elimination = %{tick: 9, player_id: "p2", username: "duda", score: 40}
+
+      html =
+        render_component(&eliminated_stage/1, %{
+          match: match,
+          elimination: elimination,
+          viewer_id: "p2"
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      root = LazyHTML.query(doc, "#match-eliminated-stage")
+      panel = LazyHTML.query(doc, "#match-eliminated-stage-container")
+      dialog = LazyHTML.query(doc, ~s|#match-eliminated-stage [role="dialog"]|)
+
+      assert Enum.count(root) == 1
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#eliminated-watch-button"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["eliminated-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["eliminated-subtitle"]
+      refute hd(LazyHTML.attribute(panel, "class")) =~ "bg-linear-to-b"
+
+      rope_el = LazyHTML.query(doc, "#eliminated-rope")
+      assert LazyHTML.attribute(rope_el, "data-tries") == ["0"]
+      assert LazyHTML.attribute(rope_el, "data-state") == ["snapped"]
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-heading")) =~ "Sua corda rompeu"
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(doc, "#eliminated-heading"), "class")) =~
+               "text-hero-danger"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-subtitle")) =~
+               "Você gastou as 6 tentativas e está fora até o fim da partida, duda."
+
+      locked_el = LazyHTML.query(doc, "#eliminated-locked-score")
+      assert LazyHTML.text(locked_el) =~ "40 pts travados"
+      assert Enum.count(LazyHTML.query(locked_el, ".hero-lock-closed")) == 1
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-standings-heading")) =~
+               "Placar ao vivo"
+
+      rows = LazyHTML.query(doc, "#eliminated-standings ol > li")
+      assert Enum.count(rows) == 3
+      row_texts = Enum.map(rows, &LazyHTML.text/1)
+      assert Enum.at(row_texts, 0) =~ "1º"
+      assert Enum.at(row_texts, 0) =~ "lia"
+      assert Enum.at(row_texts, 0) =~ "150"
+      assert Enum.at(row_texts, 1) =~ "2º"
+      assert Enum.at(row_texts, 1) =~ "caio"
+      assert Enum.at(row_texts, 1) =~ "70"
+      assert Enum.at(row_texts, 2) =~ "3º"
+      assert Enum.at(row_texts, 2) =~ "duda"
+      assert Enum.at(row_texts, 2) =~ "você, fora"
+      assert Enum.at(row_texts, 2) =~ "40"
+
+      [_lia_avatar, _caio_avatar, out_avatar] =
+        doc
+        |> LazyHTML.query(~s|#eliminated-standings ol > li > span[aria-hidden="true"]|)
+        |> Enum.to_list()
+
+      out_avatar_class = hd(LazyHTML.attribute(out_avatar, "class"))
+      assert out_avatar_class =~ "bg-hero-out"
+      refute out_avatar_class =~ "bg-sunken"
+
+      watch_btn = LazyHTML.query(doc, "#eliminated-watch-button")
+      assert LazyHTML.text(watch_btn) =~ "Assistir até o fim"
+      assert LazyHTML.attribute(watch_btn, "phx-click") == ["dismiss_elimination"]
+
+      leave_link = LazyHTML.query(doc, "#eliminated-leave-link")
+      assert LazyHTML.text(leave_link) =~ "Sair para a lista de salas"
+      assert LazyHTML.attribute(leave_link, "href") == ["/"]
+      assert hd(LazyHTML.attribute(leave_link, "class")) =~ "text-hero-link"
     end
   end
 end

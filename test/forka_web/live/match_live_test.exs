@@ -567,7 +567,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(
                guest_lv,
                "#match-keyboard-wait-note",
-               "Aguarde sua vez. As letras de lia aparecem aqui ao vivo."
+               "Sua corda rompeu. Você acompanha as letras de lia ao vivo."
              )
 
       # When match ends (:game_over), keyboard is hidden
@@ -787,6 +787,285 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(reloaded_lv, "#match-word-complete-stage")
       assert has_element?(reloaded_lv, "h1#match-turn-heading", "Partida finalizada")
       refute has_element?(reloaded_lv, "#match-keyboard")
+    end
+  end
+
+  describe "MAX-30 elimination and watching" do
+    defp one_miss_from_elimination_fixture do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Tarefa secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Eliminação",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      owner_scope = Scope.for_player(owner)
+      guest_scope = Scope.for_player(guest)
+      {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+      fix_match_draw(
+        player_order: [owner.id, guest.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(owner_scope, game.id)
+
+      # Lia scores 20 pts ('c', 'a'), then both take 5 misses -> both at 1 life, Lia's turn
+      :ok = Games.guess(owner_scope, game.id, "c")
+      :ok = Games.guess(owner_scope, game.id, "a")
+
+      for {scope, letter} <- [
+            {owner_scope, "z"},
+            {guest_scope, "x"},
+            {owner_scope, "b"},
+            {guest_scope, "d"},
+            {owner_scope, "f"},
+            {guest_scope, "g"},
+            {owner_scope, "h"},
+            {guest_scope, "j"},
+            {owner_scope, "k"},
+            {guest_scope, "m"}
+          ] do
+        :ok = Games.guess(scope, game.id, letter)
+      end
+
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      }
+    end
+
+    test "DW-01, DW-02, DW-04 & OQ-1/OQ-2: 6th miss opens eliminated sheet for loser only, updates standings live, dismisses to watching board, and reload skips replay",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
+
+      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(owner_lv, "#match-viewer-rope", "1 de 6")
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+
+      # Lia guesses wrong letter N -> eliminated with 20 pts locked
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      owner_html = render(owner_lv)
+      guest_html = render(guest_lv)
+
+      # Eliminated player sees Eliminado sheet and live announcement; unguessed answer never leaks
+      assert has_element?(owner_lv, "#match-eliminated-stage")
+      assert has_element?(owner_lv, "#eliminated-rope[data-tries='0']")
+      assert has_element?(owner_lv, "#eliminated-heading", "Sua corda rompeu")
+      assert has_element?(owner_lv, "#eliminated-locked-score", "20 pts travados")
+      assert has_element?(owner_lv, "#eliminated-standings", "Placar ao vivo")
+      assert has_element?(owner_lv, "#eliminated-standings", "você, fora")
+      assert has_element?(owner_lv, "#eliminated-watch-button", "Assistir até o fim")
+
+      assert has_element?(
+               owner_lv,
+               ~s|#eliminated-leave-link[href="/"]|,
+               "Sair para a lista de salas"
+             )
+
+      assert has_element?(owner_lv, "#match-elimination-status", "Sua corda rompeu")
+      refute String.downcase(owner_html) =~ "lição"
+      refute String.downcase(owner_html) =~ "tarefa secreta"
+
+      # Other player gets NO blocking sheet, sees Lia as Fora with locked score, gets turn and announcement
+      refute has_element?(guest_lv, "#match-eliminated-stage")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+      assert has_element?(guest_lv, "#match-player-#{owner.id}", "Fora")
+      assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "20 pts")
+      assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "pontos travados")
+      refute has_element?(guest_lv, "#match-player-rope-sm-#{owner.id}")
+      assert has_element?(guest_lv, "#match-elimination-status", "lia")
+      refute String.downcase(guest_html) =~ "lição"
+
+      # While Lia still has the eliminated sheet open, Bruno hits L (+10 pts)
+      # -> sheet stays open and standings update live
+      guest_lv |> element(~s|#match-keyboard button[data-letter="L"]|) |> render_click()
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "#match-eliminated-stage")
+      assert has_element?(owner_lv, "#eliminated-standings", "10")
+
+      # Lia clicks "Assistir até o fim" -> sheet closes, watching board shows snapped rope,
+      # her locked card, and eliminated keyboard copy
+      owner_lv |> element("#eliminated-watch-button") |> render_click()
+      refute has_element?(owner_lv, "#match-eliminated-stage")
+
+      assert has_element?(
+               owner_lv,
+               "h1#match-turn-heading",
+               "Você está assistindo · vez de bruno"
+             )
+
+      assert has_element?(owner_lv, "#match-viewer-rope", "rompida")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "pontos travados")
+      assert has_element?(owner_lv, ~s|#match-back-to-rooms[href="/"]|)
+
+      assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="true"]|)
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard [data-keyboard-phone-wait]",
+               "Você está fora"
+             )
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard-wait-note",
+               "Sua corda rompeu. Você acompanha as letras de bruno ao vivo."
+             )
+
+      refute has_element?(owner_lv, "#match-keyboard-shortcuts-toggle")
+
+      # Reload lands directly on the watching board without replaying the eliminated sheet
+      {:ok, reloaded_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      refute has_element?(reloaded_lv, "#match-eliminated-stage")
+
+      assert has_element?(
+               reloaded_lv,
+               "h1#match-turn-heading",
+               "Você está assistindo · vez de bruno"
+             )
+
+      assert has_element?(reloaded_lv, "#match-player-score-#{owner.id}", "pontos travados")
+      assert has_element?(reloaded_lv, ~s|#match-keyboard[data-disabled="true"]|)
+    end
+
+    test "DW-03 & JS-OFF: server refuses forged guesses from an eliminated player across words and dead-render fails safely",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest, guest_scope: guest_scope} =
+        one_miss_from_elimination_fixture()
+
+      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      _ = render(owner_lv)
+
+      # Forged guess while eliminated sheet is open is refused quietly
+      render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      refute has_element?(owner_lv, "#flash-error")
+      assert has_element?(guest_lv, ~s|#match-keyboard button[data-letter="L"]:not([disabled])|)
+
+      # Dismiss sheet -> forged guesses on word 1 (valid and malformed) are refused quietly
+      owner_lv |> element("#eliminated-watch-button") |> render_click()
+      render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
+      render_hook(owner_lv, "guess_letter", %{"letter" => "I"})
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      refute has_element?(owner_lv, "#flash-error")
+
+      # Bruno completes word 1 ("lição") -> advances to word 2 ("vento"); Lia still cannot guess
+      for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
+      _ = render(owner_lv)
+      owner_lv |> element("#word-complete-continue-button") |> render_click()
+      render_hook(owner_lv, "guess_letter", %{"letter" => "V", "word" => "2"})
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="true"]|)
+      assert Games.guess(Scope.for_player(owner), game.id, "v", 2) == {:error, :not_player_turn}
+
+      # Dead-render (JS-off) fails safely with disabled button type=button keys and plain leave link
+      dead_html =
+        build_conn()
+        |> log_in_player(owner)
+        |> get(~p"/rooms/#{game.id}/match")
+        |> html_response(200)
+
+      dead_doc = LazyHTML.from_fragment(dead_html)
+      keys = LazyHTML.query(dead_doc, "#match-keyboard button[data-letter]")
+      assert Enum.count(keys) == 26
+      assert LazyHTML.attribute(keys, "disabled") == List.duplicate("", 26)
+      assert Enum.empty?(LazyHTML.query(dead_doc, "#match-keyboard form"))
+
+      assert LazyHTML.attribute(LazyHTML.query(dead_doc, "#match-back-to-rooms"), "href") == ["/"]
+    end
+
+    test "DW-03 & OQ-2: when the last survivor falls, an open eliminated sheet closes and the ended board shows",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
+
+      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      # Lia takes 6th miss -> Lia's sheet opens (keep it open to prove it closes when the Match ends)
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "#match-eliminated-stage")
+
+      # Bruno takes 6th miss ("P") -> everyone out (:game_over)
+      guest_lv |> element(~s|#match-keyboard button[data-letter="P"]|) |> render_click()
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      # The heading text is MAX-31's until PR 2 (Cycle 10 extends this test), so only its presence is checked
+      for lv <- [owner_lv, guest_lv] do
+        refute has_element?(lv, "#match-eliminated-stage")
+        refute has_element?(lv, "#match-keyboard")
+        refute has_element?(lv, "#match-first-word")
+        refute has_element?(lv, "#match-viewer-rope")
+        assert has_element?(lv, "h1#match-turn-heading")
+        assert has_element?(lv, "#match-player-score-#{owner.id}", "pontos travados")
+        assert has_element?(lv, "#match-player-score-#{guest.id}", "pontos travados")
+      end
+
+      # Forged guess after :game_over is refused quietly
+      render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
+      _ = render(owner_lv)
+      refute has_element?(owner_lv, "#flash-error")
+    end
+
+    test "DW-02: eliminated player watching to the final word reaches MAX-31's finished screen without stacked sheets",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest_scope: guest_scope} =
+        one_miss_from_elimination_fixture()
+
+      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      # Lia is eliminated; leave her eliminated sheet open when Bruno completes word 1
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "#match-eliminated-stage")
+
+      for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
+      _ = render(owner_lv)
+      refute has_element?(owner_lv, "#match-eliminated-stage")
+      assert has_element?(owner_lv, "#match-word-complete-stage")
+      owner_lv |> element("#word-complete-continue-button") |> render_click()
+
+      # Bruno completes remaining 3 words ("vento", "nuvem", "trovão")
+      for l <- ~w(v e n t o n u v e m t r o v a), do: :ok = Games.guess(guest_scope, game.id, l)
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "#match-word-complete-stage")
+
+      owner_lv |> element("#word-complete-continue-button") |> render_click()
+      refute has_element?(owner_lv, "#match-word-complete-stage")
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Partida finalizada")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      refute has_element?(owner_lv, "#match-all-out-stage")
+      refute has_element?(owner_lv, "#match-keyboard")
     end
   end
 end
