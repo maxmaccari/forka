@@ -30,6 +30,29 @@ defmodule ForkaWeb.CoreComponentsTest do
       end
     end
 
+    test "adaptive variant is a 44px icon button on phones and a secondary button from lg" do
+      html =
+        render_component(&button/1, %{
+          variant: "adaptive",
+          id: "adaptive-button",
+          "aria-label": "Menu",
+          inner_block: [%{__slot__: :inner_block, inner_block: fn _, _ -> "Menu" end}]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      btn = LazyHTML.query(doc, "button#adaptive-button")
+      assert Enum.count(btn) == 1
+      assert LazyHTML.attribute(btn, "aria-label") == ["Menu"]
+
+      classes = btn |> LazyHTML.attribute("class") |> hd() |> String.split()
+      assert "size-11" in classes
+      assert "text-ink-muted" in classes
+      assert "lg:w-auto" in classes
+      assert "lg:ring-line-strong" in classes
+      assert "lg:shadow-lip-secondary" in classes
+      refute "px-4" in classes
+    end
+
     test "renders an anchor link when navigate is provided" do
       html =
         render_component(&button/1, %{

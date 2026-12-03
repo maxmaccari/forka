@@ -545,18 +545,19 @@ defmodule ForkaWeb.MatchLive do
       </div>
 
       <div class="flex shrink-0 items-center gap-1 md:order-last lg:gap-2">
-        <button
+        <.button
           id="match-menu-button"
           type="button"
+          variant="adaptive"
+          class="order-last lg:order-first"
           phx-click="open_match_menu"
           aria-label={gettext("Match menu")}
           aria-haspopup="dialog"
           aria-expanded={to_string(not is_nil(@match_menu))}
-          class="order-last inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition hover:bg-sunken hover:text-ink lg:order-first lg:w-auto lg:min-h-11 lg:whitespace-nowrap lg:bg-surface lg:px-4 lg:font-display lg:text-base lg:font-bold lg:text-ink lg:ring-2 lg:ring-inset lg:ring-line-strong lg:shadow-lip-secondary lg:hover:bg-canvas lg:active:translate-y-1 lg:active:shadow-none"
         >
           <.icon name="hero-ellipsis-vertical" class="size-5 lg:hidden" />
           <span class="hidden lg:inline">{gettext("Match menu")}</span>
-        </button>
+        </.button>
         <Layouts.theme_toggle />
         <div :if={@current_player} class="hidden lg:block">
           <Layouts.player_account_menu current_player={@current_player} />

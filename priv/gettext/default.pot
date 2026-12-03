@@ -11,7 +11,7 @@
 msgid ""
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1242
+#: lib/forka_web/components/core_components.ex:1254
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
@@ -344,18 +344,18 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:556
 #: lib/forka_web/components/game_components.ex:557
-#: lib/forka_web/live/match_live.ex:586
-#: lib/forka_web/live/match_live.ex:602
+#: lib/forka_web/live/match_live.ex:587
+#: lib/forka_web/live/match_live.ex:603
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:605
+#: lib/forka_web/live/match_live.ex:606
 #, elixir-autogen, elixir-format
 msgid "Click a letter or type on your keyboard. Accents and Ç count as the base letter."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:599
+#: lib/forka_web/live/match_live.ex:600
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn. %{name}'s letters appear here live."
 msgstr ""
@@ -473,7 +473,7 @@ msgstr ""
 msgid "Watch until the end"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:584
+#: lib/forka_web/live/match_live.ex:585
 #, elixir-autogen, elixir-format
 msgid "You are out"
 msgstr ""
@@ -590,8 +590,8 @@ msgid "Keep playing"
 msgstr ""
 
 #: lib/forka_web/components/game_components.ex:1301
-#: lib/forka_web/live/match_live.ex:552
-#: lib/forka_web/live/match_live.ex:558
+#: lib/forka_web/live/match_live.ex:554
+#: lib/forka_web/live/match_live.ex:559
 #, elixir-autogen, elixir-format
 msgid "Match menu"
 msgstr ""
@@ -601,12 +601,12 @@ msgstr ""
 msgid "Wrong guess:"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:594
+#: lib/forka_web/live/match_live.ex:595
 #, elixir-autogen, elixir-format
 msgid "You are out for the rest of the match."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:590
+#: lib/forka_web/live/match_live.ex:591
 #, elixir-autogen, elixir-format
 msgid "You are out. You are watching %{name}'s letters live."
 msgstr ""

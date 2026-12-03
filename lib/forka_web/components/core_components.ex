@@ -518,12 +518,17 @@ defmodule ForkaWeb.CoreComponents do
       <.button>Send!</.button>
       <.button variant="secondary" phx-click="go">Cancel</.button>
       <.button navigate={~p"/rooms/new"}>Nova sala</.button>
+
+  The `adaptive` variant is a 44px icon-only button on phones and the secondary
+  button (label visible) from `lg`. It sets its own size, so `size` is ignored.
+  The caller renders both parts: an icon with `lg:hidden` and a label with
+  `hidden lg:inline`.
   """
   attr :type, :string, default: nil
 
   attr :variant, :string,
     default: "primary",
-    values: ~w(primary secondary link danger danger-link ghost)
+    values: ~w(primary secondary link danger danger-link ghost adaptive)
 
   attr :size, :string, default: "md", values: ~w(sm md lg)
   attr :full, :boolean, default: false
@@ -580,6 +585,10 @@ defmodule ForkaWeb.CoreComponents do
     "bg-surface text-ink font-display font-bold ring-2 ring-inset ring-line-strong shadow-lip-secondary hover:bg-canvas active:translate-y-1 active:shadow-none"
   end
 
+  defp button_variant_class("adaptive") do
+    "text-ink-muted hover:bg-sunken hover:text-ink lg:bg-surface lg:text-ink lg:font-display lg:font-bold lg:ring-2 lg:ring-inset lg:ring-line-strong lg:shadow-lip-secondary lg:hover:bg-canvas lg:active:translate-y-1 lg:active:shadow-none"
+  end
+
   defp button_variant_class("danger") do
     "bg-danger text-on-danger font-display font-bold shadow-lip-danger hover:bg-danger-strong active:translate-y-1 active:shadow-none"
   end
@@ -598,6 +607,9 @@ defmodule ForkaWeb.CoreComponents do
 
   defp button_size_class(variant, _size) when variant in ["link", "danger-link"],
     do: "min-h-11 px-2 text-sm"
+
+  defp button_size_class("adaptive", _size),
+    do: "size-11 shrink-0 lg:w-auto lg:min-h-11 lg:whitespace-nowrap lg:px-4 lg:text-base"
 
   defp button_size_class(_variant, "sm"), do: "min-h-11 px-3 text-sm"
   defp button_size_class(_variant, "md"), do: "min-h-11 px-4 text-base"
