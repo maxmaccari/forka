@@ -130,6 +130,49 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     |> assert_has("#rooms-live-status", text: "Ao vivo")
   end
 
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "MAX-30: Cura replaces an open elimination sheet and keeps focus and scroll lock",
+       %{conn: conn} = context do
+    %{game: game, p1: p1, p2: p2} =
+      stage_elimination_match(misses: ~w(z x b d f g h j k m))
+
+    p1_session =
+      conn
+      |> log_in(p1)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("h1#match-turn-heading", text: "Vez de lia")
+
+    p2_session =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 1280, height: 800}]
+      })
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> click(~s|#match-keyboard button[data-letter="N"]|)
+      |> assert_has("#match-eliminated-stage")
+
+    # Bruno completes "lição" (C and A are already revealed) while Lia's sheet stays open
+    _ =
+      p1_session
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> click(~s|#match-keyboard button[data-letter="L"]|)
+      |> click(~s|#match-keyboard button[data-letter="I"]|)
+      |> click(~s|#match-keyboard button[data-letter="O"]|)
+
+    p2_session
+    |> assert_has("#match-word-complete-stage")
+    |> refute_has("#match-eliminated-stage")
+    |> assert_has("#word-complete-continue-button:focus")
+    |> evaluate(
+      "() => getComputedStyle(document.body).overflow",
+      [is_function: true],
+      fn overflow -> assert overflow == "hidden" end
+    )
+  end
+
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
   test "MAX-30: phone 320px layout", %{conn: conn} do
     assert_phone_elimination_layout(conn, 320)

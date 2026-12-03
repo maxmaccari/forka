@@ -132,6 +132,7 @@ defmodule ForkaWeb.CoreComponents do
     ~H"""
     <div
       id={@id}
+      data-bottom-sheet
       phx-mounted={@show && sheet_show_js(@id, @focus_on_open)}
       phx-remove={sheet_hide_js(@id, @focus_on_close)}
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
@@ -1374,8 +1375,23 @@ defmodule ForkaWeb.CoreComponents do
   defp sheet_show_js(id, nil), do: show_modal(id)
   defp sheet_show_js(id, target), do: show_modal_shell(%JS{}, id) |> JS.focus(to: target)
 
-  defp sheet_hide_js(id, nil), do: hide_modal(id)
-  defp sheet_hide_js(id, target), do: hide_modal_shell(%JS{}, id) |> JS.focus(to: target)
+  defp sheet_hide_js(id, nil),
+    do: hide_modal_shell(%JS{}, id, sheet_unlock_selector(id)) |> JS.pop_focus()
+
+  defp sheet_hide_js(id, target) do
+    %JS{}
+    |> hide_modal_shell(id, sheet_unlock_selector(id))
+    |> JS.focus(to: "body:not(:has(#{other_open_sheet(id)})) #{target}")
+  end
+
+  # A sheet replaced by another in one patch must not steal focus or release the
+  # scroll lock the incoming sheet already took: both commands only match when no
+  # other sheet is open.
+  defp sheet_unlock_selector(id), do: "body:not(:has(#{other_open_sheet(id)}))"
+
+  # The incoming sheet is in the DOM, not yet shown, when the outgoing one's
+  # `phx-remove` runs, so presence is the signal (every sheet renders open).
+  defp other_open_sheet(id), do: "[data-bottom-sheet]:not(##{id})"
 
   defp show_modal_shell(js, id) do
     js
@@ -1391,7 +1407,7 @@ defmodule ForkaWeb.CoreComponents do
     |> JS.add_class("overflow-hidden", to: "body")
   end
 
-  defp hide_modal_shell(js, id) do
+  defp hide_modal_shell(js, id, unlock_selector \\ "body") do
     js
     |> JS.hide(
       to: "##{id}-bg",
@@ -1401,7 +1417,7 @@ defmodule ForkaWeb.CoreComponents do
     )
     |> hide("##{id}-container")
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
-    |> JS.remove_class("overflow-hidden", to: "body")
+    |> JS.remove_class("overflow-hidden", to: unlock_selector)
   end
 
   @doc """
