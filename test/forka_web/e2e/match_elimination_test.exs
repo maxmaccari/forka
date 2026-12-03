@@ -12,8 +12,10 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     word_1 = Keyword.get(opts, :word_1, "lição")
     room_name = Keyword.get(opts, :room_name, "Noite de palavras")
     misses = Keyword.get(opts, :misses, ~w(z x b d f g h j k m))
+    guest_username = Keyword.get(opts, :guest_username, "bruno")
+    guest_score_letters = Keyword.get(opts, :guest_score_letters, [])
     owner = insert(:player, username: "lia")
-    guest = insert(:player, username: "bruno")
+    guest = insert(:player, username: guest_username)
     cat = insert(:category, name: "Escola", language: "pt")
 
     for text <- [word_1, "vento", "nuvem", "trovão"],
@@ -48,9 +50,14 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     |> Enum.each(fn {letter, idx} ->
       scope = if rem(idx, 2) == 0, do: owner_scope, else: guest_scope
       :ok = Games.guess(scope, game.id, letter)
+      if idx == 0, do: guess_letters(guest_scope, game.id, guest_score_letters)
     end)
 
     %{game: game, p1: guest, p2: owner}
+  end
+
+  defp guess_letters(scope, game_id, letters) do
+    for letter <- letters, do: :ok = Games.guess(scope, game_id, letter)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
@@ -237,7 +244,10 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
   test "MAX-30: all-out 320px", %{conn: conn} = context do
-    assert_phone_all_out_layout(conn, context, 320)
+    assert_phone_all_out_layout(conn, context, 320,
+      guest_username: "WWWWWWWWWWWWWWWWWWWW",
+      guest_score_letters: ~w(v)
+    )
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
@@ -245,13 +255,25 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     assert_phone_all_out_layout(conn, context, 375)
   end
 
-  defp assert_phone_all_out_layout(conn, context, width) do
+  defp assert_phone_all_out_layout(conn, context, width, opts \\ []) do
+    guest_username = Keyword.get(opts, :guest_username, "bruno")
+    guest_score_letters = Keyword.get(opts, :guest_score_letters, [])
+
+    expected_sentence =
+      if guest_score_letters == [] do
+        "Ninguém sobrou para fechar a palavra."
+      else
+        "#{guest_username} termina na frente com 20 pontos."
+      end
+
     %{game: game, p1: p1, p2: p2} =
       stage_elimination_match(
         word_1: "desenvolvimentista",
         room_name: "Supercalifragilisticoespialidosoincrivelsala",
         misses: ~w(b c f g h j k p q r),
-        lia_scores?: false
+        lia_scores?: false,
+        guest_username: guest_username,
+        guest_score_letters: guest_score_letters
       )
 
     p2_session =
@@ -273,6 +295,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     p2_session =
       p2_session
       |> assert_has("#match-all-out-stage")
+      |> assert_has("#all-out-subtitle", text: expected_sentence)
       |> refute_has("#match-eliminated-stage")
       |> evaluate(
         """
@@ -284,6 +307,8 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
           return {
             innerWidth: window.innerWidth,
             docScrollWidth: document.documentElement.scrollWidth,
+            panelClientWidth: panel.clientWidth,
+            panelScrollWidth: panel.scrollWidth,
             panelRight: Math.round(panel.getBoundingClientRect().right),
             btnHeight: Math.round(btn.getBoundingClientRect().height),
             btnRight: Math.round(btn.getBoundingClientRect().right)
@@ -297,6 +322,9 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
           assert m["docScrollWidth"] <= width,
                  "all-out sheet overflow at #{width}px: #{inspect(m)}"
 
+          assert m["panelScrollWidth"] <= m["panelClientWidth"],
+                 "all-out sheet container overflow at #{width}px: #{inspect(m)}"
+
           assert m["panelRight"] <= width + 1, "panel clipped at #{width}px: #{inspect(m)}"
           assert m["btnHeight"] >= 44, "CTA < 44px at #{width}px: #{inspect(m)}"
           assert m["btnRight"] <= width + 1, "CTA clipped at #{width}px: #{inspect(m)}"
@@ -307,15 +335,18 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     |> click_button("#all-out-continue-button", "Ver placar final")
     |> refute_has("#match-all-out-stage")
     |> assert_has("h1#match-turn-heading", text: "Todo mundo caiu!")
-    |> assert_has("#match-all-out-summary")
+    |> assert_has("#match-all-out-summary", text: expected_sentence)
     |> evaluate(
       """
       async () => {
         const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
         await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+        const summary = document.querySelector('#match-all-out-summary');
         return {
           innerWidth: window.innerWidth,
-          docScrollWidth: document.documentElement.scrollWidth
+          docScrollWidth: document.documentElement.scrollWidth,
+          summaryClientWidth: summary.clientWidth,
+          summaryScrollWidth: summary.scrollWidth
         };
       }
       """,
@@ -323,6 +354,9 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
       fn m ->
         assert m["innerWidth"] == width
         assert m["docScrollWidth"] <= width, "ended board overflow at #{width}px: #{inspect(m)}"
+
+        assert m["summaryScrollWidth"] <= m["summaryClientWidth"],
+               "ended board summary overflow at #{width}px: #{inspect(m)}"
       end
     )
   end

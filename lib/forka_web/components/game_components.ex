@@ -1212,7 +1212,7 @@ defmodule ForkaWeb.GameComponents do
     <p
       id={@id}
       class={[
-        "max-w-prose text-center text-base",
+        "w-full max-w-prose wrap-anywhere text-center text-base",
         if(@on_dark, do: "text-hero-muted", else: "text-ink-muted")
       ]}
     >
