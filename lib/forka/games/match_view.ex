@@ -19,6 +19,23 @@ defmodule Forka.Games.MatchView do
           status: :alive | :dead
         }
 
+  @type elimination :: %{
+          tick: non_neg_integer(),
+          player_id: Ecto.UUID.t(),
+          username: String.t(),
+          score: non_neg_integer()
+        }
+
+  @type standing_entry :: %{
+          rank: pos_integer(),
+          player_index: pos_integer(),
+          id: Ecto.UUID.t(),
+          username: String.t(),
+          score: non_neg_integer(),
+          lives: non_neg_integer(),
+          status: :alive | :dead
+        }
+
   @type word_completion :: %{
           tick: non_neg_integer(),
           word: String.t(),
@@ -59,7 +76,8 @@ defmodule Forka.Games.MatchView do
           viewer_status: :alive | :dead | nil,
           guesses: %{String.t() => :correct | :wrong},
           last_revealed_letter: String.t() | nil,
-          word_completion: word_completion() | nil
+          word_completion: word_completion() | nil,
+          elimination: elimination() | nil
         }
 
   defstruct [
@@ -82,7 +100,8 @@ defmodule Forka.Games.MatchView do
     :viewer_status,
     guesses: %{},
     last_revealed_letter: nil,
-    word_completion: nil
+    word_completion: nil,
+    elimination: nil
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -140,12 +159,14 @@ defmodule Forka.Games.MatchView do
       current_player_id: summary.current_player_id,
       guesses: guesses_from_summary(summary.guesses),
       last_revealed_letter: last_revealed_letter(summary.guesses),
-      word_completion: word_completion_from_summary(summary, players, word_number, total_words)
+      word_completion: word_completion_from_summary(summary, players, word_number, total_words),
+      elimination: elimination_from_summary(summary, players)
     }
   end
 
   defp build_view(payload, viewer_id, viewer) do
     current_id = payload.current_player_id
+    viewer_status = viewer && viewer.status
 
     %__MODULE__{
       id: payload.id,
@@ -163,14 +184,63 @@ defmodule Forka.Games.MatchView do
       current_player_id: current_id,
       current_player_username: find_username(payload.players, current_id),
       your_turn?:
-        payload.status == :playing and not is_nil(current_id) and current_id == viewer_id,
+        payload.status == :playing and viewer_status == :alive and not is_nil(current_id) and
+          current_id == viewer_id,
       viewer_lives: viewer && viewer.lives,
-      viewer_status: viewer && viewer.status,
+      viewer_status: viewer_status,
       guesses: payload.guesses,
       last_revealed_letter: payload.last_revealed_letter,
-      word_completion: payload.word_completion
+      word_completion: payload.word_completion,
+      elimination: payload.elimination
     }
   end
+
+  @doc "Returns all players ordered by score descending (ties broken by drawn seat order) with competition ranks."
+  @spec standings(t()) :: [standing_entry()]
+  def standings(%__MODULE__{players: players}) when is_list(players) do
+    indexed =
+      players
+      |> Enum.with_index(1)
+      |> Enum.sort_by(fn {player, seat_index} -> {-player.score, seat_index} end)
+
+    {entries, _prev_score, _prev_rank} =
+      Enum.reduce(Enum.with_index(indexed, 1), {[], nil, 1}, fn
+        {{player, seat_index}, pos}, {acc, prev_score, prev_rank} ->
+          rank = if player.score == prev_score, do: prev_rank, else: pos
+
+          entry = %{
+            rank: rank,
+            player_index: seat_index,
+            id: player.id,
+            username: player.username,
+            score: player.score,
+            lives: player.lives,
+            status: player.status
+          }
+
+          {[entry | acc], player.score, rank}
+      end)
+
+    Enum.reverse(entries)
+  end
+
+  defp elimination_from_summary(%GameSummary{game_status: :playing, last_events: events}, players)
+       when is_list(events) do
+    with %{tick: tick, payload: %{} = payload} <- Enum.find(events, &(&1.type == :player_died)),
+         player_id when is_binary(player_id) <- event_field(payload, :player_id, "player_id"),
+         {player, _pos} <- find_player_with_position(players, player_id) do
+      %{
+        tick: tick,
+        player_id: player.id,
+        username: player.username,
+        score: player.score
+      }
+    else
+      _other -> nil
+    end
+  end
+
+  defp elimination_from_summary(_summary, _players), do: nil
 
   defp word_completion_from_summary(summary, players, word_number, total_words) do
     case find_word_completed_event(summary.last_events) do

@@ -6,9 +6,11 @@ defmodule ForkaWeb.GameComponents do
   """
   use Phoenix.Component
   use Gettext, backend: ForkaWeb.Gettext
+  use ForkaWeb, :verified_routes
 
   import ForkaWeb.CoreComponents
 
+  alias Forka.Games.MatchView
   alias Forka.WordText
   alias Phoenix.LiveView.JS
 
@@ -775,8 +777,14 @@ defmodule ForkaWeb.GameComponents do
         </span>
         <span
           id={"match-player-score-#{@player.id}"}
-          class="text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:mr-auto lg:text-sm lg:text-ink-muted"
+          class="inline-flex items-center gap-1 text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:mr-auto lg:text-sm lg:text-ink-muted"
         >
+          <.icon
+            :if={@player.status == :dead}
+            name="hero-lock-closed-micro"
+            class="size-4 shrink-0 text-danger-ink"
+          />
+          <span :if={@player.status == :dead} class="sr-only">{gettext("locked score")}</span>
           {gettext("%{points} pts", points: @player.score)}
         </span>
       </div>
@@ -1040,6 +1048,11 @@ defmodule ForkaWeb.GameComponents do
     gettext("Your turn, %{name}!", name: name)
   end
 
+  defp turn_heading(%{status: :playing, viewer_status: :dead, current_player_username: name})
+       when is_binary(name) do
+    gettext("You are watching · %{name}'s turn", name: name)
+  end
+
   defp turn_heading(%{status: :playing, current_player_username: name}) when is_binary(name) do
     gettext("%{name}'s turn", name: name)
   end
@@ -1047,4 +1060,142 @@ defmodule ForkaWeb.GameComponents do
   defp turn_heading(%{status: :finished}), do: gettext("Match finished")
   defp turn_heading(%{status: :game_over}), do: gettext("Match ended")
   defp turn_heading(_match), do: gettext("Match")
+
+  @doc """
+  Renders the eliminated-player moment (`Eliminado.dc.html`, Phase 1) on the shared
+  `bottom_sheet/1` (`variant="moment"`, solid `bg-hero`).
+
+  Focus moves to the primary CTA on open and returns to `#match-turn-heading` on close.
+  """
+  attr :match, MatchView, required: true
+  attr :elimination, :map, required: true
+  attr :viewer_id, :string, required: true
+
+  def eliminated_stage(assigns) do
+    assigns = assign(assigns, :standings, MatchView.standings(assigns.match))
+
+    ~H"""
+    <.bottom_sheet
+      id="match-eliminated-stage"
+      show
+      variant="moment"
+      on_cancel={JS.push("dismiss_elimination")}
+      aria_labelledby="eliminated-heading"
+      aria_describedby="eliminated-subtitle"
+      focus_on_open="#eliminated-watch-button"
+      focus_on_close="#match-turn-heading"
+    >
+      <div class="flex flex-col items-center gap-6">
+        <.rope id="eliminated-rope" tries={0} size={:lg} label={false} on_dark />
+
+        <div class="flex flex-col items-center gap-2 text-center">
+          <h2
+            id="eliminated-heading"
+            class="font-display text-3xl font-bold leading-tight text-hero-danger sm:text-4xl"
+          >
+            {gettext("Your rope snapped")}
+          </h2>
+          <p id="eliminated-subtitle" class="max-w-prose text-base text-hero-muted">
+            {gettext(
+              "You used all 6 tries and are out until the end of the match, %{name}.",
+              name: @elimination.username
+            )}
+          </p>
+        </div>
+
+        <div
+          id="eliminated-locked-score"
+          class="flex w-full items-center justify-center gap-3 rounded-xl border-b-4 border-hero bg-hero-2 px-4 py-3 text-base font-bold text-hero-ink"
+        >
+          <.icon name="hero-lock-closed" class="size-6 shrink-0 text-accent" />
+          <span class="tabular-nums">
+            {gettext("%{points} pts locked", points: @elimination.score)}
+          </span>
+        </div>
+
+        <section
+          id="eliminated-standings"
+          aria-labelledby="eliminated-standings-heading"
+          class="flex w-full flex-col gap-2 text-left"
+        >
+          <h3
+            id="eliminated-standings-heading"
+            class="font-display text-lg font-bold text-hero-muted"
+          >
+            {gettext("Live standings")}
+          </h3>
+          <.standings_list entries={@standings} viewer_id={@viewer_id} />
+        </section>
+      </div>
+
+      <:actions>
+        <div class="flex flex-col items-center gap-3">
+          <.button
+            id="eliminated-watch-button"
+            type="button"
+            variant="primary"
+            size="lg"
+            full
+            phx-click="dismiss_elimination"
+          >
+            {gettext("Watch until the end")}
+          </.button>
+          <.link
+            id="eliminated-leave-link"
+            navigate={~p"/"}
+            class="inline-flex min-h-11 items-center justify-center rounded-md px-3 font-sans text-base font-extrabold text-hero-link underline decoration-2 underline-offset-4 hover:text-hero-ink"
+          >
+            {gettext("Leave to room list")}
+          </.link>
+        </div>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
+
+  attr :entries, :list, required: true
+  attr :viewer_id, :string, required: true
+
+  defp standings_list(assigns) do
+    ~H"""
+    <ol class="flex flex-col gap-2">
+      <li
+        :for={entry <- @entries}
+        :key={entry.id}
+        class={[
+          "flex items-center gap-3 rounded-lg px-3 py-2 sm:px-4",
+          if(entry.id == @viewer_id,
+            do: "bg-transparent ring-2 ring-inset ring-hero-muted/40",
+            else: "bg-hero-2"
+          )
+        ]}
+      >
+        <span class="w-6 shrink-0 font-display text-base font-bold text-hero-ink tabular-nums">
+          <span class="sr-only">{gettext("Position")} </span>{entry.rank}º
+        </span>
+        <.avatar
+          name={entry.username}
+          player_index={entry.player_index}
+          size="sm"
+          eliminated={entry.status == :dead}
+          on_dark
+        />
+        <span class="min-w-0 flex-1 wrap-break-word text-sm font-bold text-hero-ink sm:text-base">
+          {entry.username}<span
+            :if={standing_tag(entry, @viewer_id)}
+            class="font-normal text-hero-muted"
+          > · {standing_tag(entry, @viewer_id)}</span>
+        </span>
+        <span class="shrink-0 font-display text-base font-bold text-hero-ink tabular-nums">
+          {entry.score}
+        </span>
+      </li>
+    </ol>
+    """
+  end
+
+  defp standing_tag(%{id: id, status: :dead}, id), do: gettext("you, out")
+  defp standing_tag(%{id: id}, id), do: gettext("you")
+  defp standing_tag(%{status: :dead}, _viewer_id), do: gettext("out")
+  defp standing_tag(_entry, _viewer_id), do: nil
 end

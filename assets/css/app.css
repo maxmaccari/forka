@@ -226,6 +226,9 @@
   --color-hero-2: light-dark(var(--color-night-800), var(--color-night-900));
   --color-hero-ink: var(--color-night-50);
   --color-hero-muted: var(--color-night-200);
+  --color-hero-danger: var(--color-danger-200);
+  --color-hero-link: var(--color-brand-300);
+  --color-hero-out: var(--color-night-700);
 
   --color-accent: var(--color-accent-300);
   --color-accent-lip: var(--color-accent-700);

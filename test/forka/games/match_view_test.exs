@@ -391,4 +391,194 @@ defmodule Forka.Games.MatchViewTest do
                MatchView.from_payload(scope_for(outsider), final_payload)
     end
   end
+
+  describe "MAX-30 elimination and standings" do
+    test "DW-01, DW-03 & DW-04: projects :player_died elimination across atom and DB string keys, locks score, and never leaks word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # Lia scores 20 pts ('c', 'a'), then both take 5 alternating misses -> both at 1 life, Lia's turn
+      {:ok, s} = Core.guess(playing, owner.id, "c")
+      {:ok, s} = Core.guess(s, owner.id, "a")
+
+      s =
+        Enum.reduce(
+          [
+            {owner.id, "z"},
+            {guest.id, "x"},
+            {owner.id, "b"},
+            {guest.id, "d"},
+            {owner.id, "f"},
+            {guest.id, "g"},
+            {owner.id, "h"},
+            {guest.id, "j"},
+            {owner.id, "k"},
+            {guest.id, "m"}
+          ],
+          s,
+          fn {pid, letter}, acc ->
+            {:ok, next} = Core.guess(acc, pid, letter)
+            next
+          end
+        )
+
+      # 6th miss for Lia -> eliminated with 20 pts locked, turn skips to Bruno (1 life left)
+      {:ok, after_elim} = Core.guess(s, owner.id, "n")
+      assert Core.guess(after_elim, owner.id, "l") == {:error, :not_player_turn}
+
+      payload = MatchView.payload(after_elim, ["Escola"])
+      refute inspect(payload) =~ "lição"
+      refute inspect(payload) =~ "Dica secreta"
+
+      assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+      assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+
+      expected_elim = %{
+        tick: after_elim.tick,
+        player_id: owner.id,
+        username: "lia",
+        score: 20
+      }
+
+      assert owner_view.status == :playing
+      assert owner_view.elimination == expected_elim
+      assert guest_view.elimination == expected_elim
+      assert owner_view.viewer_status == :dead
+      assert owner_view.viewer_lives == 0
+      assert owner_view.your_turn? == false
+      assert guest_view.your_turn? == true
+
+      # Simulate PostgreSQL jsonb reload where event payload keys are strings
+      stringified_events =
+        Enum.map(after_elim.events, fn
+          %{type: :player_died, payload: %{player_id: id}} = ev ->
+            %{ev | payload: %{"player_id" => id}}
+
+          ev ->
+            ev
+        end)
+
+      summary = Core.to_game_summary(%{after_elim | events: stringified_events})
+      from_db_view = MatchView.from_game_summary(scope_for(owner), state.id, summary, ["Escola"])
+      assert from_db_view == owner_view
+
+      # Next guess by Bruno clears transient elimination on the new tick
+      {:ok, after_next} = Core.guess(after_elim, guest.id, "l")
+
+      {:ok, next_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(after_next, ["Escola"]))
+
+      assert next_view.elimination == nil
+      assert next_view.viewer_status == :dead
+    end
+
+    test "DW-02: clears elimination on :game_over and computes competition-ranked standings/1" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      third = build_games_player("caio")
+
+      {:ok, state} = Core.new(owner, "Todos caem", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      {:ok, state} = Core.join_game(state, third)
+
+      words = for w <- ~w(sol mar lua ceu paz luz), do: Word.new(w, "Natureza", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id, third.id])
+        |> Core.start_game(owner.id)
+
+      # Bruno scores 10 ('s'), Lia scores 10 ('o'), Caio scores 0; everyone misses 6 times -> :game_over
+      {:ok, s} = Core.guess(playing, guest.id, "s")
+      {:ok, s} = Core.guess(s, guest.id, "z")
+      {:ok, s} = Core.guess(s, owner.id, "o")
+
+      misses = [
+        {owner.id, "x"},
+        {third.id, "b"},
+        {guest.id, "d"},
+        {owner.id, "f"},
+        {third.id, "g"},
+        {guest.id, "h"},
+        {owner.id, "j"},
+        {third.id, "k"},
+        {guest.id, "m"},
+        {owner.id, "n"},
+        {third.id, "p"},
+        {guest.id, "q"},
+        {owner.id, "r"},
+        {third.id, "t"},
+        {guest.id, "v"},
+        {owner.id, "w"},
+        {third.id, "y"}
+      ]
+
+      game_over_state =
+        Enum.reduce(misses, s, fn {pid, letter}, acc ->
+          {:ok, next} = Core.guess(acc, pid, letter)
+          next
+        end)
+
+      assert game_over_state.status == :game_over
+      assert Core.guess(game_over_state, guest.id, "l") == {:error, :game_not_playing}
+
+      {:ok, view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(game_over_state, []))
+
+      assert view.status == :game_over
+      assert view.elimination == nil
+      assert view.your_turn? == false
+      assert view.viewer_status == :dead
+
+      assert MatchView.standings(view) == [
+               %{
+                 rank: 1,
+                 player_index: 1,
+                 id: guest.id,
+                 username: "bruno",
+                 score: 10,
+                 lives: 0,
+                 status: :dead
+               },
+               %{
+                 rank: 1,
+                 player_index: 2,
+                 id: owner.id,
+                 username: "lia",
+                 score: 10,
+                 lives: 0,
+                 status: :dead
+               },
+               %{
+                 rank: 3,
+                 player_index: 3,
+                 id: third.id,
+                 username: "caio",
+                 score: 0,
+                 lives: 0,
+                 status: :dead
+               }
+             ]
+    end
+  end
 end

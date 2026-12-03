@@ -366,6 +366,41 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert LazyHTML.text(elim_span) =~ "A"
       assert hd(LazyHTML.attribute(elim_span, "class")) =~ "bg-sunken"
     end
+
+    test "MAX-30: eliminated avatar on_dark uses the hero-out fill instead of the sunken disc" do
+      on_dark_class =
+        render_component(&avatar/1, %{name: "Duda", eliminated: true, on_dark: true})
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("span")
+        |> LazyHTML.attribute("class")
+        |> hd()
+
+      assert on_dark_class =~ "bg-hero-out"
+      assert on_dark_class =~ "text-hero-ink"
+      assert on_dark_class =~ "shadow-none"
+      refute on_dark_class =~ "bg-sunken"
+      refute on_dark_class =~ "ring-line"
+
+      light_class =
+        render_component(&avatar/1, %{name: "Duda", eliminated: true})
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("span")
+        |> LazyHTML.attribute("class")
+        |> hd()
+
+      assert light_class =~ "bg-sunken"
+      refute light_class =~ "bg-hero-out"
+
+      alive_class =
+        render_component(&avatar/1, %{name: "Duda", player_index: 2, on_dark: true})
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("span")
+        |> LazyHTML.attribute("class")
+        |> hd()
+
+      assert alive_class =~ "bg-player-2"
+      refute alive_class =~ "bg-hero-out"
+    end
   end
 
   describe "overlays, feedback, and data components" do
@@ -486,6 +521,44 @@ defmodule ForkaWeb.CoreComponentsTest do
       [on_cancel] = LazyHTML.attribute(root, "data-cancel")
       assert on_cancel =~ "dismiss_word_completion"
       assert on_cancel =~ "phx-remove"
+    end
+
+    test "MAX-30: bottom_sheet variant=moment uses solid bg-hero without EX-02 gradient, omits close header, and keeps focus and reduced motion" do
+      html =
+        render_component(&bottom_sheet/1, %{
+          id: "elim-sheet",
+          show: true,
+          variant: "moment",
+          aria_labelledby: "elim-title",
+          aria_describedby: "elim-desc",
+          focus_on_open: "#elim-cta",
+          focus_on_close: "#match-turn-heading",
+          inner_block: [%{__slot__: :inner_block, inner_block: fn _, _ -> "Sua corda rompeu" end}],
+          actions: [%{__slot__: :actions, inner_block: fn _, _ -> "Assistir até o fim" end}]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      root = LazyHTML.query(doc, "#elim-sheet")
+      dialog = LazyHTML.query(doc, ~s|#elim-sheet [role="dialog"]|)
+      panel = LazyHTML.query(doc, "#elim-sheet-container")
+      bg = LazyHTML.query(doc, "#elim-sheet-bg")
+
+      assert hd(LazyHTML.attribute(root, "class")) =~ "fixed inset-0 z-50"
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#elim-cta"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["elim-title"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["elim-desc"]
+
+      panel_class = hd(LazyHTML.attribute(panel, "class"))
+      assert panel_class =~ "bg-hero"
+      assert panel_class =~ "text-hero-ink"
+      assert panel_class =~ "motion-reduce:transition-none"
+      refute panel_class =~ "bg-linear-to-b"
+      refute panel_class =~ "from-hero"
+
+      assert hd(LazyHTML.attribute(bg, "class")) =~ "motion-reduce:transition-none"
+      assert Enum.empty?(LazyHTML.query(doc, ~s|#elim-sheet button[aria-label]|))
     end
 
     test "alert, status_toast, flash, empty_state, table, list, back render cleanly" do

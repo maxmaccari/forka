@@ -109,10 +109,13 @@ defmodule ForkaWeb.CoreComponents do
   (`from-hero to-hero-2`, `.agents/rules/ui-profile.md` §6), omits the sticky
   close header so a single celebration CTA closes the sheet, and accepts
   custom ARIA labels and explicit open/close focus targets.
+
+  `variant="moment"` uses the same frameless layout as `"cura"` on solid `bg-hero`,
+  without the `EX-02` gradient reserved for Cura.
   """
   attr :id, :string, required: true
   attr :show, :boolean, default: false
-  attr :variant, :string, default: "default", values: ~w(default cura)
+  attr :variant, :string, default: "default", values: ~w(default cura moment)
   attr :tone, :string, default: "hero", values: ~w(hero light)
   attr :role, :string, default: "dialog", values: ~w(dialog alertdialog)
   attr :on_cancel, JS, default: %JS{}
@@ -129,10 +132,13 @@ defmodule ForkaWeb.CoreComponents do
     ~H"""
     <div
       id={@id}
+      data-bottom-sheet
       phx-mounted={@show && sheet_show_js(@id, @focus_on_open)}
       phx-remove={sheet_hide_js(@id, @focus_on_close)}
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
-      class={if(@variant == "cura", do: "fixed inset-0 z-50 hidden", else: "relative z-50 hidden")}
+      class={
+        if(@variant in ~w(cura moment), do: "fixed inset-0 z-50 hidden", else: "relative z-50 hidden")
+      }
     >
       <div
         id={"#{@id}-bg"}
@@ -142,7 +148,7 @@ defmodule ForkaWeb.CoreComponents do
       <div
         class={[
           "fixed inset-0 flex items-end justify-center",
-          if(@variant == "cura", do: "p-2 sm:p-3", else: "p-3")
+          if(@variant in ~w(cura moment), do: "p-2 sm:p-3", else: "p-3")
         ]}
         aria-labelledby={@aria_labelledby || "#{@id}-title"}
         aria-describedby={@aria_describedby || "#{@id}-description"}
@@ -161,7 +167,7 @@ defmodule ForkaWeb.CoreComponents do
           ]}
         >
           <div id={"#{@id}-content"}>
-            <%= if @variant == "cura" do %>
+            <%= if @variant in ~w(cura moment) do %>
               <div class="px-3 py-6 text-center sm:p-8">
                 <div>
                   {render_slot(@inner_block)}
@@ -226,6 +232,9 @@ defmodule ForkaWeb.CoreComponents do
 
   defp sheet_surface_classes("cura", _tone),
     do: "bg-linear-to-b from-hero to-hero-2 text-hero-ink ring-hero-muted/20"
+
+  defp sheet_surface_classes("moment", _tone),
+    do: "bg-hero text-hero-ink ring-hero-muted/20"
 
   defp sheet_surface_classes("default", "hero"),
     do: "bg-hero text-hero-ink ring-line/20"
@@ -1049,12 +1058,18 @@ defmodule ForkaWeb.CoreComponents do
 
   @doc """
   Renders a player avatar circle with initial and deterministic player colour (1..6).
+  An eliminated avatar with `on_dark` uses the `hero-out` fill for hero sheets.
   """
   attr :initial, :string, default: nil
   attr :name, :string, default: nil
   attr :player_index, :integer, default: 1
   attr :size, :string, default: "md", values: ~w(xs sm md lg)
   attr :eliminated, :boolean, default: false
+
+  attr :on_dark, :boolean,
+    default: false,
+    doc: "on a hero surface; changes only the eliminated look"
+
   attr :class, :string, default: nil
 
   def avatar(assigns) do
@@ -1078,10 +1093,7 @@ defmodule ForkaWeb.CoreComponents do
       class={[
         "inline-flex shrink-0 items-center justify-center rounded-full font-display font-bold shadow-lip-avatar",
         avatar_size_class(@size),
-        if(@eliminated,
-          do: "bg-sunken text-ink-subtle ring-2 ring-inset ring-line shadow-none",
-          else: ["text-on-player", avatar_color_class(@player_index)]
-        ),
+        avatar_fill_class(@eliminated, @on_dark, @player_index),
         @class
       ]}
     >
@@ -1089,6 +1101,14 @@ defmodule ForkaWeb.CoreComponents do
     </span>
     """
   end
+
+  defp avatar_fill_class(true, true, _index), do: "bg-hero-out text-hero-ink shadow-none"
+
+  defp avatar_fill_class(true, false, _index),
+    do: "bg-sunken text-ink-subtle ring-2 ring-inset ring-line shadow-none"
+
+  defp avatar_fill_class(false, _on_dark, index),
+    do: ["text-on-player", avatar_color_class(index)]
 
   defp avatar_size_class("xs"), do: "size-6 text-xs"
   defp avatar_size_class("sm"), do: "size-8 text-sm"
@@ -1355,8 +1375,23 @@ defmodule ForkaWeb.CoreComponents do
   defp sheet_show_js(id, nil), do: show_modal(id)
   defp sheet_show_js(id, target), do: show_modal_shell(%JS{}, id) |> JS.focus(to: target)
 
-  defp sheet_hide_js(id, nil), do: hide_modal(id)
-  defp sheet_hide_js(id, target), do: hide_modal_shell(%JS{}, id) |> JS.focus(to: target)
+  defp sheet_hide_js(id, nil),
+    do: hide_modal_shell(%JS{}, id, sheet_unlock_selector(id)) |> JS.pop_focus()
+
+  defp sheet_hide_js(id, target) do
+    %JS{}
+    |> hide_modal_shell(id, sheet_unlock_selector(id))
+    |> JS.focus(to: "body:not(:has(#{other_open_sheet(id)})) #{target}")
+  end
+
+  # A sheet replaced by another in one patch must not steal focus or release the
+  # scroll lock the incoming sheet already took: both commands only match when no
+  # other sheet is open.
+  defp sheet_unlock_selector(id), do: "body:not(:has(#{other_open_sheet(id)}))"
+
+  # The incoming sheet is in the DOM, not yet shown, when the outgoing one's
+  # `phx-remove` runs, so presence is the signal (every sheet renders open).
+  defp other_open_sheet(id), do: "[data-bottom-sheet]:not(##{id})"
 
   defp show_modal_shell(js, id) do
     js
@@ -1372,7 +1407,7 @@ defmodule ForkaWeb.CoreComponents do
     |> JS.add_class("overflow-hidden", to: "body")
   end
 
-  defp hide_modal_shell(js, id) do
+  defp hide_modal_shell(js, id, unlock_selector \\ "body") do
     js
     |> JS.hide(
       to: "##{id}-bg",
@@ -1382,7 +1417,7 @@ defmodule ForkaWeb.CoreComponents do
     )
     |> hide("##{id}-container")
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
-    |> JS.remove_class("overflow-hidden", to: "body")
+    |> JS.remove_class("overflow-hidden", to: unlock_selector)
   end
 
   @doc """

@@ -41,6 +41,9 @@ defmodule ForkaWeb.MatchLive do
      |> assign_new(:shortcuts?, fn -> true end)
      |> assign_new(:word_completion, fn -> nil end)
      |> assign_new(:dismissed_completion_tick, fn -> nil end)
+     |> assign_new(:elimination, fn -> nil end)
+     |> assign_new(:dismissed_elimination_tick, fn -> nil end)
+     |> assign_new(:elimination_announcement, fn -> nil end)
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
 
@@ -84,6 +87,19 @@ defmodule ForkaWeb.MatchLive do
      |> assign(:dismissed_completion_tick, tick)}
   end
 
+  def handle_event("dismiss_elimination", _params, socket) do
+    tick =
+      case socket.assigns.elimination do
+        %{tick: t} -> t
+        _ -> socket.assigns.dismissed_elimination_tick
+      end
+
+    {:noreply,
+     socket
+     |> assign(:elimination, nil)
+     |> assign(:dismissed_elimination_tick, tick)}
+  end
+
   def handle_event("guess_letter", %{"letter" => letter, "word" => word}, socket)
       when is_binary(letter) and is_binary(word) do
     with false <- guesses_paused?(socket.assigns),
@@ -98,8 +114,12 @@ defmodule ForkaWeb.MatchLive do
 
   def handle_event("guess_letter", _params, socket), do: {:noreply, socket}
 
-  defp guesses_paused?(%{show_draw?: show_draw?, word_completion: completion}),
-    do: show_draw? or not is_nil(completion)
+  defp guesses_paused?(%{
+         show_draw?: show_draw?,
+         word_completion: completion,
+         elimination: elimination
+       }),
+       do: show_draw? or not is_nil(completion) or not is_nil(elimination)
 
   defp handle_guess_result(socket, _game_id, :ok), do: {:noreply, socket}
 
@@ -142,6 +162,8 @@ defmodule ForkaWeb.MatchLive do
   end
 
   defp apply_live_match_update(socket, %MatchView{} = match) do
+    viewer_id = socket.assigns.current_scope.player.id
+
     {completion, show_draw?} =
       next_completion_state(
         match.word_completion,
@@ -149,9 +171,78 @@ defmodule ForkaWeb.MatchLive do
         socket.assigns.show_draw?
       )
 
+    {elimination, dismissed_elim_tick, show_draw?} =
+      next_elimination_state(match, viewer_id, completion, socket.assigns, show_draw?)
+
+    announcement =
+      next_elimination_announcement(match, viewer_id, socket.assigns.elimination_announcement)
+
     {:ok, updated} = assign_match(socket, match, show_draw?)
-    assign(updated, :word_completion, completion)
+
+    updated
+    |> assign(:word_completion, completion)
+    |> assign(:elimination, elimination)
+    |> assign(:dismissed_elimination_tick, dismissed_elim_tick)
+    |> assign(:elimination_announcement, announcement)
   end
+
+  defp next_elimination_state(
+         %MatchView{status: status},
+         _viewer_id,
+         _completion,
+         assigns,
+         show_draw?
+       )
+       when status != :playing do
+    {nil, dismissed_tick(assigns), show_draw?}
+  end
+
+  defp next_elimination_state(_match, _viewer_id, completion, assigns, show_draw?)
+       when not is_nil(completion) do
+    {nil, dismissed_tick(assigns), show_draw?}
+  end
+
+  defp next_elimination_state(
+         %MatchView{elimination: %{player_id: viewer_id, tick: tick} = elim},
+         viewer_id,
+         nil,
+         %{dismissed_elimination_tick: dismissed},
+         _show_draw?
+       )
+       when tick != dismissed do
+    {elim, dismissed, false}
+  end
+
+  defp next_elimination_state(_match, _viewer_id, nil, assigns, show_draw?) do
+    {assigns.elimination, assigns.dismissed_elimination_tick, show_draw?}
+  end
+
+  defp dismissed_tick(%{elimination: %{tick: tick}}), do: tick
+  defp dismissed_tick(%{dismissed_elimination_tick: tick}), do: tick
+
+  defp next_elimination_announcement(
+         %MatchView{elimination: %{player_id: viewer_id, score: score}},
+         viewer_id,
+         _prev
+       ) do
+    gettext(
+      "Your rope snapped. You are out until the end of the match with %{points} pts locked.",
+      points: score
+    )
+  end
+
+  defp next_elimination_announcement(
+         %MatchView{elimination: %{username: name, score: score}},
+         _viewer_id,
+         _prev
+       ) do
+    gettext("%{name} is out until the end of the match with %{points} pts locked.",
+      name: name,
+      points: score
+    )
+  end
+
+  defp next_elimination_announcement(_match, _viewer_id, prev), do: prev
 
   defp next_completion_state(%{tick: tick} = completion, dismissed_tick, _show_draw?)
        when tick != dismissed_tick do
@@ -172,6 +263,9 @@ defmodule ForkaWeb.MatchLive do
           points: @word_completion.total_points
         )}
       <% end %>
+    </p>
+    <p id="match-elimination-status" role="status" class="sr-only">
+      {@elimination_announcement}
     </p>
     <%= if @show_draw? do %>
       <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
@@ -253,17 +347,24 @@ defmodule ForkaWeb.MatchLive do
             id="match-keyboard"
             word_number={@match.word_number}
             guesses={@match.guesses}
-            waiting={not @match.your_turn?}
+            waiting={not @match.your_turn? or @match.viewer_status == :dead}
             wait_message={keyboard_wait_message(@match)}
+            phone_wait_message={keyboard_phone_wait_message(@match)}
             desktop_note={keyboard_desktop_note(@match)}
             shortcuts={@shortcuts?}
-            on_toggle_shortcuts="toggle_shortcuts"
+            on_toggle_shortcuts={if(@match.viewer_status == :alive, do: "toggle_shortcuts")}
             class="w-full max-w-3xl shrink-0"
           />
         </main>
       </div>
 
       <.word_complete_stage :if={@word_completion} completion={@word_completion} />
+      <.eliminated_stage
+        :if={@elimination}
+        match={@match}
+        elimination={@elimination}
+        viewer_id={@current_scope.player.id}
+      />
     <% end %>
     """
   end
@@ -339,6 +440,20 @@ defmodule ForkaWeb.MatchLive do
   defp player_grid_class(count) when count <= 2, do: "grid-cols-2"
   defp player_grid_class(3), do: "grid-cols-2 min-[420px]:grid-cols-3"
   defp player_grid_class(_count), do: "grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4"
+
+  defp keyboard_phone_wait_message(%MatchView{viewer_status: :dead}),
+    do: gettext("You are out")
+
+  defp keyboard_phone_wait_message(_match), do: gettext("Wait for your turn")
+
+  defp keyboard_wait_message(%MatchView{viewer_status: :dead, current_player_username: name})
+       when is_binary(name) do
+    gettext("Your rope snapped. You are watching %{name}'s letters live.", name: name)
+  end
+
+  defp keyboard_wait_message(%MatchView{viewer_status: :dead}) do
+    gettext("Your rope snapped. You are out for the rest of the match.")
+  end
 
   defp keyboard_wait_message(%MatchView{current_player_username: name})
        when is_binary(name) do
