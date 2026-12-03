@@ -295,12 +295,6 @@ msgstr "fora"
 msgid "You are out"
 msgstr "Você está fora"
 
-msgid "Your rope snapped. You are watching %{name}'s letters live."
-msgstr "Sua corda rompeu. Você acompanha as letras de %{name} ao vivo."
-
-msgid "Your rope snapped. You are out for the rest of the match."
-msgstr "Sua corda rompeu. Você está fora até o fim da partida."
-
 msgid "Your rope snapped. You are out until the end of the match with %{points} pts locked."
 msgstr "Sua corda rompeu. Você está fora até o fim da partida com %{points} pts travados."
 
@@ -318,3 +312,57 @@ msgstr "Ninguém sobrou para fechar a palavra."
 
 msgid "Everyone is out! Nobody was left to complete the word."
 msgstr "Todo mundo caiu! Ninguém sobrou para fechar a palavra."
+
+msgid "Match menu"
+msgstr "Menu da partida"
+
+msgid "Close menu"
+msgstr "Fechar menu"
+
+msgid "Correct guess:"
+msgstr "Acertou:"
+
+msgid "10 points per letter and you play again."
+msgstr "10 pontos por letra e você joga de novo."
+
+msgid "Wrong guess:"
+msgstr "Errou:"
+
+msgid "the rope wears out and the turn passes."
+msgstr "a corda desgasta e a vez passa."
+
+msgid "Completed the word:"
+msgstr "Fechou a palavra:"
+
+msgid "10-point bonus per letter, a new rope, and you start the next one."
+msgstr "bônus de 10 por letra, corda nova e você começa a próxima."
+
+msgid "Give up match"
+msgstr "Desistir da partida"
+
+msgid "Give up match?"
+msgstr "Desistir da partida?"
+
+msgid "You will be out until the end of this match and your %{points} points will be locked. You can't come back."
+msgstr "Você fica fora até o fim desta partida e seus %{points} pontos ficam travados. Não dá para voltar."
+
+msgid "Give up"
+msgstr "Desistir"
+
+msgid "Giving up..."
+msgstr "Desistindo..."
+
+msgid "Keep playing"
+msgstr "Continuar jogando"
+
+msgid "You gave up. Your points are locked."
+msgstr "Você desistiu. Seus pontos ficaram travados."
+
+msgid "%{name} gave up the match with %{points} pts locked."
+msgstr "%{name} desistiu da partida com %{points} pts travados."
+
+msgid "You are out. You are watching %{name}'s letters live."
+msgstr "Você está fora. Você acompanha as letras de %{name} ao vivo."
+
+msgid "You are out for the rest of the match."
+msgstr "Você está fora até o fim da partida."

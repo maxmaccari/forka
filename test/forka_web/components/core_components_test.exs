@@ -561,6 +561,94 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert Enum.empty?(LazyHTML.query(doc, ~s|#elim-sheet button[aria-label]|))
     end
 
+    test "MAX-32: bottom_sheet supports custom close_label on default and frameless light variant=confirm alertdialog" do
+      menu_html =
+        render_component(&bottom_sheet/1, %{
+          id: "rules-sheet",
+          show: true,
+          tone: "light",
+          close_label: "Fechar menu",
+          aria_describedby: "rules-body",
+          focus_on_open: "#rules-sheet-close",
+          focus_on_close: "#match-menu-button",
+          title: [%{__slot__: :title, inner_block: fn _, _ -> "Menu da partida" end}],
+          inner_block: [
+            %{
+              __slot__: :inner_block,
+              inner_block: fn _, _ -> HTML.raw(~s|<div id="rules-body">Regras</div>|) end
+            }
+          ]
+        })
+
+      menu_doc = LazyHTML.from_fragment(menu_html)
+      close_btn = LazyHTML.query(menu_doc, "#rules-sheet-close")
+      assert LazyHTML.attribute(close_btn, "aria-label") == ["Fechar menu"]
+
+      assert LazyHTML.attribute(
+               LazyHTML.query(menu_doc, ~s|#rules-sheet [role="dialog"]|),
+               "aria-describedby"
+             ) == ["rules-body"]
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(menu_doc, "#rules-sheet"), "phx-mounted")) =~
+               "#rules-sheet-close"
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(menu_doc, "#rules-sheet"), "phx-remove")) =~
+               "#match-menu-button"
+
+      confirm_html =
+        render_component(&bottom_sheet/1, %{
+          id: "confirm-sheet",
+          show: true,
+          variant: "confirm",
+          tone: "light",
+          role: "alertdialog",
+          aria_labelledby: "c-title",
+          aria_describedby: "c-desc",
+          focus_on_open: "#c-cancel",
+          focus_on_close: "#match-menu-button",
+          on_cancel: JS.push("close_match_menu"),
+          inner_block: [
+            %{
+              __slot__: :inner_block,
+              inner_block: fn _, _ ->
+                HTML.raw(~s|<h2 id="c-title">Desistir?</h2><p id="c-desc">Detalhes</p>|)
+              end
+            }
+          ],
+          actions: [
+            %{
+              __slot__: :actions,
+              inner_block: fn _, _ ->
+                HTML.raw(
+                  ~s|<button id="c-go" type="button">Desistir</button><button id="c-cancel" type="button">Continuar</button>|
+                )
+              end
+            }
+          ]
+        })
+
+      c_doc = LazyHTML.from_fragment(confirm_html)
+      root = LazyHTML.query(c_doc, "#confirm-sheet")
+      dialog = LazyHTML.query(c_doc, ~s|#confirm-sheet [role="alertdialog"]|)
+      panel = LazyHTML.query(c_doc, "#confirm-sheet-container")
+
+      assert hd(LazyHTML.attribute(root, "class")) =~ "fixed inset-0 z-50"
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#c-cancel"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-menu-button"
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["c-title"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["c-desc"]
+
+      panel_class = hd(LazyHTML.attribute(panel, "class"))
+      assert panel_class =~ "bg-surface"
+      assert panel_class =~ "text-ink"
+      assert panel_class =~ "motion-reduce:transition-none"
+      assert Enum.empty?(LazyHTML.query(c_doc, ".sticky.top-0"))
+      assert Enum.empty?(LazyHTML.query(c_doc, "#confirm-sheet-close"))
+      assert LazyHTML.attribute(panel, "phx-key") == ["escape"]
+      refute Enum.empty?(LazyHTML.attribute(panel, "phx-click-away"))
+    end
+
     test "alert, status_toast, flash, empty_state, table, list, back render cleanly" do
       for tone <- ~w(info success warning danger) do
         a_html =

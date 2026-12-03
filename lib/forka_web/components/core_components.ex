@@ -112,15 +112,19 @@ defmodule ForkaWeb.CoreComponents do
 
   `variant="moment"` uses the same frameless layout as `"cura"` on solid `bg-hero`,
   without the `EX-02` gradient reserved for Cura.
+
+  `variant="confirm"` renders a frameless left-aligned confirmation sheet with
+  stacked full-width actions and no sticky close header.
   """
   attr :id, :string, required: true
   attr :show, :boolean, default: false
-  attr :variant, :string, default: "default", values: ~w(default cura moment)
+  attr :variant, :string, default: "default", values: ~w(default cura moment confirm)
   attr :tone, :string, default: "hero", values: ~w(hero light)
   attr :role, :string, default: "dialog", values: ~w(dialog alertdialog)
   attr :on_cancel, JS, default: %JS{}
   attr :aria_labelledby, :string, default: nil
   attr :aria_describedby, :string, default: nil
+  attr :close_label, :string, default: nil
   attr :focus_on_open, :string, default: nil
   attr :focus_on_close, :string, default: nil
   slot :title
@@ -137,7 +141,10 @@ defmodule ForkaWeb.CoreComponents do
       phx-remove={sheet_hide_js(@id, @focus_on_close)}
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
       class={
-        if(@variant in ~w(cura moment), do: "fixed inset-0 z-50 hidden", else: "relative z-50 hidden")
+        if(@variant in ~w(cura moment confirm),
+          do: "fixed inset-0 z-50 hidden",
+          else: "relative z-50 hidden"
+        )
       }
     >
       <div
@@ -151,7 +158,7 @@ defmodule ForkaWeb.CoreComponents do
           if(@variant in ~w(cura moment), do: "p-2 sm:p-3", else: "p-3")
         ]}
         aria-labelledby={@aria_labelledby || "#{@id}-title"}
-        aria-describedby={@aria_describedby || "#{@id}-description"}
+        aria-describedby={@aria_describedby || (@description != [] && "#{@id}-description")}
         role={@role}
         aria-modal="true"
         tabindex="0"
@@ -167,12 +174,17 @@ defmodule ForkaWeb.CoreComponents do
           ]}
         >
           <div id={"#{@id}-content"}>
-            <%= if @variant in ~w(cura moment) do %>
-              <div class="px-3 py-6 text-center sm:p-8">
+            <%= if @variant in ~w(cura moment confirm) do %>
+              <div class={
+                if(@variant == "confirm", do: "p-6 text-left", else: "px-3 py-6 text-center sm:p-8")
+              }>
                 <div>
                   {render_slot(@inner_block)}
                 </div>
-                <div :if={@actions != []} class="mt-6">
+                <div
+                  :if={@actions != []}
+                  class={if(@variant == "confirm", do: "mt-6 flex flex-col gap-3", else: "mt-6")}
+                >
                   {render_slot(@actions)}
                 </div>
               </div>
@@ -190,9 +202,10 @@ defmodule ForkaWeb.CoreComponents do
                 </h2>
                 <div :if={@title == []} class="flex-1" />
                 <button
+                  id={"#{@id}-close"}
                   type="button"
                   phx-click={JS.exec("data-cancel", to: "##{@id}")}
-                  aria-label={gettext("close")}
+                  aria-label={@close_label || gettext("close")}
                   class={[
                     "inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-colors",
                     if(@tone == "hero",
@@ -235,6 +248,12 @@ defmodule ForkaWeb.CoreComponents do
 
   defp sheet_surface_classes("moment", _tone),
     do: "bg-hero text-hero-ink ring-hero-muted/20"
+
+  defp sheet_surface_classes("confirm", "hero"),
+    do: "bg-hero text-hero-ink ring-hero-muted/20"
+
+  defp sheet_surface_classes("confirm", "light"),
+    do: "bg-surface text-ink ring-line"
 
   defp sheet_surface_classes("default", "hero"),
     do: "bg-hero text-hero-ink ring-line/20"
