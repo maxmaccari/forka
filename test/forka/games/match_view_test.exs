@@ -1,5 +1,6 @@
 defmodule Forka.Games.MatchViewTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   import Forka.TestHelpers
 
@@ -696,6 +697,218 @@ defmodule Forka.Games.MatchViewTest do
       assert ended_view.elimination == nil
       assert ended_view.viewer_score == 10
       assert [%{username: "lia", score: 20}] = MatchView.leaders(ended_view)
+    end
+  end
+
+  describe "MAX-61 moves projection" do
+    test "DW-01, DW-02 & EDGE-01: projects newest-first moves across words, atom and DB string keys, parity between summary and payload, ignores removed players, and never leaks answer" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("vento", "Clima", "Segunda dica", "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      # Initial match has empty moves
+      {:ok, initial_view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(playing, ["Escola"]))
+
+      assert initial_view.moves == []
+
+      # Move 1: bruno hits C (+10) -> keeps turn
+      {:ok, s1} = Core.guess(playing, guest.id, "c")
+      # Move 2: bruno misses Z (errou) -> turn passes to lia
+      {:ok, s2} = Core.guess(s1, guest.id, "z")
+      # Move 3: lia hits A (+10) -> keeps turn
+      {:ok, s3} = Core.guess(s2, owner.id, "a")
+      # Move 4: lia misses X (errou) -> turn passes to bruno
+      {:ok, s4} = Core.guess(s3, owner.id, "x")
+      # Complete word 1 ("lição"): bruno hits L (+10), I (+10), O (+10 letter + 50 bonus = +60)
+      {:ok, s5} = Core.guess(s4, guest.id, "l")
+      {:ok, s6} = Core.guess(s5, guest.id, "i")
+      {:ok, s7} = Core.guess(s6, guest.id, "o")
+      # Word 2 ("vento"): bruno misses Q (errou)
+      {:ok, s8} = Core.guess(s7, guest.id, "q")
+
+      payload = MatchView.payload(s8, ["Escola"])
+      refute inspect(payload) =~ "vento"
+      refute inspect(payload) =~ "Dica secreta"
+      refute inspect(payload) =~ "Segunda dica"
+
+      {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+      {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+
+      expected_moves = [
+        %{
+          tick: s8.tick,
+          kind: :wrong,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "Q",
+          points: 0
+        },
+        %{
+          tick: s7.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "O",
+          points: 60
+        },
+        %{
+          tick: s6.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "I",
+          points: 10
+        },
+        %{
+          tick: s5.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "L",
+          points: 10
+        },
+        %{
+          tick: s4.tick,
+          kind: :wrong,
+          player_id: owner.id,
+          username: "lia",
+          player_index: 2,
+          letter: "X",
+          points: 0
+        },
+        %{
+          tick: s3.tick,
+          kind: :correct,
+          player_id: owner.id,
+          username: "lia",
+          player_index: 2,
+          letter: "A",
+          points: 10
+        },
+        %{
+          tick: s2.tick,
+          kind: :wrong,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "Z",
+          points: 0
+        },
+        %{
+          tick: s1.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "C",
+          points: 10
+        }
+      ]
+
+      assert guest_view.moves == expected_moves
+      assert owner_view.moves == expected_moves
+
+      # Summary projection (initial load / reload) matches payload projection identically
+      summary_view =
+        MatchView.from_game_summary(
+          scope_for(owner),
+          state.id,
+          Core.to_game_summary(s8),
+          ["Escola"]
+        )
+
+      assert summary_view == owner_view
+
+      # Simulate PostgreSQL JSONB reload (string keys, reversed same-tick event order)
+      stringified_events =
+        s8.events
+        |> Enum.reverse()
+        |> Enum.map(fn ev ->
+          case ev.payload do
+            %{} = map -> %{ev | payload: Map.new(map, fn {k, v} -> {to_string(k), v} end)}
+            other -> %{ev | payload: other}
+          end
+        end)
+
+      reloaded_summary = Core.to_game_summary(%{s8 | events: stringified_events})
+
+      reloaded_view =
+        MatchView.from_game_summary(scope_for(owner), state.id, reloaded_summary, ["Escola"])
+
+      assert reloaded_view.moves == expected_moves
+
+      # Deleted player mid-match: moves by removed player are dropped safely without crashing
+      {:changed, after_remove} = Core.remove_player(s8, guest.id)
+
+      {:ok, remaining_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(after_remove, ["Escola"]))
+
+      assert Enum.map(remaining_view.moves, &{&1.username, &1.player_index, &1.letter, &1.kind}) ==
+               [{"lia", 1, "X", :wrong}, {"lia", 1, "A", :correct}]
+    end
+
+    property "moves are always strictly descending by tick and match total guesses made in the match" do
+      check all letters <-
+                  list_of(member_of(~w(a b c d e f g h i j k l m n o p q r s t u v w x y z)),
+                    max_length: 12
+                  ) do
+        owner = build_games_player("lia")
+        guest = build_games_player("bruno")
+        {:ok, state} = Core.new(owner, "Prop", 4) |> Core.join_game(owner)
+        {:ok, state} = Core.join_game(state, guest)
+        words = for w <- ~w(abcdef ghijkl mnopqr stuvwx), do: Word.new(w, "Letters", nil, "en")
+
+        {:ok, playing} =
+          state
+          |> Core.set_words(words)
+          |> Core.shuffle_players([owner.id, guest.id])
+          |> Core.start_game(owner.id)
+
+        {final_state, accepted_count} =
+          Enum.reduce(letters, {playing, 0}, fn letter, {acc, count} ->
+            case Core.get_current_player(acc) do
+              %{id: actor_id} ->
+                case Core.guess(acc, actor_id, letter) do
+                  {:ok, next} -> {next, count + 1}
+                  {:error, _reason} -> {acc, count}
+                end
+
+              nil ->
+                {acc, count}
+            end
+          end)
+
+        {:ok, view} =
+          MatchView.from_payload(scope_for(owner), MatchView.payload(final_state, []))
+
+        ticks = Enum.map(view.moves, & &1.tick)
+        assert length(view.moves) == accepted_count
+        assert ticks == Enum.sort(ticks, :desc)
+        assert length(Enum.uniq(ticks)) == length(ticks)
+      end
     end
   end
 end

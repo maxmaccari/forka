@@ -36,6 +36,16 @@ defmodule Forka.Games.MatchView do
           status: :alive | :dead
         }
 
+  @type move_entry :: %{
+          tick: pos_integer(),
+          kind: :correct | :wrong,
+          player_id: Ecto.UUID.t(),
+          username: String.t(),
+          player_index: pos_integer(),
+          letter: String.t(),
+          points: non_neg_integer()
+        }
+
   @type word_completion :: %{
           tick: non_neg_integer(),
           word: String.t(),
@@ -79,7 +89,8 @@ defmodule Forka.Games.MatchView do
           last_revealed_letter: String.t() | nil,
           word_completion: word_completion() | nil,
           elimination: elimination() | nil,
-          give_up: elimination() | nil
+          give_up: elimination() | nil,
+          moves: [move_entry()]
         }
 
   defstruct [
@@ -105,7 +116,8 @@ defmodule Forka.Games.MatchView do
     last_revealed_letter: nil,
     word_completion: nil,
     elimination: nil,
-    give_up: nil
+    give_up: nil,
+    moves: []
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -165,7 +177,8 @@ defmodule Forka.Games.MatchView do
       last_revealed_letter: last_revealed_letter(summary.guesses),
       word_completion: word_completion_from_summary(summary, players, word_number, total_words),
       elimination: player_event_from_summary(summary, players, :player_died),
-      give_up: player_event_from_summary(summary, players, :player_gave_up)
+      give_up: player_event_from_summary(summary, players, :player_gave_up),
+      moves: moves_from_summary(summary, players)
     }
   end
 
@@ -198,7 +211,8 @@ defmodule Forka.Games.MatchView do
       last_revealed_letter: payload.last_revealed_letter,
       word_completion: payload.word_completion,
       elimination: payload.elimination,
-      give_up: payload.give_up
+      give_up: payload.give_up,
+      moves: payload.moves
     }
   end
 
@@ -376,4 +390,65 @@ defmodule Forka.Games.MatchView do
     do: String.upcase(letter)
 
   defp last_revealed_letter(_guesses), do: nil
+
+  defp moves_from_summary(%GameSummary{match_events: events}, players) when is_list(events) do
+    players_by_id =
+      players
+      |> Enum.with_index(1)
+      |> Map.new(fn {player, pos} -> {player.id, {player, pos}} end)
+
+    events
+    |> Enum.filter(&is_integer(&1.tick))
+    |> Enum.group_by(& &1.tick)
+    |> Enum.sort_by(&elem(&1, 0), :desc)
+    |> Enum.flat_map(fn {tick, tick_events} ->
+      case move_from_tick(tick, tick_events, players_by_id) do
+        nil -> []
+        move -> [move]
+      end
+    end)
+  end
+
+  defp moves_from_summary(_summary, _players), do: []
+
+  defp move_from_tick(tick, tick_events, players_by_id) do
+    with %{payload: %{} = payload} <- Enum.find(tick_events, &(&1.type == :player_guessed)),
+         {:ok, guess} <- extract_guess_fields(payload),
+         {player, player_index} <- Map.get(players_by_id, guess.player_id) do
+      %{
+        tick: tick,
+        kind: if(guess.correct?, do: :correct, else: :wrong),
+        player_id: player.id,
+        username: player.username,
+        player_index: player_index,
+        letter: String.upcase(guess.letter),
+        points: if(guess.correct?, do: score_points_for_tick(tick_events), else: 0)
+      }
+    else
+      _other -> nil
+    end
+  end
+
+  defp extract_guess_fields(payload) do
+    with player_id when is_binary(player_id) <- event_field(payload, :player_id, "player_id"),
+         letter when is_binary(letter) <- event_field(payload, :letter, "letter"),
+         correct? when is_boolean(correct?) <- event_field(payload, :correct?, "correct?") do
+      {:ok, %{player_id: player_id, letter: letter, correct?: correct?}}
+    else
+      _other -> :error
+    end
+  end
+
+  defp score_points_for_tick(tick_events) do
+    case Enum.find(tick_events, &(&1.type == :player_scored)) do
+      %{payload: %{} = payload} ->
+        case event_field(payload, :score, "score") do
+          points when is_integer(points) and points >= 0 -> points
+          _other -> 0
+        end
+
+      _other ->
+        0
+    end
+  end
 end
