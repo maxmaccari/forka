@@ -3509,4 +3509,43 @@ defmodule Forka.GamesTest do
 
     :ok
   end
+
+  describe "subscribe_to_match_view/2 and subscribe_to_seat/2" do
+    setup do
+      owner = insert(:player, username: "lia")
+      outsider = insert(:player, username: "caio")
+      {:ok, room} = Games.create_room(Scope.for_player(owner), %{name: "Sala", max_players: 4})
+      {:ok, seat} = Games.current_seat(Scope.for_player(owner))
+      {:ok, room: room, seat: seat, owner: owner, outsider: outsider}
+    end
+
+    test "a participant subscribes to the seat", %{seat: seat, owner: owner} do
+      assert :ok = Games.subscribe_to_seat(Scope.for_player(owner), seat)
+    end
+
+    test "a scope that is not in the seat is refused", %{seat: seat, outsider: outsider} do
+      assert {:error, :not_a_participant} =
+               Games.subscribe_to_seat(Scope.for_player(outsider), seat)
+
+      assert {:error, :unauthorized} = Games.subscribe_to_seat(nil, seat)
+    end
+
+    test "a participant subscribes to a match view; others are refused", %{
+      owner: owner,
+      outsider: outsider,
+      room: room
+    } do
+      view = %Forka.Games.MatchView{
+        id: room.id,
+        players: [%{id: owner.id, username: "lia", score: 0, lives: 6, status: :alive}]
+      }
+
+      assert :ok = Games.subscribe_to_match_view(Scope.for_player(owner), view)
+
+      assert {:error, :not_a_participant} =
+               Games.subscribe_to_match_view(Scope.for_player(outsider), view)
+
+      assert {:error, :unauthorized} = Games.subscribe_to_match_view(nil, view)
+    end
+  end
 end

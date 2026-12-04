@@ -9,29 +9,50 @@ defmodule ForkaWeb.MatchLive do
   def mount(%{"id" => game_id}, _session, socket) do
     scope = socket.assigns.current_scope
     show_draw? = Phoenix.Flash.get(socket.assigns.flash, :show_draw) == "1"
-    socket = if connected?(socket), do: clear_flash(socket, :show_draw), else: socket
 
-    case Games.get_match_view(scope, game_id) do
-      {:ok, %MatchView{} = match} ->
-        mount_active_match(socket, scope, game_id, match, show_draw?)
-
-      {:error, reason} ->
-        {:ok, redirect_match_error(socket, game_id, reason)}
-    end
-  end
-
-  defp mount_active_match(socket, scope, game_id, initial_match, show_draw?) do
     if connected?(socket) do
-      with :ok <- Games.subscribe_to_match(scope, game_id),
-           {:ok, fresh_match} <- Games.get_match_view(scope, game_id) do
-        init_match(socket, fresh_match, show_draw?)
-      else
-        {:error, reason} -> {:ok, redirect_match_error(socket, game_id, reason)}
-      end
+      mount_connected(socket, scope, game_id, show_draw?)
     else
-      init_match(socket, initial_match, show_draw?)
+      mount_static(socket, scope, game_id, show_draw?)
     end
   end
+
+  # The static render has no join budget to keep, so it reads the match as before.
+  defp mount_static(socket, scope, game_id, show_draw?) do
+    case Games.get_match_view(scope, game_id) do
+      {:ok, %MatchView{} = match} -> socket |> configure_moves() |> init_match(match, show_draw?)
+      {:error, reason} -> {:ok, redirect_match_error(socket, game_id, reason)}
+    end
+  end
+
+  # The connected mount returns before any call to the room process, so a slow room can
+  # never outlast the socket join. The match loads from `handle_async/3`.
+  defp mount_connected(socket, scope, game_id, show_draw?) do
+    socket =
+      socket
+      |> clear_flash(:show_draw)
+      |> assign(:game_id, game_id)
+      |> assign(:draw_requested?, show_draw?)
+      |> configure_moves()
+      |> stream(:moves, [], reset: true)
+      |> assign(:last_move_tick, nil)
+      |> assign(:page_title, gettext("Match"))
+      |> assign(:match, nil)
+      |> assign(:show_draw?, false)
+      |> assign_defaults()
+      |> start_match_load(scope, game_id)
+
+    {:ok, socket}
+  end
+
+  defp start_match_load(socket, scope, game_id) do
+    socket
+    |> assign(:match_state, :loading)
+    |> start_async(:load_match, fn -> Games.get_match_view(scope, game_id) end)
+  end
+
+  defp configure_moves(socket),
+    do: stream_configure(socket, :moves, dom_id: &"match-move-#{&1.tick}")
 
   defp init_match(socket, %MatchView{} = match, show_draw?) do
     effective_show_draw? = show_draw? and match.status == :playing
@@ -39,7 +60,6 @@ defmodule ForkaWeb.MatchLive do
 
     socket =
       socket
-      |> stream_configure(:moves, dom_id: &"match-move-#{&1.tick}")
       |> stream(:moves, initial_moves, reset: true)
       |> assign(:last_move_tick, newest_move_tick(initial_moves))
 
@@ -51,16 +71,22 @@ defmodule ForkaWeb.MatchLive do
      socket
      |> assign(:page_title, "#{match.name} · Partida")
      |> assign(:match, match)
-     |> assign_new(:shortcuts?, fn -> true end)
-     |> assign_new(:word_completion, fn -> nil end)
-     |> assign_new(:dismissed_completion_tick, fn -> nil end)
-     |> assign_new(:elimination, fn -> nil end)
-     |> assign_new(:dismissed_elimination_tick, fn -> nil end)
-     |> assign_new(:elimination_announcement, fn -> nil end)
-     |> assign_new(:all_out?, fn -> false end)
-     |> assign_new(:match_menu, fn -> nil end)
-     |> assign_new(:match_notice, fn -> nil end)
+     |> assign_defaults()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
+  end
+
+  defp assign_defaults(socket) do
+    socket
+    |> assign_new(:shortcuts?, fn -> true end)
+    |> assign_new(:word_completion, fn -> nil end)
+    |> assign_new(:dismissed_completion_tick, fn -> nil end)
+    |> assign_new(:elimination, fn -> nil end)
+    |> assign_new(:dismissed_elimination_tick, fn -> nil end)
+    |> assign_new(:elimination_announcement, fn -> nil end)
+    |> assign_new(:all_out?, fn -> false end)
+    |> assign_new(:match_menu, fn -> nil end)
+    |> assign_new(:match_notice, fn -> nil end)
+    |> assign_new(:match_state, fn -> :ready end)
   end
 
   defp redirect_match_error(socket, game_id, :not_a_participant),
@@ -88,6 +114,37 @@ defmodule ForkaWeb.MatchLive do
   end
 
   @impl true
+  def handle_async(:load_match, {:ok, {:ok, %MatchView{} = match}}, socket) do
+    # The read is the authorization: subscribe only now. An update that lands between the
+    # read and the subscription is replaced by the next one, which carries the whole match.
+    :ok = Games.subscribe_to_match_view(socket.assigns.current_scope, match)
+    {:ok, socket} = init_match(socket, match, socket.assigns.draw_requested?)
+    {:noreply, assign(socket, :match_state, :ready)}
+  end
+
+  def handle_async(:load_match, {:ok, {:error, :timeout}}, socket),
+    do: {:noreply, fail_load(socket)}
+
+  def handle_async(:load_match, {:ok, {:error, reason}}, socket),
+    do: {:noreply, redirect_match_error(socket, socket.assigns.game_id, reason)}
+
+  def handle_async(:load_match, {:exit, _reason}, socket), do: {:noreply, fail_load(socket)}
+
+  defp fail_load(socket) do
+    socket
+    |> assign(:match_state, :failed)
+    |> put_flash(:error, gettext("The room took too long to respond. Try again."))
+  end
+
+  @impl true
+  def handle_event("retry_match", _params, %{assigns: %{match_state: :failed}} = socket) do
+    scope = socket.assigns.current_scope
+    {:noreply, start_match_load(socket, scope, socket.assigns.game_id)}
+  end
+
+  def handle_event(_event, _params, %{assigns: %{match: nil}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("toggle_shortcuts", _params, socket) do
     {:noreply, update(socket, :shortcuts?, &(not &1))}
   end
@@ -438,6 +495,8 @@ defmodule ForkaWeb.MatchLive do
   defp next_completion_state(nil, _dismissed_tick, show_draw?), do: {nil, show_draw?}
 
   @impl true
+  def render(%{match: nil} = assigns), do: ~H"<.match_pending state={@match_state} />"
+
   def render(assigns) do
     ~H"""
     <p id="match-word-complete-status" role="status" class="sr-only">
@@ -573,6 +632,50 @@ defmodule ForkaWeb.MatchLive do
         score={@match.viewer_score || 0}
       />
     <% end %>
+    """
+  end
+
+  attr :state, :atom, required: true, values: [:loading, :failed]
+
+  defp match_pending(%{state: :loading} = assigns) do
+    ~H"""
+    <main
+      id="match-loading"
+      aria-busy="true"
+      class="flex flex-1 flex-col items-center justify-center gap-6 px-4 py-6 sm:px-6"
+    >
+      <div class="flex w-full max-w-md flex-col items-center gap-4 motion-safe:animate-pulse">
+        <div class="h-8 w-56 rounded-md bg-sunken" />
+        <div class="flex gap-2">
+          <div :for={idx <- 1..6} :key={idx} class="size-10 rounded-sm bg-sunken" />
+        </div>
+        <div class="h-4 w-40 rounded-sm bg-sunken" />
+      </div>
+      <p role="status" class="text-sm text-ink-subtle">{gettext("Loading the match…")}</p>
+    </main>
+    """
+  end
+
+  defp match_pending(%{state: :failed} = assigns) do
+    ~H"""
+    <main
+      id="match-load-failed"
+      class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6"
+    >
+      <.empty_state icon="hero-clock" title={gettext("The room is not answering")} class="max-w-md">
+        {gettext("Your seat is safe. Try again in a moment.")}
+        <:action>
+          <div class="flex flex-wrap justify-center gap-3">
+            <.button id="match-retry" type="button" phx-click="retry_match">
+              {gettext("Try again")}
+            </.button>
+            <.button id="match-load-back" navigate={~p"/"} variant="secondary">
+              {gettext("Back to rooms")}
+            </.button>
+          </div>
+        </:action>
+      </.empty_state>
+    </main>
     """
   end
 

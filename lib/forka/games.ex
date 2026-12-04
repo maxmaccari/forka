@@ -391,6 +391,25 @@ defmodule Forka.Games do
 
   def subscribe_to_match(_invalid_scope, _game_id), do: {:error, :unauthorized}
 
+  @doc """
+  Subscribes the calling process to live updates of a match it has just read.
+
+  The viewer must be seated in the `MatchView`, which came from `get_match_view/2` for this
+  scope. The check reads the projection only: it makes no call to the room process.
+  """
+  @spec subscribe_to_match_view(Scope.t() | nil, MatchView.t()) ::
+          :ok | {:error, :unauthorized | :not_a_participant | term()}
+  def subscribe_to_match_view(
+        %Scope{player: %AuthPlayer{id: viewer_id}},
+        %MatchView{id: game_id, players: players}
+      ) do
+    if Enum.any?(players, &(&1.id == viewer_id)),
+      do: GameServer.subscribe_match(game_id),
+      else: {:error, :not_a_participant}
+  end
+
+  def subscribe_to_match_view(_invalid_scope, %MatchView{}), do: {:error, :unauthorized}
+
   @doc "Projects a `:match_updated` PubSub payload for a seated viewer scope."
   @spec match_view_from_payload(Scope.t() | nil, map()) ::
           {:ok, MatchView.t()} | {:error, :unauthorized | :not_a_participant}
@@ -534,6 +553,26 @@ defmodule Forka.Games do
   end
 
   def subscribe_to_room_lobby(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc """
+  Subscribes the calling process to the live updates of a seat it has just read.
+
+  The viewer must be a participant in the `RoomLobby`, which came from `current_seat/1` for this
+  scope. The check reads the projection only: it makes no call to the room process.
+  """
+  @spec subscribe_to_seat(Scope.t() | nil, RoomLobby.t()) ::
+          :ok | {:error, :unauthorized | :not_a_participant | term()}
+  def subscribe_to_seat(
+        %Scope{player: %AuthPlayer{id: viewer_id}},
+        %RoomLobby{participant?: true, id: game_id, players: players}
+      ) do
+    if Enum.any?(players, &(&1.id == viewer_id)),
+      do: GameServer.subscribe_lobby(game_id),
+      else: {:error, :not_a_participant}
+  end
+
+  def subscribe_to_seat(%Scope{}, %RoomLobby{}), do: {:error, :not_a_participant}
+  def subscribe_to_seat(_invalid_scope, %RoomLobby{}), do: {:error, :unauthorized}
 
   @doc "Projects a `:room_lobby_updated` PubSub payload for the given authenticated viewer."
   @spec room_lobby_from_payload(Scope.t() | nil, map()) ::

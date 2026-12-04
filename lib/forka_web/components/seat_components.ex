@@ -62,6 +62,42 @@ defmodule ForkaWeb.SeatComponents do
   end
 
   @doc """
+  Renders the seat while it is not known: a skeleton while the read runs, and a retry when the
+  room did not answer. Never shown for a seat that has loaded.
+  """
+  attr :state, :atom, required: true, values: [:loading, :failed]
+
+  def seat_read_state(%{state: :loading} = assigns) do
+    ~H"""
+    <div
+      id="seat-loading"
+      role="status"
+      aria-busy="true"
+      class="flex min-w-0 flex-col gap-2 rounded-lg bg-sunken p-4 motion-safe:animate-pulse"
+    >
+      <div class="h-5 w-48 rounded-sm bg-line" />
+      <div class="h-4 w-32 rounded-sm bg-line" />
+      <span class="sr-only">{gettext("Checking your room…")}</span>
+    </div>
+    """
+  end
+
+  def seat_read_state(%{state: :failed} = assigns) do
+    ~H"""
+    <div id="seat-read-failed">
+      <.alert tone="warning" role="alert" title={gettext("Your room did not answer")}>
+        {gettext("We could not check whether you are in a room. Try again.")}
+        <:actions>
+          <.button id="seat-retry" type="button" variant="secondary" size="sm" phx-click="retry_seat">
+            {gettext("Try again")}
+          </.button>
+        </:actions>
+      </.alert>
+    </div>
+    """
+  end
+
+  @doc """
   Tells a seated player, on another room's invite page, which room holds their seat.
   `switchable?` is false when that other room cannot be joined: only the way back is offered.
   """
