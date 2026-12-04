@@ -369,3 +369,15 @@ msgstr "Você está fora. Você acompanha as letras de %{name} ao vivo."
 
 msgid "You are out for the rest of the match."
 msgstr "Você está fora até o fim da partida."
+
+msgid "Moves"
+msgstr "Lances"
+
+msgid "No moves yet."
+msgstr "Nenhum lance ainda."
+
+msgid "guessed %{letter}"
+msgstr "chutou %{letter}"
+
+msgid "missed"
+msgstr "errou"

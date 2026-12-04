@@ -200,4 +200,55 @@ defmodule Forka.Games.GameSummaryTest do
     assert length(all_events_summary.last_events) == length(events)
     assert all_events_summary.last_events == events
   end
+
+  describe "MAX-61 match_events" do
+    test "DW-01 & EDGE-01: includes only current-match guess and score events, empty in lobby, excludes prior restarted match" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, lobby} = Core.new(owner, "Lances", 4) |> Core.join_game(owner)
+      {:ok, lobby} = Core.join_game(lobby, guest)
+
+      assert GameSummary.from_game_state(lobby).match_events == []
+
+      words = for w <- ~w(sol mar lua ceu), do: Word.new(w, "Natureza", "Dica secreta", "pt")
+
+      {:ok, playing} =
+        lobby
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      assert GameSummary.from_game_state(playing).match_events == []
+
+      {:ok, after_hit} = Core.guess(playing, owner.id, "s")
+      {:ok, after_miss} = Core.guess(after_hit, owner.id, "z")
+
+      summary = GameSummary.from_game_state(after_miss)
+      types = Enum.map(summary.match_events, & &1.type)
+      assert Enum.sort(types) == [:player_guessed, :player_guessed, :player_scored]
+      assert Enum.all?(summary.match_events, &(&1.tick > playing.tick))
+      # last_events remains latest-tick-only
+      assert Enum.all?(summary.last_events, &(&1.tick == after_miss.tick))
+
+      # End match, restart, and start a fresh match -> prior match events are excluded
+      {:ok, s} = Core.give_up_game(after_miss, owner.id)
+      {:ok, ended} = Core.give_up_game(s, guest.id)
+      {:ok, restarted} = Core.restart_game(ended, owner.id)
+      assert GameSummary.from_game_state(restarted).match_events == []
+
+      {:ok, second_match} =
+        restarted
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      assert GameSummary.from_game_state(second_match).match_events == []
+
+      {:ok, second_guess} = Core.guess(second_match, guest.id, "s")
+      second_summary = GameSummary.from_game_state(second_guess)
+      assert Enum.all?(second_summary.match_events, &(&1.tick == second_guess.tick))
+      assert length(second_summary.match_events) == 2
+    end
+  end
 end
