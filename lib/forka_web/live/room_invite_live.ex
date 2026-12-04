@@ -92,6 +92,8 @@ defmodule ForkaWeb.RoomInviteLive do
   defp assign_seat(socket, scope) do
     case Games.current_seat(scope) do
       {:ok, seat} -> assign(socket, :seat, seat)
+      # A silent room is not an empty seat: keep what is on screen until a read confirms it.
+      {:error, :timeout} -> put_flash(socket, :error, timeout_message())
       {:error, _reason} -> assign(socket, :seat, nil)
     end
   end
@@ -208,12 +210,12 @@ defmodule ForkaWeb.RoomInviteLive do
   end
 
   # The leave failed: the error belongs to the room being left, not to this invite. Re-read the
-  # seat: a room that ended leaves no seat, so the join button comes back.
-  defp handle_switch_seat_result({:error, {:leave_failed, :timeout}}, socket, scope, _to_id) do
+  # seat: a room that ended leaves no seat, so the join button comes back. A timeout leaves the
+  # seat as it is: the room that did not answer the leave would not answer a re-read either.
+  defp handle_switch_seat_result({:error, {:leave_failed, :timeout}}, socket, _scope, _to_id) do
     {:noreply,
      socket
      |> assign(:confirm_switch?, false)
-     |> assign_seat(scope)
      |> put_flash(:error, timeout_message())}
   end
 

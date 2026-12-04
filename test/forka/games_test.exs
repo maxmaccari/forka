@@ -3461,6 +3461,45 @@ defmodule Forka.GamesTest do
 
       assert {:ok, {:error, {:removal_outcome_unknown, :timeout}}} = result
     end
+
+    test "F-02: current_seat/1 reports a timeout apart from a confirmed absence" do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      owner = insert(:player, username: "lia_seat_to")
+      scope = Scope.for_player(owner)
+
+      assert {:error, :not_seated} = Games.current_seat(scope)
+
+      {:ok, game} = Games.create_room(scope, %{name: "Sala Lenta", max_players: 4})
+      on_exit(fn -> stop_game_server(game.id) end)
+
+      game_pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(game_pid)
+
+      try do
+        assert {:error, :timeout} = Games.current_seat(scope)
+      after
+        :sys.resume(game_pid)
+      end
+
+      assert {:ok, %{id: seat_id}} = Games.current_seat(scope)
+      assert seat_id == game.id
+    end
+
+    test "F-03: a readiness timeout on create keeps the room, announces it and returns its id" do
+      override_game_server_timeouts(ready_timeout_ms: 0)
+      owner = insert(:player, username: "lia_create_to")
+      assert :ok = Games.subscribe_to_game_list()
+
+      assert {:error, {:timeout, game_id}} =
+               Games.create_room(Scope.for_player(owner), %{name: "Sala Nova", max_players: 4})
+
+      on_exit(fn -> stop_game_server(game_id) end)
+
+      assert_receive {:game_list_updated, %{id: ^game_id, action: :created}}
+      assert Repository.seated_game_id(owner.id) == game_id
+      # Let the child finish loading before the sandbox ends.
+      _ = :sys.get_state(GameServer.whereis(game_id))
+    end
   end
 
   defp stop_game_server(game_id) do

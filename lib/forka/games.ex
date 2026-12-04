@@ -239,10 +239,12 @@ defmodule Forka.Games do
 
   ## Returns
     - `{:ok, game}` if the game was created successfully
+    - `{:error, {:timeout, game_id}}` if the room was created and announced but its process
+      did not become ready in time: the room exists and loads on its next open
     - `{:error, reason}` if creation failed
   """
   @spec create_game(Ecto.UUID.t(), map()) ::
-          {:ok, Game.t()} | {:error, term()}
+          {:ok, Game.t()} | {:error, {:timeout, Ecto.UUID.t()} | term()}
   def create_game(owner_id, params \\ %{}) do
     {norm_lang, valid_uuids} =
       RoomSettings.extract_lookup_inputs(
@@ -258,14 +260,18 @@ defmodule Forka.Games do
       end
 
     with {:ok, game} <-
-           Repository.insert_game(owner_id, params, allowed_category_ids: allowed_ids),
-         {:ok, _pid} <- start_supervised_game(game.id) do
+           Repository.insert_game(owner_id, params, allowed_category_ids: allowed_ids) do
+      # The room exists once the insert commits: announce it before waiting for the process.
       game
       |> Repo.preload([:owner, {:game_players, :player}, :game_words])
       |> Game.to_game_state()
       |> GameListNotifier.broadcast_created()
 
-      {:ok, game}
+      case start_supervised_game(game.id) do
+        {:ok, _pid} -> {:ok, game}
+        {:error, :timeout} -> {:error, {:timeout, game.id}}
+        {:error, _reason} = error -> error
+      end
     end
   end
 
@@ -335,13 +341,14 @@ defmodule Forka.Games do
   lobby or with a Match in progress. Finished and archived rooms are not a seat.
   """
   @spec current_seat(Scope.t() | nil) ::
-          {:ok, RoomLobby.t()} | {:error, :not_seated | :unauthorized}
+          {:ok, RoomLobby.t()} | {:error, :not_seated | :unauthorized | :timeout}
   def current_seat(%Scope{player: %AuthPlayer{id: player_id}} = scope) do
     with seat_id when is_binary(seat_id) <- Repository.seated_game_id(player_id),
          {:ok, %RoomLobby{participant?: true, status: status} = seat}
          when status in [:lobby, :playing] <- get_room_lobby(scope, seat_id) do
       {:ok, seat}
     else
+      {:error, :timeout} -> {:error, :timeout}
       _other -> {:error, :not_seated}
     end
   end

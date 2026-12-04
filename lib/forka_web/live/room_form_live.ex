@@ -194,8 +194,9 @@ defmodule ForkaWeb.RoomFormLive do
       {:error, %Ecto.Changeset{} = cs} ->
         handle_save_error(socket, params, cs)
 
-      {:error, :timeout} ->
-        {:noreply, put_flash(socket, :error, timeout_message())}
+      # The room and the owner's seat exist: the room page takes over from its normal load.
+      {:error, {:timeout, game_id}} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}")}
 
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, timeout_message())}

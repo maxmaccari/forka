@@ -3,7 +3,10 @@ defmodule ForkaWeb.SeatLiveTest do
 
   import Phoenix.LiveViewTest
 
+  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
+
   alias Forka.Games
+  alias Forka.Games.GameServer
   alias Forka.Games.Repository
   alias Forka.Scope
 
@@ -126,6 +129,84 @@ defmodule ForkaWeb.SeatLiveTest do
       render_hook(lv, "confirm_leave_seat", %{"consequence" => "member"})
       assert has_element?(lv, "#seat-card")
       assert {:ok, %{id: ^room_id}} = Games.current_seat(Scope.for_player(bruno))
+    end
+  end
+
+  describe "a seat whose room does not answer" do
+    setup do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      :ok
+    end
+
+    defp suspend_room(room_id) do
+      pid = GameServer.whereis(room_id)
+      :ok = :sys.suspend(pid)
+
+      on_exit(fn ->
+        :ok = :sys.resume(pid)
+        # Let the room drain the timed-out calls while the sandbox is still open.
+        _ = :sys.get_state(pid)
+      end)
+    end
+
+    test "F-02: a leave that times out, then a timed-out re-read, keeps the seat card",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room.id)
+
+      {:ok, lv, _html} = conn |> log_in_player(bruno) |> live(~p"/")
+      suspend_room(room.id)
+
+      lv |> element("#seat-card-leave") |> render_click()
+      lv |> element("#seat-leave-confirm-confirm") |> render_click()
+
+      assert has_element?(lv, "#flash-error", "A sala demorou demais")
+      assert has_element?(lv, "#seat-card-room", "Sala")
+    end
+
+    test "F-02: opening the room list while the seat's room is silent flashes and keeps the page",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
+      suspend_room(room.id)
+
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/")
+
+      assert has_element?(lv, "#flash-error", "A sala demorou demais")
+    end
+
+    test "F-02: an invite page keeps the seat when the leave and the re-read both time out",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      caio = insert(:player, username: "caio")
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), a.id)
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/#{b.id}/join")
+      lv |> element("#seat-notice-switch") |> render_click()
+      suspend_room(a.id)
+      lv |> element("#seat-switch-confirm-confirm") |> render_click()
+
+      assert has_element?(lv, "#flash-error", "A sala demorou demais")
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#invite-join-button")
+    end
+
+    test "F-02: an invite page opened while the seat's room is silent flashes",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      caio = insert(:player, username: "caio")
+      {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+      suspend_room(a.id)
+
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/#{b.id}/join")
+
+      assert has_element?(lv, "#flash-error", "A sala demorou demais")
     end
   end
 
