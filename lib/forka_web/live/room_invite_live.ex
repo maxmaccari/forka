@@ -9,7 +9,11 @@ defmodule ForkaWeb.RoomInviteLive do
 
   @impl true
   def mount(%{"id" => game_id}, _session, socket) do
-    socket = socket |> assign(:seat, nil) |> assign(:confirm_switch?, false)
+    socket =
+      socket
+      |> assign(:seat, nil)
+      |> assign(:confirm_switch?, false)
+      |> assign(:seat_state, :loaded)
 
     case socket.assigns.current_scope do
       nil ->
@@ -26,14 +30,19 @@ defmodule ForkaWeb.RoomInviteLive do
         if Games.room_participant?(scope, invite.id) do
           {:ok, push_navigate(socket, to: ~p"/rooms/#{invite.id}")}
         else
-          {:ok,
-           socket |> assign_invite_state(invite) |> assign_seat(scope) |> subscribe_to_seat()}
+          {:ok, socket |> assign_invite_state(invite) |> mount_seat(scope)}
         end
 
       {:error, :game_archived} ->
         {:ok,
          socket
          |> put_flash(:error, "Esta sala foi arquivada.")
+         |> push_navigate(to: ~p"/")}
+
+      {:error, :timeout} ->
+        {:ok,
+         socket
+         |> put_flash(:error, timeout_message())
          |> push_navigate(to: ~p"/")}
 
       {:error, reason} ->
@@ -52,10 +61,18 @@ defmodule ForkaWeb.RoomInviteLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
+      {:error, :timeout} ->
+        {:ok,
+         socket
+         |> put_flash(:error, timeout_message())
+         |> push_navigate(to: ~p"/")}
+
       {:error, reason} ->
         {:ok, assign_error_state(socket, nil, reason)}
     end
   end
+
+  defp timeout_message, do: gettext("The room took too long to respond. Try again.")
 
   defp assign_invite_state(socket, %RoomInvite{availability_state: :open} = invite) do
     socket
@@ -75,29 +92,67 @@ defmodule ForkaWeb.RoomInviteLive do
     |> assign(:error_state, reason)
   end
 
-  defp assign_seat(socket, scope) do
-    case Games.current_seat(scope) do
-      {:ok, seat} -> assign(socket, :seat, seat)
-      {:error, _reason} -> assign(socket, :seat, nil)
-    end
-  end
-
-  defp subscribe_to_seat(%{assigns: %{seat: %RoomLobby{id: id}, current_scope: scope}} = socket) do
+  # The static render reads the seat once. The connected mount returns before the read, so a
+  # slow room can never outlast the socket join: the seat loads from `handle_async/3`, and
+  # until it is known the page offers neither Join nor a seat notice.
+  defp mount_seat(socket, scope) do
     if connected?(socket) do
-      _ = Games.subscribe_to_room_lobby(scope, id)
-      assign_seat(socket, scope)
+      start_seat_load(socket, scope)
     else
-      socket
+      socket |> assign(:seat_state, :loading) |> assign_seat(scope)
     end
   end
 
-  defp subscribe_to_seat(socket), do: socket
+  defp start_seat_load(socket, scope) do
+    socket
+    |> assign(:seat_state, :loading)
+    |> start_async(:load_seat, fn -> Games.current_seat(scope) end)
+  end
+
+  defp assign_seat(socket, scope), do: apply_seat_result(socket, Games.current_seat(scope))
+
+  # A silent room is not an empty seat: a seat already on screen stays, and a seat never
+  # loaded becomes its own failed state, with a retry instead of Join.
+  defp apply_seat_result(socket, {:ok, seat}),
+    do: socket |> assign(:seat, seat) |> assign(:seat_state, :loaded)
+
+  defp apply_seat_result(socket, {:error, :timeout}) do
+    socket
+    |> put_flash(:error, timeout_message())
+    |> assign(:seat_state, failed_state(socket.assigns.seat_state))
+  end
+
+  defp apply_seat_result(socket, {:error, _reason}),
+    do: socket |> assign(:seat, nil) |> assign(:seat_state, :loaded)
+
+  defp failed_state(:loaded), do: :loaded
+  defp failed_state(_unknown), do: :failed
+
+  @impl true
+  def handle_async(:load_seat, {:ok, result}, socket) do
+    socket = apply_seat_result(socket, result)
+
+    case socket.assigns.seat do
+      %RoomLobby{} = seat -> :ok = Games.subscribe_to_seat(socket.assigns.current_scope, seat)
+      nil -> :ok
+    end
+
+    {:noreply, socket}
+  end
+
+  def handle_async(:load_seat, {:exit, _reason}, socket),
+    do: {:noreply, apply_seat_result(socket, {:error, :timeout})}
 
   defp availability_to_error(:full), do: :maximum_players
   defp availability_to_error(:playing), do: :game_already_started
   defp availability_to_error(:ended), do: :game_ended
 
   @impl true
+  def handle_event("retry_seat", _params, %{assigns: %{seat_state: :failed}} = socket),
+    do: {:noreply, start_seat_load(socket, socket.assigns.current_scope)}
+
+  def handle_event("retry_seat", _params, socket), do: {:noreply, socket}
+
   def handle_event(
         "join_room",
         _params,
@@ -125,6 +180,9 @@ defmodule ForkaWeb.RoomInviteLive do
 
       {:error, {:already_seated, _seat_id}} ->
         {:noreply, assign_seat(socket, scope)}
+
+      {:error, :timeout} ->
+        {:noreply, put_flash(socket, :error, timeout_message())}
 
       {:error, reason} ->
         {:noreply, show_join_error(socket, game_id, reason)}
@@ -167,35 +225,63 @@ defmodule ForkaWeb.RoomInviteLive do
           }
         } = socket
       ) do
-    case Games.leave_and_join_room(scope, from_id, to_id, SeatComponents.leave_opts(params)) do
-      {:ok, _status} ->
-        {:noreply, push_navigate(socket, to: ~p"/rooms/#{to_id}")}
-
-      {:error, {:confirmation_required, %RoomLobby{} = seat}} ->
-        {:noreply, assign(socket, :seat, seat)}
-
-      # The leave failed: the error belongs to the room being left, not to this invite. Re-read the
-      # seat: a room that ended leaves no seat, so the join button comes back.
-      {:error, {:leave_failed, _reason}} ->
-        {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
-
-      {:error, {:already_seated, _seat_id}} ->
-        {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
-
-      # The target cannot be joined: the error belongs to this invite's room.
-      {:error, reason} ->
-        {:noreply,
-         socket
-         |> assign(:confirm_switch?, false)
-         |> assign_seat(scope)
-         |> show_join_error(to_id, reason)}
-    end
+    scope
+    |> Games.leave_and_join_room(from_id, to_id, SeatComponents.leave_opts(params))
+    |> handle_switch_seat_result(socket, scope, to_id)
   end
 
   # A confirm outside an open dialog on a lobby seat, or for a room that cannot be joined
   # (forged, or after Cancel), changes nothing.
   def handle_event("confirm_switch_seat", _params, socket),
     do: {:noreply, assign(socket, :confirm_switch?, false)}
+
+  defp handle_switch_seat_result({:ok, _status}, socket, _scope, to_id) do
+    {:noreply, push_navigate(socket, to: ~p"/rooms/#{to_id}")}
+  end
+
+  defp handle_switch_seat_result(
+         {:error, {:confirmation_required, %RoomLobby{} = seat}},
+         socket,
+         _scope,
+         _to_id
+       ) do
+    {:noreply, assign(socket, :seat, seat)}
+  end
+
+  # The leave failed: the error belongs to the room being left, not to this invite. Re-read the
+  # seat: a room that ended leaves no seat, so the join button comes back. A timeout leaves the
+  # seat as it is: the room that did not answer the leave would not answer a re-read either.
+  defp handle_switch_seat_result({:error, {:leave_failed, :timeout}}, socket, _scope, _to_id) do
+    {:noreply,
+     socket
+     |> assign(:confirm_switch?, false)
+     |> put_flash(:error, timeout_message())}
+  end
+
+  defp handle_switch_seat_result({:error, {:leave_failed, _reason}}, socket, scope, _to_id) do
+    {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
+  end
+
+  defp handle_switch_seat_result({:error, {:already_seated, _seat_id}}, socket, scope, _to_id) do
+    {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
+  end
+
+  defp handle_switch_seat_result({:error, :timeout}, socket, scope, _to_id) do
+    {:noreply,
+     socket
+     |> assign(:confirm_switch?, false)
+     |> assign_seat(scope)
+     |> put_flash(:error, timeout_message())}
+  end
+
+  # The target cannot be joined: the error belongs to this invite's room.
+  defp handle_switch_seat_result({:error, reason}, socket, scope, to_id) do
+    {:noreply,
+     socket
+     |> assign(:confirm_switch?, false)
+     |> assign_seat(scope)
+     |> show_join_error(to_id, reason)}
+  end
 
   @impl true
   def handle_info(
@@ -301,6 +387,15 @@ defmodule ForkaWeb.RoomInviteLive do
               </div>
             <% @seat -> %>
               <.seat_notice seat={@seat} />
+            <% @seat_state != :loaded -> %>
+              <div class="flex flex-col gap-4">
+                <.seat_read_state state={@seat_state} />
+                <div class="flex flex-wrap items-center gap-3">
+                  <.button id="invite-directory-link" navigate={~p"/"} variant="secondary">
+                    {gettext("Back to rooms")}
+                  </.button>
+                </div>
+              </div>
             <% @current_scope -> %>
               <div class="flex flex-wrap items-center gap-3">
                 <.button id="invite-join-button" phx-click="join_room">

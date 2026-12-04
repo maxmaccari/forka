@@ -1686,16 +1686,12 @@ defmodule Forka.GamesTest do
       owner = insert(:player, username: "sofia")
       cold_game = insert(:game, name: "Sala Fria", status: :lobby, max_players: 4, owner: owner)
 
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      assert :global.whereis_name({Forka.Games.GameServer, cold_game.id}) == :undefined
+      assert GameServer.whereis(cold_game.id) == nil
 
       assert {:ok, %Forka.Games.RoomInvite{name: "Sala Fria", owner_username: "sofia"}} =
                Games.get_room_invite(cold_game.id)
 
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      assert :global.whereis_name({Forka.Games.GameServer, cold_game.id}) == :undefined
+      assert GameServer.whereis(cold_game.id) == nil
     end
   end
 
@@ -1972,6 +1968,41 @@ defmodule Forka.GamesTest do
       players_by_id = Map.new(after_give_up.players, fn {_pos, gp} -> {gp.player.id, gp} end)
       assert players_by_id[member.id].status == :dead
       assert players_by_id[owner.id].status == :alive
+    end
+
+    test "MAX-32: refuses repeat give_up during playing and after final all-out without state change or match broadcast",
+         %{
+           game: game,
+           owner: owner,
+           member: member,
+           owner_scope: owner_scope,
+           member_scope: member_scope
+         } do
+      assert :ok = Games.start_game(owner_scope, game.id)
+      assert :ok = Games.subscribe_to_match(owner_scope, game.id)
+      flush_messages()
+
+      assert :ok = Games.give_up_game(member_scope, game.id)
+      assert_receive {:match_updated, payload}
+      assert payload.status == :playing
+      assert Enum.find(payload.players, &(&1.id == member.id)).status == :dead
+      assert Enum.find(payload.players, &(&1.id == owner.id)).status == :alive
+
+      # Repeat give_up by already-out member during :playing is refused with zero broadcasts
+      assert {:error, :player_already_out} = Games.give_up_game(member_scope, game.id)
+      refute_receive {:match_updated, _}
+
+      # Final player (owner) gives up -> :game_over; repeat returns :player_already_out
+      # with no state change or broadcast
+      assert :ok = Games.give_up_game(owner_scope, game.id)
+      assert_receive {:match_updated, end_payload}
+      assert end_payload.status == :game_over
+      summary_before = Games.get_game_summary(game.id, load_all_events: true)
+
+      assert {:error, :player_already_out} = Games.give_up_game(owner_scope, game.id)
+      assert {:error, :player_already_out} = Games.give_up_game(member_scope, game.id)
+      refute_receive {:match_updated, _}
+      assert Games.get_game_summary(game.id, load_all_events: true) == summary_before
     end
   end
 
@@ -2250,18 +2281,15 @@ defmodule Forka.GamesTest do
               receive do: (:go -> Games.get_room_invite(game.id))
             end)
 
-          second_pid = second_task.pid
-          :erlang.trace(second_pid, true, [:send])
-          send(second_pid, :go)
+          send(second_task.pid, :go)
 
-          # Second preview contends on the per-room lifecycle lock while first holds it
-          assert_receive {:trace, ^second_pid, :send, {:"$gen_call", _, {:set_lock, _}}, _},
-                         2_000
+          # Second preview blocks on PostgreSQL's FOR UPDATE row lock while first holds it
+          wait_for_pg_blockers(holder_pg_pid, 2, 2_000)
 
           send(holder_pid, :release_lock)
           [first_task, second_task]
         after
-          :erlang.trace(:all, false, [:receive, :send])
+          :erlang.trace(:all, false, [:receive])
         end
 
       assert :ok = Task.await(lock_holder, 5_000)
@@ -2311,47 +2339,32 @@ defmodule Forka.GamesTest do
       Repo.delete!(owner_a)
 
       task_supervisor = start_supervised!(Task.Supervisor)
-      games_sup = Process.whereis(Forka.GamesSupervisor)
       {lock_holder, holder_pid, holder_pg_pid} = hold_game_row_lock(task_supervisor, game_a.id)
       on_exit(fn -> send(holder_pid, :release_lock) end)
 
-      {preview_task, join_task} =
-        try do
-          preview_task =
-            Task.Supervisor.async_nolink(task_supervisor, fn ->
-              Games.get_room_invite(game_a.id)
-            end)
+      preview_task =
+        Task.Supervisor.async_nolink(task_supervisor, fn ->
+          Games.get_room_invite(game_a.id)
+        end)
 
-          # Preview acquired the lifecycle lock and is blocked on room A's FOR UPDATE row lock
-          wait_for_pg_blocker(holder_pg_pid, 2_000)
-          assert GameServer.whereis(game_a.id) == nil
+      # Preview is blocked on room A's FOR UPDATE row lock
+      wait_for_pg_blocker(holder_pg_pid, 2_000)
+      assert GameServer.whereis(game_a.id) == nil
 
-          :erlang.trace(games_sup, true, [:send, :set_on_spawn])
+      join_task =
+        Task.Supervisor.async_nolink(task_supervisor, fn ->
+          Games.join_room(Scope.for_player(joiner_a), game_a.id)
+        end)
 
-          join_task =
-            Task.Supervisor.async_nolink(task_supervisor, fn ->
-              Games.join_room(Scope.for_player(joiner_a), game_a.id)
-            end)
+      # Join registers A's child promptly; the child waits on A's FOR UPDATE row lock
+      _child_a = wait_for_registered_game_server(game_a.id, 2_000)
+      wait_for_pg_blockers(holder_pg_pid, 2, 2_000)
 
-          # Join registers A's child promptly; the child (not supervisor) waits on A's lifecycle lock
-          child_a = wait_for_registered_game_server(game_a.id, 2_000)
+      # Unrelated room B opens and accepts joins while room A is blocked
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(joiner_b), game_b.id)
+      assert is_pid(GameServer.whereis(game_b.id))
 
-          receive do
-            {:trace, ^child_a, :send, {:"$gen_call", _, {:set_lock, _}}, _} ->
-              :ok
-          after
-            2_000 -> flunk("child_a did not contend on room A's lifecycle lock")
-          end
-
-          # Unrelated room B opens and accepts joins while room A is blocked
-          assert {:ok, :joined} = Games.join_room(Scope.for_player(joiner_b), game_b.id)
-          assert is_pid(GameServer.whereis(game_b.id))
-
-          send(holder_pid, :release_lock)
-          {preview_task, join_task}
-        after
-          :erlang.trace(:all, false, [:send, :set_on_spawn])
-        end
+      send(holder_pid, :release_lock)
 
       assert :ok = Task.await(lock_holder, 5_000)
 
@@ -2996,26 +3009,39 @@ defmodule Forka.GamesTest do
   end
 
   defp wait_for_pg_blocker(holder_pg_pid, timeout_ms) do
-    deadline = System.monotonic_time(:millisecond) + timeout_ms
-    do_wait_for_pg_blocker(holder_pg_pid, deadline)
+    wait_for_pg_blockers(holder_pg_pid, 1, timeout_ms)
   end
 
-  defp do_wait_for_pg_blocker(holder_pg_pid, deadline) do
+  defp wait_for_pg_blockers(holder_pg_pid, expected_count, timeout_ms) do
+    deadline = System.monotonic_time(:millisecond) + timeout_ms
+    do_wait_for_pg_blockers(holder_pg_pid, expected_count, deadline)
+  end
+
+  defp do_wait_for_pg_blockers(holder_pg_pid, expected_count, deadline) do
     %{rows: [[count]]} =
       Repo.query!(
-        "SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))",
+        """
+        WITH RECURSIVE blocked AS (
+          SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+          UNION
+          SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
+        )
+        SELECT count(*) FROM blocked
+        """,
         [holder_pg_pid]
       )
 
-    if count > 0 do
+    if count >= expected_count do
       :ok
     else
       if System.monotonic_time(:millisecond) >= deadline do
-        flunk("no PostgreSQL backend blocked on lock holder #{holder_pg_pid}")
+        flunk(
+          "expected #{expected_count} PostgreSQL backend(s) blocked on lock holder #{holder_pg_pid}, got #{count}"
+        )
       else
         receive do
         after
-          10 -> do_wait_for_pg_blocker(holder_pg_pid, deadline)
+          10 -> do_wait_for_pg_blockers(holder_pg_pid, expected_count, deadline)
         end
       end
     end
@@ -3214,11 +3240,312 @@ defmodule Forka.GamesTest do
     {Task.await(first_task, 5_000), Task.await(second_task, 5_000)}
   end
 
+  describe "MAX-31 match completion broadcasts" do
+    test "DW-01 & DW-04: closing a word broadcasts confirmed word_completion after Postgres JSONB persistence" do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Broadcast",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      owner_scope = Forka.Scope.for_player(owner)
+      guest_scope = Forka.Scope.for_player(guest)
+      {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(owner_scope, game.id)
+
+      # Leave "lição" one letter ("o") from complete on bruno's turn with 5 lives
+      :ok = Games.guess(guest_scope, game.id, "z")
+      :ok = Games.guess(owner_scope, game.id, "x")
+      for l <- ~w(l i c a), do: :ok = Games.guess(guest_scope, game.id, l)
+
+      :ok = Games.subscribe_to_match(owner_scope, game.id)
+      :ok = Games.guess(guest_scope, game.id, "o")
+
+      assert_receive {:match_updated, payload}
+      refute inspect(payload) =~ "vento"
+      refute inspect(payload) =~ "Dica secreta"
+
+      assert %{
+               word: "lição",
+               letter: "O",
+               letter_count: 5,
+               letter_points: 10,
+               bonus_points: 50,
+               total_points: 60,
+               closer_id: closer_id,
+               closer_username: "bruno",
+               closer_position: 1,
+               closer_score: 100,
+               rope_renewed?: true,
+               next_word_number: 2,
+               total_words: 4,
+               final_word?: false
+             } = payload.word_completion
+
+      assert closer_id == guest.id
+      assert {:ok, view} = Games.match_view_from_payload(owner_scope, payload)
+      assert view.word_completion == payload.word_completion
+      assert Enum.find(view.players, &(&1.id == guest.id)).lives == 6
+    end
+
+    test "DW-04: a letter sent for a word that already closed is refused, changes nothing and broadcasts nothing" do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Corrida",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      owner_scope = Forka.Scope.for_player(owner)
+      guest_scope = Forka.Scope.for_player(guest)
+      {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(owner_scope, game.id)
+
+      # bruno closes "lição" on word 1, naming the word each time (5 letters x 10 + 50 bonus = 100)
+      for l <- ~w(l i c a o), do: :ok = Games.guess(guest_scope, game.id, l, 1)
+
+      :ok = Games.subscribe_to_match(owner_scope, game.id)
+
+      # A "v" typed on word 1 that reaches the server after the word closed is refused
+      assert {:error, :word_changed} = Games.guess(guest_scope, game.id, "v", 1)
+      refute_receive {:match_updated, _payload}
+
+      assert {:ok, view} = Games.get_match_view(guest_scope, game.id)
+      assert view.word_number == 2
+      assert view.your_turn? == true
+      assert view.guesses == %{}
+      assert Enum.find(view.players, &(&1.id == guest.id)).score == 100
+
+      # The same letter named for word 2 counts
+      :ok = Games.guess(guest_scope, game.id, "v", 2)
+      assert_receive {:match_updated, payload}
+      assert {:ok, after_view} = Games.match_view_from_payload(owner_scope, payload)
+      assert Enum.find(after_view.players, &(&1.id == guest.id)).score == 110
+    end
+  end
+
+  describe "MAX-62 single-node Registry lookup and timeouts" do
+    test "DW-03: everyone opening a just-started match reaches the same GameServer in Forka.Games.Registry" do
+      owner = insert(:player, username: "lia_reg")
+      guest = insert(:player, username: "bruno_reg")
+      for text <- ~w(gato pato rato sapo), do: insert(:word, text: text)
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Sala Registro", max_players: 4})
+
+      on_exit(fn -> stop_game_server(game.id) end)
+
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      assert :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      # Stop the running process so both players open the started match cold together
+      pid = GameServer.whereis(game.id)
+      ref = Process.monitor(pid)
+      :ok = DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :shutdown}
+
+      for {_, partition_pid, :worker, _} <- Supervisor.which_children(Forka.Games.Registry) do
+        _ = :sys.get_state(partition_pid)
+      end
+
+      assert Registry.lookup(Forka.Games.Registry, game.id) == []
+
+      task_supervisor = start_supervised!(Task.Supervisor)
+
+      tasks =
+        for player <- [owner, guest] do
+          scope = Scope.for_player(player)
+
+          Task.Supervisor.async_nolink(task_supervisor, fn ->
+            {:ok, view} = Games.get_match_view(scope, game.id)
+            {view.id, GameServer.whereis(game.id)}
+          end)
+        end
+
+      [{id1, pid1}, {id2, pid2}] = Enum.map(tasks, &Task.await(&1, 5_000))
+      assert id1 == game.id
+      assert id2 == game.id
+      assert is_pid(pid1)
+      assert pid1 == pid2
+      assert Registry.lookup(Forka.Games.Registry, game.id) == [{pid1, :ready}]
+    end
+
+    test "DW-04: calls to an unresponsive match return {:error, :timeout} instead of exiting" do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      owner = insert(:player, username: "lia_to")
+      guest = insert(:player, username: "bruno_to")
+      for text <- ~w(gato pato rato sapo), do: insert(:word, text: text)
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Sala Lenta", max_players: 4})
+
+      on_exit(fn -> stop_game_server(game.id) end)
+
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      assert :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      game_pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(game_pid)
+
+      try do
+        assert {:error, :timeout} = Games.get_match_view(Scope.for_player(owner), game.id)
+        assert {:error, :timeout} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+        assert {:error, :timeout} = Games.subscribe_to_match(Scope.for_player(owner), game.id)
+
+        assert {:error, :timeout} =
+                 Games.subscribe_to_room_lobby(Scope.for_player(owner), game.id)
+
+        assert {:error, :timeout} =
+                 Games.get_room_settings_for_edit(Scope.for_player(owner), game.id)
+
+        assert {:error, :timeout} = Games.guess(Scope.for_player(owner), game.id, "a")
+        assert {:error, :timeout} = Games.give_up_game(Scope.for_player(owner), game.id)
+      after
+        :sys.resume(game_pid)
+      end
+    end
+
+    test "DW-04: remove_player_from_games/1 bounds its call timeout and reports :removal_outcome_unknown" do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      owner = insert(:player, username: "lia_rm_to")
+      guest = insert(:player, username: "bruno_rm_to")
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Sala Remocao Lenta", max_players: 4})
+
+      on_exit(fn -> stop_game_server(game.id) end)
+
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      game_pid = GameServer.whereis(game.id)
+      task_supervisor = start_supervised!(Task.Supervisor)
+      :ok = :sys.suspend(game_pid)
+
+      result =
+        try do
+          task =
+            Task.Supervisor.async_nolink(task_supervisor, fn ->
+              Games.remove_player_from_games(owner.id)
+            end)
+
+          Task.yield(task, 500) || Task.shutdown(task)
+        after
+          :sys.resume(game_pid)
+        end
+
+      assert {:ok, {:error, {:removal_outcome_unknown, :timeout}}} = result
+    end
+
+    test "F-02: current_seat/1 reports a timeout apart from a confirmed absence" do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      owner = insert(:player, username: "lia_seat_to")
+      scope = Scope.for_player(owner)
+
+      assert {:error, :not_seated} = Games.current_seat(scope)
+
+      {:ok, game} = Games.create_room(scope, %{name: "Sala Lenta", max_players: 4})
+      on_exit(fn -> stop_game_server(game.id) end)
+
+      game_pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(game_pid)
+
+      try do
+        assert {:error, :timeout} = Games.current_seat(scope)
+      after
+        :sys.resume(game_pid)
+      end
+
+      assert {:ok, %{id: seat_id}} = Games.current_seat(scope)
+      assert seat_id == game.id
+    end
+
+    test "F-03: a readiness timeout on create keeps the room, announces it and returns its id" do
+      override_game_server_timeouts(ready_timeout_ms: 0)
+      owner = insert(:player, username: "lia_create_to")
+      assert :ok = Games.subscribe_to_game_list()
+
+      assert {:error, {:timeout, game_id}} =
+               Games.create_room(Scope.for_player(owner), %{name: "Sala Nova", max_players: 4})
+
+      on_exit(fn -> stop_game_server(game_id) end)
+
+      assert_receive {:game_list_updated, %{id: ^game_id, action: :created}}
+      assert Repository.seated_game_id(owner.id) == game_id
+      # Let the child finish loading before the sandbox ends.
+      _ = :sys.get_state(GameServer.whereis(game_id))
+    end
+  end
+
   defp stop_game_server(game_id) do
     if pid = GameServer.whereis(game_id) do
       DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
     end
 
     :ok
+  end
+
+  describe "subscribe_to_match_view/2 and subscribe_to_seat/2" do
+    setup do
+      owner = insert(:player, username: "lia")
+      outsider = insert(:player, username: "caio")
+      {:ok, room} = Games.create_room(Scope.for_player(owner), %{name: "Sala", max_players: 4})
+      {:ok, seat} = Games.current_seat(Scope.for_player(owner))
+      {:ok, room: room, seat: seat, owner: owner, outsider: outsider}
+    end
+
+    test "a participant subscribes to the seat", %{seat: seat, owner: owner} do
+      assert :ok = Games.subscribe_to_seat(Scope.for_player(owner), seat)
+    end
+
+    test "a scope that is not in the seat is refused", %{seat: seat, outsider: outsider} do
+      assert {:error, :not_a_participant} =
+               Games.subscribe_to_seat(Scope.for_player(outsider), seat)
+
+      assert {:error, :unauthorized} = Games.subscribe_to_seat(nil, seat)
+    end
+
+    test "a participant subscribes to a match view; others are refused", %{
+      owner: owner,
+      outsider: outsider,
+      room: room
+    } do
+      view = %Forka.Games.MatchView{
+        id: room.id,
+        players: [%{id: owner.id, username: "lia", score: 0, lives: 6, status: :alive}]
+      }
+
+      assert :ok = Games.subscribe_to_match_view(Scope.for_player(owner), view)
+
+      assert {:error, :not_a_participant} =
+               Games.subscribe_to_match_view(Scope.for_player(outsider), view)
+
+      assert {:error, :unauthorized} = Games.subscribe_to_match_view(nil, view)
+    end
   end
 end

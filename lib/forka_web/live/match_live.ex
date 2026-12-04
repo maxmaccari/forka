@@ -9,28 +9,61 @@ defmodule ForkaWeb.MatchLive do
   def mount(%{"id" => game_id}, _session, socket) do
     scope = socket.assigns.current_scope
     show_draw? = Phoenix.Flash.get(socket.assigns.flash, :show_draw) == "1"
-    socket = if connected?(socket), do: clear_flash(socket, :show_draw), else: socket
 
-    case Games.get_match_view(scope, game_id) do
-      {:ok, %MatchView{} = match} ->
-        mount_active_match(socket, scope, game_id, match, show_draw?)
-
-      {:error, reason} ->
-        {:ok, redirect_match_error(socket, game_id, reason)}
+    if connected?(socket) do
+      mount_connected(socket, scope, game_id, show_draw?)
+    else
+      mount_static(socket, scope, game_id, show_draw?)
     end
   end
 
-  defp mount_active_match(socket, scope, game_id, initial_match, show_draw?) do
-    if connected?(socket) do
-      with :ok <- Games.subscribe_to_match(scope, game_id),
-           {:ok, fresh_match} <- Games.get_match_view(scope, game_id) do
-        assign_match(socket, fresh_match, show_draw?)
-      else
-        {:error, reason} -> {:ok, redirect_match_error(socket, game_id, reason)}
-      end
-    else
-      assign_match(socket, initial_match, show_draw?)
+  # The static render has no join budget to keep, so it reads the match as before.
+  defp mount_static(socket, scope, game_id, show_draw?) do
+    case Games.get_match_view(scope, game_id) do
+      {:ok, %MatchView{} = match} -> socket |> configure_moves() |> init_match(match, show_draw?)
+      {:error, reason} -> {:ok, redirect_match_error(socket, game_id, reason)}
     end
+  end
+
+  # The connected mount returns before any call to the room process, so a slow room can
+  # never outlast the socket join. The match loads from `handle_async/3`.
+  defp mount_connected(socket, scope, game_id, show_draw?) do
+    socket =
+      socket
+      |> clear_flash(:show_draw)
+      |> assign(:game_id, game_id)
+      |> assign(:draw_requested?, show_draw?)
+      |> configure_moves()
+      |> stream(:moves, [], reset: true)
+      |> assign(:last_move_tick, nil)
+      |> assign(:page_title, gettext("Match"))
+      |> assign(:match, nil)
+      |> assign(:show_draw?, false)
+      |> assign_defaults()
+      |> start_match_load(scope, game_id)
+
+    {:ok, socket}
+  end
+
+  defp start_match_load(socket, scope, game_id) do
+    socket
+    |> assign(:match_state, :loading)
+    |> start_async(:load_match, fn -> Games.get_match_view(scope, game_id) end)
+  end
+
+  defp configure_moves(socket),
+    do: stream_configure(socket, :moves, dom_id: &"match-move-#{&1.tick}")
+
+  defp init_match(socket, %MatchView{} = match, show_draw?) do
+    effective_show_draw? = show_draw? and match.status == :playing
+    initial_moves = if effective_show_draw?, do: [], else: match.moves
+
+    socket =
+      socket
+      |> stream(:moves, initial_moves, reset: true)
+      |> assign(:last_move_tick, newest_move_tick(initial_moves))
+
+    assign_match(socket, match, effective_show_draw?)
   end
 
   defp assign_match(socket, %MatchView{} = match, show_draw?) do
@@ -38,8 +71,22 @@ defmodule ForkaWeb.MatchLive do
      socket
      |> assign(:page_title, "#{match.name} · Partida")
      |> assign(:match, match)
-     |> assign_new(:shortcuts?, fn -> true end)
+     |> assign_defaults()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
+  end
+
+  defp assign_defaults(socket) do
+    socket
+    |> assign_new(:shortcuts?, fn -> true end)
+    |> assign_new(:word_completion, fn -> nil end)
+    |> assign_new(:dismissed_completion_tick, fn -> nil end)
+    |> assign_new(:elimination, fn -> nil end)
+    |> assign_new(:dismissed_elimination_tick, fn -> nil end)
+    |> assign_new(:elimination_announcement, fn -> nil end)
+    |> assign_new(:all_out?, fn -> false end)
+    |> assign_new(:match_menu, fn -> nil end)
+    |> assign_new(:match_notice, fn -> nil end)
+    |> assign_new(:match_state, fn -> :ready end)
   end
 
   defp redirect_match_error(socket, game_id, :not_a_participant),
@@ -54,6 +101,12 @@ defmodule ForkaWeb.MatchLive do
     |> push_navigate(to: ~p"/")
   end
 
+  defp redirect_match_error(socket, _game_id, :timeout) do
+    socket
+    |> put_flash(:error, gettext("The room took too long to respond. Try again."))
+    |> push_navigate(to: ~p"/")
+  end
+
   defp redirect_match_error(socket, _game_id, _reason) do
     socket
     |> put_flash(:error, "Sala não encontrada.")
@@ -61,31 +114,167 @@ defmodule ForkaWeb.MatchLive do
   end
 
   @impl true
+  def handle_async(:load_match, {:ok, {:ok, %MatchView{} = match}}, socket) do
+    # The read is the authorization: subscribe only now. An update that lands between the
+    # read and the subscription is replaced by the next one, which carries the whole match.
+    :ok = Games.subscribe_to_match_view(socket.assigns.current_scope, match)
+    {:ok, socket} = init_match(socket, match, socket.assigns.draw_requested?)
+    {:noreply, assign(socket, :match_state, :ready)}
+  end
+
+  def handle_async(:load_match, {:ok, {:error, :timeout}}, socket),
+    do: {:noreply, fail_load(socket)}
+
+  def handle_async(:load_match, {:ok, {:error, reason}}, socket),
+    do: {:noreply, redirect_match_error(socket, socket.assigns.game_id, reason)}
+
+  def handle_async(:load_match, {:exit, _reason}, socket), do: {:noreply, fail_load(socket)}
+
+  defp fail_load(socket) do
+    socket
+    |> assign(:match_state, :failed)
+    |> put_flash(:error, gettext("The room took too long to respond. Try again."))
+  end
+
+  @impl true
+  def handle_event("retry_match", _params, %{assigns: %{match_state: :failed}} = socket) do
+    scope = socket.assigns.current_scope
+    {:noreply, start_match_load(socket, scope, socket.assigns.game_id)}
+  end
+
+  def handle_event(_event, _params, %{assigns: %{match: nil}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("toggle_shortcuts", _params, socket) do
     {:noreply, update(socket, :shortcuts?, &(not &1))}
   end
 
   def handle_event("dismiss_draw", _params, socket) do
-    {:noreply, assign(socket, :show_draw?, false)}
+    moves = socket.assigns.match.moves
+
+    {:noreply,
+     socket
+     |> assign(:show_draw?, false)
+     |> stream(:moves, moves, reset: true)
+     |> assign(:last_move_tick, newest_move_tick(moves))}
   end
 
-  def handle_event("guess_letter", %{"letter" => letter}, socket) when is_binary(letter) do
-    if socket.assigns.show_draw? do
+  def handle_event("dismiss_word_completion", _params, socket) do
+    tick =
+      case socket.assigns.word_completion do
+        %{tick: t} -> t
+        _ -> socket.assigns.dismissed_completion_tick
+      end
+
+    {:noreply,
+     socket
+     |> assign(:word_completion, nil)
+     |> assign(:dismissed_completion_tick, tick)}
+  end
+
+  def handle_event("dismiss_elimination", _params, socket) do
+    tick =
+      case socket.assigns.elimination do
+        %{tick: t} -> t
+        _ -> socket.assigns.dismissed_elimination_tick
+      end
+
+    {:noreply,
+     socket
+     |> assign(:elimination, nil)
+     |> assign(:dismissed_elimination_tick, tick)}
+  end
+
+  def handle_event("dismiss_all_out", _params, socket) do
+    {:noreply, assign(socket, :all_out?, false)}
+  end
+
+  def handle_event("open_match_menu", _params, socket) do
+    if blocking_overlay_open?(socket.assigns) do
       {:noreply, socket}
     else
+      {:noreply, assign(socket, :match_menu, :list)}
+    end
+  end
+
+  def handle_event("close_match_menu", _params, socket) do
+    {:noreply, assign(socket, :match_menu, nil)}
+  end
+
+  def handle_event("ask_give_up", _params, %{assigns: %{match_menu: :list}} = socket) do
+    if can_give_up?(socket.assigns.match) and not blocking_overlay_open?(socket.assigns) do
+      {:noreply, assign(socket, :match_menu, :confirm)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("ask_give_up", _params, socket), do: {:noreply, socket}
+
+  def handle_event("confirm_give_up", _params, %{assigns: %{match_menu: :confirm}} = socket) do
+    game_id = socket.assigns.match.id
+    result = Games.give_up_game(socket.assigns.current_scope, game_id)
+    handle_give_up_result(socket, game_id, result)
+  end
+
+  def handle_event("confirm_give_up", _params, socket), do: {:noreply, socket}
+
+  def handle_event("guess_letter", %{"letter" => letter, "word" => word}, socket)
+      when is_binary(letter) and is_binary(word) do
+    with false <- guesses_paused?(socket.assigns),
+         {word_number, ""} when word_number > 0 <- Integer.parse(word) do
       game_id = socket.assigns.match.id
-      result = Games.guess(socket.assigns.current_scope, game_id, letter)
+      result = Games.guess(socket.assigns.current_scope, game_id, letter, word_number)
       handle_guess_result(socket, game_id, result)
+    else
+      _paused_or_bad_word -> {:noreply, socket}
     end
   end
 
   def handle_event("guess_letter", _params, socket), do: {:noreply, socket}
 
+  defp can_give_up?(%MatchView{status: :playing, viewer_status: :alive}), do: true
+  defp can_give_up?(_match), do: false
+
+  defp blocking_overlay_open?(%{
+         show_draw?: show_draw?,
+         word_completion: completion,
+         elimination: elimination,
+         all_out?: all_out?
+       }),
+       do: show_draw? or not is_nil(completion) or not is_nil(elimination) or all_out?
+
+  defp guesses_paused?(%{match_menu: match_menu} = assigns),
+    do: blocking_overlay_open?(assigns) or not is_nil(match_menu)
+
+  defp handle_give_up_result(socket, _game_id, :ok), do: {:noreply, socket}
+
+  defp handle_give_up_result(socket, _game_id, {:error, :timeout}) do
+    {:noreply,
+     socket
+     |> assign(:match_menu, nil)
+     |> put_flash(:error, gettext("The room took too long to respond. Try again."))}
+  end
+
+  defp handle_give_up_result(socket, _game_id, {:error, reason})
+       when reason in [:player_already_out, :game_not_playing] do
+    {:noreply, assign(socket, :match_menu, nil)}
+  end
+
+  defp handle_give_up_result(socket, game_id, {:error, reason}),
+    do: {:noreply, redirect_match_error(socket, game_id, reason)}
+
   defp handle_guess_result(socket, _game_id, :ok), do: {:noreply, socket}
+
+  defp handle_guess_result(socket, _game_id, {:error, :timeout}) do
+    {:noreply,
+     put_flash(socket, :error, gettext("The room took too long to respond. Try again."))}
+  end
 
   defp handle_guess_result(socket, _game_id, {:error, reason})
        when reason in [
               :not_player_turn,
+              :word_changed,
               :letter_already_guessed,
               :invalid_letter,
               :game_not_playing
@@ -109,8 +298,7 @@ defmodule ForkaWeb.MatchLive do
       _other ->
         case Games.match_view_from_payload(scope, payload) do
           {:ok, %MatchView{} = match} ->
-            {:ok, updated} = assign_match(socket, match, socket.assigns.show_draw?)
-            {:noreply, updated}
+            {:noreply, apply_live_match_update(socket, match)}
 
           {:error, :not_a_participant} ->
             {:noreply, push_navigate(socket, to: ~p"/")}
@@ -121,20 +309,219 @@ defmodule ForkaWeb.MatchLive do
     end
   end
 
+  defp apply_live_match_update(socket, %MatchView{} = match) do
+    prev_assigns = socket.assigns
+    viewer_id = prev_assigns.current_scope.player.id
+
+    {completion, show_draw?} =
+      next_completion_state(
+        match.word_completion,
+        prev_assigns.dismissed_completion_tick,
+        prev_assigns.show_draw?
+      )
+
+    {elimination, dismissed_elim_tick, show_draw?} =
+      next_elimination_state(match, viewer_id, completion, prev_assigns, show_draw?)
+
+    announcement =
+      next_elimination_announcement(match, viewer_id, prev_assigns.elimination_announcement)
+
+    all_out? = next_all_out?(match, prev_assigns)
+    match_menu = next_match_menu(match, completion, all_out?, prev_assigns.match_menu)
+    match_notice = next_match_notice(match, viewer_id)
+
+    {:ok, updated} = assign_match(socket, match, show_draw?)
+
+    updated
+    |> sync_move_log(prev_assigns, match, show_draw?)
+    |> assign(:word_completion, completion)
+    |> assign(:elimination, elimination)
+    |> assign(:dismissed_elimination_tick, dismissed_elim_tick)
+    |> assign(:elimination_announcement, announcement)
+    |> assign(:all_out?, all_out?)
+    |> assign(:match_menu, match_menu)
+    |> assign(:match_notice, match_notice)
+  end
+
+  defp sync_move_log(socket, _prev_assigns, _match, true), do: socket
+
+  defp sync_move_log(
+         socket,
+         %{match: prev_match, show_draw?: prev_draw?, last_move_tick: prev_tick},
+         match,
+         false
+       ) do
+    if prev_draw? or player_roster_changed?(prev_match, match) do
+      socket
+      |> stream(:moves, match.moves, reset: true)
+      |> assign(:last_move_tick, newest_move_tick(match.moves))
+    else
+      new_moves =
+        match.moves
+        |> Enum.filter(&(&1.tick > (prev_tick || 0)))
+        |> Enum.sort_by(& &1.tick, :asc)
+
+      socket
+      |> insert_moves_at_top(new_moves)
+      |> assign(:last_move_tick, newest_move_tick(match.moves) || prev_tick)
+    end
+  end
+
+  defp insert_moves_at_top(socket, []), do: socket
+
+  defp insert_moves_at_top(socket, moves) do
+    Enum.reduce(moves, socket, fn move, acc ->
+      stream_insert(acc, :moves, move, at: 0)
+    end)
+  end
+
+  defp player_roster_changed?(%MatchView{players: prev}, %MatchView{players: curr}) do
+    Enum.map(prev, & &1.id) != Enum.map(curr, & &1.id)
+  end
+
+  defp newest_move_tick([%{tick: tick} | _]), do: tick
+  defp newest_move_tick([]), do: nil
+
+  defp next_match_menu(_match, completion, _all_out?, _current) when not is_nil(completion),
+    do: nil
+
+  defp next_match_menu(_match, _completion, true, _current), do: nil
+
+  defp next_match_menu(%MatchView{status: status}, _completion, _all_out?, :confirm)
+       when status != :playing,
+       do: nil
+
+  defp next_match_menu(%MatchView{viewer_status: :dead}, _completion, _all_out?, :confirm),
+    do: nil
+
+  defp next_match_menu(_match, _completion, _all_out?, current), do: current
+
+  defp next_match_notice(
+         %MatchView{status: :playing, give_up: %{player_id: viewer_id}},
+         viewer_id
+       ) do
+    gettext("You gave up. Your points are locked.")
+  end
+
+  defp next_match_notice(_match, _viewer_id), do: nil
+
+  # Opens on the live :playing -> :game_over step, stays as the viewer left it afterwards.
+  defp next_all_out?(%MatchView{status: :game_over}, %{match: %MatchView{status: :playing}}),
+    do: true
+
+  defp next_all_out?(%MatchView{status: :game_over}, %{all_out?: open?}), do: open?
+  defp next_all_out?(_match, _assigns), do: false
+
+  defp next_elimination_state(
+         %MatchView{status: status},
+         _viewer_id,
+         _completion,
+         assigns,
+         show_draw?
+       )
+       when status != :playing do
+    {nil, dismissed_tick(assigns), show_draw?}
+  end
+
+  defp next_elimination_state(_match, _viewer_id, completion, assigns, show_draw?)
+       when not is_nil(completion) do
+    {nil, dismissed_tick(assigns), show_draw?}
+  end
+
+  defp next_elimination_state(
+         %MatchView{elimination: %{player_id: viewer_id, tick: tick} = elim},
+         viewer_id,
+         nil,
+         %{dismissed_elimination_tick: dismissed},
+         _show_draw?
+       )
+       when tick != dismissed do
+    {elim, dismissed, false}
+  end
+
+  defp next_elimination_state(_match, _viewer_id, nil, assigns, show_draw?) do
+    {assigns.elimination, assigns.dismissed_elimination_tick, show_draw?}
+  end
+
+  defp dismissed_tick(%{elimination: %{tick: tick}}), do: tick
+  defp dismissed_tick(%{dismissed_elimination_tick: tick}), do: tick
+
+  defp next_elimination_announcement(%MatchView{status: :game_over}, _viewer_id, _prev) do
+    gettext("Everyone is out! Nobody was left to complete the word.")
+  end
+
+  defp next_elimination_announcement(
+         %MatchView{elimination: %{player_id: viewer_id, score: score}},
+         viewer_id,
+         _prev
+       ) do
+    gettext(
+      "Your rope snapped. You are out until the end of the match with %{points} pts locked.",
+      points: score
+    )
+  end
+
+  defp next_elimination_announcement(
+         %MatchView{elimination: %{username: name, score: score}},
+         _viewer_id,
+         _prev
+       ) do
+    gettext("%{name} is out until the end of the match with %{points} pts locked.",
+      name: name,
+      points: score
+    )
+  end
+
+  defp next_elimination_announcement(
+         %MatchView{give_up: %{player_id: actor_id, username: name, score: score}},
+         viewer_id,
+         _prev
+       )
+       when actor_id != viewer_id do
+    gettext("%{name} gave up the match with %{points} pts locked.",
+      name: name,
+      points: score
+    )
+  end
+
+  defp next_elimination_announcement(_match, _viewer_id, prev), do: prev
+
+  defp next_completion_state(%{tick: tick} = completion, dismissed_tick, _show_draw?)
+       when tick != dismissed_tick do
+    {completion, false}
+  end
+
+  defp next_completion_state(%{tick: tick}, tick, show_draw?), do: {nil, show_draw?}
+  defp next_completion_state(nil, _dismissed_tick, show_draw?), do: {nil, show_draw?}
+
   @impl true
+  def render(%{match: nil} = assigns), do: ~H"<.match_pending state={@match_state} />"
+
   def render(assigns) do
     ~H"""
+    <p id="match-word-complete-status" role="status" class="sr-only">
+      <%= if @word_completion do %>
+        {gettext("Word complete! %{name} guessed %{letter} and scored %{points} points.",
+          name: @word_completion.closer_username,
+          letter: @word_completion.letter,
+          points: @word_completion.total_points
+        )}
+      <% end %>
+    </p>
+    <p id="match-elimination-status" role="status" class="sr-only">
+      {@elimination_announcement}
+    </p>
     <%= if @show_draw? do %>
       <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
         <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
       </main>
     <% else %>
-      <.match_header match={@match} current_player={@current_player} />
+      <.match_header match={@match} current_player={@current_player} match_menu={@match_menu} />
 
       <div id="match-stage" class="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
           aria-label={gettext("Players")}
-          class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:border-r-2 lg:border-line lg:px-6 lg:py-6"
+          class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:border-r-2 lg:border-line lg:px-6 lg:py-6 xl:w-68 xl:px-4"
         >
           <h2 class="hidden font-display text-xl font-bold text-ink lg:block">
             {gettext("Players")}
@@ -163,9 +550,15 @@ defmodule ForkaWeb.MatchLive do
 
         <main
           id="match-stage-card"
-          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8"
+          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
         >
           <.turn_banner match={@match} />
+
+          <.all_out_summary
+            :if={@match.status == :game_over}
+            id="match-all-out-summary"
+            match={@match}
+          />
 
           <section
             :if={@match.status == :playing}
@@ -186,6 +579,14 @@ defmodule ForkaWeb.MatchLive do
               wrap
               class="w-full min-w-0"
             />
+            <.status_toast
+              :if={@match_notice}
+              id="match-give-up-notice"
+              tone="warning"
+              class="max-w-full wrap-break-word text-center"
+            >
+              {@match_notice}
+            </.status_toast>
           </section>
 
           <div
@@ -202,17 +603,79 @@ defmodule ForkaWeb.MatchLive do
           <.keyboard
             :if={@match.status == :playing}
             id="match-keyboard"
+            word_number={@match.word_number}
             guesses={@match.guesses}
-            waiting={not @match.your_turn?}
+            waiting={not @match.your_turn? or @match.viewer_status == :dead}
             wait_message={keyboard_wait_message(@match)}
+            phone_wait_message={keyboard_phone_wait_message(@match)}
             desktop_note={keyboard_desktop_note(@match)}
             shortcuts={@shortcuts?}
-            on_toggle_shortcuts="toggle_shortcuts"
+            on_toggle_shortcuts={if(@match.viewer_status == :alive, do: "toggle_shortcuts")}
             class="w-full max-w-3xl shrink-0"
           />
         </main>
+
+        <.move_log moves={@streams.moves} />
       </div>
+
+      <.word_complete_stage :if={@word_completion} completion={@word_completion} />
+      <.eliminated_stage
+        :if={@elimination}
+        match={@match}
+        elimination={@elimination}
+        viewer_id={@current_scope.player.id}
+      />
+      <.all_out_stage :if={@all_out?} match={@match} />
+      <.match_menu_sheet :if={@match_menu == :list} can_give_up?={can_give_up?(@match)} />
+      <.give_up_confirm_sheet
+        :if={@match_menu == :confirm}
+        score={@match.viewer_score || 0}
+      />
     <% end %>
+    """
+  end
+
+  attr :state, :atom, required: true, values: [:loading, :failed]
+
+  defp match_pending(%{state: :loading} = assigns) do
+    ~H"""
+    <main
+      id="match-loading"
+      aria-busy="true"
+      class="flex flex-1 flex-col items-center justify-center gap-6 px-4 py-6 sm:px-6"
+    >
+      <div class="flex w-full max-w-md flex-col items-center gap-4 motion-safe:animate-pulse">
+        <div class="h-8 w-56 rounded-md bg-sunken" />
+        <div class="flex gap-2">
+          <div :for={idx <- 1..6} :key={idx} class="size-10 rounded-sm bg-sunken" />
+        </div>
+        <div class="h-4 w-40 rounded-sm bg-sunken" />
+      </div>
+      <p role="status" class="text-sm text-ink-subtle">{gettext("Loading the match…")}</p>
+    </main>
+    """
+  end
+
+  defp match_pending(%{state: :failed} = assigns) do
+    ~H"""
+    <main
+      id="match-load-failed"
+      class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6"
+    >
+      <.empty_state icon="hero-clock" title={gettext("The room is not answering")} class="max-w-md">
+        {gettext("Your seat is safe. Try again in a moment.")}
+        <:action>
+          <div class="flex flex-wrap justify-center gap-3">
+            <.button id="match-retry" type="button" phx-click="retry_match">
+              {gettext("Try again")}
+            </.button>
+            <.button id="match-load-back" navigate={~p"/"} variant="secondary">
+              {gettext("Back to rooms")}
+            </.button>
+          </div>
+        </:action>
+      </.empty_state>
+    </main>
     """
   end
 
@@ -264,7 +727,20 @@ defmodule ForkaWeb.MatchLive do
         </span>
       </div>
 
-      <div class="flex shrink-0 items-center gap-2 md:order-last">
+      <div class="flex shrink-0 items-center gap-1 md:order-last lg:gap-2">
+        <.button
+          id="match-menu-button"
+          type="button"
+          variant="adaptive"
+          class="order-last lg:order-first"
+          phx-click="open_match_menu"
+          aria-label={gettext("Match menu")}
+          aria-haspopup="dialog"
+          aria-expanded={to_string(not is_nil(@match_menu))}
+        >
+          <.icon name="hero-ellipsis-vertical" class="size-5 lg:hidden" />
+          <span class="hidden lg:inline">{gettext("Match menu")}</span>
+        </.button>
         <Layouts.theme_toggle />
         <div :if={@current_player} class="hidden lg:block">
           <Layouts.player_account_menu current_player={@current_player} />
@@ -287,6 +763,20 @@ defmodule ForkaWeb.MatchLive do
   defp player_grid_class(count) when count <= 2, do: "grid-cols-2"
   defp player_grid_class(3), do: "grid-cols-2 min-[420px]:grid-cols-3"
   defp player_grid_class(_count), do: "grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4"
+
+  defp keyboard_phone_wait_message(%MatchView{viewer_status: :dead}),
+    do: gettext("You are out")
+
+  defp keyboard_phone_wait_message(_match), do: gettext("Wait for your turn")
+
+  defp keyboard_wait_message(%MatchView{viewer_status: :dead, current_player_username: name})
+       when is_binary(name) do
+    gettext("You are out. You are watching %{name}'s letters live.", name: name)
+  end
+
+  defp keyboard_wait_message(%MatchView{viewer_status: :dead}) do
+    gettext("You are out for the rest of the match.")
+  end
 
   defp keyboard_wait_message(%MatchView{current_player_username: name})
        when is_binary(name) do

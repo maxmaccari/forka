@@ -468,6 +468,7 @@ defmodule Forka.Games.Core do
     - game_state: The GameState struct representing the current state of the game
     - player_id: The ID of the player making the guess (not the Player struct)
     - letter: A single character string representing the letter being guessed
+    - word_number: The 1-based number of the word the guess was made on; `nil` skips the check
 
   ## Returns
     - `{:ok, updated_game}`: If the guess is processed successfully
@@ -476,17 +477,19 @@ defmodule Forka.Games.Core do
       - `:not_player_turn`: The player attempting to guess is not the current player
       - `:game_not_playing`: The game is not in playing state
       - `:letter_already_guessed`: The letter has already been guessed for this word
+      - `:word_changed`: The guess names a word that is no longer the current one
       - `:game_archived`: The game is archived and cannot be modified
   """
-  @spec guess(GameState.t(), Ecto.UUID.t(), String.t()) ::
+  @spec guess(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil) ::
           {:ok, GameState.t()}
           | {:error,
              :not_a_participant
              | :not_player_turn
              | :game_archived
              | :game_not_playing
+             | :word_changed
              | :letter_already_guessed}
-  defdelegate guess(game_state, player_id, letter), to: GameLogic
+  defdelegate guess(game_state, player_id, letter, word_number \\ nil), to: GameLogic
 
   @doc """
   Makes a player give up in the game state, updating their status to :dead and setting lives to 0.
@@ -498,11 +501,14 @@ defmodule Forka.Games.Core do
   ## Returns
     - `{:ok, updated_game_state}` if player successfully gave up
     - `{:error, :not_a_participant}` if player is not seated in the game state
+    - `{:error, :player_already_out}` if the player is already out
     - `{:error, :game_not_playing}` if the game is not in playing state
     - `{:error, :game_archived}` if the game is archived and cannot be modified
   """
   @spec give_up_game(GameState.t(), Ecto.UUID.t()) ::
-          {:ok, GameState.t()} | {:error, :not_a_participant | :game_archived | :game_not_playing}
+          {:ok, GameState.t()}
+          | {:error,
+             :not_a_participant | :game_archived | :game_not_playing | :player_already_out}
   defdelegate give_up_game(game_state, player_id), to: GameLogic
 
   @doc """

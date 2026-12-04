@@ -1,5 +1,6 @@
 defmodule Forka.Games.Core.GameLogicTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
   alias Forka.Games.Core
   alias Forka.Games.Core.{GameLogic, GameState}
   alias Forka.Games.Schemas.GamePlayer
@@ -205,6 +206,40 @@ defmodule Forka.Games.Core.GameLogicTest do
       # Try to give up in an archived game
       assert {:error, :game_archived} = GameLogic.give_up_game(archived_game, player1.id)
     end
+
+    test "MAX-32: preserves score, leaves turn alone for non-current player, and refuses already-out player in playing and all-out",
+         %{game_state: game, player1: player1, player2: player2} do
+      # Player 1 scores 10 on "cat", then misses so turn passes to Player 2
+      {:ok, game} = GameLogic.guess(game, player1.id, "c")
+      {:ok, game} = GameLogic.guess(game, player1.id, "z")
+      assert GameLogic.get_current_player(game).id == player2.id
+
+      # Non-current Player 1 gives up -> score locked at 10, turn stays on Player 2
+      {:ok, after_p1} = GameLogic.give_up_game(game, player1.id)
+      {_idx, p1_state} = find_game_player_by_id(after_p1, player1.id)
+      assert p1_state.status == :dead
+      assert p1_state.lives == 0
+      assert p1_state.score == 10
+      assert GameLogic.get_current_player(after_p1).id == player2.id
+      assert_last_events(after_p1, [%{type: :player_gave_up, payload: %{player_id: player1.id}}])
+
+      # Repeat give-up by already-dead Player 1 while match is still :playing is refused
+      assert {:error, :player_already_out} = GameLogic.give_up_game(after_p1, player1.id)
+
+      # Last remaining player (Player 2) gives up -> :game_over; repeat by either dead seat
+      # still returns :player_already_out
+      {:ok, ended} = GameLogic.give_up_game(after_p1, player2.id)
+      assert ended.status == :game_over
+      assert {:error, :player_already_out} = GameLogic.give_up_game(ended, player2.id)
+      assert {:error, :player_already_out} = GameLogic.give_up_game(ended, player1.id)
+
+      # Outsider and archived precedence stay intact
+      outsider = build_games_player("Outsider")
+      assert {:error, :not_a_participant} = GameLogic.give_up_game(ended, outsider.id)
+
+      assert {:error, :game_archived} =
+               GameLogic.give_up_game(%{ended | status: :archived}, player2.id)
+    end
   end
 
   describe "guess/3" do
@@ -308,6 +343,221 @@ defmodule Forka.Games.Core.GameLogicTest do
   end
 
   describe "game completion scenarios" do
+    test "MAX-31: a guess for a word that already closed is refused and changes nothing" do
+      owner = build_games_player("lia")
+      p1 = build_games_player("bruno")
+      p2 = build_games_player("caio")
+
+      words = [
+        Word.new("sol", "Clima", nil, "pt"),
+        Word.new("mar", "Clima", nil, "pt"),
+        Word.new("lua", "Clima", nil, "pt"),
+        Word.new("céu", "Clima", nil, "pt")
+      ]
+
+      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(p1)
+      {:ok, game} = Core.join_game(game, p2)
+
+      {:ok, game} =
+        game
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p1.id, p2.id])
+        |> Core.start_game(owner.id)
+
+      # Word 1 is current: naming it is accepted, naming another word is refused
+      {:ok, game} = GameLogic.guess(game, p1.id, "s", 1)
+      assert {:error, :word_changed} = GameLogic.guess(game, p1.id, "o", 2)
+      {:ok, game} = GameLogic.guess(game, p1.id, "o", 1)
+
+      # p1 closes "sol" (10 + 10 + 10 + 30 bonus = 60) and stays on turn for word 2
+      {:ok, completed} = GameLogic.guess(game, p1.id, "l", 1)
+      assert completed.current_game_word_index == 1
+      assert get_player_by_id(completed, p1.id).score == 60
+
+      # A letter sent for word 1 after it closed is refused, even though "m" is in word 2
+      assert {:error, :word_changed} = GameLogic.guess(completed, p1.id, "m", 1)
+
+      # The same letter for the current word counts normally
+      {:ok, on_word_2} = GameLogic.guess(completed, p1.id, "m", 2)
+      assert get_player_by_id(on_word_2, p1.id).score == 70
+
+      # guess/3 (no word number) keeps working as before
+      {:ok, plain} = GameLogic.guess(completed, p1.id, "m")
+      assert get_player_by_id(plain, p1.id).score == 70
+    end
+
+    test "MAX-31: word_completed event records final letter, guess points, bonus, total, renewed rope, and closer turn" do
+      owner = build_games_player("lia")
+      p1 = build_games_player("bruno")
+      p2 = build_games_player("caio")
+
+      words = [
+        Word.new("guarda-chuva", "Clima", nil, "pt"),
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(p1)
+      {:ok, game} = Core.join_game(game, p2)
+
+      {:ok, game} =
+        game
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p1.id, p2.id])
+        |> Core.start_game(owner.id)
+
+      # Wear p1's rope down to 4 lives (2 misses alternating with p2)
+      {:ok, game} = GameLogic.guess(game, p1.id, "z")
+      {:ok, game} = GameLogic.guess(game, p2.id, "x")
+      {:ok, game} = GameLogic.guess(game, p1.id, "w")
+      {:ok, game} = GameLogic.guess(game, p2.id, "y")
+      assert get_player_by_id(game, p1.id).lives == 4
+
+      # Reveal all letters of "guarda-chuva" except "a" (which occurs 3 times)
+      game =
+        Enum.reduce(~w(g u r d c h v), game, fn letter, acc ->
+          {:ok, next} = GameLogic.guess(acc, p1.id, letter)
+          next
+        end)
+
+      score_before = get_player_by_id(game, p1.id).score
+      assert score_before == 80
+
+      # Closing guess "a": 3 occurrences (+30) + 11-letter bonus (+110) = +140 -> 220 total, rope renewed to 6
+      {:ok, completed} = GameLogic.guess(game, p1.id, "a")
+
+      closer = get_player_by_id(completed, p1.id)
+      assert closer.score == 220
+      assert closer.lives == 6
+      assert closer.status == :alive
+      assert completed.current_game_word_index == 1
+      assert GameLogic.get_current_player(completed).id == p1.id
+
+      tick_events = Enum.filter(completed.events, &(&1.tick == completed.tick))
+      completed_event = Enum.find(tick_events, &(&1.type == :word_completed))
+      scored_event = Enum.find(tick_events, &(&1.type == :player_scored))
+
+      assert scored_event.payload == %{player_id: p1.id, score: 140}
+
+      assert completed_event.payload == %{
+               player_id: p1.id,
+               word: "guarda-chuva",
+               category: "Clima",
+               letter: "a",
+               letter_count: 11,
+               letter_points: 30,
+               bonus_points: 110,
+               total_points: 140
+             }
+
+      assert Enum.any?(tick_events, &(&1.type == :moved_to_next_word))
+    end
+
+    test "MAX-31: final word completion emits breakdown and finishes the match" do
+      owner = build_games_player("lia")
+      p1 = build_games_player("bruno")
+      p2 = build_games_player("caio")
+
+      words = [
+        Word.new("sol", "Clima", nil, "pt"),
+        Word.new("mar", "Clima", nil, "pt"),
+        Word.new("lua", "Clima", nil, "pt"),
+        Word.new("céu", "Clima", nil, "pt")
+      ]
+
+      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(p1)
+      {:ok, game} = Core.join_game(game, p2)
+
+      {:ok, game} =
+        game
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p1.id, p2.id])
+        |> Core.start_game(owner.id)
+
+      # Finish words 1..3 and leave word 4 ("céu") one letter ("e") from complete
+      game =
+        Enum.reduce(~w(s o l m a r l u a c u), game, fn letter, acc ->
+          {:ok, next} = GameLogic.guess(acc, p1.id, letter)
+          next
+        end)
+
+      {:ok, finished} = GameLogic.guess(game, p1.id, "e")
+
+      assert finished.status == :finished
+      tick_events = Enum.filter(finished.events, &(&1.tick == finished.tick))
+      completed_event = Enum.find(tick_events, &(&1.type == :word_completed))
+
+      assert completed_event.payload == %{
+               player_id: p1.id,
+               word: "céu",
+               category: "Clima",
+               letter: "e",
+               letter_count: 3,
+               letter_points: 10,
+               bonus_points: 30,
+               total_points: 40
+             }
+
+      assert Enum.any?(tick_events, &(&1.type == :game_finished))
+      refute Enum.any?(tick_events, &(&1.type == :moved_to_next_word))
+    end
+
+    property "MAX-31: closing any playable word always satisfies letter_points + bonus_points == total_points and heals rope to 6" do
+      check all letters <-
+                  list_of(member_of(~w(a b c d e f g h i l m n o p r s t u)),
+                    min_length: 2,
+                    max_length: 12
+                  ) do
+        word_text = Enum.join(letters)
+        unique_letters = Enum.uniq(letters)
+        {prefix, [final_letter]} = Enum.split(unique_letters, length(unique_letters) - 1)
+
+        owner = build_games_player("lia")
+        p1 = build_games_player("bruno")
+        p2 = build_games_player("caio")
+
+        words = [
+          Word.new(word_text, "Prop", nil, "pt"),
+          Word.new("zxq", "Prop", nil, "pt"),
+          Word.new("vwy", "Prop", nil, "pt"),
+          Word.new("jkp", "Prop", nil, "pt")
+        ]
+
+        {:ok, game} = Core.new(owner, "Prop", 4) |> Core.join_game(p1)
+        {:ok, game} = Core.join_game(game, p2)
+
+        {:ok, game} =
+          game
+          |> Core.set_words(words)
+          |> Core.shuffle_players([p1.id, p2.id])
+          |> Core.start_game(owner.id)
+
+        # One miss each so p1 is at 5 lives before closing
+        {:ok, game} = GameLogic.guess(game, p1.id, "z")
+        {:ok, game} = GameLogic.guess(game, p2.id, "x")
+
+        game =
+          Enum.reduce(prefix, game, fn letter, acc ->
+            {:ok, next} = GameLogic.guess(acc, p1.id, letter)
+            next
+          end)
+
+        {:ok, completed} = GameLogic.guess(game, p1.id, final_letter)
+        tick_events = Enum.filter(completed.events, &(&1.tick == completed.tick))
+        completed_event = Enum.find(tick_events, &(&1.type == :word_completed))
+
+        %{letter_points: lp, bonus_points: bp, total_points: tp, letter_count: lc} =
+          completed_event.payload
+
+        assert lc == String.length(word_text)
+        assert bp == lc * 10
+        assert lp == Enum.count(letters, &(&1 == final_letter)) * 10
+        assert lp + bp == tp
+        assert get_player_by_id(completed, p1.id).lives == 6
+      end
+    end
+
     test "player completes a word and moves to next word", %{
       game_state: game_state,
       player1: player1

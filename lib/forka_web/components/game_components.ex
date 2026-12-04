@@ -6,10 +6,13 @@ defmodule ForkaWeb.GameComponents do
   """
   use Phoenix.Component
   use Gettext, backend: ForkaWeb.Gettext
+  use ForkaWeb, :verified_routes
 
   import ForkaWeb.CoreComponents
 
+  alias Forka.Games.MatchView
   alias Forka.WordText
+  alias Phoenix.LiveView.JS
 
   @alphabet WordText.supported_letters()
   @neck_half_heights {0.0, 1.0, 1.8, 2.6, 3.4, 4.2, 5.0}
@@ -245,6 +248,7 @@ defmodule ForkaWeb.GameComponents do
   attr :completed, :boolean, default: false
   attr :size, :atom, default: :auto, values: [:auto, :lg, :md, :sm, :xs]
   attr :wrap, :boolean, default: false
+  attr :on_dark, :boolean, default: false
   attr :class, :string, default: nil
 
   def word_tiles(assigns) do
@@ -272,14 +276,18 @@ defmodule ForkaWeb.GameComponents do
         <div
           :for={word <- @words}
           data-word-group=""
-          class={word_group_classes(@wrap, length(word))}
+          class={word_group_classes(@wrap, length(word), @on_dark)}
         >
           <div
             :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap))}
             data-word-row=""
             class={word_row_classes(@wrap, length(word))}
           >
-            <.word_continuation_mark :if={@wrap and row_idx > 0} len={length(word)} />
+            <.word_continuation_mark
+              :if={@wrap and row_idx > 0}
+              len={length(word)}
+              on_dark={@on_dark}
+            />
             <span
               :for={cell <- row}
               class={[
@@ -298,6 +306,7 @@ defmodule ForkaWeb.GameComponents do
   end
 
   attr :len, :integer, required: true
+  attr :on_dark, :boolean, default: false
 
   defp word_continuation_mark(assigns) do
     {_group_bp, _row_bp, mark_bp} = word_breakpoint_classes(assigns.len)
@@ -311,7 +320,7 @@ defmodule ForkaWeb.GameComponents do
       width="14"
       height="14"
       fill="none"
-      class={["shrink-0 text-ink-subtle", @mark_bp]}
+      class={["shrink-0", if(@on_dark, do: "text-hero-muted", else: "text-ink-subtle"), @mark_bp]}
     >
       <path
         d="M3 3v6h9m-2.5-2.5L12 9l-2.5 2.5"
@@ -324,14 +333,18 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
-  defp word_group_classes(false, _len),
+  defp word_group_classes(false, _len, _on_dark),
     do: "flex max-w-full flex-nowrap gap-1 overflow-x-auto pb-1"
 
-  defp word_group_classes(true, len) do
+  defp word_group_classes(true, len, on_dark) do
     {group_bp, _row_bp, _mark_bp} = word_breakpoint_classes(len)
 
     [
-      "flex max-w-full flex-col items-center gap-2 rounded-md bg-surface/70 px-1 py-2 ring-1 ring-inset ring-line sm:px-2",
+      "flex max-w-full flex-col items-center gap-2 rounded-md px-1 py-2 ring-1 ring-inset sm:px-2",
+      if(on_dark,
+        do: "bg-hero-2/70 ring-hero-muted/30",
+        else: "bg-surface/70 ring-line"
+      ),
       group_bp
     ]
   end
@@ -450,7 +463,9 @@ defmodule ForkaWeb.GameComponents do
   attr :waiting, :boolean, default: false
   attr :size, :atom, default: :md, values: [:md, :lg]
   attr :class, :string, default: nil
-  attr :rest, :global, include: ~w(disabled phx-click phx-value-letter aria-describedby)
+
+  attr :rest, :global,
+    include: ~w(disabled phx-click phx-value-letter phx-value-word aria-describedby)
 
   def letter_key(assigns) do
     upcase = String.upcase(assigns.letter)
@@ -517,6 +532,11 @@ defmodule ForkaWeb.GameComponents do
   attr :phone_wait_message, :string, default: nil
   attr :desktop_note, :string, default: nil
   attr :on_guess, :string, default: "guess_letter"
+
+  attr :word_number, :integer,
+    default: nil,
+    doc: "number of the word on screen; each key sends it as phx-value-word"
+
   attr :shortcuts, :boolean, default: true, doc: "whether typing a letter guesses it (WCAG 2.1.4)"
   attr :on_toggle_shortcuts, :string, default: nil, doc: "event that turns the shortcut on or off"
   attr :size, :atom, default: :md, values: [:md, :lg]
@@ -561,6 +581,7 @@ defmodule ForkaWeb.GameComponents do
           }
           phx-click={@on_guess}
           phx-value-letter={letter}
+          phx-value-word={@word_number}
         />
         <p
           :if={@is_waiting}
@@ -756,8 +777,14 @@ defmodule ForkaWeb.GameComponents do
         </span>
         <span
           id={"match-player-score-#{@player.id}"}
-          class="text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:mr-auto lg:text-sm lg:text-ink-muted"
+          class="inline-flex items-center gap-1 text-xs font-extrabold tabular-nums text-ink-subtle whitespace-nowrap lg:mr-auto lg:text-sm lg:text-ink-muted"
         >
+          <.icon
+            :if={@player.status == :dead}
+            name="hero-lock-closed-micro"
+            class="size-4 shrink-0 text-danger-ink"
+          />
+          <span :if={@player.status == :dead} class="sr-only">{gettext("locked score")}</span>
           {gettext("%{points} pts", points: @player.score)}
         </span>
       </div>
@@ -774,6 +801,199 @@ defmodule ForkaWeb.GameComponents do
         </div>
       <% end %>
     </li>
+    """
+  end
+
+  @doc """
+  Renders the word-complete celebration dialog (`Cura.dc.html`) over the match board.
+
+  On open, focus moves to the continue button and the dialog is announced by its heading
+  and subtitle; on close (button, Escape or auto-clear), focus returns to the turn heading.
+  The live announcement lives in `MatchLive`'s persistent `#match-word-complete-status`.
+
+  Uses enabled UI profile exceptions (`.agents/rules/ui-profile.md` §6):
+  - `EX-02`: vertical hero gradient (`from-hero to-hero-2`) for the Cura moment only.
+  - `EX-08`: single tilted `+pts` sticker tag (`-rotate-2 bg-accent text-on-player`).
+  """
+  attr :completion, :map, required: true
+
+  def word_complete_stage(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-word-complete-stage"
+      show
+      variant="cura"
+      on_cancel={JS.push("dismiss_word_completion")}
+      aria_labelledby="word-complete-heading"
+      aria_describedby="word-complete-subtitle"
+      focus_on_open="#word-complete-continue-button"
+      focus_on_close="#match-turn-heading"
+    >
+      <div class="flex flex-col items-center gap-6">
+        <div class="flex flex-col items-center gap-3">
+          <span
+            id="word-complete-gain"
+            class="inline-block -rotate-2 rounded-sm bg-accent px-3 py-1 font-display text-base font-bold text-on-player shadow-lip-accent tabular-nums"
+          >
+            {gettext("+%{points} pts", points: @completion.total_points)}
+          </span>
+          <h2
+            id="word-complete-heading"
+            class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
+          >
+            {gettext("Word complete!")}
+          </h2>
+          <p id="word-complete-subtitle" class="max-w-prose text-base text-hero-muted">
+            {gettext("%{name} guessed %{letter} and completed the word.",
+              name: @completion.closer_username,
+              letter: @completion.letter
+            )}
+          </p>
+        </div>
+
+        <.word_tiles
+          id="word-complete-word-tiles"
+          letters={@completion.letters}
+          completed
+          wrap
+          on_dark
+          class="w-full min-w-0"
+        />
+
+        <section
+          id="word-complete-heal-card"
+          aria-labelledby="word-complete-heal-heading"
+          class="forka-rise flex w-full flex-col items-center gap-4 rounded-xl border-b-4 border-hero bg-hero-2 p-4 sm:p-6"
+        >
+          <div class="flex w-full items-center justify-center gap-3">
+            <.avatar
+              name={@completion.closer_username}
+              player_index={@completion.closer_position}
+              size="lg"
+            />
+            <div class="min-w-0 text-left">
+              <h3
+                id="word-complete-heal-heading"
+                class="font-display text-2xl font-bold leading-tight text-hero-ink"
+              >
+                {gettext("Heal!")}
+              </h3>
+              <p class="wrap-break-word text-sm text-hero-muted">
+                {gettext("%{name} earned a new rope", name: @completion.closer_username)}
+              </p>
+            </div>
+          </div>
+
+          <span class="sm:hidden">
+            <.rope id="word-complete-rope-md" tries={6} size={:md} on_dark />
+          </span>
+          <span class="hidden sm:inline-flex">
+            <.rope id="word-complete-rope-lg" tries={6} size={:lg} on_dark />
+          </span>
+
+          <dl id="word-complete-scores" class="grid w-full grid-cols-3 gap-2 pt-2 text-center">
+            <div
+              id="word-complete-letter-points"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {gettext("letter %{letter}", letter: @completion.letter)}
+              </dt>
+              <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
+                +{@completion.letter_points}
+              </dd>
+            </div>
+            <div
+              id="word-complete-bonus-points"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {ngettext(
+                  "bonus, 1 letter",
+                  "bonus, %{count} letters",
+                  @completion.letter_count
+                )}
+              </dt>
+              <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
+                +{@completion.bonus_points}
+              </dd>
+            </div>
+            <div
+              id="word-complete-closer-total"
+              class="flex min-w-0 flex-col-reverse items-center gap-1"
+            >
+              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+                {gettext("%{name}'s total", name: @completion.closer_username)}
+              </dt>
+              <dd class="font-display text-xl font-bold text-accent tabular-nums sm:text-2xl">
+                {@completion.closer_score}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section
+          :if={not @completion.final_word?}
+          id="word-complete-next-word"
+          aria-labelledby="word-complete-next-heading"
+          class="flex w-full items-center gap-3 rounded-lg p-4 text-left ring-2 ring-inset ring-hero-muted/40"
+        >
+          <.avatar
+            name={@completion.closer_username}
+            player_index={@completion.closer_position}
+            size="md"
+            class="ring-3 ring-brand"
+          />
+          <div class="min-w-0 flex-1">
+            <h3
+              id="word-complete-next-heading"
+              class="wrap-break-word font-display text-lg font-bold leading-tight text-hero-ink"
+            >
+              {gettext("%{name} starts the next word", name: @completion.closer_username)}
+            </h3>
+            <p class="text-sm text-hero-muted">
+              {gettext(
+                "Whoever completes a word opens the next one. Word %{current} of %{total}.",
+                current: @completion.next_word_number,
+                total: @completion.total_words
+              )}
+            </p>
+          </div>
+        </section>
+
+        <section
+          :if={@completion.final_word?}
+          id="word-complete-final-note"
+          aria-labelledby="word-complete-final-heading"
+          class="flex w-full flex-col gap-1 rounded-lg p-4 ring-2 ring-inset ring-hero-muted/40"
+        >
+          <h3
+            id="word-complete-final-heading"
+            class="font-display text-lg font-bold leading-tight text-hero-ink"
+          >
+            {gettext("Final word of the match!")}
+          </h3>
+          <p class="text-sm text-hero-muted">
+            {gettext("All words have been completed.")}
+          </p>
+        </section>
+      </div>
+
+      <:actions>
+        <.button
+          id="word-complete-continue-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_word_completion"
+        >
+          {if @completion.final_word?,
+            do: gettext("View final score"),
+            else: gettext("Next word")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
     """
   end
 
@@ -807,6 +1027,7 @@ defmodule ForkaWeb.GameComponents do
       />
       <h1
         id="match-turn-heading"
+        tabindex="-1"
         aria-live="polite"
         class="font-display text-2xl font-bold leading-tight text-ink sm:text-3xl lg:text-4xl"
       >
@@ -827,11 +1048,425 @@ defmodule ForkaWeb.GameComponents do
     gettext("Your turn, %{name}!", name: name)
   end
 
+  defp turn_heading(%{status: :playing, viewer_status: :dead, current_player_username: name})
+       when is_binary(name) do
+    gettext("You are watching · %{name}'s turn", name: name)
+  end
+
   defp turn_heading(%{status: :playing, current_player_username: name}) when is_binary(name) do
     gettext("%{name}'s turn", name: name)
   end
 
   defp turn_heading(%{status: :finished}), do: gettext("Match finished")
-  defp turn_heading(%{status: :game_over}), do: gettext("Match ended")
+  defp turn_heading(%{status: :game_over}), do: gettext("Everyone is out!")
   defp turn_heading(_match), do: gettext("Match")
+
+  @doc """
+  Renders the eliminated-player moment (`Eliminado.dc.html`, Phase 1) on the shared
+  `bottom_sheet/1` (`variant="moment"`, solid `bg-hero`).
+
+  Focus moves to the primary CTA on open and returns to `#match-turn-heading` on close.
+  """
+  attr :match, MatchView, required: true
+  attr :elimination, :map, required: true
+  attr :viewer_id, :string, required: true
+
+  def eliminated_stage(assigns) do
+    assigns = assign(assigns, :standings, MatchView.standings(assigns.match))
+
+    ~H"""
+    <.bottom_sheet
+      id="match-eliminated-stage"
+      show
+      variant="moment"
+      on_cancel={JS.push("dismiss_elimination")}
+      aria_labelledby="eliminated-heading"
+      aria_describedby="eliminated-subtitle"
+      focus_on_open="#eliminated-watch-button"
+      focus_on_close="#match-turn-heading"
+    >
+      <div class="flex flex-col items-center gap-6">
+        <.rope id="eliminated-rope" tries={0} size={:lg} label={false} on_dark />
+
+        <div class="flex flex-col items-center gap-2 text-center">
+          <h2
+            id="eliminated-heading"
+            class="font-display text-3xl font-bold leading-tight text-hero-danger sm:text-4xl"
+          >
+            {gettext("Your rope snapped")}
+          </h2>
+          <p id="eliminated-subtitle" class="max-w-prose text-base text-hero-muted">
+            {gettext(
+              "You used all 6 tries and are out until the end of the match, %{name}.",
+              name: @elimination.username
+            )}
+          </p>
+        </div>
+
+        <div
+          id="eliminated-locked-score"
+          class="flex w-full items-center justify-center gap-3 rounded-xl border-b-4 border-hero bg-hero-2 px-4 py-3 text-base font-bold text-hero-ink"
+        >
+          <.icon name="hero-lock-closed" class="size-6 shrink-0 text-accent" />
+          <span class="tabular-nums">
+            {gettext("%{points} pts locked", points: @elimination.score)}
+          </span>
+        </div>
+
+        <section
+          id="eliminated-standings"
+          aria-labelledby="eliminated-standings-heading"
+          class="flex w-full flex-col gap-2 text-left"
+        >
+          <h3
+            id="eliminated-standings-heading"
+            class="font-display text-lg font-bold text-hero-muted"
+          >
+            {gettext("Live standings")}
+          </h3>
+          <.standings_list entries={@standings} viewer_id={@viewer_id} />
+        </section>
+      </div>
+
+      <:actions>
+        <div class="flex flex-col items-center gap-3">
+          <.button
+            id="eliminated-watch-button"
+            type="button"
+            variant="primary"
+            size="lg"
+            full
+            phx-click="dismiss_elimination"
+          >
+            {gettext("Watch until the end")}
+          </.button>
+          <.link
+            id="eliminated-leave-link"
+            navigate={~p"/"}
+            class="inline-flex min-h-11 items-center justify-center rounded-md px-3 font-sans text-base font-extrabold text-hero-link underline decoration-2 underline-offset-4 hover:text-hero-ink"
+          >
+            {gettext("Leave to room list")}
+          </.link>
+        </div>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
+
+  @doc """
+  Renders the all-out ending (`Partida.dc.html` end sheet, "Todo mundo caiu!") on the
+  shared `bottom_sheet/1` (`variant="moment"`, solid `bg-hero`) with one primary action.
+
+  The action closes the sheet onto the board, where the turn heading and
+  `all_out_summary/1` keep the ending until MAX-34 adds the results screen.
+  """
+  attr :match, MatchView, required: true
+
+  def all_out_stage(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-all-out-stage"
+      show
+      variant="moment"
+      on_cancel={JS.push("dismiss_all_out")}
+      aria_labelledby="all-out-heading"
+      aria_describedby="all-out-subtitle"
+      focus_on_open="#all-out-continue-button"
+      focus_on_close="#match-turn-heading"
+    >
+      <div class="flex flex-col items-center gap-3">
+        <h2
+          id="all-out-heading"
+          class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
+        >
+          {gettext("Everyone is out!")}
+        </h2>
+        <.all_out_summary id="all-out-subtitle" match={@match} on_dark />
+      </div>
+
+      <:actions>
+        <.button
+          id="all-out-continue-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_all_out"
+        >
+          {gettext("View final score")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
+
+  @doc "Renders the all-out sentence: nobody is left, plus the sole leader's score when one player leads."
+  attr :id, :string, required: true
+  attr :match, MatchView, required: true
+  attr :on_dark, :boolean, default: false
+
+  def all_out_summary(assigns) do
+    assigns = assign(assigns, :leaders, MatchView.leaders(assigns.match))
+
+    ~H"""
+    <p
+      id={@id}
+      class={[
+        "w-full max-w-prose wrap-anywhere text-center text-base",
+        if(@on_dark, do: "text-hero-muted", else: "text-ink-muted")
+      ]}
+    >
+      {all_out_sentence(@leaders)}
+    </p>
+    """
+  end
+
+  attr :entries, :list, required: true
+  attr :viewer_id, :string, required: true
+
+  defp standings_list(assigns) do
+    ~H"""
+    <ol class="flex flex-col gap-2">
+      <li
+        :for={entry <- @entries}
+        :key={entry.id}
+        class={[
+          "flex items-center gap-3 rounded-lg px-3 py-2 sm:px-4",
+          if(entry.id == @viewer_id,
+            do: "bg-transparent ring-2 ring-inset ring-hero-muted/40",
+            else: "bg-hero-2"
+          )
+        ]}
+      >
+        <span class="w-6 shrink-0 font-display text-base font-bold text-hero-ink tabular-nums">
+          <span class="sr-only">{gettext("Position")} </span>{entry.rank}º
+        </span>
+        <.avatar
+          name={entry.username}
+          player_index={entry.player_index}
+          size="sm"
+          eliminated={entry.status == :dead}
+          on_dark
+        />
+        <span class="min-w-0 flex-1 wrap-break-word text-sm font-bold text-hero-ink sm:text-base">
+          {entry.username}<span
+            :if={standing_tag(entry, @viewer_id)}
+            class="font-normal text-hero-muted"
+          > · {standing_tag(entry, @viewer_id)}</span>
+        </span>
+        <span class="shrink-0 font-display text-base font-bold text-hero-ink tabular-nums">
+          {entry.score}
+        </span>
+      </li>
+    </ol>
+    """
+  end
+
+  defp standing_tag(%{id: id, status: :dead}, id), do: gettext("you, out")
+  defp standing_tag(%{id: id}, id), do: gettext("you")
+  defp standing_tag(%{status: :dead}, _viewer_id), do: gettext("out")
+  defp standing_tag(_entry, _viewer_id), do: nil
+
+  defp all_out_sentence([%{username: name, score: score}]) do
+    gettext(
+      "Nobody was left to complete the word. %{name} finishes ahead with %{points} points.",
+      name: name,
+      points: score
+    )
+  end
+
+  defp all_out_sentence(_tied_or_empty) do
+    gettext("Nobody was left to complete the word.")
+  end
+
+  @doc """
+  Renders the in-game rules and actions menu (`Partida.dc.html`) on the shared
+  light `bottom_sheet/1`. Focus opens on `#match-menu-sheet-close` and returns
+  to `#match-menu-button` on close.
+  """
+  attr :can_give_up?, :boolean, required: true
+
+  def match_menu_sheet(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-menu-sheet"
+      show
+      tone="light"
+      close_label={gettext("Close menu")}
+      aria_describedby="match-menu-rules"
+      focus_on_open="#match-menu-sheet-close"
+      focus_on_close="#match-menu-button"
+      on_cancel={JS.push("close_match_menu")}
+    >
+      <:title>{gettext("Match menu")}</:title>
+      <div id="match-menu-rules" class="flex flex-col gap-2 text-base text-ink-muted">
+        <p>
+          <strong class="font-extrabold text-ink">{gettext("Correct guess:")}</strong>
+          {" "}
+          {gettext("10 points per letter and you play again.")}
+        </p>
+        <p>
+          <strong class="font-extrabold text-ink">{gettext("Wrong guess:")}</strong>
+          {" "}
+          {gettext("the rope wears out and the turn passes.")}
+        </p>
+        <p>
+          <strong class="font-extrabold text-ink">{gettext("Completed the word:")}</strong>
+          {" "}
+          {gettext("10-point bonus per letter, a new rope, and you start the next one.")}
+        </p>
+      </div>
+      <div :if={@can_give_up?} class="mt-4">
+        <.button
+          id="match-menu-give-up-button"
+          type="button"
+          variant="danger-link"
+          phx-click="ask_give_up"
+          class="justify-start px-0"
+        >
+          {gettext("Give up match")}
+        </.button>
+      </div>
+    </.bottom_sheet>
+    """
+  end
+
+  @doc """
+  Renders the give-up confirmation dialog (`MenuDesistir.dc.html` / `Partida.dc.html`)
+  on the shared light `bottom_sheet/1` (`variant="confirm"`, `role="alertdialog"`).
+
+  Keeps the design's visual order (destructive button above cancel) while placing initial
+  focus on `#give-up-cancel-button` per `.agents/rules/ui-components.md` §4.2.
+  """
+  attr :score, :integer, required: true
+
+  def give_up_confirm_sheet(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-give-up-sheet"
+      show
+      variant="confirm"
+      tone="light"
+      role="alertdialog"
+      aria_labelledby="give-up-heading"
+      aria_describedby="give-up-description"
+      focus_on_open="#give-up-cancel-button"
+      focus_on_close="#match-menu-button"
+      on_cancel={JS.push("close_match_menu")}
+    >
+      <div class="flex flex-col gap-3">
+        <h2 id="give-up-heading" class="font-display text-2xl font-bold leading-tight text-ink">
+          {gettext("Give up match?")}
+        </h2>
+        <p id="give-up-description" class="text-base text-ink-muted">
+          {gettext(
+            "You will be out until the end of this match and your %{points} points will be locked. You can't come back.",
+            points: @score
+          )}
+        </p>
+      </div>
+
+      <:actions>
+        <.button
+          id="give-up-confirm-button"
+          type="button"
+          variant="danger"
+          size="lg"
+          full
+          phx-click="confirm_give_up"
+          phx-disable-with={gettext("Giving up...")}
+        >
+          {gettext("Give up")}
+        </.button>
+        <.button
+          id="give-up-cancel-button"
+          type="button"
+          variant="secondary"
+          size="lg"
+          full
+          phx-click="close_match_menu"
+        >
+          {gettext("Keep playing")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
+
+  @doc """
+  Renders the desktop move log panel (`PartidaDesktop.dc.html`, `Lances`) beside the board.
+
+  Hidden below `xl` (`1280px`) so phone and narrow desktop boards remain unchanged.
+  Wraps the `<ol>` in a `relative min-h-0 flex-1` container with `absolute inset-0 overflow-y-auto`
+  so the aside stretches to the board row's height without growing or bounding the page.
+  Newest moves appear at the top of the stream list so a scrolling panel keeps the latest
+  move in view with pure CSS (no client hook). Uses `CoreComponents.avatar/1` and
+  `CoreComponents.badge/1`.
+  """
+  attr :moves, :any,
+    required: true,
+    doc: "LiveView stream (or `{dom_id, move}` list) ordered newest first"
+
+  def move_log(assigns) do
+    ~H"""
+    <aside
+      id="match-move-log-panel"
+      aria-labelledby="match-move-log-heading"
+      class="hidden xl:flex xl:w-68 xl:shrink-0 xl:flex-col xl:gap-3 xl:border-l-2 xl:border-line xl:px-4 xl:py-6"
+    >
+      <h2 id="match-move-log-heading" class="shrink-0 font-display text-xl font-bold text-ink">
+        {gettext("Moves")}
+      </h2>
+      <div class="relative min-h-0 flex-1">
+        <ol
+          id="match-move-log"
+          phx-update="stream"
+          aria-live="polite"
+          aria-labelledby="match-move-log-heading"
+          tabindex="0"
+          class="absolute inset-0 flex flex-col gap-2 overflow-y-auto"
+        >
+          <li
+            id="match-move-log-empty"
+            class="hidden only:block rounded-md bg-sunken px-3 py-4 text-center text-sm text-ink-subtle ring-1 ring-inset ring-line"
+          >
+            {gettext("No moves yet.")}
+          </li>
+          <.move_log_item :for={{dom_id, move} <- @moves} id={dom_id} move={move} />
+        </ol>
+      </div>
+    </aside>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :move, :map, required: true
+
+  defp move_log_item(assigns) do
+    ~H"""
+    <li
+      id={@id}
+      data-move-tick={@move.tick}
+      data-move-kind={@move.kind}
+      class="flex shrink-0 items-center gap-2 rounded-md bg-sunken px-3 py-2 text-sm ring-1 ring-inset ring-line"
+    >
+      <.avatar name={@move.username} player_index={@move.player_index} size="xs" />
+      <span class="min-w-0 flex-1 wrap-break-word leading-snug text-ink-muted">
+        <strong class="font-extrabold text-ink">{@move.username}</strong>{" "}{gettext(
+          "guessed %{letter}",
+          letter: @move.letter
+        )}
+      </span>
+      <.badge tone={move_badge_tone(@move.kind)} class="shrink-0 tabular-nums">
+        {move_badge_label(@move)}
+      </.badge>
+    </li>
+    """
+  end
+
+  defp move_badge_tone(:correct), do: "success"
+  defp move_badge_tone(:wrong), do: "danger"
+
+  defp move_badge_label(%{kind: :correct, points: points}), do: "+#{points}"
+  defp move_badge_label(%{kind: :wrong}), do: gettext("missed")
 end

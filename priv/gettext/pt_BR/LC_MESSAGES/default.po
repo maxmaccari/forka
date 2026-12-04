@@ -214,3 +214,191 @@ msgstr "Atalho de digitação: ligado. Desligar"
 
 msgid "Typing shortcut: off. Turn on"
 msgstr "Atalho de digitação: desligado. Ligar"
+
+  msgid "+%{points} pts"
+  msgstr "+%{points} pts"
+
+  msgid "Word complete!"
+  msgstr "Palavra completa!"
+
+  msgid "%{name} guessed %{letter} and completed the word."
+  msgstr "%{name} acertou o %{letter} e fechou a palavra."
+
+  msgid "Heal!"
+  msgstr "Cura!"
+
+  msgid "%{name} earned a new rope"
+  msgstr "%{name} ganhou uma corda nova"
+
+  msgid "letter %{letter}"
+  msgstr "letra %{letter}"
+
+  msgid "bonus, 1 letter"
+  msgid_plural "bonus, %{count} letters"
+  msgstr[0] "bônus, 1 letra"
+  msgstr[1] "bônus, %{count} letras"
+
+  msgid "%{name}'s total"
+  msgstr "total de %{name}"
+
+  msgid "%{name} starts the next word"
+  msgstr "%{name} começa a próxima"
+
+  msgid "Whoever completes a word opens the next one. Word %{current} of %{total}."
+  msgstr "Quem fecha a palavra abre a seguinte. Palavra %{current} de %{total}."
+
+  msgid "Final word of the match!"
+  msgstr "Última palavra da partida!"
+
+  msgid "All words have been completed."
+  msgstr "Todas as palavras foram concluídas."
+
+  msgid "Next word"
+  msgstr "Próxima palavra"
+
+  msgid "View final score"
+  msgstr "Ver placar final"
+
+msgid "Word complete! %{name} guessed %{letter} and scored %{points} points."
+msgstr "Palavra completa! %{name} acertou o %{letter} e fez %{points} pontos."
+
+msgid "locked score"
+msgstr "pontos travados"
+
+msgid "You are watching · %{name}'s turn"
+msgstr "Você está assistindo · vez de %{name}"
+
+msgid "Your rope snapped"
+msgstr "Sua corda rompeu"
+
+msgid "You used all 6 tries and are out until the end of the match, %{name}."
+msgstr "Você gastou as 6 tentativas e está fora até o fim da partida, %{name}."
+
+msgid "%{points} pts locked"
+msgstr "%{points} pts travados"
+
+msgid "Live standings"
+msgstr "Placar ao vivo"
+
+msgid "Watch until the end"
+msgstr "Assistir até o fim"
+
+msgid "Leave to room list"
+msgstr "Sair para a lista de salas"
+
+msgid "you, out"
+msgstr "você, fora"
+
+msgid "out"
+msgstr "fora"
+
+msgid "You are out"
+msgstr "Você está fora"
+
+msgid "Your rope snapped. You are out until the end of the match with %{points} pts locked."
+msgstr "Sua corda rompeu. Você está fora até o fim da partida com %{points} pts travados."
+
+msgid "%{name} is out until the end of the match with %{points} pts locked."
+msgstr "%{name} está fora até o fim da partida com %{points} pts travados."
+
+msgid "Everyone is out!"
+msgstr "Todo mundo caiu!"
+
+msgid "Nobody was left to complete the word. %{name} finishes ahead with %{points} points."
+msgstr "Ninguém sobrou para fechar a palavra. %{name} termina na frente com %{points} pontos."
+
+msgid "Nobody was left to complete the word."
+msgstr "Ninguém sobrou para fechar a palavra."
+
+msgid "Everyone is out! Nobody was left to complete the word."
+msgstr "Todo mundo caiu! Ninguém sobrou para fechar a palavra."
+
+msgid "The room took too long to respond. Try again."
+msgstr "A sala demorou demais para responder. Tente novamente."
+
+msgid "Match menu"
+msgstr "Menu da partida"
+
+msgid "Close menu"
+msgstr "Fechar menu"
+
+msgid "Correct guess:"
+msgstr "Acertou:"
+
+msgid "10 points per letter and you play again."
+msgstr "10 pontos por letra e você joga de novo."
+
+msgid "Wrong guess:"
+msgstr "Errou:"
+
+msgid "the rope wears out and the turn passes."
+msgstr "a corda desgasta e a vez passa."
+
+msgid "Completed the word:"
+msgstr "Fechou a palavra:"
+
+msgid "10-point bonus per letter, a new rope, and you start the next one."
+msgstr "bônus de 10 por letra, corda nova e você começa a próxima."
+
+msgid "Give up match"
+msgstr "Desistir da partida"
+
+msgid "Give up match?"
+msgstr "Desistir da partida?"
+
+msgid "You will be out until the end of this match and your %{points} points will be locked. You can't come back."
+msgstr "Você fica fora até o fim desta partida e seus %{points} pontos ficam travados. Não dá para voltar."
+
+msgid "Give up"
+msgstr "Desistir"
+
+msgid "Giving up..."
+msgstr "Desistindo..."
+
+msgid "Keep playing"
+msgstr "Continuar jogando"
+
+msgid "You gave up. Your points are locked."
+msgstr "Você desistiu. Seus pontos ficaram travados."
+
+msgid "%{name} gave up the match with %{points} pts locked."
+msgstr "%{name} desistiu da partida com %{points} pts travados."
+
+msgid "You are out. You are watching %{name}'s letters live."
+msgstr "Você está fora. Você acompanha as letras de %{name} ao vivo."
+
+msgid "You are out for the rest of the match."
+msgstr "Você está fora até o fim da partida."
+
+msgid "Moves"
+msgstr "Lances"
+
+msgid "No moves yet."
+msgstr "Nenhum lance ainda."
+
+msgid "guessed %{letter}"
+msgstr "chutou %{letter}"
+
+msgid "missed"
+msgstr "errou"
+
+msgid "Loading the match…"
+msgstr "Carregando a partida…"
+
+msgid "The room is not answering"
+msgstr "A sala não está respondendo"
+
+msgid "Your seat is safe. Try again in a moment."
+msgstr "Seu lugar está garantido. Tente de novo em instantes."
+
+msgid "Try again"
+msgstr "Tentar de novo"
+
+msgid "Checking your room…"
+msgstr "Verificando sua sala…"
+
+msgid "Your room did not answer"
+msgstr "Sua sala não respondeu"
+
+msgid "We could not check whether you are in a room. Try again."
+msgstr "Não conseguimos verificar se você está em uma sala. Tente de novo."

@@ -2,9 +2,11 @@ defmodule ForkaWeb.RoomLiveTest do
   use ForkaWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
+  alias Forka.Scope
   alias Phoenix.LiveView.Utils
 
   describe "GET /rooms/:id" do
@@ -1444,6 +1446,42 @@ defmodule ForkaWeb.RoomLiveTest do
       flash = Utils.verify_flash(ForkaWeb.Endpoint, flash_token)
       assert flash["info"] == "A partida já começou."
       refute Map.has_key?(flash, "show_draw")
+    end
+  end
+
+  describe "MAX-62 timeout handling" do
+    test "EDGE-01: start_match timeout flashes an error and keeps the lobby usable", %{
+      conn: conn
+    } do
+      override_game_server_timeouts(call_timeout_ms: 50)
+      owner = insert(:player, username: "lia_lobby_to")
+      guest = insert(:player, username: "bruno_lobby_to")
+      for text <- ~w(gato pato rato sapo), do: insert(:word, text: text)
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Lobby Lento", max_players: 4})
+
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      {:ok, lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
+
+      game_pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(game_pid)
+
+      try do
+        lv |> element("#start-match-button") |> render_click()
+
+        assert Process.alive?(lv.pid)
+
+        assert has_element?(
+                 lv,
+                 "#flash-error",
+                 "A sala demorou demais para responder. Tente novamente."
+               )
+
+        assert has_element?(lv, "#start-match-button")
+      after
+        :sys.resume(game_pid)
+      end
     end
   end
 end

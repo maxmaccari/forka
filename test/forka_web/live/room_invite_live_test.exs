@@ -7,6 +7,9 @@ defmodule ForkaWeb.RoomInviteLiveTest do
   alias Forka.Games.Core
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
+  alias Forka.Scope
+
+  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
 
   describe "GET /rooms/:id/join" do
     test "REQ-01: renders room details and sign-in/register links with return_to for unauthenticated guests",
@@ -285,6 +288,40 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert persisted.owner.id == member.id
       assert Map.keys(persisted.game_players) == [0]
       assert persisted.game_players[0].player.id == member.id
+    end
+  end
+
+  describe "the static render while the player's own room is silent" do
+    setup do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      :ok
+    end
+
+    test "F-02: a timed-out seat read hides Join and offers a plain link back to the rooms",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+
+      {:ok, own} =
+        Games.create_room(Scope.for_player(lia), %{name: "Sala da Lia", max_players: 4})
+
+      {:ok, other} =
+        Games.create_room(Scope.for_player(bruno), %{name: "Sala do Bruno", max_players: 4})
+
+      pid = GameServer.whereis(own.id)
+      :ok = :sys.suspend(pid)
+
+      on_exit(fn ->
+        :ok = :sys.resume(pid)
+        _ = :sys.get_state(pid)
+      end)
+
+      html = conn |> log_in_player(lia) |> get(~p"/rooms/#{other.id}/join") |> html_response(200)
+      doc = LazyHTML.from_fragment(html)
+
+      assert LazyHTML.query(doc, "#invite-join-button") |> Enum.empty?()
+      assert LazyHTML.query(doc, ~s|#invite-directory-link[href="/"]|) |> Enum.count() == 1
+      assert html =~ "A sala demorou demais"
     end
   end
 end

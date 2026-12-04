@@ -5,6 +5,8 @@ defmodule ForkaWeb.CoreComponentsTest do
   import ForkaWeb.CoreComponents
 
   alias Phoenix.Component
+  alias Phoenix.HTML
+  alias Phoenix.LiveView.JS
 
   describe "button/1" do
     test "renders variants, sizes, full width, and disabled state" do
@@ -26,6 +28,29 @@ defmodule ForkaWeb.CoreComponentsTest do
         assert LazyHTML.attribute(btn, "disabled") == [""]
         assert hd(LazyHTML.attribute(btn, "class")) =~ "w-full"
       end
+    end
+
+    test "adaptive variant is a 44px icon button on phones and a secondary button from lg" do
+      html =
+        render_component(&button/1, %{
+          variant: "adaptive",
+          id: "adaptive-button",
+          "aria-label": "Menu",
+          inner_block: [%{__slot__: :inner_block, inner_block: fn _, _ -> "Menu" end}]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      btn = LazyHTML.query(doc, "button#adaptive-button")
+      assert Enum.count(btn) == 1
+      assert LazyHTML.attribute(btn, "aria-label") == ["Menu"]
+
+      classes = btn |> LazyHTML.attribute("class") |> hd() |> String.split()
+      assert "size-11" in classes
+      assert "text-ink-muted" in classes
+      assert "lg:w-auto" in classes
+      assert "lg:ring-line-strong" in classes
+      assert "lg:shadow-lip-secondary" in classes
+      refute "px-4" in classes
     end
 
     test "renders an anchor link when navigate is provided" do
@@ -364,6 +389,41 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert LazyHTML.text(elim_span) =~ "A"
       assert hd(LazyHTML.attribute(elim_span, "class")) =~ "bg-sunken"
     end
+
+    test "MAX-30: eliminated avatar on_dark uses the hero-out fill instead of the sunken disc" do
+      on_dark_class =
+        render_component(&avatar/1, %{name: "Duda", eliminated: true, on_dark: true})
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("span")
+        |> LazyHTML.attribute("class")
+        |> hd()
+
+      assert on_dark_class =~ "bg-hero-out"
+      assert on_dark_class =~ "text-hero-ink"
+      assert on_dark_class =~ "shadow-none"
+      refute on_dark_class =~ "bg-sunken"
+      refute on_dark_class =~ "ring-line"
+
+      light_class =
+        render_component(&avatar/1, %{name: "Duda", eliminated: true})
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("span")
+        |> LazyHTML.attribute("class")
+        |> hd()
+
+      assert light_class =~ "bg-sunken"
+      refute light_class =~ "bg-hero-out"
+
+      alive_class =
+        render_component(&avatar/1, %{name: "Duda", player_index: 2, on_dark: true})
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("span")
+        |> LazyHTML.attribute("class")
+        |> hd()
+
+      assert alive_class =~ "bg-player-2"
+      refute alive_class =~ "bg-hero-out"
+    end
   end
 
   describe "overlays, feedback, and data components" do
@@ -420,6 +480,196 @@ defmodule ForkaWeb.CoreComponentsTest do
         assert Enum.empty?(LazyHTML.query(s_doc, ".sticky.top-0 #s-#{tone}-description"))
         assert LazyHTML.text(s_doc) =~ "Cura!"
       end
+    end
+
+    test "bottom_sheet cura variant uses hero gradient, omits close header, and honors focus targets" do
+      html =
+        render_component(&bottom_sheet/1, %{
+          id: "cura-sheet",
+          show: true,
+          variant: "cura",
+          on_cancel: JS.push("dismiss_word_completion"),
+          aria_labelledby: "cura-heading",
+          aria_describedby: "cura-subtitle",
+          focus_on_open: "#cura-cta",
+          focus_on_close: "#match-turn-heading",
+          inner_block: [
+            %{
+              __slot__: :inner_block,
+              inner_block: fn _, _ ->
+                HTML.raw(
+                  ~s|<h2 id="cura-heading">Palavra completa!</h2><p id="cura-subtitle">Detalhes</p>|
+                )
+              end
+            }
+          ],
+          actions: [
+            %{
+              __slot__: :actions,
+              inner_block: fn _, _ ->
+                HTML.raw(~s|<button id="cura-cta" type="button">Próxima</button>|)
+              end
+            }
+          ]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      root = LazyHTML.query(doc, "#cura-sheet")
+      dialog = LazyHTML.query(doc, ~s|#cura-sheet [role="dialog"]|)
+      container = LazyHTML.query(doc, "#cura-sheet-container")
+
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["cura-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["cura-subtitle"]
+      assert hd(LazyHTML.attribute(dialog, "class")) =~ "items-end"
+
+      assert Enum.count(LazyHTML.query(doc, "#cura-sheet-bg")) == 1
+      assert Enum.empty?(LazyHTML.query(doc, ".sticky.top-0"))
+      assert Enum.empty?(LazyHTML.query(doc, ~s|button[aria-label="fechar"]|))
+
+      container_class = hd(LazyHTML.attribute(container, "class"))
+      assert container_class =~ "bg-linear-to-b"
+      assert container_class =~ "from-hero"
+      assert container_class =~ "to-hero-2"
+      assert LazyHTML.attribute(container, "phx-key") == ["escape"]
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-click-away"))
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-window-keydown"))
+
+      [on_mount] = LazyHTML.attribute(root, "phx-mounted")
+      assert on_mount =~ "focus"
+      assert on_mount =~ "#cura-cta"
+      [on_remove] = LazyHTML.attribute(root, "phx-remove")
+      assert on_remove =~ "focus"
+      assert on_remove =~ "#match-turn-heading"
+      [on_cancel] = LazyHTML.attribute(root, "data-cancel")
+      assert on_cancel =~ "dismiss_word_completion"
+      assert on_cancel =~ "phx-remove"
+    end
+
+    test "MAX-30: bottom_sheet variant=moment uses solid bg-hero without EX-02 gradient, omits close header, and keeps focus and reduced motion" do
+      html =
+        render_component(&bottom_sheet/1, %{
+          id: "elim-sheet",
+          show: true,
+          variant: "moment",
+          aria_labelledby: "elim-title",
+          aria_describedby: "elim-desc",
+          focus_on_open: "#elim-cta",
+          focus_on_close: "#match-turn-heading",
+          inner_block: [%{__slot__: :inner_block, inner_block: fn _, _ -> "Sua corda rompeu" end}],
+          actions: [%{__slot__: :actions, inner_block: fn _, _ -> "Assistir até o fim" end}]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      root = LazyHTML.query(doc, "#elim-sheet")
+      dialog = LazyHTML.query(doc, ~s|#elim-sheet [role="dialog"]|)
+      panel = LazyHTML.query(doc, "#elim-sheet-container")
+      bg = LazyHTML.query(doc, "#elim-sheet-bg")
+
+      assert hd(LazyHTML.attribute(root, "class")) =~ "fixed inset-0 z-50"
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#elim-cta"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["elim-title"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["elim-desc"]
+
+      panel_class = hd(LazyHTML.attribute(panel, "class"))
+      assert panel_class =~ "bg-hero"
+      assert panel_class =~ "text-hero-ink"
+      assert panel_class =~ "motion-reduce:transition-none"
+      refute panel_class =~ "bg-linear-to-b"
+      refute panel_class =~ "from-hero"
+
+      assert hd(LazyHTML.attribute(bg, "class")) =~ "motion-reduce:transition-none"
+      assert Enum.empty?(LazyHTML.query(doc, ~s|#elim-sheet button[aria-label]|))
+    end
+
+    test "MAX-32: bottom_sheet supports custom close_label on default and frameless light variant=confirm alertdialog" do
+      menu_html =
+        render_component(&bottom_sheet/1, %{
+          id: "rules-sheet",
+          show: true,
+          tone: "light",
+          close_label: "Fechar menu",
+          aria_describedby: "rules-body",
+          focus_on_open: "#rules-sheet-close",
+          focus_on_close: "#match-menu-button",
+          title: [%{__slot__: :title, inner_block: fn _, _ -> "Menu da partida" end}],
+          inner_block: [
+            %{
+              __slot__: :inner_block,
+              inner_block: fn _, _ -> HTML.raw(~s|<div id="rules-body">Regras</div>|) end
+            }
+          ]
+        })
+
+      menu_doc = LazyHTML.from_fragment(menu_html)
+      close_btn = LazyHTML.query(menu_doc, "#rules-sheet-close")
+      assert LazyHTML.attribute(close_btn, "aria-label") == ["Fechar menu"]
+
+      assert LazyHTML.attribute(
+               LazyHTML.query(menu_doc, ~s|#rules-sheet [role="dialog"]|),
+               "aria-describedby"
+             ) == ["rules-body"]
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(menu_doc, "#rules-sheet"), "phx-mounted")) =~
+               "#rules-sheet-close"
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(menu_doc, "#rules-sheet"), "phx-remove")) =~
+               "#match-menu-button"
+
+      confirm_html =
+        render_component(&bottom_sheet/1, %{
+          id: "confirm-sheet",
+          show: true,
+          variant: "confirm",
+          tone: "light",
+          role: "alertdialog",
+          aria_labelledby: "c-title",
+          aria_describedby: "c-desc",
+          focus_on_open: "#c-cancel",
+          focus_on_close: "#match-menu-button",
+          on_cancel: JS.push("close_match_menu"),
+          inner_block: [
+            %{
+              __slot__: :inner_block,
+              inner_block: fn _, _ ->
+                HTML.raw(~s|<h2 id="c-title">Desistir?</h2><p id="c-desc">Detalhes</p>|)
+              end
+            }
+          ],
+          actions: [
+            %{
+              __slot__: :actions,
+              inner_block: fn _, _ ->
+                HTML.raw(
+                  ~s|<button id="c-go" type="button">Desistir</button><button id="c-cancel" type="button">Continuar</button>|
+                )
+              end
+            }
+          ]
+        })
+
+      c_doc = LazyHTML.from_fragment(confirm_html)
+      root = LazyHTML.query(c_doc, "#confirm-sheet")
+      dialog = LazyHTML.query(c_doc, ~s|#confirm-sheet [role="alertdialog"]|)
+      panel = LazyHTML.query(c_doc, "#confirm-sheet-container")
+
+      assert hd(LazyHTML.attribute(root, "class")) =~ "fixed inset-0 z-50"
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#c-cancel"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-menu-button"
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["c-title"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["c-desc"]
+
+      panel_class = hd(LazyHTML.attribute(panel, "class"))
+      assert panel_class =~ "bg-surface"
+      assert panel_class =~ "text-ink"
+      assert panel_class =~ "motion-reduce:transition-none"
+      assert Enum.empty?(LazyHTML.query(c_doc, ".sticky.top-0"))
+      assert Enum.empty?(LazyHTML.query(c_doc, "#confirm-sheet-close"))
+      assert LazyHTML.attribute(panel, "phx-key") == ["escape"]
+      refute Enum.empty?(LazyHTML.attribute(panel, "phx-click-away"))
     end
 
     test "alert, status_toast, flash, empty_state, table, list, back render cleanly" do

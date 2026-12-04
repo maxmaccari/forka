@@ -1,5 +1,6 @@
 defmodule Forka.Games.MatchViewTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   import Forka.TestHelpers
 
@@ -248,6 +249,666 @@ defmodule Forka.Games.MatchViewTest do
       assert next_word_view.word_number == 2
       assert next_word_view.guesses == %{}
       assert next_word_view.last_revealed_letter == nil
+    end
+
+    test "MAX-31: projects word_completion on mid-match and final word completion, handles string JSONB keys, clears on next guess, and never leaks next word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("sinfônico", "Música", "Orquestra", "pt"),
+        Word.new("vento", "Clima", "Dica secreta 2", "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("céu", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      # Wear bruno's rope to 5, then reveal all letters of "sinfônico" except "c"
+      {:ok, s} = Core.guess(playing, guest.id, "z")
+      {:ok, s} = Core.guess(s, owner.id, "x")
+
+      s =
+        Enum.reduce(~w(s i n f o), s, fn l, acc ->
+          {:ok, next} = Core.guess(acc, guest.id, l)
+          next
+        end)
+
+      # Still mid-word -> word_completion is nil
+      assert MatchView.payload(s, ["Música"]).word_completion == nil
+
+      # Closing guess "c" completes word 1 ("sinfônico", 9 letters)
+      {:ok, completed_w1} = Core.guess(s, guest.id, "c")
+      payload = MatchView.payload(completed_w1, ["Música"])
+
+      # Never leaks word 2 or any hint
+      refute inspect(payload) =~ "vento"
+      refute inspect(payload) =~ "Dica secreta 2"
+      refute inspect(payload) =~ "Orquestra"
+
+      assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+      assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+
+      expected_completion = %{
+        tick: completed_w1.tick,
+        word: "sinfônico",
+        letters: [
+          {:found, "s"},
+          {:found, "i"},
+          {:found, "n"},
+          {:found, "f"},
+          {:found, "ô"},
+          {:found, "n"},
+          {:found, "i"},
+          {:found, "c"},
+          {:found, "o"}
+        ],
+        category: "Música",
+        letter: "C",
+        letter_count: 9,
+        letter_points: 10,
+        bonus_points: 90,
+        total_points: 100,
+        closer_id: guest.id,
+        closer_username: "bruno",
+        closer_position: 1,
+        closer_score: 180,
+        rope_renewed?: true,
+        next_word_number: 2,
+        total_words: 4,
+        final_word?: false
+      }
+
+      assert guest_view.word_completion == expected_completion
+      assert owner_view.word_completion == expected_completion
+      assert guest_view.word_number == 2
+      assert guest_view.your_turn? == true
+      assert guest_view.viewer_lives == 6
+
+      # Summary projection matches payload projection identically
+      summary_view =
+        MatchView.from_game_summary(
+          scope_for(owner),
+          state.id,
+          Core.to_game_summary(completed_w1),
+          ["Música"]
+        )
+
+      assert summary_view == owner_view
+
+      # String-keyed event payload (as returned after Postgres JSONB reload) projects identically
+      stringified_events =
+        Enum.map(completed_w1.events, fn ev ->
+          case ev.payload do
+            %{} = map -> %{ev | payload: Map.new(map, fn {k, v} -> {to_string(k), v} end)}
+            other -> %{ev | payload: other}
+          end
+        end)
+
+      stringified_payload =
+        MatchView.payload(%{completed_w1 | events: stringified_events}, ["Música"])
+
+      assert stringified_payload.word_completion == expected_completion
+
+      # Next guess on word 2 clears word_completion to nil
+      {:ok, on_w2} = Core.guess(completed_w1, guest.id, "v")
+      assert MatchView.payload(on_w2, ["Música"]).word_completion == nil
+
+      # Complete remaining words -> final word ("céu") sets final_word?: true and status: :finished
+      final_state =
+        Enum.reduce(~w(e n t o n u v e m c e u), on_w2, fn l, acc ->
+          {:ok, next} = Core.guess(acc, guest.id, l)
+          next
+        end)
+
+      final_payload = MatchView.payload(final_state, ["Música"])
+      assert {:ok, final_view} = MatchView.from_payload(scope_for(owner), final_payload)
+      assert final_view.status == :finished
+      assert final_view.word_number == nil
+      assert final_view.word_completion.word == "céu"
+      assert final_view.word_completion.letter == "U"
+      assert final_view.word_completion.letter_count == 3
+      assert final_view.word_completion.letter_points == 10
+      assert final_view.word_completion.bonus_points == 30
+      assert final_view.word_completion.total_points == 40
+      assert final_view.word_completion.final_word? == true
+      assert final_view.word_completion.next_word_number == nil
+      assert final_view.word_completion.total_words == 4
+
+      # Non-participant is still rejected on completion payload
+      outsider = build_games_player("caio")
+
+      assert {:error, :not_a_participant} =
+               MatchView.from_payload(scope_for(outsider), final_payload)
+    end
+  end
+
+  describe "MAX-30 elimination and standings" do
+    test "DW-01, DW-03 & DW-04: projects :player_died elimination across atom and DB string keys, locks score, and never leaks word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # Lia scores 20 pts ('c', 'a'), then both take 5 alternating misses -> both at 1 life, Lia's turn
+      {:ok, s} = Core.guess(playing, owner.id, "c")
+      {:ok, s} = Core.guess(s, owner.id, "a")
+
+      s =
+        Enum.reduce(
+          [
+            {owner.id, "z"},
+            {guest.id, "x"},
+            {owner.id, "b"},
+            {guest.id, "d"},
+            {owner.id, "f"},
+            {guest.id, "g"},
+            {owner.id, "h"},
+            {guest.id, "j"},
+            {owner.id, "k"},
+            {guest.id, "m"}
+          ],
+          s,
+          fn {pid, letter}, acc ->
+            {:ok, next} = Core.guess(acc, pid, letter)
+            next
+          end
+        )
+
+      # 6th miss for Lia -> eliminated with 20 pts locked, turn skips to Bruno (1 life left)
+      {:ok, after_elim} = Core.guess(s, owner.id, "n")
+      assert Core.guess(after_elim, owner.id, "l") == {:error, :not_player_turn}
+
+      payload = MatchView.payload(after_elim, ["Escola"])
+      refute inspect(payload) =~ "lição"
+      refute inspect(payload) =~ "Dica secreta"
+
+      assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+      assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+
+      expected_elim = %{
+        tick: after_elim.tick,
+        player_id: owner.id,
+        username: "lia",
+        score: 20
+      }
+
+      assert owner_view.status == :playing
+      assert owner_view.elimination == expected_elim
+      assert guest_view.elimination == expected_elim
+      assert owner_view.viewer_status == :dead
+      assert owner_view.viewer_lives == 0
+      assert owner_view.your_turn? == false
+      assert guest_view.your_turn? == true
+
+      # Simulate PostgreSQL jsonb reload where event payload keys are strings
+      stringified_events =
+        Enum.map(after_elim.events, fn
+          %{type: :player_died, payload: %{player_id: id}} = ev ->
+            %{ev | payload: %{"player_id" => id}}
+
+          ev ->
+            ev
+        end)
+
+      summary = Core.to_game_summary(%{after_elim | events: stringified_events})
+      from_db_view = MatchView.from_game_summary(scope_for(owner), state.id, summary, ["Escola"])
+      assert from_db_view == owner_view
+
+      # Next guess by Bruno clears transient elimination on the new tick
+      {:ok, after_next} = Core.guess(after_elim, guest.id, "l")
+
+      {:ok, next_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(after_next, ["Escola"]))
+
+      assert next_view.elimination == nil
+      assert next_view.viewer_status == :dead
+    end
+
+    test "DW-02: clears elimination on :game_over and computes competition-ranked standings/1" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      third = build_games_player("caio")
+
+      {:ok, state} = Core.new(owner, "Todos caem", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      {:ok, state} = Core.join_game(state, third)
+
+      words = for w <- ~w(sol mar lua ceu paz luz), do: Word.new(w, "Natureza", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id, third.id])
+        |> Core.start_game(owner.id)
+
+      # Bruno scores 10 ('s'), Lia scores 10 ('o'), Caio scores 0; everyone misses 6 times -> :game_over
+      {:ok, s} = Core.guess(playing, guest.id, "s")
+      {:ok, s} = Core.guess(s, guest.id, "z")
+      {:ok, s} = Core.guess(s, owner.id, "o")
+
+      misses = [
+        {owner.id, "x"},
+        {third.id, "b"},
+        {guest.id, "d"},
+        {owner.id, "f"},
+        {third.id, "g"},
+        {guest.id, "h"},
+        {owner.id, "j"},
+        {third.id, "k"},
+        {guest.id, "m"},
+        {owner.id, "n"},
+        {third.id, "p"},
+        {guest.id, "q"},
+        {owner.id, "r"},
+        {third.id, "t"},
+        {guest.id, "v"},
+        {owner.id, "w"},
+        {third.id, "y"}
+      ]
+
+      game_over_state =
+        Enum.reduce(misses, s, fn {pid, letter}, acc ->
+          {:ok, next} = Core.guess(acc, pid, letter)
+          next
+        end)
+
+      assert game_over_state.status == :game_over
+      assert Core.guess(game_over_state, guest.id, "l") == {:error, :game_not_playing}
+
+      {:ok, view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(game_over_state, []))
+
+      assert view.status == :game_over
+      assert view.elimination == nil
+      assert view.your_turn? == false
+      assert view.viewer_status == :dead
+
+      assert MatchView.standings(view) == [
+               %{
+                 rank: 1,
+                 player_index: 1,
+                 id: guest.id,
+                 username: "bruno",
+                 score: 10,
+                 lives: 0,
+                 status: :dead
+               },
+               %{
+                 rank: 1,
+                 player_index: 2,
+                 id: owner.id,
+                 username: "lia",
+                 score: 10,
+                 lives: 0,
+                 status: :dead
+               },
+               %{
+                 rank: 3,
+                 player_index: 3,
+                 id: third.id,
+                 username: "caio",
+                 score: 0,
+                 lives: 0,
+                 status: :dead
+               }
+             ]
+    end
+  end
+
+  describe "MAX-30 leaders" do
+    test "DW-05: leaders/1 returns the sole leader, or every player tied at rank 1" do
+      tied = %MatchView{
+        players: [
+          %{id: "p1", username: "bruno", score: 10, lives: 0, status: :dead},
+          %{id: "p2", username: "lia", score: 10, lives: 0, status: :dead},
+          %{id: "p3", username: "caio", score: 0, lives: 0, status: :dead}
+        ]
+      }
+
+      assert Enum.map(MatchView.leaders(tied), & &1.username) == ["bruno", "lia"]
+
+      single = %MatchView{
+        players: [
+          %{id: "p1", username: "bruno", score: 50, lives: 0, status: :dead},
+          %{id: "p2", username: "lia", score: 20, lives: 0, status: :dead},
+          %{id: "p3", username: "caio", score: 0, lives: 0, status: :dead}
+        ]
+      }
+
+      assert [%{rank: 1, username: "bruno", score: 50}] = MatchView.leaders(single)
+      assert MatchView.leaders(%MatchView{players: []}) == []
+    end
+  end
+
+  describe "MAX-32 viewer_score and give_up" do
+    test "projects viewer_score and transient :player_gave_up across atom and DB string keys, clears on next tick and :game_over, and never leaks word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # Lia scores 20 pts ('c', 'a'), then gives up on her turn
+      {:ok, s} = Core.guess(playing, owner.id, "c")
+      {:ok, s} = Core.guess(s, owner.id, "a")
+      {:ok, after_give_up} = Core.give_up_game(s, owner.id)
+
+      payload = MatchView.payload(after_give_up, ["Escola"])
+      refute inspect(payload) =~ "lição"
+      refute inspect(payload) =~ "Dica secreta"
+
+      assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+      assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+
+      expected_give_up = %{
+        tick: after_give_up.tick,
+        player_id: owner.id,
+        username: "lia",
+        score: 20
+      }
+
+      assert owner_view.viewer_score == 20
+      assert guest_view.viewer_score == 0
+      assert owner_view.give_up == expected_give_up
+      assert guest_view.give_up == expected_give_up
+      assert owner_view.elimination == nil
+      assert guest_view.elimination == nil
+      assert owner_view.viewer_status == :dead
+      assert owner_view.viewer_lives == 0
+      assert owner_view.your_turn? == false
+      assert guest_view.your_turn? == true
+
+      # PostgreSQL JSONB reload with string key "player_id" projects identically
+      stringified_events =
+        Enum.map(after_give_up.events, fn
+          %{type: :player_gave_up, payload: %{player_id: id}} = ev ->
+            %{ev | payload: %{"player_id" => id}}
+
+          ev ->
+            ev
+        end)
+
+      summary = Core.to_game_summary(%{after_give_up | events: stringified_events})
+      from_db_view = MatchView.from_game_summary(scope_for(owner), state.id, summary, ["Escola"])
+      assert from_db_view == owner_view
+
+      # Next guess by Bruno clears transient give_up on the new tick
+      {:ok, after_guess} = Core.guess(after_give_up, guest.id, "l")
+
+      {:ok, next_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(after_guess, ["Escola"]))
+
+      assert next_view.give_up == nil
+      assert next_view.viewer_score == 20
+      assert next_view.viewer_status == :dead
+
+      # Last remaining player (Bruno) gives up -> :game_over, give_up is nil, Lia leads
+      {:ok, ended} = Core.give_up_game(after_guess, guest.id)
+
+      {:ok, ended_view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(ended, ["Escola"]))
+
+      assert ended_view.status == :game_over
+      assert ended_view.give_up == nil
+      assert ended_view.elimination == nil
+      assert ended_view.viewer_score == 10
+      assert [%{username: "lia", score: 20}] = MatchView.leaders(ended_view)
+    end
+  end
+
+  describe "MAX-61 moves projection" do
+    test "DW-01, DW-02 & EDGE-01: projects newest-first moves across words, atom and DB string keys, parity between summary and payload, ignores removed players, and never leaks answer" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("vento", "Clima", "Segunda dica", "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      # Initial match has empty moves
+      {:ok, initial_view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(playing, ["Escola"]))
+
+      assert initial_view.moves == []
+
+      # Move 1: bruno hits C (+10) -> keeps turn
+      {:ok, s1} = Core.guess(playing, guest.id, "c")
+      # Move 2: bruno misses Z (errou) -> turn passes to lia
+      {:ok, s2} = Core.guess(s1, guest.id, "z")
+      # Move 3: lia hits A (+10) -> keeps turn
+      {:ok, s3} = Core.guess(s2, owner.id, "a")
+      # Move 4: lia misses X (errou) -> turn passes to bruno
+      {:ok, s4} = Core.guess(s3, owner.id, "x")
+      # Complete word 1 ("lição"): bruno hits L (+10), I (+10), O (+10 letter + 50 bonus = +60)
+      {:ok, s5} = Core.guess(s4, guest.id, "l")
+      {:ok, s6} = Core.guess(s5, guest.id, "i")
+      {:ok, s7} = Core.guess(s6, guest.id, "o")
+      # Word 2 ("vento"): bruno misses Q (errou)
+      {:ok, s8} = Core.guess(s7, guest.id, "q")
+
+      payload = MatchView.payload(s8, ["Escola"])
+      refute inspect(payload) =~ "vento"
+      refute inspect(payload) =~ "Dica secreta"
+      refute inspect(payload) =~ "Segunda dica"
+
+      {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+      {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+
+      expected_moves = [
+        %{
+          tick: s8.tick,
+          kind: :wrong,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "Q",
+          points: 0
+        },
+        %{
+          tick: s7.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "O",
+          points: 60
+        },
+        %{
+          tick: s6.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "I",
+          points: 10
+        },
+        %{
+          tick: s5.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "L",
+          points: 10
+        },
+        %{
+          tick: s4.tick,
+          kind: :wrong,
+          player_id: owner.id,
+          username: "lia",
+          player_index: 2,
+          letter: "X",
+          points: 0
+        },
+        %{
+          tick: s3.tick,
+          kind: :correct,
+          player_id: owner.id,
+          username: "lia",
+          player_index: 2,
+          letter: "A",
+          points: 10
+        },
+        %{
+          tick: s2.tick,
+          kind: :wrong,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "Z",
+          points: 0
+        },
+        %{
+          tick: s1.tick,
+          kind: :correct,
+          player_id: guest.id,
+          username: "bruno",
+          player_index: 1,
+          letter: "C",
+          points: 10
+        }
+      ]
+
+      assert guest_view.moves == expected_moves
+      assert owner_view.moves == expected_moves
+
+      # Summary projection (initial load / reload) matches payload projection identically
+      summary_view =
+        MatchView.from_game_summary(
+          scope_for(owner),
+          state.id,
+          Core.to_game_summary(s8),
+          ["Escola"]
+        )
+
+      assert summary_view == owner_view
+
+      # Simulate PostgreSQL JSONB reload (string keys, reversed same-tick event order)
+      stringified_events =
+        s8.events
+        |> Enum.reverse()
+        |> Enum.map(fn ev ->
+          case ev.payload do
+            %{} = map -> %{ev | payload: Map.new(map, fn {k, v} -> {to_string(k), v} end)}
+            other -> %{ev | payload: other}
+          end
+        end)
+
+      reloaded_summary = Core.to_game_summary(%{s8 | events: stringified_events})
+
+      reloaded_view =
+        MatchView.from_game_summary(scope_for(owner), state.id, reloaded_summary, ["Escola"])
+
+      assert reloaded_view.moves == expected_moves
+
+      # Deleted player mid-match: moves by removed player are dropped safely without crashing
+      {:changed, after_remove} = Core.remove_player(s8, guest.id)
+
+      {:ok, remaining_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(after_remove, ["Escola"]))
+
+      assert Enum.map(remaining_view.moves, &{&1.username, &1.player_index, &1.letter, &1.kind}) ==
+               [{"lia", 1, "X", :wrong}, {"lia", 1, "A", :correct}]
+    end
+
+    property "moves are always strictly descending by tick and match total guesses made in the match" do
+      check all letters <-
+                  list_of(member_of(~w(a b c d e f g h i j k l m n o p q r s t u v w x y z)),
+                    max_length: 12
+                  ) do
+        owner = build_games_player("lia")
+        guest = build_games_player("bruno")
+        {:ok, state} = Core.new(owner, "Prop", 4) |> Core.join_game(owner)
+        {:ok, state} = Core.join_game(state, guest)
+        words = for w <- ~w(abcdef ghijkl mnopqr stuvwx), do: Word.new(w, "Letters", nil, "en")
+
+        {:ok, playing} =
+          state
+          |> Core.set_words(words)
+          |> Core.shuffle_players([owner.id, guest.id])
+          |> Core.start_game(owner.id)
+
+        {final_state, accepted_count} =
+          Enum.reduce(letters, {playing, 0}, fn letter, {acc, count} ->
+            case Core.get_current_player(acc) do
+              %{id: actor_id} ->
+                case Core.guess(acc, actor_id, letter) do
+                  {:ok, next} -> {next, count + 1}
+                  {:error, _reason} -> {acc, count}
+                end
+
+              nil ->
+                {acc, count}
+            end
+          end)
+
+        {:ok, view} =
+          MatchView.from_payload(scope_for(owner), MatchView.payload(final_state, []))
+
+        ticks = Enum.map(view.moves, & &1.tick)
+        assert length(view.moves) == accepted_count
+        assert ticks == Enum.sort(ticks, :desc)
+        assert length(Enum.uniq(ticks)) == length(ticks)
+      end
     end
   end
 end

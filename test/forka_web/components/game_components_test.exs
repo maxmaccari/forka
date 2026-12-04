@@ -682,6 +682,27 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(out_item) =~ "Fora"
       assert Enum.empty?(LazyHTML.query(out_doc, "#match-player-rope-sm-p2"))
     end
+
+    test "MAX-30: eliminated player card shows locked-score indicator and sr-only label alongside Fora badge" do
+      out_player = %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead}
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&player_card/1, %{
+            player: out_player,
+            position: 2,
+            is_current?: false,
+            is_viewer?: false,
+            playing?: true
+          })
+        )
+
+      score_el = LazyHTML.query(doc, "#match-player-score-p2")
+      assert LazyHTML.text(score_el) =~ "40 pts"
+      assert LazyHTML.text(score_el) =~ "pontos travados"
+      assert Enum.count(LazyHTML.query(score_el, ".hero-lock-closed-micro")) == 1
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-player-p2")) =~ "Fora"
+    end
   end
 
   describe "turn_banner/1" do
@@ -725,6 +746,567 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.text(LazyHTML.query(other_doc, "h1#match-turn-heading")) =~ "Vez de bruno"
       assert Enum.count(LazyHTML.query(other_doc, ".forka-dots")) == 1
+    end
+
+    test "MAX-30: shows watching copy for eliminated viewer" do
+      base = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :playing,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "bruno", score: 50, lives: 4, status: :alive},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead}
+        ],
+        category_names: ["Clima"],
+        total_words: 4,
+        word_number: 1,
+        current_word_letters: [:hidden],
+        current_word_category: "Clima",
+        current_word_letter_count: 1,
+        current_player_id: "p1",
+        current_player_username: "bruno",
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      watching_doc = LazyHTML.from_fragment(render_component(&turn_banner/1, %{match: base}))
+
+      assert LazyHTML.text(LazyHTML.query(watching_doc, "h1#match-turn-heading")) =~
+               "Você está assistindo · vez de bruno"
+    end
+
+    test "MAX-30: shows Todo mundo caiu! on :game_over" do
+      match = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :game_over,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "bruno", score: 50, lives: 0, status: :dead},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead}
+        ],
+        category_names: ["Clima"],
+        total_words: 4,
+        word_number: nil,
+        current_word_letters: [],
+        current_word_category: nil,
+        current_word_letter_count: 0,
+        current_player_id: nil,
+        current_player_username: nil,
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      doc = LazyHTML.from_fragment(render_component(&turn_banner/1, %{match: match}))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h1#match-turn-heading")) =~ "Todo mundo caiu!"
+    end
+  end
+
+  describe "word_tiles/1 on_dark" do
+    test "MAX-31: wrapped completed tiles on dark hero stage use hero-2 surface and hero-muted continuation mark" do
+      letters = "desenvolvimentista" |> String.graphemes() |> Enum.map(&{:found, &1})
+
+      html =
+        render_component(&word_tiles/1, %{
+          id: "wt-dark-18",
+          letters: letters,
+          completed: true,
+          wrap: true,
+          on_dark: true
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      group = LazyHTML.query(doc, "#wt-dark-18 [data-word-group]")
+      [group_class] = LazyHTML.attribute(group, "class")
+      assert group_class =~ "bg-hero-2/70"
+      refute group_class =~ "bg-surface/70"
+
+      mark = LazyHTML.query(doc, "#wt-dark-18 svg[data-word-continuation]")
+      assert Enum.count(mark) == 1
+      assert hd(LazyHTML.attribute(mark, "class")) =~ "text-hero-muted"
+
+      tiles = LazyHTML.query(doc, "#wt-dark-18 span.bg-success-300")
+      assert Enum.count(tiles) == 18
+    end
+  end
+
+  describe "keyboard/1 word_number" do
+    test "MAX-31: every letter key names the word it guesses on" do
+      html = render_component(&keyboard/1, %{id: "kb-word", word_number: 2})
+      doc = LazyHTML.from_fragment(html)
+
+      keys = LazyHTML.query(doc, "#kb-word button[data-letter]")
+      assert Enum.count(keys) == 26
+      assert Enum.uniq(LazyHTML.attribute(keys, "phx-value-word")) == ["2"]
+
+      no_word_html = render_component(&keyboard/1, %{id: "kb-no-word"})
+      no_word_doc = LazyHTML.from_fragment(no_word_html)
+      assert Enum.empty?(LazyHTML.query(no_word_doc, "#kb-no-word button[phx-value-word]"))
+    end
+  end
+
+  describe "word_complete_stage/1" do
+    defp sample_completion(overrides \\ %{}) do
+      Map.merge(
+        %{
+          tick: 7,
+          word: "sinfônico",
+          letters: "sinfônico" |> String.graphemes() |> Enum.map(&{:found, &1}),
+          category: "Música",
+          letter: "C",
+          letter_count: 9,
+          letter_points: 10,
+          bonus_points: 90,
+          total_points: 100,
+          closer_id: "p1",
+          closer_username: "lia",
+          closer_position: 1,
+          closer_score: 150,
+          rope_renewed?: true,
+          next_word_number: 2,
+          total_words: 8,
+          final_word?: false
+        },
+        overrides
+      )
+    end
+
+    test "MAX-31: renders Cura.dc.html dialog with sticker, final letter, completed tiles, renewed rope, score breakdown, and closer-starts-next" do
+      html = render_component(&word_complete_stage/1, %{completion: sample_completion()})
+      doc = LazyHTML.from_fragment(html)
+
+      root = LazyHTML.query(doc, "#match-word-complete-stage")
+      dialog = LazyHTML.query(doc, ~s|#match-word-complete-stage [role="dialog"]|)
+      container = LazyHTML.query(doc, "#match-word-complete-stage-container")
+
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["word-complete-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["word-complete-subtitle"]
+      assert hd(LazyHTML.attribute(dialog, "class")) =~ "items-end"
+      assert Enum.count(LazyHTML.query(doc, "#match-word-complete-stage-bg")) == 1
+      assert LazyHTML.attribute(container, "phx-key") == ["escape"]
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-click-away"))
+      refute Enum.empty?(LazyHTML.attribute(container, "phx-window-keydown"))
+      assert Enum.count(LazyHTML.query(doc, "#match-word-complete-stage button")) == 1
+
+      # Opening moves focus to the continue button; closing hands it to the turn heading
+      [on_mount] = LazyHTML.attribute(root, "phx-mounted")
+      assert on_mount =~ "focus"
+      assert on_mount =~ "#word-complete-continue-button"
+      [on_remove] = LazyHTML.attribute(root, "phx-remove")
+      assert on_remove =~ "focus"
+      assert on_remove =~ "#match-turn-heading"
+      [on_cancel] = LazyHTML.attribute(root, "data-cancel")
+      assert on_cancel =~ "dismiss_word_completion"
+
+      # No live region is inserted with the dialog (MatchLive owns a persistent one)
+      assert Enum.empty?(LazyHTML.query(doc, ~s|#match-word-complete-stage [role="status"]|))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-gain")) =~ "+100 pts"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-heading")) =~ "Palavra completa!"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-subtitle")) =~
+               "lia acertou o C e fechou a palavra."
+
+      assert Enum.count(LazyHTML.query(doc, "#word-complete-word-tiles span.bg-success-300")) == 9
+
+      heal = LazyHTML.query(doc, "#word-complete-heal-card")
+      assert LazyHTML.text(heal) =~ "Cura!"
+      assert LazyHTML.text(heal) =~ "lia ganhou uma corda nova"
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#word-complete-rope-md"), "data-tries") == [
+               "6"
+             ]
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#word-complete-rope-lg"), "data-tries") == [
+               "6"
+             ]
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-letter-points")) =~ "+10"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-letter-points")) =~ "letra C"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-bonus-points")) =~ "+90"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-bonus-points")) =~
+               "bônus, 9 letras"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-closer-total")) =~ "150"
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-closer-total")) =~ "total de lia"
+
+      next_box = LazyHTML.query(doc, "#word-complete-next-word")
+      assert LazyHTML.text(next_box) =~ "lia começa a próxima"
+      assert LazyHTML.text(next_box) =~ "Quem fecha a palavra abre a seguinte. Palavra 2 de 8."
+      assert Enum.empty?(LazyHTML.query(doc, "#word-complete-final-note"))
+
+      btn = LazyHTML.query(doc, "#word-complete-continue-button")
+      assert LazyHTML.attribute(btn, "type") == ["button"]
+      assert LazyHTML.attribute(btn, "phx-click") == ["dismiss_word_completion"]
+      assert LazyHTML.text(btn) =~ "Próxima palavra"
+    end
+
+    test "MAX-31: renders final-word variant with Ver placar final CTA and no closer-starts-next box" do
+      html =
+        render_component(&word_complete_stage/1, %{
+          completion: sample_completion(%{final_word?: true, next_word_number: nil})
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      assert Enum.empty?(LazyHTML.query(doc, "#word-complete-next-word"))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-final-note")) =~
+               "Última palavra da partida!"
+
+      btn = LazyHTML.query(doc, "#word-complete-continue-button")
+      assert LazyHTML.text(btn) =~ "Ver placar final"
+    end
+  end
+
+  describe "eliminated_stage/1" do
+    test "DW-01 & DW-02: renders Eliminado.dc.html on shared moment bottom_sheet with snapped rope, locked score, live standings, and actions" do
+      match = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Noite de palavras",
+        status: :playing,
+        max_players: 4,
+        player_count: 3,
+        players: [
+          %{id: "p1", username: "lia", score: 150, lives: 5, status: :alive},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead},
+          %{id: "p3", username: "caio", score: 70, lives: 3, status: :alive}
+        ],
+        category_names: ["Jogos"],
+        total_words: 6,
+        word_number: 2,
+        current_word_letters: [:hidden],
+        current_word_category: "Jogos",
+        current_word_letter_count: 1,
+        current_player_id: "p3",
+        current_player_username: "caio",
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      elimination = %{tick: 9, player_id: "p2", username: "duda", score: 40}
+
+      html =
+        render_component(&eliminated_stage/1, %{
+          match: match,
+          elimination: elimination,
+          viewer_id: "p2"
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      root = LazyHTML.query(doc, "#match-eliminated-stage")
+      panel = LazyHTML.query(doc, "#match-eliminated-stage-container")
+      dialog = LazyHTML.query(doc, ~s|#match-eliminated-stage [role="dialog"]|)
+
+      assert Enum.count(root) == 1
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#eliminated-watch-button"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["eliminated-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["eliminated-subtitle"]
+      refute hd(LazyHTML.attribute(panel, "class")) =~ "bg-linear-to-b"
+
+      rope_el = LazyHTML.query(doc, "#eliminated-rope")
+      assert LazyHTML.attribute(rope_el, "data-tries") == ["0"]
+      assert LazyHTML.attribute(rope_el, "data-state") == ["snapped"]
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-heading")) =~ "Sua corda rompeu"
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(doc, "#eliminated-heading"), "class")) =~
+               "text-hero-danger"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-subtitle")) =~
+               "Você gastou as 6 tentativas e está fora até o fim da partida, duda."
+
+      locked_el = LazyHTML.query(doc, "#eliminated-locked-score")
+      assert LazyHTML.text(locked_el) =~ "40 pts travados"
+      assert Enum.count(LazyHTML.query(locked_el, ".hero-lock-closed")) == 1
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-standings-heading")) =~
+               "Placar ao vivo"
+
+      rows = LazyHTML.query(doc, "#eliminated-standings ol > li")
+      assert Enum.count(rows) == 3
+      row_texts = Enum.map(rows, &LazyHTML.text/1)
+      assert Enum.at(row_texts, 0) =~ "1º"
+      assert Enum.at(row_texts, 0) =~ "lia"
+      assert Enum.at(row_texts, 0) =~ "150"
+      assert Enum.at(row_texts, 1) =~ "2º"
+      assert Enum.at(row_texts, 1) =~ "caio"
+      assert Enum.at(row_texts, 1) =~ "70"
+      assert Enum.at(row_texts, 2) =~ "3º"
+      assert Enum.at(row_texts, 2) =~ "duda"
+      assert Enum.at(row_texts, 2) =~ "você, fora"
+      assert Enum.at(row_texts, 2) =~ "40"
+
+      [_lia_avatar, _caio_avatar, out_avatar] =
+        doc
+        |> LazyHTML.query(~s|#eliminated-standings ol > li > span[aria-hidden="true"]|)
+        |> Enum.to_list()
+
+      out_avatar_class = hd(LazyHTML.attribute(out_avatar, "class"))
+      assert out_avatar_class =~ "bg-hero-out"
+      refute out_avatar_class =~ "bg-sunken"
+
+      watch_btn = LazyHTML.query(doc, "#eliminated-watch-button")
+      assert LazyHTML.text(watch_btn) =~ "Assistir até o fim"
+      assert LazyHTML.attribute(watch_btn, "phx-click") == ["dismiss_elimination"]
+
+      leave_link = LazyHTML.query(doc, "#eliminated-leave-link")
+      assert LazyHTML.text(leave_link) =~ "Sair para a lista de salas"
+      assert LazyHTML.attribute(leave_link, "href") == ["/"]
+      assert hd(LazyHTML.attribute(leave_link, "class")) =~ "text-hero-link"
+    end
+  end
+
+  describe "all_out_stage/1 and all_out_summary/1" do
+    test "DW-05: all-out ending is a moment sheet with Todo mundo caiu!, the leader sentence and one primary action" do
+      base = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :game_over,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "lia", score: 80, lives: 0, status: :dead},
+          %{id: "p2", username: "bruno", score: 40, lives: 0, status: :dead}
+        ],
+        category_names: [],
+        total_words: 4,
+        word_number: nil,
+        current_word_letters: [],
+        current_word_category: nil,
+        current_word_letter_count: 0,
+        current_player_id: nil,
+        current_player_username: nil,
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :dead
+      }
+
+      doc = LazyHTML.from_fragment(render_component(&all_out_stage/1, %{match: base}))
+      root = LazyHTML.query(doc, "#match-all-out-stage")
+      panel = LazyHTML.query(doc, "#match-all-out-stage-container")
+      dialog = LazyHTML.query(doc, ~s|#match-all-out-stage [role="dialog"]|)
+
+      # Partida.dc.html:112-118 end sheet on the shared moment bottom sheet
+      assert Enum.count(root) == 1
+      assert hd(LazyHTML.attribute(root, "class")) =~ "fixed inset-0 z-50"
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#all-out-continue-button"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["all-out-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["all-out-subtitle"]
+      assert hd(LazyHTML.attribute(panel, "class")) =~ "bg-hero"
+      refute hd(LazyHTML.attribute(panel, "class")) =~ "bg-linear-to-b"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h2#all-out-heading")) =~ "Todo mundo caiu!"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#all-out-subtitle")) =~
+               "Ninguém sobrou para fechar a palavra. lia termina na frente com 80 pontos."
+
+      # One primary action, no links and no standings list after the end
+      assert Enum.count(LazyHTML.query(doc, "#match-all-out-stage button")) == 1
+      assert Enum.empty?(LazyHTML.query(doc, "#match-all-out-stage a"))
+      assert Enum.empty?(LazyHTML.query(doc, "#match-all-out-stage ol"))
+
+      continue_btn = LazyHTML.query(doc, "#all-out-continue-button")
+      assert LazyHTML.text(continue_btn) =~ "Ver placar final"
+      assert LazyHTML.attribute(continue_btn, "phx-click") == ["dismiss_all_out"]
+
+      # Board summary after closing or reloading; a tie omits the single-leader claim
+      tied = %{
+        base
+        | players: [
+            %{id: "p1", username: "lia", score: 40, lives: 0, status: :dead},
+            %{id: "p2", username: "bruno", score: 40, lives: 0, status: :dead}
+          ]
+      }
+
+      board_doc =
+        LazyHTML.from_fragment(
+          render_component(&all_out_summary/1, %{id: "match-all-out-summary", match: tied})
+        )
+
+      board_summary = LazyHTML.query(board_doc, "p#match-all-out-summary")
+      assert LazyHTML.text(board_summary) =~ "Ninguém sobrou para fechar a palavra."
+      refute LazyHTML.text(board_summary) =~ "termina na frente"
+      assert hd(LazyHTML.attribute(board_summary, "class")) =~ "text-ink-muted"
+    end
+  end
+
+  describe "match_menu_sheet/1 and give_up_confirm_sheet/1" do
+    test "MAX-32: match_menu_sheet renders Partida.dc.html rules, close button, and give-up link only when can_give_up? is true" do
+      html = render_component(&match_menu_sheet/1, %{can_give_up?: true})
+      doc = LazyHTML.from_fragment(html)
+
+      root = LazyHTML.query(doc, "#match-menu-sheet")
+      dialog = LazyHTML.query(doc, ~s|#match-menu-sheet [role="dialog"]|)
+      rules = LazyHTML.query(doc, "#match-menu-rules")
+
+      assert Enum.count(root) == 1
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["match-menu-sheet-title"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["match-menu-rules"]
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#match-menu-sheet-close"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-menu-button"
+      assert hd(LazyHTML.attribute(root, "data-cancel")) =~ "close_match_menu"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-menu-sheet-title")) =~ "Menu da partida"
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#match-menu-sheet-close"), "aria-label") == [
+               "Fechar menu"
+             ]
+
+      rules_text = LazyHTML.text(rules)
+      assert rules_text =~ "Acertou:"
+      assert rules_text =~ "10 pontos por letra e você joga de novo."
+      assert rules_text =~ "Errou:"
+      assert rules_text =~ "a corda desgasta e a vez passa."
+      assert rules_text =~ "Fechou a palavra:"
+      assert rules_text =~ "bônus de 10 por letra, corda nova e você começa a próxima."
+
+      give_up_btn = LazyHTML.query(doc, "#match-menu-give-up-button")
+      assert LazyHTML.text(give_up_btn) =~ "Desistir da partida"
+      assert LazyHTML.attribute(give_up_btn, "type") == ["button"]
+      assert LazyHTML.attribute(give_up_btn, "phx-click") == ["ask_give_up"]
+      assert hd(LazyHTML.attribute(give_up_btn, "class")) =~ "text-danger-ink"
+
+      # Already-out or ended match hides Desistir da partida while keeping the rules
+      watcher_doc =
+        LazyHTML.from_fragment(render_component(&match_menu_sheet/1, %{can_give_up?: false}))
+
+      assert LazyHTML.text(LazyHTML.query(watcher_doc, "#match-menu-rules")) =~ "Acertou:"
+      assert Enum.empty?(LazyHTML.query(watcher_doc, "#match-menu-give-up-button"))
+    end
+
+    test "MAX-32: give_up_confirm_sheet renders MenuDesistir.dc.html alertdialog with score, stacked buttons, safe Cancel focus, and phx-disable-with" do
+      html = render_component(&give_up_confirm_sheet/1, %{score: 150})
+      doc = LazyHTML.from_fragment(html)
+
+      root = LazyHTML.query(doc, "#match-give-up-sheet")
+      dialog = LazyHTML.query(doc, ~s|#match-give-up-sheet [role="alertdialog"]|)
+      panel = LazyHTML.query(doc, "#match-give-up-sheet-container")
+
+      assert Enum.count(root) == 1
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["give-up-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["give-up-description"]
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#give-up-cancel-button"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-menu-button"
+      assert hd(LazyHTML.attribute(root, "data-cancel")) =~ "close_match_menu"
+      assert hd(LazyHTML.attribute(panel, "class")) =~ "bg-surface"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h2#give-up-heading")) =~ "Desistir da partida?"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "p#give-up-description")) =~
+               "Você fica fora até o fim desta partida e seus 150 pontos ficam travados. Não dá para voltar."
+
+      buttons = LazyHTML.query(doc, "#match-give-up-sheet button") |> Enum.to_list()
+
+      assert Enum.map(buttons, &hd(LazyHTML.attribute(&1, "id"))) == [
+               "give-up-confirm-button",
+               "give-up-cancel-button"
+             ]
+
+      confirm_btn = LazyHTML.query(doc, "#give-up-confirm-button")
+      assert LazyHTML.text(confirm_btn) =~ "Desistir"
+      assert LazyHTML.attribute(confirm_btn, "type") == ["button"]
+      assert LazyHTML.attribute(confirm_btn, "phx-click") == ["confirm_give_up"]
+      assert LazyHTML.attribute(confirm_btn, "phx-disable-with") == ["Desistindo..."]
+      assert hd(LazyHTML.attribute(confirm_btn, "class")) =~ "bg-danger"
+
+      cancel_btn = LazyHTML.query(doc, "#give-up-cancel-button")
+      assert LazyHTML.text(cancel_btn) =~ "Continuar jogando"
+      assert LazyHTML.attribute(cancel_btn, "type") == ["button"]
+      assert LazyHTML.attribute(cancel_btn, "phx-click") == ["close_match_menu"]
+      assert hd(LazyHTML.attribute(cancel_btn, "class")) =~ "ring-line-strong"
+    end
+  end
+
+  describe "MAX-61 move_log/1" do
+    test "MAX-61 DW-01 & DW-03: renders hidden-below-xl Lances panel, bounded scroll wrapper, empty state, and right/wrong move rows via shared avatar and badge" do
+      empty_doc = LazyHTML.from_fragment(render_component(&move_log/1, %{moves: []}))
+      panel = LazyHTML.query(empty_doc, "aside#match-move-log-panel")
+      assert Enum.count(panel) == 1
+      assert LazyHTML.attribute(panel, "aria-labelledby") == ["match-move-log-heading"]
+      [panel_class] = LazyHTML.attribute(panel, "class")
+      assert panel_class =~ "hidden"
+      assert panel_class =~ "xl:flex"
+
+      assert String.trim(LazyHTML.text(LazyHTML.query(empty_doc, "h2#match-move-log-heading"))) ==
+               "Lances"
+
+      wrapper = LazyHTML.query(empty_doc, "aside#match-move-log-panel > div")
+      assert Enum.count(wrapper) == 1
+      [wrapper_class] = LazyHTML.attribute(wrapper, "class")
+      assert wrapper_class =~ "relative"
+      assert wrapper_class =~ "min-h-0"
+      assert wrapper_class =~ "flex-1"
+
+      list = LazyHTML.query(empty_doc, "ol#match-move-log")
+      assert LazyHTML.attribute(list, "phx-update") == ["stream"]
+      assert LazyHTML.attribute(list, "aria-live") == ["polite"]
+      assert LazyHTML.attribute(list, "aria-labelledby") == ["match-move-log-heading"]
+      assert LazyHTML.attribute(list, "tabindex") == ["0"]
+      [list_class] = LazyHTML.attribute(list, "class")
+      assert list_class =~ "absolute"
+      assert list_class =~ "inset-0"
+      assert list_class =~ "overflow-y-auto"
+      refute list_class =~ "flex-1"
+
+      empty_li = LazyHTML.query(empty_doc, "li#match-move-log-empty")
+      assert String.trim(LazyHTML.text(empty_li)) == "Nenhum lance ainda."
+      assert hd(LazyHTML.attribute(empty_li, "class")) =~ "only:block"
+
+      moves = [
+        {"match-move-6",
+         %{
+           tick: 6,
+           kind: :wrong,
+           player_id: "p2",
+           username: "lia",
+           player_index: 2,
+           letter: "Z",
+           points: 0
+         }},
+        {"match-move-5",
+         %{
+           tick: 5,
+           kind: :correct,
+           player_id: "p1",
+           username: "bruno",
+           player_index: 1,
+           letter: "C",
+           points: 30
+         }}
+      ]
+
+      doc = LazyHTML.from_fragment(render_component(&move_log/1, %{moves: moves}))
+      items = LazyHTML.query(doc, "ol#match-move-log > li[data-move-tick]")
+      assert LazyHTML.attribute(items, "id") == ["match-move-6", "match-move-5"]
+      assert LazyHTML.attribute(items, "data-move-tick") == ["6", "5"]
+      assert LazyHTML.attribute(items, "data-move-kind") == ["wrong", "correct"]
+
+      wrong_row = LazyHTML.query(doc, "li#match-move-6")
+      assert LazyHTML.text(wrong_row) =~ "lia"
+      assert LazyHTML.text(wrong_row) =~ "chutou Z"
+      assert LazyHTML.text(wrong_row) =~ "errou"
+      assert Enum.count(LazyHTML.query(wrong_row, "span.bg-player-2.size-6")) == 1
+      assert Enum.count(LazyHTML.query(wrong_row, "span.bg-danger-soft.text-danger-ink")) == 1
+
+      right_row = LazyHTML.query(doc, "li#match-move-5")
+      assert LazyHTML.text(right_row) =~ "bruno"
+      assert LazyHTML.text(right_row) =~ "chutou C"
+      assert LazyHTML.text(right_row) =~ "+30"
+      assert Enum.count(LazyHTML.query(right_row, "span.bg-player-1.size-6")) == 1
+      assert Enum.count(LazyHTML.query(right_row, "span.bg-success-soft.text-success-ink")) == 1
     end
   end
 end

@@ -89,4 +89,31 @@ defmodule Forka.TestHelpers do
 
     Keyword.put(draw, :order_words, order_fn)
   end
+
+  @doc """
+  Overrides `GameServer` call/readiness timeouts in `async: false` tests and restores
+  the previous application env values on test exit.
+  """
+  def override_game_server_timeouts(opts) when is_list(opts) do
+    keys = [
+      call_timeout_ms: :game_server_call_timeout_ms,
+      ready_timeout_ms: :game_server_ready_timeout_ms
+    ]
+
+    previous =
+      for {opt_key, env_key} <- keys, Keyword.has_key?(opts, opt_key) do
+        prev = Application.fetch_env(:forka, env_key)
+        Application.put_env(:forka, env_key, Keyword.fetch!(opts, opt_key))
+        {env_key, prev}
+      end
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Enum.each(previous, fn {env_key, prev} -> restore_app_env(env_key, prev) end)
+    end)
+
+    :ok
+  end
+
+  defp restore_app_env(env_key, {:ok, val}), do: Application.put_env(:forka, env_key, val)
+  defp restore_app_env(env_key, :error), do: Application.delete_env(:forka, env_key)
 end

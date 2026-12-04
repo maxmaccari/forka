@@ -99,12 +99,15 @@ Kept only for the Backpex back office (`/admin`), which depends on it. Player sc
   --color-hero: light-dark(var(--color-night-900), var(--color-night-950));
   --color-hero-ink: var(--color-night-50);
   --color-hero-muted: var(--color-night-200);
+  --color-hero-danger: var(--color-danger-200);
+  --color-hero-link: var(--color-brand-300);
+  --color-hero-out: var(--color-night-700);
   --color-rope: var(--color-accent-300);
 }
 ```
 
-- **Why each override:** `brand` is Orange (Vivid) 400 with dark `on-brand` text, because white on orange only passes at 700 (too dull for a game button). In light mode, `brand-400` measures 2.83:1 on `surface` and 2.32:1 on `canvas`, so primary buttons always pair `brand-400` with a solid 4px `brand-700` bottom lip (`--shadow-lip-brand`, 5.74:1 on `surface` / 4.70:1 on `canvas`) and `ring-1 ring-inset ring-brand-lip`. `brand-ink` 700 / 300 is used for links and focus; `danger` uses `danger-600` + white in light mode and `danger-200` + `night-900` in dark mode (`ui-tokens.md §3.2`); ink and lines come from Indigo so the night stage and light canvas share one temperature; `hero-muted` / `hero-2` support secondary text and gradients on the stage; `warning-*`, `tile`, `tile-lip`, `brand-lip`, `accent-lip`, `success-lip`, `danger-lip`, `rope-twist`, and `rope-edge` support game pieces and tactile lips.
-- **Lowest contrast pairs measured (WCAG 2.x):** `on-player` on player-3 magenta 4.56:1 (both themes); `brand-ink` on canvas, light 4.66:1; `brand-ink` on surface, dark 4.62:1; `ink-subtle` on surface, dark 4.58:1; `on-brand` on `brand` 5.03:1; `line-strong` on canvas 4.53:1 light, 4.77:1 dark (3:1 target); completed tile text success-900 on success-300 5.15:1.
+- **Why each override:** `brand` is Orange (Vivid) 400 with dark `on-brand` text, because white on orange only passes at 700 (too dull for a game button). In light mode, `brand-400` measures 2.83:1 on `surface` and 2.32:1 on `canvas`, so primary buttons always pair `brand-400` with a solid 4px `brand-700` bottom lip (`--shadow-lip-brand`, 5.74:1 on `surface` / 4.70:1 on `canvas`) and `ring-1 ring-inset ring-brand-lip`. `brand-ink` 700 / 300 is used for links and focus; `danger` uses `danger-600` + white in light mode and `danger-200` + `night-900` in dark mode (`ui-tokens.md §3.2`); ink and lines come from Indigo so the night stage and light canvas share one temperature; `hero-muted` / `hero-2` support secondary text and gradients on the stage; `hero-danger` (danger-200), `hero-link` (brand-300) and `hero-out` (night-700) are the error heading, the link and an out player's avatar disc on the stage, fixed because `hero` is dark in both themes; `warning-*`, `tile`, `tile-lip`, `brand-lip`, `accent-lip`, `success-lip`, `danger-lip`, `rope-twist`, and `rope-edge` support game pieces and tactile lips.
+- **Lowest contrast pairs measured (WCAG 2.x):** `on-player` on player-3 magenta 4.56:1 (both themes); `brand-ink` on canvas, light 4.66:1; `brand-ink` on surface, dark 4.62:1; `ink-subtle` on surface, dark 4.58:1; `on-brand` on `brand` 5.03:1; `line-strong` on canvas 4.53:1 light, 4.77:1 dark (3:1 target); completed tile text success-900 on success-300 5.15:1; `hero-link` on `hero` 6.54:1 light, 7.06:1 dark; `hero-danger` on `hero` 6.95:1 / 7.49:1; `hero-ink` on `hero-out` 6.83:1.
 
 ## 5. Surfaces
 
