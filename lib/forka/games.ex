@@ -391,6 +391,15 @@ defmodule Forka.Games do
 
   def subscribe_to_match(_invalid_scope, _game_id), do: {:error, :unauthorized}
 
+  @doc """
+  Subscribes the calling process to live updates of a match it has just read.
+
+  The `MatchView` comes from `get_match_view/2` for this viewer, which is the authorization:
+  the subscription itself makes no further call to the room process.
+  """
+  @spec subscribe_to_match_view(MatchView.t()) :: :ok | {:error, term()}
+  def subscribe_to_match_view(%MatchView{id: game_id}), do: GameServer.subscribe_match(game_id)
+
   @doc "Projects a `:match_updated` PubSub payload for a seated viewer scope."
   @spec match_view_from_payload(Scope.t() | nil, map()) ::
           {:ok, MatchView.t()} | {:error, :unauthorized | :not_a_participant}
@@ -534,6 +543,18 @@ defmodule Forka.Games do
   end
 
   def subscribe_to_room_lobby(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc """
+  Subscribes the calling process to the live updates of a seat it has just read.
+
+  The `RoomLobby` comes from `current_seat/1` for this viewer, which is the authorization: the
+  subscription itself makes no further call to the room process.
+  """
+  @spec subscribe_to_seat(RoomLobby.t()) :: :ok | {:error, :not_a_participant | term()}
+  def subscribe_to_seat(%RoomLobby{participant?: true, id: game_id}),
+    do: GameServer.subscribe_lobby(game_id)
+
+  def subscribe_to_seat(%RoomLobby{}), do: {:error, :not_a_participant}
 
   @doc "Projects a `:room_lobby_updated` PubSub payload for the given authenticated viewer."
   @spec room_lobby_from_payload(Scope.t() | nil, map()) ::

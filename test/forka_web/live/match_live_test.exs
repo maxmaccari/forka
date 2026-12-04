@@ -47,7 +47,7 @@ defmodule ForkaWeb.MatchLiveTest do
       outsider = insert(:player, username: "caio")
 
       assert {:error, {:live_redirect, %{to: redirect_to}}} =
-               conn |> log_in_player(outsider) |> live(~p"/rooms/#{game.id}/match")
+               conn |> log_in_player(outsider) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert redirect_to == ~p"/rooms/#{game.id}/join"
     end
@@ -59,7 +59,7 @@ defmodule ForkaWeb.MatchLiveTest do
       {:ok, game} = Games.create_game(owner.id, %{name: "Ainda no lobby", max_players: 4})
 
       assert {:error, {:live_redirect, %{to: redirect_to}}} =
-               conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+               conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert redirect_to == ~p"/rooms/#{game.id}"
     end
@@ -70,7 +70,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Direct visit to /rooms/:id/match (late load) skips draw for both players
       {:ok, guest_lv, guest_html} =
-        conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       guest_text = visible_text(guest_html)
       assert page_title(guest_lv) =~ "Noite de palavras"
@@ -104,7 +104,7 @@ defmodule ForkaWeb.MatchLiveTest do
              )
 
       {:ok, owner_lv, owner_html} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(owner_lv, "#match-draw-stage")
       assert has_element?(owner_lv, "#match-turn-heading", "Vez de bruno")
@@ -186,7 +186,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Reload skips draw
       {:ok, reloaded_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-draw-stage")
       assert has_element?(reloaded_lv, "#match-stage-card")
@@ -197,7 +197,7 @@ defmodule ForkaWeb.MatchLiveTest do
       missing_id = Ecto.UUID.generate()
 
       assert {:error, {:live_redirect, %{to: "/", flash: %{"error" => "Sala não encontrada."}}}} =
-               conn |> log_in_player(owner) |> live(~p"/rooms/#{missing_id}/match")
+               conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{missing_id}/match")
 
       {:ok, game} = Games.create_game(owner.id, %{name: "Arquivada", max_players: 4})
       pid = GameServer.whereis(game.id)
@@ -207,7 +207,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       assert {:error,
               {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =
-               conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+               conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
     end
 
     test "EDGE-03: redirects mounted participant to lobby on restart and to directory on archive",
@@ -215,7 +215,7 @@ defmodule ForkaWeb.MatchLiveTest do
       %{game: game, owner: owner, guest: guest} = started_room_fixture()
 
       {:ok, lv, _html} =
-        conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Give up so game ends, then owner restarts -> guest returns to lobby
       :ok = Games.give_up_game(Scope.for_player(owner), game.id)
@@ -227,7 +227,7 @@ defmodule ForkaWeb.MatchLiveTest do
       :ok = Games.start_game(Scope.for_player(owner), game.id)
 
       {:ok, lv2, _html} =
-        conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       :ok = Games.give_up_game(Scope.for_player(owner), game.id)
       :ok = Games.give_up_game(Scope.for_player(guest), game.id)
@@ -272,10 +272,10 @@ defmodule ForkaWeb.MatchLiveTest do
       assert dead_html =~ "data-match-header"
 
       {:ok, guest_lv, guest_html} =
-        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, owner_lv, owner_html} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Dedicated full-bleed match layout, initial board state, and zero answer leakage
       for {lv, html} <- [{guest_lv, guest_html}, {owner_lv, owner_html}] do
@@ -369,7 +369,7 @@ defmodule ForkaWeb.MatchLiveTest do
     test "F-03: the typing shortcut can be turned off and on again", %{conn: conn} do
       %{game: game, guest: guest} = accent_match_fixture()
 
-      {:ok, lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, lv, _} = conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="on"]|)
       assert has_element?(lv, ~s|#match-keyboard-shortcuts-toggle[aria-pressed="true"]|)
@@ -386,10 +386,11 @@ defmodule ForkaWeb.MatchLiveTest do
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = accent_match_fixture()
 
-      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, owner_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # On turn: keyboard active with desktop helper note; waiting player disabled with wait note
       assert has_element?(guest_lv, ~s|#match-keyboard[data-disabled="false"]|)
@@ -490,10 +491,11 @@ defmodule ForkaWeb.MatchLiveTest do
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = accent_match_fixture()
 
-      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, owner_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Forged out-of-turn guess from owner is refused quietly
       render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
@@ -557,7 +559,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Eliminated player sees disabled keyboard with the design's wait copy (Partida.dc.html:288)
       {:ok, guest_lv, _} =
-        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       :ok = Games.give_up_game(Scope.for_player(guest), game.id)
       _ = render(guest_lv)
@@ -582,7 +584,9 @@ defmodule ForkaWeb.MatchLiveTest do
       override_game_server_timeouts(call_timeout_ms: 50)
       %{game: game, guest: guest} = accent_match_fixture()
 
-      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
       game_pid = GameServer.whereis(game.id)
       :ok = :sys.suspend(game_pid)
 
@@ -619,7 +623,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       result =
         try do
-          conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+          conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
         after
           :sys.resume(game_pid)
         end
@@ -630,6 +634,58 @@ defmodule ForkaWeb.MatchLiveTest do
                  to: "/",
                  flash: %{"error" => "A sala demorou demais para responder. Tente novamente."}
                }}} = result
+    end
+  end
+
+  describe "MAX-62 match loads after mount" do
+    test "shows a skeleton while the room answers, then the match", %{conn: conn} do
+      %{game: game, guest: guest} = accent_match_fixture()
+      conn = conn |> log_in_player(guest) |> get(~p"/rooms/#{game.id}/match")
+      pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(pid)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        assert has_element?(lv, "#match-loading")
+        refute has_element?(lv, "#match-stage-card")
+      after
+        :sys.resume(pid)
+      end
+
+      render_async(lv)
+      assert has_element?(lv, "#match-stage-card")
+      refute has_element?(lv, "#match-loading")
+    end
+
+    test "a timeout shows the message in place and retry loads the match", %{conn: conn} do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      %{game: game, guest: guest} = accent_match_fixture()
+      conn = conn |> log_in_player(guest) |> get(~p"/rooms/#{game.id}/match")
+      pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(pid)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        render_async(lv, 1_000)
+        assert has_element?(lv, "#flash-error", "A sala demorou demais")
+        assert has_element?(lv, "#match-load-failed")
+        assert has_element?(lv, "#match-load-back")
+        refute has_element?(lv, "#match-stage-card")
+        # Another event while there is no match does nothing.
+        render_hook(lv, "guess_letter", %{"letter" => "A", "word" => "1"})
+        assert Process.alive?(lv.pid)
+      after
+        :sys.resume(pid)
+      end
+
+      _ = :sys.get_state(pid)
+      lv |> element("#match-retry") |> render_click()
+      assert has_element?(lv, "#match-loading")
+      render_async(lv)
+      assert has_element?(lv, "#match-stage-card")
+      refute has_element?(lv, "#match-load-failed")
     end
   end
 
@@ -672,10 +728,11 @@ defmodule ForkaWeb.MatchLiveTest do
       :ok = Games.guess(owner_scope, game.id, "x")
       for l <- ~w(l i c a), do: :ok = Games.guess(guest_scope, game.id, l)
 
-      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, owner_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert has_element?(guest_lv, "#match-viewer-rope", "5 de 6")
       refute has_element?(guest_lv, "#match-word-complete-stage")
@@ -738,7 +795,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Reloading /rooms/:id/match skips the transition and lands on Word 2 with closer on turn and renewed rope
       {:ok, reloaded_lv, reloaded_html} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-word-complete-stage")
       assert has_element?(reloaded_lv, "#match-word-progress", "Palavra 2 de 4")
@@ -797,10 +854,11 @@ defmodule ForkaWeb.MatchLiveTest do
       for l <- ~w(l i c a o v e n t o n u v e m c e),
           do: :ok = Games.guess(guest_scope, game.id, l)
 
-      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, owner_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       guest_lv |> element(~s|#match-keyboard button[data-letter="U"]|) |> render_click()
 
@@ -838,7 +896,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Reloading a finished match lands directly on Partida finalizada without replaying Cura
       {:ok, reloaded_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-word-complete-stage")
       assert has_element?(reloaded_lv, "h1#match-turn-heading", "Partida finalizada")
@@ -905,10 +963,11 @@ defmodule ForkaWeb.MatchLiveTest do
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
 
-      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, owner_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert has_element?(owner_lv, "#match-viewer-rope", "1 de 6")
       assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
@@ -988,7 +1047,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Reload lands directly on the watching board without replaying the eliminated sheet
       {:ok, reloaded_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-eliminated-stage")
 
@@ -1007,10 +1066,11 @@ defmodule ForkaWeb.MatchLiveTest do
       %{game: game, owner: owner, guest: guest, guest_scope: guest_scope} =
         one_miss_from_elimination_fixture()
 
-      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, guest_lv, _} =
-        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
       _ = render(owner_lv)
@@ -1061,10 +1121,11 @@ defmodule ForkaWeb.MatchLiveTest do
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
 
-      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, owner_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Lia takes 6th miss -> Lia's sheet opens (keep it open to prove auto-clear on all-out)
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
@@ -1113,7 +1174,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # A reload lands on the board without reopening the sheet
       {:ok, reloaded_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-all-out-stage")
       assert has_element?(reloaded_lv, "h1#match-turn-heading", "Todo mundo caiu!")
@@ -1135,7 +1196,8 @@ defmodule ForkaWeb.MatchLiveTest do
       %{game: game, owner: owner, guest_scope: guest_scope} =
         one_miss_from_elimination_fixture()
 
-      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Lia is eliminated; leave her eliminated sheet open when Bruno completes word 1
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
@@ -1204,10 +1266,11 @@ defmodule ForkaWeb.MatchLiveTest do
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = menu_match_fixture()
 
-      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, guest_lv, _} =
-        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Menu button exists in match header with aria-label and aria-expanded="false"
       assert has_element?(
@@ -1305,7 +1368,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Reloading while :player_gave_up is STILL the latest tick does not replay the notice and keeps neutral copy
       {:ok, reloaded_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-give-up-notice")
 
@@ -1363,10 +1426,11 @@ defmodule ForkaWeb.MatchLiveTest do
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = menu_match_fixture()
 
-      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, guest_lv, _} =
-        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Bruno (NOT on turn) gives up -> turn stays on Lia
       guest_lv |> element("#match-menu-button") |> render_click()
@@ -1419,10 +1483,10 @@ defmodule ForkaWeb.MatchLiveTest do
       assert Enum.empty?(LazyHTML.query(dead_doc, "header[data-match-header] form"))
 
       {:ok, owner_lv, _} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       {:ok, guest_lv, _} =
-        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       # Forged ask_give_up and confirm_give_up without opening the corresponding sheet leave state unchanged
       render_hook(owner_lv, "ask_give_up", %{})
@@ -1535,6 +1599,9 @@ defmodule ForkaWeb.MatchLiveTest do
           guest_conn
         )
 
+      _ = render_async(owner_lv)
+      _ = render_async(guest_lv)
+
       # Guest dismisses draw first and sees empty log; owner stays on draw screen
       guest_lv |> element("#draw-continue-button") |> render_click()
       assert has_element?(guest_lv, "#match-move-log-panel")
@@ -1591,7 +1658,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       # Reload restores all moves made so far from server state in exact newest-first order
       {:ok, reloaded_lv, reloaded_html} =
-        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert has_element?(reloaded_lv, "#match-move-log-panel")
 
@@ -1613,7 +1680,7 @@ defmodule ForkaWeb.MatchLiveTest do
       outsider = insert(:player, username: "caio")
 
       assert {:error, {:live_redirect, %{to: redirect_to}}} =
-               build_conn() |> log_in_player(outsider) |> live(~p"/rooms/#{game.id}/match")
+               build_conn() |> log_in_player(outsider) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert redirect_to == ~p"/rooms/#{game.id}/join"
     end

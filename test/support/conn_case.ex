@@ -39,6 +39,21 @@ defmodule ForkaWeb.ConnCase do
   end
 
   @doc """
+  Mounts a LiveView like `Phoenix.LiveViewTest.live/2`, then waits for what its connected mount
+  loads after it returns (the match, the seat). Redirects and errors come back as `live/2` gives them.
+  """
+  defmacro live_loaded(conn, path) do
+    quote do
+      require Phoenix.LiveViewTest
+
+      case Phoenix.LiveViewTest.live(unquote(conn), unquote(path)) do
+        {:ok, view, _html} -> {:ok, view, Phoenix.LiveViewTest.render_async(view, 1_000)}
+        other -> other
+      end
+    end
+  end
+
+  @doc """
   Setup helper that registers and logs in admins.
 
       setup :register_and_log_in_admin

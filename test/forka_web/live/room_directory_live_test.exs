@@ -123,6 +123,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_order: [],
             room_ids: MapSet.new(),
             seat: nil,
+            seat_state: :loaded,
             confirm_leave_seat?: false
           },
           private: %{
@@ -176,6 +177,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_order: [],
             room_ids: MapSet.new(),
             seat: nil,
+            seat_state: :loaded,
             confirm_leave_seat?: false
           },
           private: %{
@@ -281,6 +283,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_order: [],
             room_ids: MapSet.new(),
             seat: nil,
+            seat_state: :loaded,
             confirm_leave_seat?: false
           },
           private: %{

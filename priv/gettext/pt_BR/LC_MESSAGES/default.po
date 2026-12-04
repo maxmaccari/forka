@@ -381,3 +381,24 @@ msgstr "chutou %{letter}"
 
 msgid "missed"
 msgstr "errou"
+
+msgid "Loading the match…"
+msgstr "Carregando a partida…"
+
+msgid "The room is not answering"
+msgstr "A sala não está respondendo"
+
+msgid "Your seat is safe. Try again in a moment."
+msgstr "Seu lugar está garantido. Tente de novo em instantes."
+
+msgid "Try again"
+msgstr "Tentar de novo"
+
+msgid "Checking your room…"
+msgstr "Verificando sua sala…"
+
+msgid "Your room did not answer"
+msgstr "Sua sala não respondeu"
+
+msgid "We could not check whether you are in a room. Try again."
+msgstr "Não conseguimos verificar se você está em uma sala. Tente de novo."
