@@ -27,16 +27,19 @@ defmodule Forka.Games.GameServer do
   alias Forka.Words
   alias Phoenix.PubSub
 
+  @registry Forka.Games.Registry
   @pubsub_topic_prefix "game"
   @message_tagger :game_updated
   # 30 minutes in milliseconds
   @timeout_ms 30 * 60 * 1000
+  @call_timeout_ms 5_000
+  @ready_timeout_ms 15_000
 
   # Public API
 
   @doc false
   def start_link(game_id) when is_binary(game_id) do
-    GenServer.start_link(__MODULE__, game_id, name: global_name(game_id))
+    GenServer.start_link(__MODULE__, game_id, name: via_name(game_id))
   end
 
   @doc false
@@ -44,12 +47,16 @@ defmodule Forka.Games.GameServer do
     if ready?(pid, game_id) do
       {:ok, pid}
     else
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      :ok = GenServer.call(pid, :ensure_ready, :infinity)
+      :ok = GenServer.call(pid, :ensure_ready, ready_timeout_ms())
       {:ok, pid}
     end
   catch
+    :exit, {:timeout, _call} ->
+      {:error, :timeout}
+
+    :exit, :timeout ->
+      {:error, :timeout}
+
     :exit, {{:shutdown, {:load_error, reason}}, _call} ->
       {:error, reason}
 
@@ -80,26 +87,16 @@ defmodule Forka.Games.GameServer do
         reconcile_running_room(pid, game_id, retries)
 
       nil ->
-        reconcile_cold_room(game_id, retries)
+        reconcile_cold_room(game_id)
     end
   end
 
-  defp reconcile_cold_room(game_id, retries) do
-    case reconcile_cold_game(game_id) do
-      {:running, pid} -> reconcile_running_room(pid, game_id, retries)
+  defp reconcile_cold_room(game_id) do
+    case load_and_reconcile_game(game_id) do
       {:ok, %GameState{status: :archived}} -> {:error, :game_archived}
       {:ok, %GameState{} = state} -> {:ok, Core.to_game_summary(state)}
       {:error, _reason} = error -> error
     end
-  end
-
-  defp reconcile_cold_game(game_id) do
-    with_game_lifecycle_lock(game_id, fn ->
-      case whereis(game_id) do
-        pid when is_pid(pid) -> {:running, pid}
-        nil -> load_and_reconcile_game(game_id)
-      end
-    end)
   end
 
   defp reconcile_running_room(pid, game_id, retries) do
@@ -121,6 +118,12 @@ defmodule Forka.Games.GameServer do
       %GameSummary{} = summary -> {:ok, summary}
     end
   catch
+    :exit, {:timeout, _call} ->
+      {:error, :timeout}
+
+    :exit, :timeout ->
+      {:error, :timeout}
+
     :exit, {reason, _call} when reason in [:normal, :noproc] ->
       handle_reconcile_shutdown_race(game_id, retries)
 
@@ -134,26 +137,16 @@ defmodule Forka.Games.GameServer do
 
   defp handle_reconcile_shutdown_race(game_id, _retries), do: classify_stopped_game(game_id)
 
-  defp with_game_lifecycle_lock(game_id, fun) when is_binary(game_id) and is_function(fun, 0) do
-    # Here before the check existed; removed in the cleanup ticket.
-    # credo:disable-for-next-line Forka.Checks.BannedCalls
-    :global.trans({{__MODULE__, :lifecycle, game_id}, self()}, fun)
-  end
-
-  defp global_name(game_id) when is_binary(game_id) do
-    {:global, {__MODULE__, game_id}}
-  end
-
-  defp ready_key(game_id) when is_binary(game_id) do
-    {__MODULE__, :ready, game_id}
+  defp via_name(game_id) when is_binary(game_id) do
+    {:via, Registry, {@registry, game_id}}
   end
 
   defp ready?(pid, game_id) when is_pid(pid) and is_binary(game_id) do
-    GenServer.whereis({:global, ready_key(game_id)}) == pid
+    Registry.lookup(@registry, game_id) == [{pid, :ready}]
   end
 
   defp server_ref(pid) when is_pid(pid), do: pid
-  defp server_ref(game_id) when is_binary(game_id), do: global_name(game_id)
+  defp server_ref(game_id) when is_binary(game_id), do: via_name(game_id)
 
   @doc false
   def exists?(game_id) when is_binary(game_id) do
@@ -161,65 +154,75 @@ defmodule Forka.Games.GameServer do
   end
 
   @doc false
-  def whereis(game_id) do
+  def whereis(game_id) when is_binary(game_id) do
     game_id
-    |> global_name()
+    |> via_name()
     |> GenServer.whereis()
+  end
+
+  defp call_timeout_ms do
+    Application.get_env(:forka, :game_server_call_timeout_ms, @call_timeout_ms)
+  end
+
+  defp ready_timeout_ms do
+    Application.get_env(:forka, :game_server_ready_timeout_ms, @ready_timeout_ms)
   end
 
   @doc false
   def get_game(server, opts \\ []) when is_pid(server) or is_binary(server) do
-    GenServer.call(server_ref(server), {:get_game, opts})
+    GenServer.call(server_ref(server), {:get_game, opts}, call_timeout_ms())
   end
 
   @doc false
   def join_room(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:join_room, player_id})
+    GenServer.call(server_ref(server), {:join_room, player_id}, call_timeout_ms())
   end
 
   @doc false
   def check_join(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:check_join, player_id})
+    GenServer.call(server_ref(server), {:check_join, player_id}, call_timeout_ms())
   end
 
   @doc false
   def leave_game(server, player_id, opts \\ [])
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) and is_list(opts) do
-    GenServer.call(server_ref(server), {:leave_game, player_id, opts})
+    GenServer.call(server_ref(server), {:leave_game, player_id, opts}, call_timeout_ms())
   end
 
   @doc false
   def remove_player(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    # Here before the check existed; removed in the cleanup ticket.
-    # credo:disable-for-next-line Forka.Checks.BannedCalls
-    GenServer.call(server_ref(server), {:remove_player, player_id}, :infinity)
+    GenServer.call(server_ref(server), {:remove_player, player_id}, ready_timeout_ms())
   end
 
   @doc false
   def update_settings(server, actor_id, settings)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) and is_map(settings) do
-    GenServer.call(server_ref(server), {:update_settings, actor_id, settings})
+    GenServer.call(server_ref(server), {:update_settings, actor_id, settings}, call_timeout_ms())
   end
 
   @doc false
   def start_game(server, actor_id)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) do
-    GenServer.call(server_ref(server), {:start_game, actor_id})
+    GenServer.call(server_ref(server), {:start_game, actor_id}, call_timeout_ms())
   end
 
   @doc false
   def give_up_game(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:give_up, player_id})
+    GenServer.call(server_ref(server), {:give_up, player_id}, call_timeout_ms())
   end
 
   @doc false
   def guess(server, player_id, letter, word_number \\ nil)
       when (is_pid(server) or is_binary(server)) and is_binary(letter) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:guess, letter, player_id, word_number})
+    GenServer.call(
+      server_ref(server),
+      {:guess, letter, player_id, word_number},
+      call_timeout_ms()
+    )
   end
 
   @doc false
@@ -228,20 +231,21 @@ defmodule Forka.Games.GameServer do
              is_binary(target_player_id) and is_list(opts) do
     GenServer.call(
       server_ref(server),
-      {:transfer_ownership, actor_id, target_player_id, opts}
+      {:transfer_ownership, actor_id, target_player_id, opts},
+      call_timeout_ms()
     )
   end
 
   @doc false
   def restart_game(server, actor_id)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) do
-    GenServer.call(server_ref(server), {:restart_game, actor_id})
+    GenServer.call(server_ref(server), {:restart_game, actor_id}, call_timeout_ms())
   end
 
   @doc false
   def archive_game(server, actor_id)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) do
-    GenServer.call(server_ref(server), {:archive_game, actor_id})
+    GenServer.call(server_ref(server), {:archive_game, actor_id}, call_timeout_ms())
   end
 
   @doc false
@@ -272,19 +276,12 @@ defmodule Forka.Games.GameServer do
 
   @impl true
   def handle_continue(:load, {:loading, game_id}) do
-    result =
-      with_game_lifecycle_lock(game_id, fn ->
-        load_and_reconcile_game(game_id)
-      end)
-
-    case result do
+    case load_and_reconcile_game(game_id) do
       {:ok, %GameState{status: :archived} = archived} ->
         {:stop, :normal, archived}
 
       {:ok, %GameState{} = game_state} ->
-        # Here before the check existed; removed in the cleanup ticket.
-        # credo:disable-for-next-line Forka.Checks.BannedCalls
-        :global.re_register_name(ready_key(game_id), self())
+        {:ready, _} = Registry.update_value(@registry, game_id, fn _ -> :ready end)
         {:noreply, game_state, @timeout_ms}
 
       {:error, :not_found} ->

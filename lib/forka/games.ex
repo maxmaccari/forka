@@ -302,7 +302,12 @@ defmodule Forka.Games do
   @spec update_room_settings(Scope.t() | nil, Ecto.UUID.t(), map()) ::
           :ok
           | {:error,
-             Ecto.Changeset.t() | :unauthorized | :game_not_in_lobby | :game_archived | :not_found}
+             Ecto.Changeset.t()
+             | :unauthorized
+             | :game_not_in_lobby
+             | :game_archived
+             | :not_found
+             | :timeout}
   def update_room_settings(%Scope{player: %AuthPlayer{}} = scope, game_id, settings)
       when is_map(settings) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
@@ -314,7 +319,7 @@ defmodule Forka.Games do
 
   @doc "Returns the lobby projection for an existing room scoped to an authenticated viewer."
   @spec get_room_lobby(Scope.t() | nil, Ecto.UUID.t()) ::
-          {:ok, RoomLobby.t()} | {:error, :not_found | :unauthorized | :game_archived}
+          {:ok, RoomLobby.t()} | {:error, :not_found | :unauthorized | :game_archived | :timeout}
   def get_room_lobby(%Scope{player: %AuthPlayer{}} = scope, game_id) do
     with {:ok, valid_id, summary, category_names, available_words} <-
            fetch_room_summary_with_categories(game_id) do
@@ -347,7 +352,12 @@ defmodule Forka.Games do
   @spec get_match_view(Scope.t() | nil, Ecto.UUID.t()) ::
           {:ok, MatchView.t()}
           | {:error,
-             :not_found | :unauthorized | :not_a_participant | :game_not_started | :game_archived}
+             :not_found
+             | :unauthorized
+             | :not_a_participant
+             | :game_not_started
+             | :game_archived
+             | :timeout}
   def get_match_view(%Scope{player: %AuthPlayer{id: viewer_id}} = scope, game_id) do
     with {:ok, valid_id, summary, category_names} <- fetch_match_summary(viewer_id, game_id) do
       {:ok, MatchView.from_game_summary(scope, valid_id, summary, category_names)}
@@ -364,7 +374,8 @@ defmodule Forka.Games do
              | :unauthorized
              | :not_a_participant
              | :game_not_started
-             | :game_archived}
+             | :game_archived
+             | :timeout}
   def subscribe_to_match(%Scope{player: %AuthPlayer{id: viewer_id}}, game_id) do
     with {:ok, valid_id, _summary, _category_names} <- fetch_match_summary(viewer_id, game_id) do
       GameServer.subscribe_match(valid_id)
@@ -401,7 +412,7 @@ defmodule Forka.Games do
 
   @doc "Returns the public invitation preview for an existing non-archived room without starting its GameServer."
   @spec get_room_invite(Ecto.UUID.t()) ::
-          {:ok, RoomInvite.t()} | {:error, :not_found | :game_archived}
+          {:ok, RoomInvite.t()} | {:error, :not_found | :game_archived | :timeout}
   def get_room_invite(game_id) do
     with {:ok, valid_id} <- Ecto.UUID.cast(game_id),
          %{} = row <- fetch_persisted_room_invite_row(valid_id),
@@ -409,6 +420,7 @@ defmodule Forka.Games do
       build_room_invite(healed_row)
     else
       {:error, :game_archived} -> {:error, :game_archived}
+      {:error, :timeout} -> {:error, :timeout}
       _ -> {:error, :not_found}
     end
   end
@@ -494,13 +506,14 @@ defmodule Forka.Games do
     else
       :error -> {:error, :not_found}
       {:error, :game_archived} -> {:error, :game_archived}
+      {:error, :timeout} -> {:error, :timeout}
       {:error, _reason} -> {:error, :not_found}
     end
   end
 
   @doc "Subscribes an authenticated viewer to lobby-safe updates for a room."
   @spec subscribe_to_room_lobby(Scope.t() | nil, Ecto.UUID.t()) ::
-          :ok | {:error, :not_found | :unauthorized | :game_archived}
+          :ok | {:error, :not_found | :unauthorized | :game_archived | :timeout}
   def subscribe_to_room_lobby(%Scope{player: %AuthPlayer{}}, game_id) do
     with {:ok, valid_id} <- Ecto.UUID.cast(game_id),
          {:ok, %GameSummary{}} <- fetch_game_summary(valid_id) do
@@ -508,6 +521,7 @@ defmodule Forka.Games do
     else
       :error -> {:error, :not_found}
       {:error, :game_archived} -> {:error, :game_archived}
+      {:error, :timeout} -> {:error, :timeout}
       {:error, _reason} -> {:error, :not_found}
     end
   end
@@ -527,7 +541,7 @@ defmodule Forka.Games do
   @doc "Loads room settings for editing, enforcing authenticated owner and `:lobby` state."
   @spec get_room_settings_for_edit(Scope.t() | nil, Ecto.UUID.t()) ::
           {:ok, %{settings: RoomSettings.t(), min_players: pos_integer()}}
-          | {:error, :not_found | :unauthorized | :game_not_in_lobby | :game_archived}
+          | {:error, :not_found | :unauthorized | :game_not_in_lobby | :game_archived | :timeout}
   def get_room_settings_for_edit(%Scope{player: %AuthPlayer{id: actor_id}}, game_id) do
     with {:ok, valid_id} <- Ecto.UUID.cast(game_id),
          {:ok, %GameSummary{} = summary} <- fetch_game_summary(valid_id) do
@@ -548,6 +562,7 @@ defmodule Forka.Games do
     else
       :error -> {:error, :not_found}
       {:error, :game_archived} -> {:error, :game_archived}
+      {:error, :timeout} -> {:error, :timeout}
       {:error, _reason} -> {:error, :not_found}
     end
   end
@@ -569,6 +584,7 @@ defmodule Forka.Games do
              | :game_already_started
              | :game_ended
              | :player_not_found
+             | :timeout
              | {:already_seated, Ecto.UUID.t()}}
   def join_room(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
@@ -585,6 +601,7 @@ defmodule Forka.Games do
              | :game_archived
              | :not_a_participant
              | :game_already_started
+             | :timeout
              | {:confirmation_required, RoomLobby.t()}}
   def leave_game(scope, game_id, opts \\ [])
 
@@ -685,8 +702,8 @@ defmodule Forka.Games do
       {:error, reason} when reason in [:game_archived, :not_found] ->
         :ok
 
-      {:error, :game_server_unavailable} ->
-        verify_post_exit_removal(game_id, player_id, :game_server_unavailable)
+      {:error, reason} when reason in [:game_server_unavailable, :timeout] ->
+        verify_post_exit_removal(game_id, player_id, reason)
 
       {:error, reason} ->
         {:error, {:removal_rejected, reason}}
@@ -727,6 +744,7 @@ defmodule Forka.Games do
              | :game_already_initialized
              | :game_not_ready
              | :too_many_players
+             | :timeout
              | {:insufficient_words, %{available: non_neg_integer(), required: pos_integer()}}}
   def start_game(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
@@ -742,7 +760,8 @@ defmodule Forka.Games do
              | :not_found
              | :game_archived
              | :not_a_participant
-             | :game_not_playing}
+             | :game_not_playing
+             | :timeout}
   def give_up_game(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.give_up_game(pid, actor_id)
@@ -768,7 +787,8 @@ defmodule Forka.Games do
              | :not_player_turn
              | :word_changed
              | :letter_already_guessed
-             | :invalid_letter}
+             | :invalid_letter
+             | :timeout}
   def guess(scope, game_id, letter, word_number \\ nil)
 
   def guess(%Scope{player: %AuthPlayer{}} = scope, game_id, letter, word_number)
@@ -800,7 +820,8 @@ defmodule Forka.Games do
              | :game_archived
              | :game_not_in_lobby
              | :already_owner
-             | :player_not_found}
+             | :player_not_found
+             | :timeout}
   def transfer_ownership(scope, game_id, target_player_id, opts \\ [])
 
   def transfer_ownership(
@@ -820,7 +841,8 @@ defmodule Forka.Games do
 
   @doc "Restarts a non-playing, non-archived game back to lobby for the scoped authenticated owner."
   @spec restart_game(Scope.t() | nil, Ecto.UUID.t()) ::
-          :ok | {:error, :unauthorized | :not_found | :game_archived | :game_in_progress}
+          :ok
+          | {:error, :unauthorized | :not_found | :game_archived | :game_in_progress | :timeout}
   def restart_game(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.restart_game(pid, actor_id)
@@ -829,7 +851,8 @@ defmodule Forka.Games do
 
   @doc "Archives a non-playing, non-archived game for the scoped authenticated owner."
   @spec archive_game(Scope.t() | nil, Ecto.UUID.t()) ::
-          :ok | {:error, :unauthorized | :not_found | :game_archived | :game_in_progress}
+          :ok
+          | {:error, :unauthorized | :not_found | :game_archived | :game_in_progress | :timeout}
   def archive_game(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.archive_game(pid, actor_id)
@@ -977,6 +1000,12 @@ defmodule Forka.Games do
   defp call_server_action(ready_pid, game_id, action, retries) do
     action.(ready_pid)
   catch
+    :exit, {:timeout, _call} ->
+      {:error, :timeout}
+
+    :exit, :timeout ->
+      {:error, :timeout}
+
     :exit, {reason, _call} when reason in [:normal, :noproc] ->
       handle_server_shutdown_race(game_id, action, retries)
 
