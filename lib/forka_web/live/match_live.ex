@@ -24,13 +24,26 @@ defmodule ForkaWeb.MatchLive do
     if connected?(socket) do
       with :ok <- Games.subscribe_to_match(scope, game_id),
            {:ok, fresh_match} <- Games.get_match_view(scope, game_id) do
-        assign_match(socket, fresh_match, show_draw?)
+        init_match(socket, fresh_match, show_draw?)
       else
         {:error, reason} -> {:ok, redirect_match_error(socket, game_id, reason)}
       end
     else
-      assign_match(socket, initial_match, show_draw?)
+      init_match(socket, initial_match, show_draw?)
     end
+  end
+
+  defp init_match(socket, %MatchView{} = match, show_draw?) do
+    effective_show_draw? = show_draw? and match.status == :playing
+    initial_moves = if effective_show_draw?, do: [], else: match.moves
+
+    socket =
+      socket
+      |> stream_configure(:moves, dom_id: &"match-move-#{&1.tick}")
+      |> stream(:moves, initial_moves, reset: true)
+      |> assign(:last_move_tick, newest_move_tick(initial_moves))
+
+    assign_match(socket, match, effective_show_draw?)
   end
 
   defp assign_match(socket, %MatchView{} = match, show_draw?) do
@@ -74,7 +87,13 @@ defmodule ForkaWeb.MatchLive do
   end
 
   def handle_event("dismiss_draw", _params, socket) do
-    {:noreply, assign(socket, :show_draw?, false)}
+    moves = socket.assigns.match.moves
+
+    {:noreply,
+     socket
+     |> assign(:show_draw?, false)
+     |> stream(:moves, moves, reset: true)
+     |> assign(:last_move_tick, newest_move_tick(moves))}
   end
 
   def handle_event("dismiss_word_completion", _params, socket) do
@@ -216,28 +235,30 @@ defmodule ForkaWeb.MatchLive do
   end
 
   defp apply_live_match_update(socket, %MatchView{} = match) do
-    viewer_id = socket.assigns.current_scope.player.id
+    prev_assigns = socket.assigns
+    viewer_id = prev_assigns.current_scope.player.id
 
     {completion, show_draw?} =
       next_completion_state(
         match.word_completion,
-        socket.assigns.dismissed_completion_tick,
-        socket.assigns.show_draw?
+        prev_assigns.dismissed_completion_tick,
+        prev_assigns.show_draw?
       )
 
     {elimination, dismissed_elim_tick, show_draw?} =
-      next_elimination_state(match, viewer_id, completion, socket.assigns, show_draw?)
+      next_elimination_state(match, viewer_id, completion, prev_assigns, show_draw?)
 
     announcement =
-      next_elimination_announcement(match, viewer_id, socket.assigns.elimination_announcement)
+      next_elimination_announcement(match, viewer_id, prev_assigns.elimination_announcement)
 
-    all_out? = next_all_out?(match, socket.assigns)
-    match_menu = next_match_menu(match, completion, all_out?, socket.assigns.match_menu)
+    all_out? = next_all_out?(match, prev_assigns)
+    match_menu = next_match_menu(match, completion, all_out?, prev_assigns.match_menu)
     match_notice = next_match_notice(match, viewer_id)
 
     {:ok, updated} = assign_match(socket, match, show_draw?)
 
     updated
+    |> sync_move_log(prev_assigns, match, show_draw?)
     |> assign(:word_completion, completion)
     |> assign(:elimination, elimination)
     |> assign(:dismissed_elimination_tick, dismissed_elim_tick)
@@ -246,6 +267,45 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:match_menu, match_menu)
     |> assign(:match_notice, match_notice)
   end
+
+  defp sync_move_log(socket, _prev_assigns, _match, true), do: socket
+
+  defp sync_move_log(
+         socket,
+         %{match: prev_match, show_draw?: prev_draw?, last_move_tick: prev_tick},
+         match,
+         false
+       ) do
+    if prev_draw? or player_roster_changed?(prev_match, match) do
+      socket
+      |> stream(:moves, match.moves, reset: true)
+      |> assign(:last_move_tick, newest_move_tick(match.moves))
+    else
+      new_moves =
+        match.moves
+        |> Enum.filter(&(&1.tick > (prev_tick || 0)))
+        |> Enum.sort_by(& &1.tick, :asc)
+
+      socket
+      |> insert_moves_at_top(new_moves)
+      |> assign(:last_move_tick, newest_move_tick(match.moves) || prev_tick)
+    end
+  end
+
+  defp insert_moves_at_top(socket, []), do: socket
+
+  defp insert_moves_at_top(socket, moves) do
+    Enum.reduce(moves, socket, fn move, acc ->
+      stream_insert(acc, :moves, move, at: 0)
+    end)
+  end
+
+  defp player_roster_changed?(%MatchView{players: prev}, %MatchView{players: curr}) do
+    Enum.map(prev, & &1.id) != Enum.map(curr, & &1.id)
+  end
+
+  defp newest_move_tick([%{tick: tick} | _]), do: tick
+  defp newest_move_tick([]), do: nil
 
   defp next_match_menu(_match, completion, _all_out?, _current) when not is_nil(completion),
     do: nil
@@ -384,7 +444,7 @@ defmodule ForkaWeb.MatchLive do
       <div id="match-stage" class="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
           aria-label={gettext("Players")}
-          class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:border-r-2 lg:border-line lg:px-6 lg:py-6"
+          class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:border-r-2 lg:border-line lg:px-6 lg:py-6 xl:w-68 xl:px-4"
         >
           <h2 class="hidden font-display text-xl font-bold text-ink lg:block">
             {gettext("Players")}
@@ -413,7 +473,7 @@ defmodule ForkaWeb.MatchLive do
 
         <main
           id="match-stage-card"
-          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8"
+          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
         >
           <.turn_banner match={@match} />
 
@@ -477,6 +537,8 @@ defmodule ForkaWeb.MatchLive do
             class="w-full max-w-3xl shrink-0"
           />
         </main>
+
+        <.move_log moves={@streams.moves} />
       </div>
 
       <.word_complete_stage :if={@word_completion} completion={@word_completion} />

@@ -1229,4 +1229,84 @@ defmodule ForkaWeb.GameComponentsTest do
       assert hd(LazyHTML.attribute(cancel_btn, "class")) =~ "ring-line-strong"
     end
   end
+
+  describe "MAX-61 move_log/1" do
+    test "MAX-61 DW-01 & DW-03: renders hidden-below-xl Lances panel, bounded scroll wrapper, empty state, and right/wrong move rows via shared avatar and badge" do
+      empty_doc = LazyHTML.from_fragment(render_component(&move_log/1, %{moves: []}))
+      panel = LazyHTML.query(empty_doc, "aside#match-move-log-panel")
+      assert Enum.count(panel) == 1
+      assert LazyHTML.attribute(panel, "aria-labelledby") == ["match-move-log-heading"]
+      [panel_class] = LazyHTML.attribute(panel, "class")
+      assert panel_class =~ "hidden"
+      assert panel_class =~ "xl:flex"
+
+      assert String.trim(LazyHTML.text(LazyHTML.query(empty_doc, "h2#match-move-log-heading"))) ==
+               "Lances"
+
+      wrapper = LazyHTML.query(empty_doc, "aside#match-move-log-panel > div")
+      assert Enum.count(wrapper) == 1
+      [wrapper_class] = LazyHTML.attribute(wrapper, "class")
+      assert wrapper_class =~ "relative"
+      assert wrapper_class =~ "min-h-0"
+      assert wrapper_class =~ "flex-1"
+
+      list = LazyHTML.query(empty_doc, "ol#match-move-log")
+      assert LazyHTML.attribute(list, "phx-update") == ["stream"]
+      assert LazyHTML.attribute(list, "aria-live") == ["polite"]
+      assert LazyHTML.attribute(list, "aria-labelledby") == ["match-move-log-heading"]
+      assert LazyHTML.attribute(list, "tabindex") == ["0"]
+      [list_class] = LazyHTML.attribute(list, "class")
+      assert list_class =~ "absolute"
+      assert list_class =~ "inset-0"
+      assert list_class =~ "overflow-y-auto"
+      refute list_class =~ "flex-1"
+
+      empty_li = LazyHTML.query(empty_doc, "li#match-move-log-empty")
+      assert String.trim(LazyHTML.text(empty_li)) == "Nenhum lance ainda."
+      assert hd(LazyHTML.attribute(empty_li, "class")) =~ "only:block"
+
+      moves = [
+        {"match-move-6",
+         %{
+           tick: 6,
+           kind: :wrong,
+           player_id: "p2",
+           username: "lia",
+           player_index: 2,
+           letter: "Z",
+           points: 0
+         }},
+        {"match-move-5",
+         %{
+           tick: 5,
+           kind: :correct,
+           player_id: "p1",
+           username: "bruno",
+           player_index: 1,
+           letter: "C",
+           points: 30
+         }}
+      ]
+
+      doc = LazyHTML.from_fragment(render_component(&move_log/1, %{moves: moves}))
+      items = LazyHTML.query(doc, "ol#match-move-log > li[data-move-tick]")
+      assert LazyHTML.attribute(items, "id") == ["match-move-6", "match-move-5"]
+      assert LazyHTML.attribute(items, "data-move-tick") == ["6", "5"]
+      assert LazyHTML.attribute(items, "data-move-kind") == ["wrong", "correct"]
+
+      wrong_row = LazyHTML.query(doc, "li#match-move-6")
+      assert LazyHTML.text(wrong_row) =~ "lia"
+      assert LazyHTML.text(wrong_row) =~ "chutou Z"
+      assert LazyHTML.text(wrong_row) =~ "errou"
+      assert Enum.count(LazyHTML.query(wrong_row, "span.bg-player-2.size-6")) == 1
+      assert Enum.count(LazyHTML.query(wrong_row, "span.bg-danger-soft.text-danger-ink")) == 1
+
+      right_row = LazyHTML.query(doc, "li#match-move-5")
+      assert LazyHTML.text(right_row) =~ "bruno"
+      assert LazyHTML.text(right_row) =~ "chutou C"
+      assert LazyHTML.text(right_row) =~ "+30"
+      assert Enum.count(LazyHTML.query(right_row, "span.bg-player-1.size-6")) == 1
+      assert Enum.count(LazyHTML.query(right_row, "span.bg-success-soft.text-success-ink")) == 1
+    end
+  end
 end
