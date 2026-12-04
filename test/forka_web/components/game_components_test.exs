@@ -1140,4 +1140,93 @@ defmodule ForkaWeb.GameComponentsTest do
       assert hd(LazyHTML.attribute(board_summary, "class")) =~ "text-ink-muted"
     end
   end
+
+  describe "match_menu_sheet/1 and give_up_confirm_sheet/1" do
+    test "MAX-32: match_menu_sheet renders Partida.dc.html rules, close button, and give-up link only when can_give_up? is true" do
+      html = render_component(&match_menu_sheet/1, %{can_give_up?: true})
+      doc = LazyHTML.from_fragment(html)
+
+      root = LazyHTML.query(doc, "#match-menu-sheet")
+      dialog = LazyHTML.query(doc, ~s|#match-menu-sheet [role="dialog"]|)
+      rules = LazyHTML.query(doc, "#match-menu-rules")
+
+      assert Enum.count(root) == 1
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["match-menu-sheet-title"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["match-menu-rules"]
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#match-menu-sheet-close"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-menu-button"
+      assert hd(LazyHTML.attribute(root, "data-cancel")) =~ "close_match_menu"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-menu-sheet-title")) =~ "Menu da partida"
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#match-menu-sheet-close"), "aria-label") == [
+               "Fechar menu"
+             ]
+
+      rules_text = LazyHTML.text(rules)
+      assert rules_text =~ "Acertou:"
+      assert rules_text =~ "10 pontos por letra e você joga de novo."
+      assert rules_text =~ "Errou:"
+      assert rules_text =~ "a corda desgasta e a vez passa."
+      assert rules_text =~ "Fechou a palavra:"
+      assert rules_text =~ "bônus de 10 por letra, corda nova e você começa a próxima."
+
+      give_up_btn = LazyHTML.query(doc, "#match-menu-give-up-button")
+      assert LazyHTML.text(give_up_btn) =~ "Desistir da partida"
+      assert LazyHTML.attribute(give_up_btn, "type") == ["button"]
+      assert LazyHTML.attribute(give_up_btn, "phx-click") == ["ask_give_up"]
+      assert hd(LazyHTML.attribute(give_up_btn, "class")) =~ "text-danger-ink"
+
+      # Already-out or ended match hides Desistir da partida while keeping the rules
+      watcher_doc =
+        LazyHTML.from_fragment(render_component(&match_menu_sheet/1, %{can_give_up?: false}))
+
+      assert LazyHTML.text(LazyHTML.query(watcher_doc, "#match-menu-rules")) =~ "Acertou:"
+      assert Enum.empty?(LazyHTML.query(watcher_doc, "#match-menu-give-up-button"))
+    end
+
+    test "MAX-32: give_up_confirm_sheet renders MenuDesistir.dc.html alertdialog with score, stacked buttons, safe Cancel focus, and phx-disable-with" do
+      html = render_component(&give_up_confirm_sheet/1, %{score: 150})
+      doc = LazyHTML.from_fragment(html)
+
+      root = LazyHTML.query(doc, "#match-give-up-sheet")
+      dialog = LazyHTML.query(doc, ~s|#match-give-up-sheet [role="alertdialog"]|)
+      panel = LazyHTML.query(doc, "#match-give-up-sheet-container")
+
+      assert Enum.count(root) == 1
+      assert LazyHTML.attribute(dialog, "aria-modal") == ["true"]
+      assert LazyHTML.attribute(dialog, "aria-labelledby") == ["give-up-heading"]
+      assert LazyHTML.attribute(dialog, "aria-describedby") == ["give-up-description"]
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#give-up-cancel-button"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-menu-button"
+      assert hd(LazyHTML.attribute(root, "data-cancel")) =~ "close_match_menu"
+      assert hd(LazyHTML.attribute(panel, "class")) =~ "bg-surface"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h2#give-up-heading")) =~ "Desistir da partida?"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "p#give-up-description")) =~
+               "Você fica fora até o fim desta partida e seus 150 pontos ficam travados. Não dá para voltar."
+
+      buttons = LazyHTML.query(doc, "#match-give-up-sheet button") |> Enum.to_list()
+
+      assert Enum.map(buttons, &hd(LazyHTML.attribute(&1, "id"))) == [
+               "give-up-confirm-button",
+               "give-up-cancel-button"
+             ]
+
+      confirm_btn = LazyHTML.query(doc, "#give-up-confirm-button")
+      assert LazyHTML.text(confirm_btn) =~ "Desistir"
+      assert LazyHTML.attribute(confirm_btn, "type") == ["button"]
+      assert LazyHTML.attribute(confirm_btn, "phx-click") == ["confirm_give_up"]
+      assert LazyHTML.attribute(confirm_btn, "phx-disable-with") == ["Desistindo..."]
+      assert hd(LazyHTML.attribute(confirm_btn, "class")) =~ "bg-danger"
+
+      cancel_btn = LazyHTML.query(doc, "#give-up-cancel-button")
+      assert LazyHTML.text(cancel_btn) =~ "Continuar jogando"
+      assert LazyHTML.attribute(cancel_btn, "type") == ["button"]
+      assert LazyHTML.attribute(cancel_btn, "phx-click") == ["close_match_menu"]
+      assert hd(LazyHTML.attribute(cancel_btn, "class")) =~ "ring-line-strong"
+    end
+  end
 end

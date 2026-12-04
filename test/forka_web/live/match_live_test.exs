@@ -567,7 +567,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(
                guest_lv,
                "#match-keyboard-wait-note",
-               "Sua corda rompeu. Você acompanha as letras de lia ao vivo."
+               "Você está fora. Você acompanha as letras de lia ao vivo."
              )
 
       # When match ends (:game_over), keyboard is hidden
@@ -981,7 +981,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(
                owner_lv,
                "#match-keyboard-wait-note",
-               "Sua corda rompeu. Você acompanha as letras de bruno ao vivo."
+               "Você está fora. Você acompanha as letras de bruno ao vivo."
              )
 
       refute has_element?(owner_lv, "#match-keyboard-shortcuts-toggle")
@@ -1159,6 +1159,333 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
       refute has_element?(owner_lv, "#match-all-out-stage")
       refute has_element?(owner_lv, "#match-keyboard")
+    end
+  end
+
+  describe "MAX-32 in-game menu and give up" do
+    defp menu_match_fixture do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Escola", language: "pt")
+
+      for text <- ["lição", "vento", "nuvem", "trovão"],
+          do: insert(:word, text: text, category: cat, hint: "Tarefa secreta")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Menu",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      owner_scope = Scope.for_player(owner)
+      guest_scope = Scope.for_player(guest)
+      {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+      fix_match_draw(
+        player_order: [owner.id, guest.id],
+        word_order: ["lição", "vento", "nuvem", "trovão"]
+      )
+
+      :ok = Games.start_game(owner_scope, game.id)
+      :ok = Games.guess(owner_scope, game.id, "c")
+      :ok = Games.guess(owner_scope, game.id, "a")
+
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      }
+    end
+
+    test "DW-01, DW-02, DW-03 & DW-04: menu shows rules, cancel changes nothing, confirm locks points, moves turn, lands on watching board with neutral copy and notice, reload skips replay, and syncs live",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = menu_match_fixture()
+
+      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      # Menu button exists in match header with aria-label and aria-expanded="false"
+      assert has_element?(
+               owner_lv,
+               ~s|#match-menu-button[aria-label="Menu da partida"][aria-haspopup="dialog"][aria-expanded="false"]|,
+               "Menu da partida"
+             )
+
+      refute has_element?(owner_lv, "#match-menu-sheet")
+      refute has_element?(owner_lv, "#match-give-up-sheet")
+
+      # Open menu -> shows rules and Desistir da partida; guesses are paused while menu is open
+      owner_lv |> element("#match-menu-button") |> render_click()
+      assert has_element?(owner_lv, ~s|#match-menu-button[aria-expanded="true"]|)
+      assert has_element?(owner_lv, "#match-menu-sheet")
+      assert has_element?(owner_lv, "#match-menu-sheet-close")
+
+      assert has_element?(
+               owner_lv,
+               "#match-menu-rules",
+               "10 pontos por letra e você joga de novo."
+             )
+
+      assert has_element?(owner_lv, "#match-menu-rules", "a corda desgasta e a vez passa.")
+
+      assert has_element?(
+               owner_lv,
+               "#match-menu-rules",
+               "bônus de 10 por letra, corda nova e você começa a próxima."
+             )
+
+      assert has_element?(owner_lv, "#match-menu-give-up-button", "Desistir da partida")
+
+      render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+
+      # Choose give up -> confirmation opens showing locked points; menu closes
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+      refute has_element?(owner_lv, "#match-menu-sheet")
+      assert has_element?(owner_lv, "#match-give-up-sheet")
+      assert has_element?(owner_lv, "#give-up-heading", "Desistir da partida?")
+
+      assert has_element?(
+               owner_lv,
+               "#give-up-description",
+               "Você fica fora até o fim desta partida e seus 20 pontos ficam travados. Não dá para voltar."
+             )
+
+      # Cancel -> returns to board and changes nothing
+      owner_lv |> element("#give-up-cancel-button") |> render_click()
+      refute has_element?(owner_lv, "#match-give-up-sheet")
+      assert has_element?(owner_lv, ~s|#match-menu-button[aria-expanded="false"]|)
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(owner_lv, "#match-viewer-rope", "6 de 6")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="false"]|)
+      refute has_element?(owner_lv, "#match-give-up-notice")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Vez de lia")
+
+      # Open menu -> ask give up -> confirm
+      owner_lv |> element("#match-menu-button") |> render_click()
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+      owner_lv |> element("#give-up-confirm-button") |> render_click()
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      # Player 1 lands directly on watching board (not Eliminado sheet) with neutral wait copy, notice, and locked score
+      refute has_element?(owner_lv, "#match-give-up-sheet")
+      refute has_element?(owner_lv, "#match-eliminated-stage")
+
+      assert has_element?(
+               owner_lv,
+               "#match-give-up-notice",
+               "Você desistiu. Seus pontos ficaram travados."
+             )
+
+      assert has_element?(
+               owner_lv,
+               "h1#match-turn-heading",
+               "Você está assistindo · vez de bruno"
+             )
+
+      assert has_element?(owner_lv, "#match-player-#{owner.id}", "Fora")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "pontos travados")
+      assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="true"]|)
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard-wait-note",
+               "Você está fora. Você acompanha as letras de bruno ao vivo."
+             )
+
+      refute has_element?(owner_lv, "#match-keyboard-wait-note", "corda rompeu")
+
+      # Reloading while :player_gave_up is STILL the latest tick does not replay the notice and keeps neutral copy
+      {:ok, reloaded_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      refute has_element?(reloaded_lv, "#match-give-up-notice")
+
+      assert has_element?(
+               reloaded_lv,
+               "h1#match-turn-heading",
+               "Você está assistindo · vez de bruno"
+             )
+
+      assert has_element?(
+               reloaded_lv,
+               "#match-keyboard-wait-note",
+               "Você está fora. Você acompanha as letras de bruno ao vivo."
+             )
+
+      refute has_element?(reloaded_lv, "#match-keyboard-wait-note", "corda rompeu")
+
+      # Player 2 sees it live with no reload, gets turn, and gets sr-only announcement
+      refute has_element?(guest_lv, "#match-give-up-notice")
+      refute has_element?(guest_lv, "#match-eliminated-stage")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+      assert has_element?(guest_lv, "#match-player-#{owner.id}", "Fora")
+      assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "20 pts")
+      assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "pontos travados")
+
+      assert has_element?(
+               guest_lv,
+               "#match-elimination-status",
+               "lia desistiu da partida com 20 pts travados."
+             )
+
+      # Out player can still open the menu to read rules without Desistir da partida, and close via close_match_menu
+      owner_lv |> element("#match-menu-button") |> render_click()
+      assert has_element?(owner_lv, "#match-menu-sheet")
+      assert has_element?(owner_lv, "#match-menu-sheet-close")
+      assert has_element?(owner_lv, "#match-menu-rules", "Acertou:")
+      refute has_element?(owner_lv, "#match-menu-give-up-button")
+      render_hook(owner_lv, "close_match_menu", %{})
+      refute has_element?(owner_lv, "#match-menu-sheet")
+
+      # Next guess by Bruno clears Lia's transient give-up notice while keeping neutral wait copy
+      guest_lv |> element(~s|#match-keyboard button[data-letter="L"]|) |> render_click()
+      _ = render(owner_lv)
+      refute has_element?(owner_lv, "#match-give-up-notice")
+      assert has_element?(owner_lv, "#match-player-score-#{guest.id}", "10 pts")
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard-wait-note",
+               "Você está fora. Você acompanha as letras de bruno ao vivo."
+             )
+    end
+
+    test "DW-03 & DW-05: non-turn give-up keeps turn; last remaining player giving up ends match with all-out state for everyone",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = menu_match_fixture()
+
+      {:ok, owner_lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      # Bruno (NOT on turn) gives up -> turn stays on Lia
+      guest_lv |> element("#match-menu-button") |> render_click()
+      guest_lv |> element("#match-menu-give-up-button") |> render_click()
+      guest_lv |> element("#give-up-confirm-button") |> render_click()
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(owner_lv, "#match-player-#{guest.id}", "Fora")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Você está assistindo · vez de lia")
+
+      # Lia (last remaining player) gives up -> both views show Todo mundo caiu!
+      owner_lv |> element("#match-menu-button") |> render_click()
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+      owner_lv |> element("#give-up-confirm-button") |> render_click()
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      for lv <- [owner_lv, guest_lv] do
+        refute has_element?(lv, "#match-give-up-sheet")
+        refute has_element?(lv, "#match-give-up-notice")
+        refute has_element?(lv, "#match-keyboard")
+        assert has_element?(lv, "#match-all-out-stage h2#all-out-heading", "Todo mundo caiu!")
+
+        assert has_element?(
+                 lv,
+                 "#all-out-subtitle",
+                 "Ninguém sobrou para fechar a palavra. lia termina na frente com 20 pontos."
+               )
+      end
+    end
+
+    test "SEC-S2/S3 & JS-OFF: confirm requires open confirmation sheet, crafted params only affect scoped actor, late/repeat confirms are refused, and dead-render fails safely",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = menu_match_fixture()
+
+      # Dead-render (JS-off) fails safely: menu trigger is <button type="button"> outside any form
+      dead_html =
+        conn
+        |> log_in_player(owner)
+        |> get(~p"/rooms/#{game.id}/match")
+        |> html_response(200)
+
+      dead_doc = LazyHTML.from_fragment(dead_html)
+      menu_btn = LazyHTML.query(dead_doc, "#match-menu-button")
+      assert Enum.count(menu_btn) == 1
+      assert LazyHTML.attribute(menu_btn, "type") == ["button"]
+      assert LazyHTML.attribute(menu_btn, "aria-label") == ["Menu da partida"]
+      assert Enum.empty?(LazyHTML.query(dead_doc, "header[data-match-header] form"))
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+
+      # Forged ask_give_up and confirm_give_up without opening the corresponding sheet leave state unchanged
+      render_hook(owner_lv, "ask_give_up", %{})
+      refute has_element?(owner_lv, "#match-give-up-sheet")
+
+      render_hook(owner_lv, "confirm_give_up", %{})
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(owner_lv, "#match-viewer-rope", "6 de 6")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      refute has_element?(owner_lv, "#match-player-#{owner.id}", "Fora")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Vez de lia")
+
+      # Confirm received after Cancel also changes nothing
+      owner_lv |> element("#match-menu-button") |> render_click()
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+      owner_lv |> element("#give-up-cancel-button") |> render_click()
+      render_hook(owner_lv, "confirm_give_up", %{})
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(owner_lv, "#match-viewer-rope", "6 de 6")
+      refute has_element?(owner_lv, "#match-player-#{owner.id}", "Fora")
+
+      # With confirmation open, crafted params naming guest still only give up the scoped actor (owner)
+      owner_lv |> element("#match-menu-button") |> render_click()
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+
+      render_hook(owner_lv, "confirm_give_up", %{
+        "player_id" => guest.id,
+        "game_id" => Ecto.UUID.generate()
+      })
+
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      assert has_element?(owner_lv, "#match-player-#{owner.id}", "Fora")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+
+      # Already-out owner forging ask_give_up (even with menu open) or confirm_give_up is quietly refused
+      owner_lv |> element("#match-menu-button") |> render_click()
+      render_hook(owner_lv, "ask_give_up", %{})
+      refute has_element?(owner_lv, "#match-give-up-sheet")
+
+      render_hook(owner_lv, "confirm_give_up", %{})
+      _ = render(owner_lv)
+      refute has_element?(owner_lv, "#flash-error")
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+
+      # Word completion auto-clears an open confirmation sheet, and a late confirm afterwards does NOT concede
+      guest_lv |> element("#match-menu-button") |> render_click()
+      guest_lv |> element("#match-menu-give-up-button") |> render_click()
+      assert has_element?(guest_lv, "#match-give-up-sheet")
+
+      for l <- ~w(l i o), do: :ok = Games.guess(Scope.for_player(guest), game.id, l)
+      _ = render(guest_lv)
+      refute has_element?(guest_lv, "#match-give-up-sheet")
+      assert has_element?(guest_lv, "#match-word-complete-stage")
+
+      render_hook(guest_lv, "confirm_give_up", %{})
+      _ = render(guest_lv)
+      refute has_element?(guest_lv, "#match-player-#{guest.id}", "Fora")
+      assert has_element?(guest_lv, "#match-word-complete-stage")
     end
   end
 end

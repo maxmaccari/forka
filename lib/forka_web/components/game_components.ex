@@ -1278,4 +1278,118 @@ defmodule ForkaWeb.GameComponents do
   defp all_out_sentence(_tied_or_empty) do
     gettext("Nobody was left to complete the word.")
   end
+
+  @doc """
+  Renders the in-game rules and actions menu (`Partida.dc.html`) on the shared
+  light `bottom_sheet/1`. Focus opens on `#match-menu-sheet-close` and returns
+  to `#match-menu-button` on close.
+  """
+  attr :can_give_up?, :boolean, required: true
+
+  def match_menu_sheet(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-menu-sheet"
+      show
+      tone="light"
+      close_label={gettext("Close menu")}
+      aria_describedby="match-menu-rules"
+      focus_on_open="#match-menu-sheet-close"
+      focus_on_close="#match-menu-button"
+      on_cancel={JS.push("close_match_menu")}
+    >
+      <:title>{gettext("Match menu")}</:title>
+      <div id="match-menu-rules" class="flex flex-col gap-2 text-base text-ink-muted">
+        <p>
+          <strong class="font-extrabold text-ink">{gettext("Correct guess:")}</strong>
+          {" "}
+          {gettext("10 points per letter and you play again.")}
+        </p>
+        <p>
+          <strong class="font-extrabold text-ink">{gettext("Wrong guess:")}</strong>
+          {" "}
+          {gettext("the rope wears out and the turn passes.")}
+        </p>
+        <p>
+          <strong class="font-extrabold text-ink">{gettext("Completed the word:")}</strong>
+          {" "}
+          {gettext("10-point bonus per letter, a new rope, and you start the next one.")}
+        </p>
+      </div>
+      <div :if={@can_give_up?} class="mt-4">
+        <.button
+          id="match-menu-give-up-button"
+          type="button"
+          variant="danger-link"
+          phx-click="ask_give_up"
+          class="justify-start px-0"
+        >
+          {gettext("Give up match")}
+        </.button>
+      </div>
+    </.bottom_sheet>
+    """
+  end
+
+  @doc """
+  Renders the give-up confirmation dialog (`MenuDesistir.dc.html` / `Partida.dc.html`)
+  on the shared light `bottom_sheet/1` (`variant="confirm"`, `role="alertdialog"`).
+
+  Keeps the design's visual order (destructive button above cancel) while placing initial
+  focus on `#give-up-cancel-button` per `.agents/rules/ui-components.md` §4.2.
+  """
+  attr :score, :integer, required: true
+
+  def give_up_confirm_sheet(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-give-up-sheet"
+      show
+      variant="confirm"
+      tone="light"
+      role="alertdialog"
+      aria_labelledby="give-up-heading"
+      aria_describedby="give-up-description"
+      focus_on_open="#give-up-cancel-button"
+      focus_on_close="#match-menu-button"
+      on_cancel={JS.push("close_match_menu")}
+    >
+      <div class="flex flex-col gap-3">
+        <h2 id="give-up-heading" class="font-display text-2xl font-bold leading-tight text-ink">
+          {gettext("Give up match?")}
+        </h2>
+        <p id="give-up-description" class="text-base text-ink-muted">
+          {gettext(
+            "You will be out until the end of this match and your %{points} points will be locked. You can't come back.",
+            points: @score
+          )}
+        </p>
+      </div>
+
+      <:actions>
+        <.button
+          id="give-up-confirm-button"
+          type="button"
+          variant="danger"
+          size="lg"
+          full
+          phx-click="confirm_give_up"
+          phx-disable-with={gettext("Giving up...")}
+        >
+          {gettext("Give up")}
+        </.button>
+        <.button
+          id="give-up-cancel-button"
+          type="button"
+          variant="secondary"
+          size="lg"
+          full
+          phx-click="close_match_menu"
+        >
+          {gettext("Keep playing")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
 end

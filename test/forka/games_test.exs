@@ -1969,6 +1969,41 @@ defmodule Forka.GamesTest do
       assert players_by_id[member.id].status == :dead
       assert players_by_id[owner.id].status == :alive
     end
+
+    test "MAX-32: refuses repeat give_up during playing and after final all-out without state change or match broadcast",
+         %{
+           game: game,
+           owner: owner,
+           member: member,
+           owner_scope: owner_scope,
+           member_scope: member_scope
+         } do
+      assert :ok = Games.start_game(owner_scope, game.id)
+      assert :ok = Games.subscribe_to_match(owner_scope, game.id)
+      flush_messages()
+
+      assert :ok = Games.give_up_game(member_scope, game.id)
+      assert_receive {:match_updated, payload}
+      assert payload.status == :playing
+      assert Enum.find(payload.players, &(&1.id == member.id)).status == :dead
+      assert Enum.find(payload.players, &(&1.id == owner.id)).status == :alive
+
+      # Repeat give_up by already-out member during :playing is refused with zero broadcasts
+      assert {:error, :player_already_out} = Games.give_up_game(member_scope, game.id)
+      refute_receive {:match_updated, _}
+
+      # Final player (owner) gives up -> :game_over; repeat returns :player_already_out
+      # with no state change or broadcast
+      assert :ok = Games.give_up_game(owner_scope, game.id)
+      assert_receive {:match_updated, end_payload}
+      assert end_payload.status == :game_over
+      summary_before = Games.get_game_summary(game.id, load_all_events: true)
+
+      assert {:error, :player_already_out} = Games.give_up_game(owner_scope, game.id)
+      assert {:error, :player_already_out} = Games.give_up_game(member_scope, game.id)
+      refute_receive {:match_updated, _}
+      assert Games.get_game_summary(game.id, load_all_events: true) == summary_before
+    end
   end
 
   describe "word availability and roster re-validation" do

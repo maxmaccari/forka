@@ -41,7 +41,8 @@ defmodule Forka.Games.Core.GameLogic do
   @doc false
   @spec give_up_game(GameState.t(), Ecto.UUID.t()) ::
           {:ok, GameState.t()}
-          | {:error, :not_a_participant | :game_archived | :game_not_playing}
+          | {:error,
+             :not_a_participant | :game_archived | :game_not_playing | :player_already_out}
   def give_up_game(%GameState{status: :archived}, player_id) when is_binary(player_id),
     do: {:error, :game_archived}
 
@@ -50,22 +51,25 @@ defmodule Forka.Games.Core.GameLogic do
       nil ->
         {:error, :not_a_participant}
 
-      {idx, game_player} ->
-        if game_state.status == :playing do
-          updated_player = GamePlayer.give_up(game_player)
+      {_idx, %GamePlayer{status: status}}
+      when game_state.status in [:playing, :game_over] and status != :alive ->
+        {:error, :player_already_out}
 
-          new_game_state =
-            %{
-              game_state
-              | game_players: Map.put(game_state.game_players, idx, updated_player)
-            }
-            |> increment_tick()
-            |> push_event(:player_gave_up, updated_player.player)
+      {_idx, _game_player} when game_state.status != :playing ->
+        {:error, :game_not_playing}
 
-          {:ok, ensure_current_or_next_alive_player(new_game_state)}
-        else
-          {:error, :game_not_playing}
-        end
+      {idx, %GamePlayer{status: :alive} = game_player} ->
+        updated_player = GamePlayer.give_up(game_player)
+
+        new_game_state =
+          %{
+            game_state
+            | game_players: Map.put(game_state.game_players, idx, updated_player)
+          }
+          |> increment_tick()
+          |> push_event(:player_gave_up, updated_player.player)
+
+        {:ok, ensure_current_or_next_alive_player(new_game_state)}
     end
   end
 

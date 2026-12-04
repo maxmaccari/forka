@@ -45,6 +45,8 @@ defmodule ForkaWeb.MatchLive do
      |> assign_new(:dismissed_elimination_tick, fn -> nil end)
      |> assign_new(:elimination_announcement, fn -> nil end)
      |> assign_new(:all_out?, fn -> false end)
+     |> assign_new(:match_menu, fn -> nil end)
+     |> assign_new(:match_notice, fn -> nil end)
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
 
@@ -111,6 +113,36 @@ defmodule ForkaWeb.MatchLive do
     {:noreply, assign(socket, :all_out?, false)}
   end
 
+  def handle_event("open_match_menu", _params, socket) do
+    if blocking_overlay_open?(socket.assigns) do
+      {:noreply, socket}
+    else
+      {:noreply, assign(socket, :match_menu, :list)}
+    end
+  end
+
+  def handle_event("close_match_menu", _params, socket) do
+    {:noreply, assign(socket, :match_menu, nil)}
+  end
+
+  def handle_event("ask_give_up", _params, %{assigns: %{match_menu: :list}} = socket) do
+    if can_give_up?(socket.assigns.match) and not blocking_overlay_open?(socket.assigns) do
+      {:noreply, assign(socket, :match_menu, :confirm)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("ask_give_up", _params, socket), do: {:noreply, socket}
+
+  def handle_event("confirm_give_up", _params, %{assigns: %{match_menu: :confirm}} = socket) do
+    game_id = socket.assigns.match.id
+    result = Games.give_up_game(socket.assigns.current_scope, game_id)
+    handle_give_up_result(socket, game_id, result)
+  end
+
+  def handle_event("confirm_give_up", _params, socket), do: {:noreply, socket}
+
   def handle_event("guess_letter", %{"letter" => letter, "word" => word}, socket)
       when is_binary(letter) and is_binary(word) do
     with false <- guesses_paused?(socket.assigns),
@@ -125,12 +157,36 @@ defmodule ForkaWeb.MatchLive do
 
   def handle_event("guess_letter", _params, socket), do: {:noreply, socket}
 
-  defp guesses_paused?(%{
+  defp can_give_up?(%MatchView{status: :playing, viewer_status: :alive}), do: true
+  defp can_give_up?(_match), do: false
+
+  defp blocking_overlay_open?(%{
          show_draw?: show_draw?,
          word_completion: completion,
-         elimination: elimination
+         elimination: elimination,
+         all_out?: all_out?
        }),
-       do: show_draw? or not is_nil(completion) or not is_nil(elimination)
+       do: show_draw? or not is_nil(completion) or not is_nil(elimination) or all_out?
+
+  defp guesses_paused?(%{match_menu: match_menu} = assigns),
+    do: blocking_overlay_open?(assigns) or not is_nil(match_menu)
+
+  defp handle_give_up_result(socket, _game_id, :ok), do: {:noreply, socket}
+
+  defp handle_give_up_result(socket, _game_id, {:error, :timeout}) do
+    {:noreply,
+     socket
+     |> assign(:match_menu, nil)
+     |> put_flash(:error, gettext("The room took too long to respond. Try again."))}
+  end
+
+  defp handle_give_up_result(socket, _game_id, {:error, reason})
+       when reason in [:player_already_out, :game_not_playing] do
+    {:noreply, assign(socket, :match_menu, nil)}
+  end
+
+  defp handle_give_up_result(socket, game_id, {:error, reason}),
+    do: {:noreply, redirect_match_error(socket, game_id, reason)}
 
   defp handle_guess_result(socket, _game_id, :ok), do: {:noreply, socket}
 
@@ -194,6 +250,8 @@ defmodule ForkaWeb.MatchLive do
       next_elimination_announcement(match, viewer_id, socket.assigns.elimination_announcement)
 
     all_out? = next_all_out?(match, socket.assigns)
+    match_menu = next_match_menu(match, completion, all_out?, socket.assigns.match_menu)
+    match_notice = next_match_notice(match, viewer_id)
 
     {:ok, updated} = assign_match(socket, match, show_draw?)
 
@@ -203,7 +261,32 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:dismissed_elimination_tick, dismissed_elim_tick)
     |> assign(:elimination_announcement, announcement)
     |> assign(:all_out?, all_out?)
+    |> assign(:match_menu, match_menu)
+    |> assign(:match_notice, match_notice)
   end
+
+  defp next_match_menu(_match, completion, _all_out?, _current) when not is_nil(completion),
+    do: nil
+
+  defp next_match_menu(_match, _completion, true, _current), do: nil
+
+  defp next_match_menu(%MatchView{status: status}, _completion, _all_out?, :confirm)
+       when status != :playing,
+       do: nil
+
+  defp next_match_menu(%MatchView{viewer_status: :dead}, _completion, _all_out?, :confirm),
+    do: nil
+
+  defp next_match_menu(_match, _completion, _all_out?, current), do: current
+
+  defp next_match_notice(
+         %MatchView{status: :playing, give_up: %{player_id: viewer_id}},
+         viewer_id
+       ) do
+    gettext("You gave up. Your points are locked.")
+  end
+
+  defp next_match_notice(_match, _viewer_id), do: nil
 
   # Opens on the live :playing -> :game_over step, stays as the viewer left it afterwards.
   defp next_all_out?(%MatchView{status: :game_over}, %{match: %MatchView{status: :playing}}),
@@ -272,6 +355,18 @@ defmodule ForkaWeb.MatchLive do
     )
   end
 
+  defp next_elimination_announcement(
+         %MatchView{give_up: %{player_id: actor_id, username: name, score: score}},
+         viewer_id,
+         _prev
+       )
+       when actor_id != viewer_id do
+    gettext("%{name} gave up the match with %{points} pts locked.",
+      name: name,
+      points: score
+    )
+  end
+
   defp next_elimination_announcement(_match, _viewer_id, prev), do: prev
 
   defp next_completion_state(%{tick: tick} = completion, dismissed_tick, _show_draw?)
@@ -302,7 +397,7 @@ defmodule ForkaWeb.MatchLive do
         <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
       </main>
     <% else %>
-      <.match_header match={@match} current_player={@current_player} />
+      <.match_header match={@match} current_player={@current_player} match_menu={@match_menu} />
 
       <div id="match-stage" class="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
@@ -365,6 +460,14 @@ defmodule ForkaWeb.MatchLive do
               wrap
               class="w-full min-w-0"
             />
+            <.status_toast
+              :if={@match_notice}
+              id="match-give-up-notice"
+              tone="warning"
+              class="max-w-full wrap-break-word text-center"
+            >
+              {@match_notice}
+            </.status_toast>
           </section>
 
           <div
@@ -402,6 +505,11 @@ defmodule ForkaWeb.MatchLive do
         viewer_id={@current_scope.player.id}
       />
       <.all_out_stage :if={@all_out?} match={@match} />
+      <.match_menu_sheet :if={@match_menu == :list} can_give_up?={can_give_up?(@match)} />
+      <.give_up_confirm_sheet
+        :if={@match_menu == :confirm}
+        score={@match.viewer_score || 0}
+      />
     <% end %>
     """
   end
@@ -454,7 +562,20 @@ defmodule ForkaWeb.MatchLive do
         </span>
       </div>
 
-      <div class="flex shrink-0 items-center gap-2 md:order-last">
+      <div class="flex shrink-0 items-center gap-1 md:order-last lg:gap-2">
+        <.button
+          id="match-menu-button"
+          type="button"
+          variant="adaptive"
+          class="order-last lg:order-first"
+          phx-click="open_match_menu"
+          aria-label={gettext("Match menu")}
+          aria-haspopup="dialog"
+          aria-expanded={to_string(not is_nil(@match_menu))}
+        >
+          <.icon name="hero-ellipsis-vertical" class="size-5 lg:hidden" />
+          <span class="hidden lg:inline">{gettext("Match menu")}</span>
+        </.button>
         <Layouts.theme_toggle />
         <div :if={@current_player} class="hidden lg:block">
           <Layouts.player_account_menu current_player={@current_player} />
@@ -485,11 +606,11 @@ defmodule ForkaWeb.MatchLive do
 
   defp keyboard_wait_message(%MatchView{viewer_status: :dead, current_player_username: name})
        when is_binary(name) do
-    gettext("Your rope snapped. You are watching %{name}'s letters live.", name: name)
+    gettext("You are out. You are watching %{name}'s letters live.", name: name)
   end
 
   defp keyboard_wait_message(%MatchView{viewer_status: :dead}) do
-    gettext("Your rope snapped. You are out for the rest of the match.")
+    gettext("You are out for the rest of the match.")
   end
 
   defp keyboard_wait_message(%MatchView{current_player_username: name})
