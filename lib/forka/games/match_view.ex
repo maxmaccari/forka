@@ -74,10 +74,12 @@ defmodule Forka.Games.MatchView do
           your_turn?: boolean(),
           viewer_lives: non_neg_integer() | nil,
           viewer_status: :alive | :dead | nil,
+          viewer_score: non_neg_integer() | nil,
           guesses: %{String.t() => :correct | :wrong},
           last_revealed_letter: String.t() | nil,
           word_completion: word_completion() | nil,
-          elimination: elimination() | nil
+          elimination: elimination() | nil,
+          give_up: elimination() | nil
         }
 
   defstruct [
@@ -98,10 +100,12 @@ defmodule Forka.Games.MatchView do
     :your_turn?,
     :viewer_lives,
     :viewer_status,
+    viewer_score: nil,
     guesses: %{},
     last_revealed_letter: nil,
     word_completion: nil,
-    elimination: nil
+    elimination: nil,
+    give_up: nil
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -160,7 +164,8 @@ defmodule Forka.Games.MatchView do
       guesses: guesses_from_summary(summary.guesses),
       last_revealed_letter: last_revealed_letter(summary.guesses),
       word_completion: word_completion_from_summary(summary, players, word_number, total_words),
-      elimination: elimination_from_summary(summary, players)
+      elimination: player_event_from_summary(summary, players, :player_died),
+      give_up: player_event_from_summary(summary, players, :player_gave_up)
     }
   end
 
@@ -188,10 +193,12 @@ defmodule Forka.Games.MatchView do
           current_id == viewer_id,
       viewer_lives: viewer && viewer.lives,
       viewer_status: viewer_status,
+      viewer_score: viewer && viewer.score,
       guesses: payload.guesses,
       last_revealed_letter: payload.last_revealed_letter,
       word_completion: payload.word_completion,
-      elimination: payload.elimination
+      elimination: payload.elimination,
+      give_up: payload.give_up
     }
   end
 
@@ -233,9 +240,13 @@ defmodule Forka.Games.MatchView do
     end
   end
 
-  defp elimination_from_summary(%GameSummary{game_status: :playing, last_events: events}, players)
+  defp player_event_from_summary(
+         %GameSummary{game_status: :playing, last_events: events},
+         players,
+         event_type
+       )
        when is_list(events) do
-    with %{tick: tick, payload: %{} = payload} <- Enum.find(events, &(&1.type == :player_died)),
+    with %{tick: tick, payload: %{} = payload} <- Enum.find(events, &(&1.type == event_type)),
          player_id when is_binary(player_id) <- event_field(payload, :player_id, "player_id"),
          {player, _pos} <- find_player_with_position(players, player_id) do
       %{
@@ -249,7 +260,7 @@ defmodule Forka.Games.MatchView do
     end
   end
 
-  defp elimination_from_summary(_summary, _players), do: nil
+  defp player_event_from_summary(_summary, _players, _event_type), do: nil
 
   defp word_completion_from_summary(summary, players, word_number, total_words) do
     case find_word_completed_event(summary.last_events) do

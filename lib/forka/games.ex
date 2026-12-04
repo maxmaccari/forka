@@ -742,7 +742,8 @@ defmodule Forka.Games do
              | :not_found
              | :game_archived
              | :not_a_participant
-             | :game_not_playing}
+             | :game_not_playing
+             | :player_already_out}
   def give_up_game(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.give_up_game(pid, actor_id)
