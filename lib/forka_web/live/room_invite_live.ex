@@ -96,7 +96,11 @@ defmodule ForkaWeb.RoomInviteLive do
   # slow room can never outlast the socket join: the seat loads from `handle_async/3`, and
   # until it is known the page offers neither Join nor a seat notice.
   defp mount_seat(socket, scope) do
-    if connected?(socket), do: start_seat_load(socket, scope), else: assign_seat(socket, scope)
+    if connected?(socket) do
+      start_seat_load(socket, scope)
+    else
+      socket |> assign(:seat_state, :loading) |> assign_seat(scope)
+    end
   end
 
   defp start_seat_load(socket, scope) do
@@ -129,7 +133,7 @@ defmodule ForkaWeb.RoomInviteLive do
     socket = apply_seat_result(socket, result)
 
     case socket.assigns.seat do
-      %RoomLobby{} = seat -> :ok = Games.subscribe_to_seat(seat)
+      %RoomLobby{} = seat -> :ok = Games.subscribe_to_seat(socket.assigns.current_scope, seat)
       nil -> :ok
     end
 
@@ -388,7 +392,7 @@ defmodule ForkaWeb.RoomInviteLive do
                 <.seat_read_state state={@seat_state} />
                 <div class="flex flex-wrap items-center gap-3">
                   <.button id="invite-directory-link" navigate={~p"/"} variant="secondary">
-                    Voltar para as salas
+                    {gettext("Back to rooms")}
                   </.button>
                 </div>
               </div>

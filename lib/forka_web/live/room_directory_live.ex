@@ -71,7 +71,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
     socket = apply_seat_result(socket, result)
 
     case socket.assigns.seat do
-      %RoomLobby{} = seat -> :ok = Games.subscribe_to_seat(seat)
+      %RoomLobby{} = seat -> :ok = Games.subscribe_to_seat(socket.assigns.current_scope, seat)
       nil -> :ok
     end
 

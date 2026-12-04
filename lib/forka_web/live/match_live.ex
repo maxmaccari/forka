@@ -117,7 +117,7 @@ defmodule ForkaWeb.MatchLive do
   def handle_async(:load_match, {:ok, {:ok, %MatchView{} = match}}, socket) do
     # The read is the authorization: subscribe only now. An update that lands between the
     # read and the subscription is replaced by the next one, which carries the whole match.
-    :ok = Games.subscribe_to_match_view(match)
+    :ok = Games.subscribe_to_match_view(socket.assigns.current_scope, match)
     {:ok, socket} = init_match(socket, match, socket.assigns.draw_requested?)
     {:noreply, assign(socket, :match_state, :ready)}
   end
