@@ -51,7 +51,7 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
     %{game: game, p1: guest, p2: owner, p1_scope: guest_scope, p2_scope: owner_scope}
   end
 
-  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
   test "MAX-34: final standings journey", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} = stage_final_word_match()
 
@@ -64,31 +64,50 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
 
     p2_session =
       context
-      |> second_session(%{
-        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-      })
+      |> second_session(%{browser_context_opts: [viewport: %{width: 1280, height: 800}]})
       |> log_in(p2)
       |> visit(~p"/rooms/#{game.id}/match")
       |> assert_has("[data-phx-main].phx-connected")
       |> assert_has("#match-word-progress", text: "Palavra 4 de 4")
+      |> click("button[data-theme-toggle]")
+      |> click("button[data-theme-toggle]")
+      |> assert_has("html[data-theme='dark']")
+      |> assert_has(~s|button[data-theme-toggle][aria-label="Tema: escuro. Trocar tema"]|)
+      |> assert_has("button[data-theme-toggle] [data-theme-icon='dark']")
+      |> refute_has("button[data-theme-toggle] [data-theme-icon='system']")
+      |> refute_has("button[data-theme-toggle] [data-theme-icon='light']")
 
     # Player 1 guesses final letter ("U") -> both see final-word sheet, then identical standings
     p1_session = click(p1_session, ~s|#match-keyboard button[data-letter="U"]|)
 
-    for session <- [p1_session, p2_session] do
-      session
-      |> assert_has("#match-word-complete-stage")
-      |> click_button("#word-complete-continue-button", "Ver placar final")
-      |> refute_has("#match-word-complete-stage")
-      |> assert_has("#match-results")
-      |> assert_has("#match-results-heading:focus")
-      |> assert_has("#results-podium")
-      |> assert_has("#results-standing-#{p1.id}[data-rank='1']", text: "bruno")
-      |> assert_has("#results-standing-#{p2.id}[data-rank='2']", text: "lia")
-      |> assert_has("#results-words-list", text: "LIÇÃO")
-      |> assert_has("#results-words-list", text: "CÉU")
-      |> assert_has("a#results-back-to-rooms", text: "Ver outras salas")
-    end
+    [p1_session, p2_session] =
+      for session <- [p1_session, p2_session] do
+        session
+        |> assert_has("#match-word-complete-stage")
+        |> click_button("#word-complete-continue-button", "Ver placar final")
+        |> refute_has("#match-word-complete-stage")
+        |> assert_has("#match-results")
+        |> assert_has("#match-results-heading:focus")
+        |> assert_has("#results-podium")
+        |> assert_has("#results-standing-#{p1.id}[data-rank='1']", text: "bruno")
+        |> assert_has("#results-standing-#{p2.id}[data-rank='2']", text: "lia")
+        |> assert_has("#results-words-list", text: "LIÇÃO")
+        |> assert_has("#results-words-list", text: "CÉU")
+        |> assert_has("a#results-back-to-rooms", text: "Ver outras salas")
+      end
+
+    p2_session
+    |> assert_has("html[data-theme='dark']")
+    |> assert_has(
+      ~s|header[data-player-header] button[data-theme-toggle][aria-label="Tema: escuro. Trocar tema"]|
+    )
+    |> assert_has("header[data-player-header] button[data-theme-toggle] [data-theme-icon='dark']")
+    |> refute_has(
+      "header[data-player-header] button[data-theme-toggle] [data-theme-icon='system']"
+    )
+    |> refute_has(
+      "header[data-player-header] button[data-theme-toggle] [data-theme-icon='light']"
+    )
 
     # Reloading preserves identical standings from server state without replaying Cura
     p2_session
@@ -122,22 +141,40 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
 
   defp assert_results_layout(conn, width) do
     long_name = "WWWWWWWWWWWWWWWWWWWW"
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: long_name)
+    cat = insert(:category, name: "Escola", language: "pt")
 
-    %{game: game, p1: p1, p1_scope: p1_scope} =
-      stage_final_word_match(
-        word_1: "desenvolvimentista",
-        p1_name: long_name,
-        room_name: "Supercalifragilisticoespialidosoincrivelsala"
-      )
+    words = ["desenvolvimentista", "vento", "nuvem", "céu"]
+    for text <- words, do: insert(:word, text: text, category: cat, hint: "Dica secreta")
 
-    :ok = Games.guess(p1_scope, game.id, "u")
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Supercalifragilisticoespialidosoincrivelsala",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+    fix_match_draw(player_order: [owner.id, guest.id], word_order: words)
+    :ok = Games.start_game(owner_scope, game.id)
+
+    for l <- ~w(d e s n v o l i m t a), do: :ok = Games.guess(owner_scope, game.id, l)
+    :ok = Games.give_up_game(owner_scope, game.id)
+    for l <- ~w(v e n t o n u v e m c e u), do: :ok = Games.guess(guest_scope, game.id, l)
 
     conn
-    |> log_in(p1)
+    |> log_in(guest)
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#match-results")
-    |> assert_has("#results-standing-#{p1.id}", text: long_name)
+    |> assert_has("#results-standing-#{guest.id}", text: long_name)
+    |> assert_has("#results-standing-#{owner.id}", text: "Fechou 1 palavra")
+    |> assert_has("#results-standing-#{owner.id}",
+      text: "Desistiu na palavra 2 · pontos travados"
+    )
     |> assert_has("#results-words-list", text: "DESENVOLVIMENTISTA")
     |> assert_has("a#results-back-to-rooms", text: "Ver outras salas")
     |> evaluate(

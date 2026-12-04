@@ -64,12 +64,15 @@ defmodule ForkaWeb.Layouts do
   end
 
   @doc "Renders the compact 3-state theme toggle button (System -> Light -> Dark)."
+  attr :id, :string, default: "player-theme-toggle"
   attr :class, :string, default: nil
 
   def theme_toggle(assigns) do
     ~H"""
     <button
+      id={@id}
       type="button"
+      phx-update="ignore"
       data-theme-toggle
       aria-label="Tema: sistema. Trocar tema"
       class={[

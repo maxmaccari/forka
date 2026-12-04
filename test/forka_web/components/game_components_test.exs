@@ -1447,6 +1447,9 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "340"
 
       assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p3")) =~
+               "Nenhuma palavra fechada"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p3")) =~
                "Corda rompeu na palavra 2 · pontos travados"
 
       assert Enum.count(LazyHTML.query(doc, "#results-standing-p3 .hero-lock-closed-micro")) == 1
@@ -1593,6 +1596,48 @@ defmodule ForkaWeb.GameComponentsTest do
                "Desistiu na palavra 1 · pontos travados"
 
       assert LazyHTML.attribute(LazyHTML.query(doc, "a#results-back-to-rooms"), "href") == ["/"]
+    end
+
+    test "DW-04: eliminated player who closed words shows both word count and elimination detail" do
+      match =
+        ended_match_view(%{
+          standings: [
+            %{
+              rank: 1,
+              player_index: 1,
+              id: "p1",
+              username: "lia",
+              score: 340,
+              lives: 6,
+              status: :alive,
+              completed_words_count: 3,
+              elimination_reason: nil,
+              eliminated_on_word: nil
+            },
+            %{
+              rank: 2,
+              player_index: 2,
+              id: "p2",
+              username: "bruno",
+              score: 180,
+              lives: 0,
+              status: :dead,
+              completed_words_count: 2,
+              elimination_reason: :rope_snapped,
+              eliminated_on_word: 4
+            }
+          ]
+        })
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{match: match, viewer_id: "p1", current_player: nil})
+        )
+
+      bruno_text = LazyHTML.text(LazyHTML.query(doc, "#results-standing-p2"))
+      assert bruno_text =~ "Fechou 2 palavras"
+      assert bruno_text =~ "Corda rompeu na palavra 4 · pontos travados"
+      assert Enum.count(LazyHTML.query(doc, "#results-standing-p2 .hero-lock-closed-micro")) == 1
     end
   end
 end

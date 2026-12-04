@@ -1261,7 +1261,13 @@ defmodule ForkaWeb.GameComponents do
             > · {standing_tag(entry, @viewer_id, @show_details?)}</span>
           </span>
           <span :if={@show_details?} class="wrap-anywhere text-sm text-ink-subtle">
-            {standing_detail(entry)}
+            {standing_word_count(entry)}
+          </span>
+          <span
+            :if={@show_details? and entry.status == :dead}
+            class="wrap-anywhere text-sm text-ink-subtle"
+          >
+            {standing_elimination_detail(entry)}
           </span>
         </div>
         <.icon
@@ -1313,8 +1319,15 @@ defmodule ForkaWeb.GameComponents do
   defp standing_tag(%{status: :dead}, _viewer_id, false), do: gettext("out")
   defp standing_tag(_entry, _viewer_id, false), do: nil
 
-  defp standing_detail(%{
-         status: :dead,
+  defp standing_word_count(%{completed_words_count: count}) when count > 0 do
+    ngettext("Closed %{count} word", "Closed %{count} words", count)
+  end
+
+  defp standing_word_count(_entry) do
+    gettext("No words closed")
+  end
+
+  defp standing_elimination_detail(%{
          elimination_reason: :rope_snapped,
          eliminated_on_word: n
        })
@@ -1322,21 +1335,13 @@ defmodule ForkaWeb.GameComponents do
     gettext("Rope snapped on word %{number} · locked score", number: n)
   end
 
-  defp standing_detail(%{status: :dead, elimination_reason: :gave_up, eliminated_on_word: n})
+  defp standing_elimination_detail(%{elimination_reason: :gave_up, eliminated_on_word: n})
        when is_integer(n) do
     gettext("Gave up on word %{number} · locked score", number: n)
   end
 
-  defp standing_detail(%{status: :dead}) do
+  defp standing_elimination_detail(_entry) do
     gettext("Out · locked score")
-  end
-
-  defp standing_detail(%{completed_words_count: count}) when count > 0 do
-    ngettext("Closed %{count} word", "Closed %{count} words", count)
-  end
-
-  defp standing_detail(_entry) do
-    gettext("No words closed")
   end
 
   defp all_out_sentence([%{username: name, score: score}]) do

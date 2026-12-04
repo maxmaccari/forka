@@ -1781,8 +1781,31 @@ defmodule ForkaWeb.MatchLiveTest do
 
       assert has_element?(lv, "h1#match-results-heading", "Todo mundo caiu!")
       assert has_element?(lv, "#results-standing-#{guest.id}[data-rank='1']", "bruno")
+      assert has_element?(lv, "#results-standing-#{guest.id}", "Fechou 1 palavra")
+
+      assert has_element?(
+               lv,
+               "#results-standing-#{guest.id}",
+               "Desistiu na palavra 3 · pontos travados"
+             )
+
       assert has_element?(lv, "#results-standing-#{owner.id}[data-rank='1']", "lia")
+      assert has_element?(lv, "#results-standing-#{owner.id}", "Fechou 1 palavra")
+
+      assert has_element?(
+               lv,
+               "#results-standing-#{owner.id}",
+               "Desistiu na palavra 3 · pontos travados"
+             )
+
       assert has_element?(lv, "#results-standing-#{third.id}[data-rank='3']", "caio")
+      assert has_element?(lv, "#results-standing-#{third.id}", "Nenhuma palavra fechada")
+
+      assert has_element?(
+               lv,
+               "#results-standing-#{third.id}",
+               "Desistiu na palavra 3 · pontos travados"
+             )
 
       doc = LazyHTML.from_fragment(html)
       order = LazyHTML.attribute(LazyHTML.query(doc, "#results-standings-list > li"), "id")
