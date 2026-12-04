@@ -581,4 +581,29 @@ defmodule Forka.Games.MatchViewTest do
              ]
     end
   end
+
+  describe "MAX-30 leaders" do
+    test "DW-05: leaders/1 returns the sole leader, or every player tied at rank 1" do
+      tied = %MatchView{
+        players: [
+          %{id: "p1", username: "bruno", score: 10, lives: 0, status: :dead},
+          %{id: "p2", username: "lia", score: 10, lives: 0, status: :dead},
+          %{id: "p3", username: "caio", score: 0, lives: 0, status: :dead}
+        ]
+      }
+
+      assert Enum.map(MatchView.leaders(tied), & &1.username) == ["bruno", "lia"]
+
+      single = %MatchView{
+        players: [
+          %{id: "p1", username: "bruno", score: 50, lives: 0, status: :dead},
+          %{id: "p2", username: "lia", score: 20, lives: 0, status: :dead},
+          %{id: "p3", username: "caio", score: 0, lives: 0, status: :dead}
+        ]
+      }
+
+      assert [%{rank: 1, username: "bruno", score: 50}] = MatchView.leaders(single)
+      assert MatchView.leaders(%MatchView{players: []}) == []
+    end
+  end
 end

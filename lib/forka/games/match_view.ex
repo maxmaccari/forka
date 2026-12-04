@@ -224,6 +224,15 @@ defmodule Forka.Games.MatchView do
     Enum.reverse(entries)
   end
 
+  @doc "Returns the top-ranked standing entries (one entry for a sole leader, multiple on a tie)."
+  @spec leaders(t()) :: [standing_entry()]
+  def leaders(%__MODULE__{} = match) do
+    case standings(match) do
+      [] -> []
+      entries -> Enum.filter(entries, &(&1.rank == 1))
+    end
+  end
+
   defp elimination_from_summary(%GameSummary{game_status: :playing, last_events: events}, players)
        when is_list(events) do
     with %{tick: tick, payload: %{} = payload} <- Enum.find(events, &(&1.type == :player_died)),
