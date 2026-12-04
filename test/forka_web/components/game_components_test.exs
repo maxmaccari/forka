@@ -1100,7 +1100,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(root) == 1
       assert hd(LazyHTML.attribute(root, "class")) =~ "fixed inset-0 z-50"
       assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#all-out-continue-button"
-      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-results-heading"
       assert LazyHTML.attribute(dialog, "aria-labelledby") == ["all-out-heading"]
       assert LazyHTML.attribute(dialog, "aria-describedby") == ["all-out-subtitle"]
       assert hd(LazyHTML.attribute(panel, "class")) =~ "bg-hero"
@@ -1307,6 +1307,292 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(right_row) =~ "+30"
       assert Enum.count(LazyHTML.query(right_row, "span.bg-player-1.size-6")) == 1
       assert Enum.count(LazyHTML.query(right_row, "span.bg-success-soft.text-success-ink")) == 1
+    end
+  end
+
+  describe "match_results/1 and podium/1" do
+    defp ended_match_view(overrides \\ %{}) do
+      base = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Noite de palavras",
+        status: :finished,
+        max_players: 4,
+        player_count: 3,
+        players: [
+          %{id: "p1", username: "lia", score: 340, lives: 6, status: :alive},
+          %{id: "p2", username: "caio", score: 210, lives: 5, status: :alive},
+          %{id: "p3", username: "duda", score: 40, lives: 0, status: :dead}
+        ],
+        standings: [
+          %{
+            rank: 1,
+            player_index: 1,
+            id: "p1",
+            username: "lia",
+            score: 340,
+            lives: 6,
+            status: :alive,
+            completed_words_count: 3,
+            elimination_reason: nil,
+            eliminated_on_word: nil
+          },
+          %{
+            rank: 2,
+            player_index: 2,
+            id: "p2",
+            username: "caio",
+            score: 210,
+            lives: 5,
+            status: :alive,
+            completed_words_count: 1,
+            elimination_reason: nil,
+            eliminated_on_word: nil
+          },
+          %{
+            rank: 3,
+            player_index: 3,
+            id: "p3",
+            username: "duda",
+            score: 40,
+            lives: 0,
+            status: :dead,
+            completed_words_count: 0,
+            elimination_reason: :rope_snapped,
+            eliminated_on_word: 2
+          }
+        ],
+        completed_words: [
+          %{
+            position: 1,
+            text: "lição",
+            category: "Escola",
+            closer_id: "p1",
+            closer_username: "lia",
+            closer_player_index: 1
+          },
+          %{
+            position: 2,
+            text: "desenvolvimentista",
+            category: "Ciência",
+            closer_id: "p2",
+            closer_username: "caio",
+            closer_player_index: 2
+          }
+        ],
+        category_names: ["Escola", "Ciência"],
+        total_words: 6,
+        word_number: nil,
+        current_word_letters: [],
+        current_word_category: nil,
+        current_word_letter_count: 0,
+        current_player_id: nil,
+        current_player_username: nil,
+        your_turn?: false,
+        viewer_lives: 6,
+        viewer_status: :alive,
+        viewer_score: 340
+      }
+
+      Map.merge(base, overrides)
+    end
+
+    test "DW-01 & DW-04: renders desktop player_header, winner stage, aria-hidden 3-player podium, standings card with eliminated lock, completed words, and back-to-rooms link with no dead rematch button" do
+      match = ended_match_view()
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{
+            match: match,
+            viewer_id: "p1",
+            current_player: %{email: "lia@example.com"}
+          })
+        )
+
+      header = LazyHTML.query(doc, "header[data-player-header]")
+      assert Enum.count(header) == 1
+      assert hd(LazyHTML.attribute(header, "class")) =~ "hidden"
+      assert hd(LazyHTML.attribute(header, "class")) =~ "lg:block"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-eyebrow")) =~
+               "Noite de palavras · 2 de 6 palavras"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h1#match-results-heading")) =~ "Você venceu, lia!"
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "h1#match-results-heading"), "tabindex") == [
+               "-1"
+             ]
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-subtitle")) =~
+               "Fechou 3 palavras e terminou com a corda inteira."
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-winner-sticker")) =~ "1º lugar!"
+
+      podium = LazyHTML.query(doc, "#results-podium")
+      assert LazyHTML.attribute(podium, "aria-hidden") == ["true"]
+      assert Enum.count(LazyHTML.query(doc, "#results-podium [data-podium-rank]")) == 3
+
+      # Visual podium order for 3 players is [2nd, 1st, 3rd]
+      assert LazyHTML.attribute(
+               LazyHTML.query(doc, "#results-podium [data-podium-rank]"),
+               "data-podium-rank"
+             ) == ["2", "1", "3"]
+
+      # Standings list uses core card and extended standings_list/1
+      assert Enum.count(LazyHTML.query(doc, "article#results-standings-card")) == 1
+      rows = LazyHTML.query(doc, "#results-standings-list > li")
+      assert Enum.count(rows) == 3
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "1º"
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "lia"
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "Fechou 3 palavras"
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "340"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p3")) =~
+               "Corda rompeu na palavra 2 · pontos travados"
+
+      assert Enum.count(LazyHTML.query(doc, "#results-standing-p3 .hero-lock-closed-micro")) == 1
+
+      # Completed words card renders uppercased DOM text
+      assert Enum.count(LazyHTML.query(doc, "article#results-words-card")) == 1
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-words-list")) =~ "LIÇÃO"
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-words-list")) =~ "DESENVOLVIMENTISTA"
+
+      # One back-to-rooms link, no rematch button or waiting message
+      back = LazyHTML.query(doc, "a#results-back-to-rooms")
+      assert Enum.count(back) == 1
+      assert LazyHTML.attribute(back, "href") == ["/"]
+      refute LazyHTML.text(doc) =~ "Jogar de novo"
+      refute LazyHTML.text(doc) =~ "reiniciar a sala"
+    end
+
+    test "DW-02: renders shared 1st-place tie heading, tie subtitle, no single-winner sticker, and 1, 1, 3 podium ranks" do
+      tied =
+        ended_match_view(%{
+          standings: [
+            %{
+              rank: 1,
+              player_index: 1,
+              id: "p1",
+              username: "bruno",
+              score: 120,
+              lives: 6,
+              status: :alive,
+              completed_words_count: 1,
+              elimination_reason: nil,
+              eliminated_on_word: nil
+            },
+            %{
+              rank: 1,
+              player_index: 2,
+              id: "p2",
+              username: "lia",
+              score: 120,
+              lives: 5,
+              status: :alive,
+              completed_words_count: 1,
+              elimination_reason: nil,
+              eliminated_on_word: nil
+            },
+            %{
+              rank: 3,
+              player_index: 3,
+              id: "p3",
+              username: "caio",
+              score: 40,
+              lives: 3,
+              status: :alive,
+              completed_words_count: 0,
+              elimination_reason: nil,
+              eliminated_on_word: nil
+            }
+          ]
+        })
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{match: tied, viewer_id: "p1", current_player: nil})
+        )
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h1#match-results-heading")) =~
+               "Empate no 1º lugar!"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-subtitle")) =~
+               "bruno e lia empataram com 120 pontos."
+
+      assert Enum.empty?(LazyHTML.query(doc, "#results-winner-sticker"))
+
+      assert LazyHTML.attribute(
+               LazyHTML.query(doc, "#results-podium [data-podium-rank]"),
+               "data-podium-rank"
+             ) == ["1", "1", "3"]
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "1º"
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p2")) =~ "1º"
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p3")) =~ "3º"
+    end
+
+    test "DW-03 & DW-04: renders all-out state with snapped rope, Todo mundo caiu!, leader summary, empty completed words note, and back-to-rooms link" do
+      all_out =
+        ended_match_view(%{
+          status: :game_over,
+          player_count: 2,
+          players: [
+            %{id: "p1", username: "lia", score: 20, lives: 0, status: :dead},
+            %{id: "p2", username: "bruno", score: 0, lives: 0, status: :dead}
+          ],
+          standings: [
+            %{
+              rank: 1,
+              player_index: 1,
+              id: "p1",
+              username: "lia",
+              score: 20,
+              lives: 0,
+              status: :dead,
+              completed_words_count: 0,
+              elimination_reason: :rope_snapped,
+              eliminated_on_word: 1
+            },
+            %{
+              rank: 2,
+              player_index: 2,
+              id: "p2",
+              username: "bruno",
+              score: 0,
+              lives: 0,
+              status: :dead,
+              completed_words_count: 0,
+              elimination_reason: :gave_up,
+              eliminated_on_word: 1
+            }
+          ],
+          completed_words: []
+        })
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{
+            match: all_out,
+            viewer_id: "p1",
+            current_player: nil
+          })
+        )
+
+      assert LazyHTML.text(LazyHTML.query(doc, "h1#match-results-heading")) =~ "Todo mundo caiu!"
+      assert Enum.count(LazyHTML.query(doc, "#results-all-out-rope[data-tries='0']")) == 1
+
+      assert LazyHTML.text(LazyHTML.query(doc, "p#match-all-out-summary")) =~
+               "lia termina na frente com 20 pontos."
+
+      assert Enum.empty?(LazyHTML.query(doc, "#results-winner-sticker"))
+      assert Enum.count(LazyHTML.query(doc, "#results-podium [data-podium-rank]")) == 2
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-words-empty")) =~
+               "Nenhuma palavra foi concluída."
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p2")) =~
+               "Desistiu na palavra 1 · pontos travados"
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "a#results-back-to-rooms"), "href") == ["/"]
     end
   end
 end

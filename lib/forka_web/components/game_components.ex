@@ -12,6 +12,7 @@ defmodule ForkaWeb.GameComponents do
 
   alias Forka.Games.MatchView
   alias Forka.WordText
+  alias ForkaWeb.Layouts
   alias Phoenix.LiveView.JS
 
   @alphabet WordText.supported_letters()
@@ -827,7 +828,9 @@ defmodule ForkaWeb.GameComponents do
       aria_labelledby="word-complete-heading"
       aria_describedby="word-complete-subtitle"
       focus_on_open="#word-complete-continue-button"
-      focus_on_close="#match-turn-heading"
+      focus_on_close={
+        if(@completion.final_word?, do: "#match-results-heading", else: "#match-turn-heading")
+      }
     >
       <div class="flex flex-col items-center gap-6">
         <div class="flex flex-col items-center gap-3">
@@ -1172,7 +1175,7 @@ defmodule ForkaWeb.GameComponents do
       aria_labelledby="all-out-heading"
       aria_describedby="all-out-subtitle"
       focus_on_open="#all-out-continue-button"
-      focus_on_close="#match-turn-heading"
+      focus_on_close="#match-results-heading"
     >
       <div class="flex flex-col items-center gap-3">
         <h2
@@ -1221,24 +1224,26 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
+  attr :id, :string, default: nil
   attr :entries, :list, required: true
   attr :viewer_id, :string, required: true
+  attr :tone, :string, default: "hero", values: ~w(hero surface)
+  attr :item_id_prefix, :string, default: nil
+  attr :show_details?, :boolean, default: false
 
   defp standings_list(assigns) do
+    assigns = assign(assigns, :theme, standing_theme(assigns.tone))
+
     ~H"""
-    <ol class="flex flex-col gap-2">
+    <ol id={@id} class={@theme.list}>
       <li
         :for={entry <- @entries}
         :key={entry.id}
-        class={[
-          "flex items-center gap-3 rounded-lg px-3 py-2 sm:px-4",
-          if(entry.id == @viewer_id,
-            do: "bg-transparent ring-2 ring-inset ring-hero-muted/40",
-            else: "bg-hero-2"
-          )
-        ]}
+        id={@item_id_prefix && "#{@item_id_prefix}-#{entry.id}"}
+        data-rank={entry.rank}
+        class={standing_row_class(@tone, entry.id == @viewer_id)}
       >
-        <span class="w-6 shrink-0 font-display text-base font-bold text-hero-ink tabular-nums">
+        <span class={@theme.rank}>
           <span class="sr-only">{gettext("Position")} </span>{entry.rank}º
         </span>
         <.avatar
@@ -1246,26 +1251,93 @@ defmodule ForkaWeb.GameComponents do
           player_index={entry.player_index}
           size="sm"
           eliminated={entry.status == :dead}
-          on_dark
+          on_dark={@tone == "hero"}
         />
-        <span class="min-w-0 flex-1 wrap-break-word text-sm font-bold text-hero-ink sm:text-base">
-          {entry.username}<span
-            :if={standing_tag(entry, @viewer_id)}
-            class="font-normal text-hero-muted"
-          > · {standing_tag(entry, @viewer_id)}</span>
-        </span>
-        <span class="shrink-0 font-display text-base font-bold text-hero-ink tabular-nums">
-          {entry.score}
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <span class={@theme.name}>
+            {entry.username}<span
+              :if={standing_tag(entry, @viewer_id, @show_details?)}
+              class={@theme.tag}
+            > · {standing_tag(entry, @viewer_id, @show_details?)}</span>
+          </span>
+          <span :if={@show_details?} class="wrap-anywhere text-sm text-ink-subtle">
+            {standing_detail(entry)}
+          </span>
+        </div>
+        <.icon
+          :if={@show_details? and entry.status == :dead}
+          name="hero-lock-closed-micro"
+          class="size-4 shrink-0 text-danger-ink"
+        />
+        <span class={@theme.score}>
+          {entry.score}<span :if={@show_details?} class="sr-only">{gettext("points")}</span>
         </span>
       </li>
     </ol>
     """
   end
 
-  defp standing_tag(%{id: id, status: :dead}, id), do: gettext("you, out")
-  defp standing_tag(%{id: id}, id), do: gettext("you")
-  defp standing_tag(%{status: :dead}, _viewer_id), do: gettext("out")
-  defp standing_tag(_entry, _viewer_id), do: nil
+  defp standing_theme("surface") do
+    %{
+      list: "divide-y divide-line",
+      rank: "w-8 shrink-0 font-display text-lg font-bold text-ink-muted tabular-nums",
+      name: "min-w-0 wrap-anywhere font-extrabold leading-tight text-ink",
+      tag: "font-normal text-ink-subtle",
+      score: "shrink-0 font-display text-xl font-bold text-ink tabular-nums"
+    }
+  end
+
+  defp standing_theme("hero") do
+    %{
+      list: "flex flex-col gap-2",
+      rank: "w-6 shrink-0 font-display text-base font-bold text-hero-ink tabular-nums",
+      name: "min-w-0 wrap-anywhere text-sm font-bold leading-tight text-hero-ink sm:text-base",
+      tag: "font-normal text-hero-muted",
+      score: "shrink-0 font-display text-base font-bold text-hero-ink tabular-nums"
+    }
+  end
+
+  defp standing_row_class("surface", _viewer?), do: "flex items-center gap-3 px-4 py-3"
+
+  defp standing_row_class("hero", true),
+    do:
+      "flex items-center gap-3 rounded-lg bg-transparent px-3 py-2 ring-2 ring-inset ring-hero-muted/40 sm:px-4"
+
+  defp standing_row_class("hero", false),
+    do: "flex items-center gap-3 rounded-lg bg-hero-2 px-3 py-2 sm:px-4"
+
+  defp standing_tag(%{id: id}, id, true), do: gettext("you")
+  defp standing_tag(_entry, _viewer_id, true), do: nil
+  defp standing_tag(%{id: id, status: :dead}, id, false), do: gettext("you, out")
+  defp standing_tag(%{id: id}, id, false), do: gettext("you")
+  defp standing_tag(%{status: :dead}, _viewer_id, false), do: gettext("out")
+  defp standing_tag(_entry, _viewer_id, false), do: nil
+
+  defp standing_detail(%{
+         status: :dead,
+         elimination_reason: :rope_snapped,
+         eliminated_on_word: n
+       })
+       when is_integer(n) do
+    gettext("Rope snapped on word %{number} · locked score", number: n)
+  end
+
+  defp standing_detail(%{status: :dead, elimination_reason: :gave_up, eliminated_on_word: n})
+       when is_integer(n) do
+    gettext("Gave up on word %{number} · locked score", number: n)
+  end
+
+  defp standing_detail(%{status: :dead}) do
+    gettext("Out · locked score")
+  end
+
+  defp standing_detail(%{completed_words_count: count}) when count > 0 do
+    ngettext("Closed %{count} word", "Closed %{count} words", count)
+  end
+
+  defp standing_detail(_entry) do
+    gettext("No words closed")
+  end
 
   defp all_out_sentence([%{username: name, score: score}]) do
     gettext(
@@ -1469,4 +1541,348 @@ defmodule ForkaWeb.GameComponents do
 
   defp move_badge_label(%{kind: :correct, points: points}), do: "+#{points}"
   defp move_badge_label(%{kind: :wrong}), do: gettext("missed")
+
+  @doc """
+  Renders the final results screen (`Resultado.dc.html` / `ResultadoDesk.dc.html`) for
+  a `:finished` or `:game_over` match.
+
+  Uses enabled UI profile exception `EX-08` (`.agents/rules/ui-profile.md` §6): a single
+  tilted `"1º lugar!"` sticker tag (`-rotate-2 bg-accent text-on-player`) shown only for
+  a sole `:finished` winner.
+  """
+  attr :match, MatchView, required: true
+  attr :viewer_id, :string, required: true
+  attr :current_player, :any, default: nil
+
+  def match_results(assigns) do
+    assigns =
+      assigns
+      |> assign(:standings, MatchView.standings(assigns.match))
+      |> assign(:leaders, MatchView.leaders(assigns.match))
+
+    ~H"""
+    <div id="match-results" class="flex min-h-dvh flex-1 flex-col bg-canvas">
+      <Layouts.player_header
+        current_player={@current_player}
+        full_width
+        class="hidden shrink-0 lg:block"
+      />
+
+      <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <.results_hero
+          match={@match}
+          standings={@standings}
+          leaders={@leaders}
+          viewer_id={@viewer_id}
+        />
+
+        <aside
+          aria-labelledby="results-standings-heading"
+          class="flex flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:w-md lg:flex-none lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-line lg:p-8"
+        >
+          <.results_standings_card standings={@standings} viewer_id={@viewer_id} />
+          <.results_words_card words={@match.completed_words} />
+          <.results_footer />
+        </aside>
+      </div>
+    </div>
+    """
+  end
+
+  @doc """
+  Renders the decorative results podium for up to the top three standing entries.
+
+  Marked `aria-hidden="true"` because the standings list carries the exact same places
+  and scores for assistive technology.
+  """
+  attr :id, :string, default: "results-podium"
+  attr :standings, :list, required: true
+  attr :all_out?, :boolean, default: false
+  attr :sole_winner_id, :string, default: nil
+
+  def podium(assigns) do
+    assigns = assign(assigns, :slots, podium_slots(assigns.standings))
+
+    ~H"""
+    <div
+      :if={@slots != []}
+      id={@id}
+      aria-hidden="true"
+      class={["mt-4 grid w-full items-end gap-2 sm:gap-3", podium_grid_class(length(@slots))]}
+    >
+      <div
+        :for={{entry, slot_idx} <- Enum.with_index(@slots, 1)}
+        :key={entry.id}
+        data-podium-rank={entry.rank}
+        class="flex min-w-0 flex-col items-center gap-2"
+      >
+        <span
+          :if={@sole_winner_id == entry.id}
+          id="results-winner-sticker"
+          class="inline-block -rotate-2 rounded-sm bg-accent px-3 py-1 font-display text-sm font-bold text-on-player shadow-lip-accent"
+        >
+          {gettext("1st place!")}
+        </span>
+        <.avatar
+          name={entry.username}
+          player_index={entry.player_index}
+          size={if(entry.rank == 1, do: "lg", else: "md")}
+          eliminated={@all_out? or entry.status == :dead}
+          on_dark
+        />
+        <div class={[
+          "forka-rise flex w-full flex-col items-center rounded-t-lg pt-3",
+          podium_height_class(entry.rank),
+          podium_fill_class(entry, @all_out?),
+          draw_stagger_class(slot_idx)
+        ]}>
+          <span class="font-display text-2xl font-bold tabular-nums lg:text-3xl">
+            {entry.rank}º
+          </span>
+          <span class="font-sans text-sm font-extrabold tabular-nums lg:text-base">
+            {entry.score}
+          </span>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  attr :match, MatchView, required: true
+  attr :standings, :list, required: true
+  attr :leaders, :list, required: true
+  attr :viewer_id, :string, required: true
+
+  defp results_hero(assigns) do
+    ~H"""
+    <section
+      aria-labelledby="match-results-heading"
+      class="flex flex-col items-center gap-3 bg-hero px-4 pt-8 pb-0 text-center text-hero-ink sm:px-6 lg:flex-1 lg:justify-end lg:px-12 lg:pt-12"
+    >
+      <.rope
+        :if={@match.status == :game_over}
+        id="results-all-out-rope"
+        tries={0}
+        size={:md}
+        label={false}
+        on_dark
+      />
+
+      <p
+        id="results-eyebrow"
+        class="max-w-full wrap-anywhere text-xs font-extrabold uppercase tracking-wider text-hero-muted"
+      >
+        {@match.name} · {results_eyebrow_words(@match)}
+      </p>
+
+      <h1
+        id="match-results-heading"
+        tabindex="-1"
+        class="max-w-full wrap-anywhere font-display text-3xl font-bold leading-tight text-hero-ink sm:text-4xl lg:text-5xl"
+      >
+        {results_heading(@match, @leaders, @viewer_id)}
+      </h1>
+
+      <%= cond do %>
+        <% @match.status == :game_over -> %>
+          <.all_out_summary id="match-all-out-summary" match={@match} on_dark />
+        <% match?([_], @leaders) -> %>
+          <p
+            id="results-subtitle"
+            class="max-w-prose wrap-anywhere text-base text-hero-muted lg:text-lg"
+          >
+            {winner_subtitle(hd(@leaders))}
+          </p>
+        <% match?([_, _ | _], @leaders) -> %>
+          <p
+            id="results-subtitle"
+            class="max-w-prose wrap-anywhere text-base text-hero-muted lg:text-lg"
+          >
+            {tie_subtitle(@leaders)}
+          </p>
+        <% true -> %>
+      <% end %>
+
+      <.podium
+        id="results-podium"
+        standings={@standings}
+        all_out?={@match.status == :game_over}
+        sole_winner_id={sole_winner_id(@match, @leaders)}
+      />
+    </section>
+    """
+  end
+
+  attr :standings, :list, required: true
+  attr :viewer_id, :string, required: true
+
+  defp results_standings_card(assigns) do
+    ~H"""
+    <section class="flex flex-col gap-3">
+      <h2
+        id="results-standings-heading"
+        class="font-display text-xl font-bold text-ink lg:text-2xl"
+      >
+        {gettext("Final standings")}
+      </h2>
+      <.card id="results-standings-card" padding="none">
+        <.standings_list
+          id="results-standings-list"
+          entries={@standings}
+          viewer_id={@viewer_id}
+          tone="surface"
+          item_id_prefix="results-standing"
+          show_details?
+        />
+      </.card>
+    </section>
+    """
+  end
+
+  attr :words, :list, required: true
+
+  defp results_words_card(assigns) do
+    ~H"""
+    <section aria-labelledby="results-words-heading" class="flex flex-col gap-3">
+      <h2 id="results-words-heading" class="font-display text-xl font-bold text-ink lg:text-2xl">
+        {gettext("Completed words")}
+      </h2>
+      <.card id="results-words-card" padding="none">
+        <%= if @words == [] do %>
+          <p id="results-words-empty" class="px-4 py-4 text-sm text-ink-subtle">
+            {gettext("No words were completed.")}
+          </p>
+        <% else %>
+          <ol id="results-words-list" class="divide-y divide-line">
+            <li
+              :for={word <- @words}
+              :key={word.position}
+              id={"results-word-#{word.position}"}
+              class="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+            >
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <span class="wrap-anywhere font-display text-base font-bold text-ink">
+                  {String.upcase(word.text)}
+                </span>
+                <span :if={word.closer_username} class="wrap-anywhere text-xs text-ink-subtle">
+                  {gettext("Closed by %{name}", name: word.closer_username)}
+                </span>
+              </div>
+              <.badge
+                :if={word.category}
+                tone="accent"
+                class="max-w-full [&>span]:min-w-0 [&>span]:truncate"
+              >
+                {word.category}
+              </.badge>
+            </li>
+          </ol>
+        <% end %>
+      </.card>
+    </section>
+    """
+  end
+
+  defp results_footer(assigns) do
+    ~H"""
+    <footer id="results-actions" class="mt-auto flex flex-col gap-3 pt-2">
+      <.button id="results-back-to-rooms" navigate={~p"/"} variant="primary" size="lg" full>
+        {gettext("View other rooms")}
+      </.button>
+    </footer>
+    """
+  end
+
+  defp results_eyebrow_words(%{completed_words: words, total_words: total}) do
+    gettext("%{completed} of %{total} words",
+      completed: length(words),
+      total: total || 0
+    )
+  end
+
+  # Reuses the existing `"Everyone is out!"` msgid ("Todo mundo caiu!" in default.po).
+  defp results_heading(%{status: :game_over}, _leaders, _viewer_id) do
+    gettext("Everyone is out!")
+  end
+
+  defp results_heading(_match, [%{id: viewer_id, username: name}], viewer_id) do
+    gettext("You won, %{name}!", name: name)
+  end
+
+  defp results_heading(_match, [%{username: name}], _viewer_id) do
+    gettext("%{name} won!", name: name)
+  end
+
+  defp results_heading(_match, [_first, _second | _rest], _viewer_id) do
+    gettext("Tie for 1st place!")
+  end
+
+  defp results_heading(_match, [], _viewer_id) do
+    gettext("Results")
+  end
+
+  defp winner_subtitle(%{completed_words_count: count, lives: 6}) when count > 0 do
+    ngettext(
+      "Closed 1 word and finished with an intact rope.",
+      "Closed %{count} words and finished with an intact rope.",
+      count
+    )
+  end
+
+  defp winner_subtitle(%{completed_words_count: count}) when count > 0 do
+    ngettext("Closed 1 word.", "Closed %{count} words.", count)
+  end
+
+  defp winner_subtitle(%{score: score}) do
+    gettext("Finished with %{points} points.", points: score)
+  end
+
+  defp tie_subtitle([%{score: score} | _] = leaders) do
+    names = leaders |> Enum.map(& &1.username) |> format_name_list()
+    gettext("%{names} tied with %{points} points.", names: names, points: score)
+  end
+
+  defp format_name_list([only]), do: only
+  defp format_name_list([a, b]), do: gettext("%{a} and %{b}", a: a, b: b)
+
+  defp format_name_list(names) do
+    {leading, [last]} = Enum.split(names, -1)
+    gettext("%{a} and %{b}", a: Enum.join(leading, ", "), b: last)
+  end
+
+  defp sole_winner_id(%{status: :finished}, [%{id: id}]), do: id
+  defp sole_winner_id(_match, _leaders), do: nil
+
+  defp podium_slots(standings) do
+    case Enum.take(standings, 3) do
+      [first, second, third] -> [second, first, third]
+      other -> other
+    end
+  end
+
+  defp podium_grid_class(1), do: "grid-cols-1 max-w-44"
+  defp podium_grid_class(2), do: "grid-cols-2 max-w-xs"
+  defp podium_grid_class(_), do: "grid-cols-3 max-w-xl"
+
+  defp podium_height_class(1), do: "h-32 sm:h-36 lg:h-52"
+  defp podium_height_class(2), do: "h-24 sm:h-28 lg:h-36"
+  defp podium_height_class(_), do: "h-16 sm:h-20 lg:h-28"
+
+  defp podium_fill_class(_entry, true),
+    do: "bg-hero-2 text-hero-ink ring-2 ring-inset ring-hero-muted/30"
+
+  defp podium_fill_class(%{status: :dead}, false),
+    do: "bg-hero-2 text-hero-ink ring-2 ring-inset ring-hero-muted/30"
+
+  defp podium_fill_class(%{rank: 1}, false), do: "bg-accent text-on-player"
+
+  defp podium_fill_class(%{player_index: idx}, false),
+    do: ["text-on-player", podium_player_bg(idx)]
+
+  defp podium_player_bg(1), do: "bg-player-1"
+  defp podium_player_bg(2), do: "bg-player-2"
+  defp podium_player_bg(3), do: "bg-player-3"
+  defp podium_player_bg(4), do: "bg-player-4"
+  defp podium_player_bg(5), do: "bg-player-5"
+  defp podium_player_bg(_), do: "bg-player-6"
 end

@@ -67,9 +67,14 @@ defmodule ForkaWeb.MatchLive do
   end
 
   defp assign_match(socket, %MatchView{} = match, show_draw?) do
+    page_title =
+      if match.status in [:finished, :game_over],
+        do: "#{match.name} · #{gettext("Results")}",
+        else: "#{match.name} · Partida"
+
     {:ok,
      socket
-     |> assign(:page_title, "#{match.name} · Partida")
+     |> assign(:page_title, page_title)
      |> assign(:match, match)
      |> assign_defaults()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
@@ -496,6 +501,31 @@ defmodule ForkaWeb.MatchLive do
 
   @impl true
   def render(%{match: nil} = assigns), do: ~H"<.match_pending state={@match_state} />"
+
+  def render(%{match: %MatchView{status: status}} = assigns)
+      when status in [:finished, :game_over] do
+    ~H"""
+    <p id="match-word-complete-status" role="status" class="sr-only">
+      <%= if @word_completion do %>
+        {gettext("Word complete! %{name} guessed %{letter} and scored %{points} points.",
+          name: @word_completion.closer_username,
+          letter: @word_completion.letter,
+          points: @word_completion.total_points
+        )}
+      <% end %>
+    </p>
+    <p id="match-elimination-status" role="status" class="sr-only">
+      {@elimination_announcement}
+    </p>
+    <.match_results
+      match={@match}
+      viewer_id={@current_scope.player.id}
+      current_player={@current_player}
+    />
+    <.word_complete_stage :if={@word_completion} completion={@word_completion} />
+    <.all_out_stage :if={@all_out?} match={@match} />
+    """
+  end
 
   def render(assigns) do
     ~H"""
