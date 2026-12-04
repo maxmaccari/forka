@@ -256,7 +256,7 @@ msgid "Your room"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:103
-#: lib/forka_web/live/room_invite_live.ex:376
+#: lib/forka_web/live/room_invite_live.ex:384
 #, elixir-autogen, elixir-format
 msgid "Leave and join"
 msgstr ""
