@@ -559,7 +559,10 @@ defmodule Forka.Games.MatchViewTest do
                  username: "bruno",
                  score: 10,
                  lives: 0,
-                 status: :dead
+                 status: :dead,
+                 completed_words_count: 0,
+                 elimination_reason: :rope_snapped,
+                 eliminated_on_word: 1
                },
                %{
                  rank: 1,
@@ -568,7 +571,10 @@ defmodule Forka.Games.MatchViewTest do
                  username: "lia",
                  score: 10,
                  lives: 0,
-                 status: :dead
+                 status: :dead,
+                 completed_words_count: 0,
+                 elimination_reason: :rope_snapped,
+                 eliminated_on_word: 1
                },
                %{
                  rank: 3,
@@ -577,7 +583,10 @@ defmodule Forka.Games.MatchViewTest do
                  username: "caio",
                  score: 0,
                  lives: 0,
-                 status: :dead
+                 status: :dead,
+                 completed_words_count: 0,
+                 elimination_reason: :rope_snapped,
+                 eliminated_on_word: 1
                }
              ]
     end
@@ -908,6 +917,175 @@ defmodule Forka.Games.MatchViewTest do
         assert length(view.moves) == accepted_count
         assert ticks == Enum.sort(ticks, :desc)
         assert length(Enum.uniq(ticks)) == length(ticks)
+      end
+    end
+  end
+
+  describe "MAX-34 server-computed standings and completed_words" do
+    test "DW-02: compute_standings/3 assigns shared competition ranks (1, 1, 3 and 1, 2, 2, 4) in drawn turn order" do
+      players = [
+        %{id: "p1", username: "bruno", score: 120, lives: 6, status: :alive},
+        %{id: "p2", username: "lia", score: 120, lives: 5, status: :alive},
+        %{id: "p3", username: "caio", score: 60, lives: 0, status: :dead},
+        %{id: "p4", username: "duda", score: 60, lives: 4, status: :alive},
+        %{id: "p5", username: "eva", score: 10, lives: 0, status: :dead}
+      ]
+
+      completed = [
+        %{position: 1, text: "sol", category: "Clima", finished_by_id: "p2"},
+        %{position: 2, text: "mar", category: "Clima", finished_by_id: "p2"},
+        %{position: 3, text: "lua", category: "Clima", finished_by_id: "p1"}
+      ]
+
+      eliminations = %{
+        "p3" => %{reason: :rope_snapped, word_number: 2},
+        "p5" => %{reason: :gave_up, word_number: 3}
+      }
+
+      standings = MatchView.compute_standings(players, completed, eliminations)
+
+      assert Enum.map(standings, &{&1.rank, &1.username, &1.player_index, &1.score}) == [
+               {1, "bruno", 1, 120},
+               {1, "lia", 2, 120},
+               {3, "caio", 3, 60},
+               {3, "duda", 4, 60},
+               {5, "eva", 5, 10}
+             ]
+
+      assert Enum.map(
+               standings,
+               &{&1.username, &1.completed_words_count, &1.elimination_reason,
+                &1.eliminated_on_word}
+             ) == [
+               {"bruno", 1, nil, nil},
+               {"lia", 2, nil, nil},
+               {"caio", 0, :rope_snapped, 2},
+               {"duda", 0, nil, nil},
+               {"eva", 0, :gave_up, 3}
+             ]
+    end
+
+    test "DW-01, DW-03 & EDGE-01: projects standings and completed_words identically via payload and summary, and handles deleted closer safely" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      third = build_games_player("caio")
+
+      {:ok, state} = Core.new(owner, "Placar", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      {:ok, state} = Core.join_game(state, third)
+
+      words =
+        for w <- ~w(sol mar lua céu paz luz), do: Word.new(w, "Natureza", "Dica secreta", "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id, third.id])
+        |> Core.start_game(owner.id)
+
+      # Bruno completes "sol" (60 pts), misses 'z'; Lia completes "mar" (60 pts), misses 'x'; Caio gives up on word 3
+      {:ok, s} = Core.guess(playing, guest.id, "s")
+      {:ok, s} = Core.guess(s, guest.id, "o")
+      {:ok, s} = Core.guess(s, guest.id, "l")
+      {:ok, s} = Core.guess(s, guest.id, "z")
+      {:ok, s} = Core.guess(s, owner.id, "m")
+      {:ok, s} = Core.guess(s, owner.id, "a")
+      {:ok, s} = Core.guess(s, owner.id, "r")
+      {:ok, s} = Core.guess(s, owner.id, "x")
+      {:ok, s} = Core.give_up_game(s, third.id)
+
+      # Bruno completes remaining 4 words ("lua", "céu", "paz", "luz") -> :finished
+      finished =
+        Enum.reduce(~w(l u a c e u p a z l u z), s, fn letter, acc ->
+          {:ok, next} = Core.guess(acc, guest.id, letter)
+          next
+        end)
+
+      assert finished.status == :finished
+
+      payload = MatchView.payload(finished, ["Natureza"])
+      assert is_list(payload.standings)
+      assert is_list(payload.completed_words)
+      refute inspect(payload) =~ "Dica secreta"
+
+      {:ok, from_payload} = MatchView.from_payload(scope_for(owner), payload)
+
+      from_summary =
+        MatchView.from_game_summary(
+          scope_for(owner),
+          state.id,
+          Core.to_game_summary(finished),
+          ["Natureza"]
+        )
+
+      assert from_summary == from_payload
+      assert MatchView.standings(from_payload) == from_payload.standings
+
+      assert Enum.map(
+               from_payload.standings,
+               &{&1.rank, &1.username, &1.completed_words_count, &1.status, &1.elimination_reason,
+                &1.eliminated_on_word}
+             ) == [
+               {1, "bruno", 5, :alive, nil, nil},
+               {2, "lia", 1, :alive, nil, nil},
+               {3, "caio", 0, :dead, :gave_up, 3}
+             ]
+
+      assert Enum.map(
+               from_payload.completed_words,
+               &{&1.position, &1.text, &1.category, &1.closer_username, &1.closer_player_index}
+             ) == [
+               {1, "sol", "Natureza", "bruno", 1},
+               {2, "mar", "Natureza", "lia", 2},
+               {3, "lua", "Natureza", "bruno", 1},
+               {4, "céu", "Natureza", "bruno", 1},
+               {5, "paz", "Natureza", "bruno", 1},
+               {6, "luz", "Natureza", "bruno", 1}
+             ]
+
+      # Removing a player after match keeps completed words intact with closer_username: nil
+      {:changed, after_remove} = Core.remove_player(finished, owner.id)
+
+      {:ok, remaining_view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(after_remove, ["Natureza"]))
+
+      mar_word = Enum.find(remaining_view.completed_words, &(&1.text == "mar"))
+      assert mar_word.closer_username == nil
+      assert mar_word.closer_player_index == nil
+    end
+
+    property "compute_standings/3 always produces non-increasing scores, valid competition ranks, and preserves turn order on ties" do
+      check all scores <- list_of(integer(0..300), min_length: 1, max_length: 6) do
+        players =
+          scores
+          |> Enum.with_index(1)
+          |> Enum.map(fn {score, idx} ->
+            %{id: "p#{idx}", username: "u#{idx}", score: score, lives: 6, status: :alive}
+          end)
+
+        standings = MatchView.compute_standings(players, [], %{})
+        assert length(standings) == length(players)
+
+        standings
+        |> Enum.with_index(1)
+        |> Enum.reduce(nil, fn {entry, pos}, prev ->
+          case prev do
+            nil ->
+              assert entry.rank == 1
+
+            prev_entry ->
+              assert prev_entry.score >= entry.score
+
+              if prev_entry.score == entry.score do
+                assert entry.rank == prev_entry.rank
+                assert prev_entry.player_index < entry.player_index
+              else
+                assert entry.rank == pos
+              end
+          end
+
+          entry
+        end)
       end
     end
   end
