@@ -75,6 +75,12 @@ defmodule ForkaWeb.MatchLive do
     |> push_navigate(to: ~p"/")
   end
 
+  defp redirect_match_error(socket, _game_id, :timeout) do
+    socket
+    |> put_flash(:error, gettext("The room took too long to respond. Try again."))
+    |> push_navigate(to: ~p"/")
+  end
+
   defp redirect_match_error(socket, _game_id, _reason) do
     socket
     |> put_flash(:error, "Sala não encontrada.")
@@ -186,6 +192,13 @@ defmodule ForkaWeb.MatchLive do
 
   defp handle_give_up_result(socket, _game_id, :ok), do: {:noreply, socket}
 
+  defp handle_give_up_result(socket, _game_id, {:error, :timeout}) do
+    {:noreply,
+     socket
+     |> assign(:match_menu, nil)
+     |> put_flash(:error, gettext("The room took too long to respond. Try again."))}
+  end
+
   defp handle_give_up_result(socket, _game_id, {:error, reason})
        when reason in [:player_already_out, :game_not_playing] do
     {:noreply, assign(socket, :match_menu, nil)}
@@ -195,6 +208,11 @@ defmodule ForkaWeb.MatchLive do
     do: {:noreply, redirect_match_error(socket, game_id, reason)}
 
   defp handle_guess_result(socket, _game_id, :ok), do: {:noreply, socket}
+
+  defp handle_guess_result(socket, _game_id, {:error, :timeout}) do
+    {:noreply,
+     put_flash(socket, :error, gettext("The room took too long to respond. Try again."))}
+  end
 
   defp handle_guess_result(socket, _game_id, {:error, reason})
        when reason in [

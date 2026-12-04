@@ -313,6 +313,9 @@ msgstr "Ninguém sobrou para fechar a palavra."
 msgid "Everyone is out! Nobody was left to complete the word."
 msgstr "Todo mundo caiu! Ninguém sobrou para fechar a palavra."
 
+msgid "The room took too long to respond. Try again."
+msgstr "A sala demorou demais para responder. Tente novamente."
+
 msgid "Match menu"
 msgstr "Menu da partida"
 

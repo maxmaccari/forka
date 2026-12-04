@@ -5,6 +5,35 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
   alias Forka.Games
   alias Forka.Games.GameServer
+  alias Forka.Games.Repository
+
+  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
+
+  describe "creating a room whose process is slow to start" do
+    test "F-03: a readiness timeout takes the owner to the room that was created", %{conn: conn} do
+      override_game_server_timeouts(ready_timeout_ms: 0)
+      owner = insert(:player, username: "lia")
+      insert_list(6, :word)
+      :ok = Games.subscribe_to_game_list()
+
+      {:ok, lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/new")
+
+      assert {:error, {:live_redirect, %{to: "/rooms/" <> game_id}}} =
+               lv
+               |> form("#room-form", room_settings: %{name: "Sala Lenta"})
+               |> render_submit()
+
+      on_exit(fn ->
+        if pid = GameServer.whereis(game_id) do
+          DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+        end
+      end)
+
+      assert Repository.seated_game_id(owner.id) == game_id
+      assert_receive {:game_list_updated, %{id: ^game_id, action: :created}}
+      _ = :sys.get_state(GameServer.whereis(game_id))
+    end
+  end
 
   describe "GET /rooms/new (:new)" do
     test "AC-06: redirects unauthenticated visitor to login", %{conn: conn} do

@@ -2,7 +2,7 @@ defmodule ForkaWeb.MatchLiveTest do
   use ForkaWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import Forka.TestHelpers, only: [fix_match_draw: 1, override_game_server_timeouts: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -574,6 +574,62 @@ defmodule ForkaWeb.MatchLiveTest do
       :ok = Games.give_up_game(Scope.for_player(owner), game.id)
       _ = render(guest_lv)
       refute has_element?(guest_lv, "#match-keyboard")
+    end
+
+    test "EDGE-01: shows error flash and keeps match page usable when a guess times out", %{
+      conn: conn
+    } do
+      override_game_server_timeouts(call_timeout_ms: 50)
+      %{game: game, guest: guest} = accent_match_fixture()
+
+      {:ok, guest_lv, _} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+      game_pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(game_pid)
+
+      try do
+        guest_lv |> element(~s|#match-keyboard button[data-letter="C"]|) |> render_click()
+
+        assert Process.alive?(guest_lv.pid)
+
+        assert has_element?(
+                 guest_lv,
+                 "#flash-error",
+                 "A sala demorou demais para responder. Tente novamente."
+               )
+
+        assert has_element?(guest_lv, "#match-stage-card")
+        assert has_element?(guest_lv, "#match-keyboard")
+      after
+        :sys.resume(game_pid)
+      end
+
+      # Drain queued timed-out message, then verify page still accepts guesses
+      _ = :sys.get_state(game_pid)
+      guest_lv |> element(~s|#match-keyboard button[data-letter="A"]|) |> render_click()
+      assert render(guest_lv) =~ "Ã"
+    end
+
+    test "EDGE-01: redirects with timeout error flash instead of crashing when match mount times out",
+         %{conn: conn} do
+      override_game_server_timeouts(call_timeout_ms: 50)
+      %{game: game, guest: guest} = accent_match_fixture()
+
+      game_pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(game_pid)
+
+      result =
+        try do
+          conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}/match")
+        after
+          :sys.resume(game_pid)
+        end
+
+      assert {:error,
+              {:live_redirect,
+               %{
+                 to: "/",
+                 flash: %{"error" => "A sala demorou demais para responder. Tente novamente."}
+               }}} = result
     end
   end
 

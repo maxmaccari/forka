@@ -21,6 +21,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> assign(:pending_events, [])
       |> stream(:rooms, [])
       |> assign(:confirm_leave_seat?, false)
+      |> assign(:seat, nil)
       |> assign_current_seat()
 
     socket =
@@ -117,8 +118,15 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   defp assign_current_seat(socket) do
     case Games.current_seat(socket.assigns.current_scope) do
-      {:ok, seat} -> assign(socket, :seat, seat)
-      {:error, _reason} -> assign(socket, :seat, nil)
+      {:ok, seat} ->
+        assign(socket, :seat, seat)
+
+      # A silent room is not an empty seat: keep what is on screen until a read confirms it.
+      {:error, :timeout} ->
+        put_flash(socket, :error, gettext("The room took too long to respond. Try again."))
+
+      {:error, _reason} ->
+        assign(socket, :seat, nil)
     end
   end
 
@@ -238,6 +246,14 @@ defmodule ForkaWeb.RoomDirectoryLive do
              )
              |> put_flash(:error, "Esta sala foi arquivada.")}
 
+          {:error, :timeout} ->
+            {:noreply,
+             put_flash(
+               socket,
+               :error,
+               gettext("The room took too long to respond. Try again.")
+             )}
+
           {:error, _reason} ->
             {:noreply, push_navigate(socket, to: ~p"/rooms/#{valid_id}/join")}
         end
@@ -287,6 +303,15 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
       {:error, {:confirmation_required, %RoomLobby{} = seat}} ->
         {:noreply, assign(socket, :seat, seat)}
+
+      {:error, :timeout} ->
+        {:noreply,
+         socket
+         |> assign(:confirm_leave_seat?, false)
+         |> put_flash(
+           :error,
+           gettext("The room took too long to respond. Try again.")
+         )}
 
       {:error, _reason} ->
         {:noreply, socket |> assign_current_seat() |> assign(:confirm_leave_seat?, false)}

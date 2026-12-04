@@ -72,6 +72,55 @@ defmodule Forka.Games.GameServerTest do
       refute GameServer.exists?(non_existent_id)
       assert GameServer.whereis(non_existent_id) == nil
     end
+
+    test "DW-02: registers in Forka.Games.Registry with :ready value and clears on stop", %{
+      game_state: game_state,
+      pid: pid
+    } do
+      assert Registry.lookup(Forka.Games.Registry, game_state.id) == [{pid, :ready}]
+      assert GenServer.whereis({:via, Registry, {Forka.Games.Registry, game_state.id}}) == pid
+      assert GameServer.whereis(game_state.id) == pid
+
+      ref = Process.monitor(pid)
+      :ok = GenServer.stop(pid, :normal)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+      for {_, partition_pid, :worker, _} <- Supervisor.which_children(Forka.Games.Registry) do
+        _ = :sys.get_state(partition_pid)
+      end
+
+      assert Registry.lookup(Forka.Games.Registry, game_state.id) == []
+      assert GameServer.whereis(game_state.id) == nil
+    end
+
+    test "DW-03: starting a duplicate GameServer returns {:error, {:already_started, pid}}", %{
+      game_state: game_state,
+      pid: pid
+    } do
+      assert {:error, {:already_started, ^pid}} = GameServer.start_link(game_state.id)
+      assert Registry.lookup(Forka.Games.Registry, game_state.id) == [{pid, :ready}]
+    end
+
+    test "DW-04: await_ready/2 returns {:error, :timeout} after a bounded wait when server does not reply" do
+      override_game_server_timeouts(ready_timeout_ms: 50)
+      task_supervisor = start_supervised!(Task.Supervisor)
+
+      blocker =
+        spawn_link(fn ->
+          receive do
+            :stop -> :ok
+          end
+        end)
+
+      on_exit(fn -> send(blocker, :stop) end)
+
+      task =
+        Task.Supervisor.async_nolink(task_supervisor, fn ->
+          GameServer.await_ready(blocker, UUID.uuid4())
+        end)
+
+      assert {:ok, {:error, :timeout}} = Task.yield(task, 500) || Task.shutdown(task)
+    end
   end
 
   describe "exists?/1" do

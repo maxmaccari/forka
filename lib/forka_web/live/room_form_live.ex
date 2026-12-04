@@ -87,6 +87,12 @@ defmodule ForkaWeb.RoomFormLive do
     |> push_navigate(to: ~p"/rooms/#{game_id}")
   end
 
+  defp handle_edit_access_error(socket, _game_id, :timeout) do
+    socket
+    |> put_flash(:error, timeout_message())
+    |> push_navigate(to: ~p"/")
+  end
+
   defp handle_edit_access_error(socket, _game_id, _reason) do
     socket
     |> put_flash(:error, "Sala não encontrada.")
@@ -187,6 +193,13 @@ defmodule ForkaWeb.RoomFormLive do
 
       {:error, %Ecto.Changeset{} = cs} ->
         handle_save_error(socket, params, cs)
+
+      # The room and the owner's seat exist: the room page takes over from its normal load.
+      {:error, {:timeout, game_id}} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, timeout_message())}
     end
   end
 
@@ -194,46 +207,56 @@ defmodule ForkaWeb.RoomFormLive do
       when is_map(params) do
     submit_params = normalize_submit_params(params, socket.assigns)
 
-    case Games.update_room_settings(
-           socket.assigns.current_scope,
-           socket.assigns.game_id,
-           submit_params
-         ) do
-      :ok ->
-        {:noreply, push_navigate(socket, to: ~p"/rooms/#{socket.assigns.game_id}")}
-
-      {:error, :unauthorized} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Apenas quem criou a sala pode editar as configurações.")
-         |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
-
-      {:error, :game_not_in_lobby} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "As configurações só podem ser alteradas antes da partida começar.")
-         |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
-
-      {:error, :game_archived} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Esta sala foi arquivada.")
-         |> push_navigate(to: ~p"/")}
-
-      {:error, :not_found} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Sala não encontrada.")
-         |> push_navigate(to: ~p"/")}
-
-      {:error, %Ecto.Changeset{} = cs} ->
-        handle_save_error(socket, params, cs)
-    end
+    socket.assigns.current_scope
+    |> Games.update_room_settings(socket.assigns.game_id, submit_params)
+    |> handle_edit_save_result(socket, params)
   end
 
   def handle_event("save", _params, socket) do
     {:noreply, assign_form(socket, socket.assigns.name, :validate)}
   end
+
+  defp handle_edit_save_result(:ok, socket, _params) do
+    {:noreply, push_navigate(socket, to: ~p"/rooms/#{socket.assigns.game_id}")}
+  end
+
+  defp handle_edit_save_result({:error, :unauthorized}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "Apenas quem criou a sala pode editar as configurações.")
+     |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
+  end
+
+  defp handle_edit_save_result({:error, :game_not_in_lobby}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "As configurações só podem ser alteradas antes da partida começar.")
+     |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
+  end
+
+  defp handle_edit_save_result({:error, :game_archived}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "Esta sala foi arquivada.")
+     |> push_navigate(to: ~p"/")}
+  end
+
+  defp handle_edit_save_result({:error, :not_found}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "Sala não encontrada.")
+     |> push_navigate(to: ~p"/")}
+  end
+
+  defp handle_edit_save_result({:error, %Ecto.Changeset{} = cs}, socket, params) do
+    handle_save_error(socket, params, cs)
+  end
+
+  defp handle_edit_save_result({:error, :timeout}, socket, _params) do
+    {:noreply, put_flash(socket, :error, timeout_message())}
+  end
+
+  defp timeout_message, do: gettext("The room took too long to respond. Try again.")
 
   @impl true
   # Above the size limit before the check existed; split in the cleanup ticket.
