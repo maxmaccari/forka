@@ -36,6 +36,12 @@ defmodule ForkaWeb.RoomInviteLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
+      {:error, :timeout} ->
+        {:ok,
+         socket
+         |> put_flash(:error, timeout_message())
+         |> push_navigate(to: ~p"/")}
+
       {:error, reason} ->
         {:ok, assign_error_state(socket, nil, reason)}
     end
@@ -52,10 +58,18 @@ defmodule ForkaWeb.RoomInviteLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
+      {:error, :timeout} ->
+        {:ok,
+         socket
+         |> put_flash(:error, timeout_message())
+         |> push_navigate(to: ~p"/")}
+
       {:error, reason} ->
         {:ok, assign_error_state(socket, nil, reason)}
     end
   end
+
+  defp timeout_message, do: gettext("The room took too long to respond. Try again.")
 
   defp assign_invite_state(socket, %RoomInvite{availability_state: :open} = invite) do
     socket
@@ -126,6 +140,9 @@ defmodule ForkaWeb.RoomInviteLive do
       {:error, {:already_seated, _seat_id}} ->
         {:noreply, assign_seat(socket, scope)}
 
+      {:error, :timeout} ->
+        {:noreply, put_flash(socket, :error, timeout_message())}
+
       {:error, reason} ->
         {:noreply, show_join_error(socket, game_id, reason)}
     end
@@ -167,35 +184,63 @@ defmodule ForkaWeb.RoomInviteLive do
           }
         } = socket
       ) do
-    case Games.leave_and_join_room(scope, from_id, to_id, SeatComponents.leave_opts(params)) do
-      {:ok, _status} ->
-        {:noreply, push_navigate(socket, to: ~p"/rooms/#{to_id}")}
-
-      {:error, {:confirmation_required, %RoomLobby{} = seat}} ->
-        {:noreply, assign(socket, :seat, seat)}
-
-      # The leave failed: the error belongs to the room being left, not to this invite. Re-read the
-      # seat: a room that ended leaves no seat, so the join button comes back.
-      {:error, {:leave_failed, _reason}} ->
-        {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
-
-      {:error, {:already_seated, _seat_id}} ->
-        {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
-
-      # The target cannot be joined: the error belongs to this invite's room.
-      {:error, reason} ->
-        {:noreply,
-         socket
-         |> assign(:confirm_switch?, false)
-         |> assign_seat(scope)
-         |> show_join_error(to_id, reason)}
-    end
+    scope
+    |> Games.leave_and_join_room(from_id, to_id, SeatComponents.leave_opts(params))
+    |> handle_switch_seat_result(socket, scope, to_id)
   end
 
   # A confirm outside an open dialog on a lobby seat, or for a room that cannot be joined
   # (forged, or after Cancel), changes nothing.
   def handle_event("confirm_switch_seat", _params, socket),
     do: {:noreply, assign(socket, :confirm_switch?, false)}
+
+  defp handle_switch_seat_result({:ok, _status}, socket, _scope, to_id) do
+    {:noreply, push_navigate(socket, to: ~p"/rooms/#{to_id}")}
+  end
+
+  defp handle_switch_seat_result(
+         {:error, {:confirmation_required, %RoomLobby{} = seat}},
+         socket,
+         _scope,
+         _to_id
+       ) do
+    {:noreply, assign(socket, :seat, seat)}
+  end
+
+  # The leave failed: the error belongs to the room being left, not to this invite. Re-read the
+  # seat: a room that ended leaves no seat, so the join button comes back.
+  defp handle_switch_seat_result({:error, {:leave_failed, :timeout}}, socket, scope, _to_id) do
+    {:noreply,
+     socket
+     |> assign(:confirm_switch?, false)
+     |> assign_seat(scope)
+     |> put_flash(:error, timeout_message())}
+  end
+
+  defp handle_switch_seat_result({:error, {:leave_failed, _reason}}, socket, scope, _to_id) do
+    {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
+  end
+
+  defp handle_switch_seat_result({:error, {:already_seated, _seat_id}}, socket, scope, _to_id) do
+    {:noreply, socket |> assign(:confirm_switch?, false) |> assign_seat(scope)}
+  end
+
+  defp handle_switch_seat_result({:error, :timeout}, socket, scope, _to_id) do
+    {:noreply,
+     socket
+     |> assign(:confirm_switch?, false)
+     |> assign_seat(scope)
+     |> put_flash(:error, timeout_message())}
+  end
+
+  # The target cannot be joined: the error belongs to this invite's room.
+  defp handle_switch_seat_result({:error, reason}, socket, scope, to_id) do
+    {:noreply,
+     socket
+     |> assign(:confirm_switch?, false)
+     |> assign_seat(scope)
+     |> show_join_error(to_id, reason)}
+  end
 
   @impl true
   def handle_info(
