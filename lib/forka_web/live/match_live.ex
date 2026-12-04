@@ -495,6 +495,8 @@ defmodule ForkaWeb.MatchLive do
   defp next_completion_state(nil, _dismissed_tick, show_draw?), do: {nil, show_draw?}
 
   @impl true
+  def render(%{match: nil} = assigns), do: ~H"<.match_pending state={@match_state} />"
+
   def render(assigns) do
     ~H"""
     <p id="match-word-complete-status" role="status" class="sr-only">
@@ -509,129 +511,126 @@ defmodule ForkaWeb.MatchLive do
     <p id="match-elimination-status" role="status" class="sr-only">
       {@elimination_announcement}
     </p>
-    <%= cond do %>
-      <% is_nil(@match) -> %>
-        <.match_pending state={@match_state} />
-      <% @show_draw? -> %>
-        <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
-          <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
+    <%= if @show_draw? do %>
+      <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
+        <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
+      </main>
+    <% else %>
+      <.match_header match={@match} current_player={@current_player} match_menu={@match_menu} />
+
+      <div id="match-stage" class="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <aside
+          aria-label={gettext("Players")}
+          class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:border-r-2 lg:border-line lg:px-6 lg:py-6 xl:w-68 xl:px-4"
+        >
+          <h2 class="hidden font-display text-xl font-bold text-ink lg:block">
+            {gettext("Players")}
+          </h2>
+          <ol
+            id="match-players-order"
+            class={[
+              "grid gap-2 pt-2 lg:flex lg:flex-col lg:gap-3 lg:pt-0",
+              player_grid_class(@match.player_count)
+            ]}
+          >
+            <.player_card
+              :for={{player, idx} <- Enum.with_index(@match.players, 1)}
+              :key={player.id}
+              player={player}
+              position={idx}
+              is_current?={player.id == @match.current_player_id}
+              is_viewer?={player.id == @current_scope.player.id}
+              playing?={@match.status == :playing}
+            />
+          </ol>
+          <p class="mt-auto hidden text-sm text-ink-subtle lg:block">
+            {gettext("Order drawn at the start. Whoever completes a word starts the next one.")}
+          </p>
+        </aside>
+
+        <main
+          id="match-stage-card"
+          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
+        >
+          <.turn_banner match={@match} />
+
+          <.all_out_summary
+            :if={@match.status == :game_over}
+            id="match-all-out-summary"
+            match={@match}
+          />
+
+          <section
+            :if={@match.status == :playing}
+            id="match-first-word"
+            aria-label={gettext("Word")}
+            class="flex w-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 py-2"
+          >
+            <span
+              id="match-word-length"
+              class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle tabular-nums"
+            >
+              {ngettext("1 letter", "%{count} letters", @match.current_word_letter_count)}
+            </span>
+            <.word_tiles
+              id="match-word-tiles"
+              letters={@match.current_word_letters}
+              last_letter={@match.last_revealed_letter}
+              wrap
+              class="w-full min-w-0"
+            />
+            <.status_toast
+              :if={@match_notice}
+              id="match-give-up-notice"
+              tone="warning"
+              class="max-w-full wrap-break-word text-center"
+            >
+              {@match_notice}
+            </.status_toast>
+          </section>
+
+          <div
+            :if={@match.status == :playing and not is_nil(@match.viewer_lives)}
+            id="match-viewer-rope"
+            class="flex w-full shrink-0 items-center justify-between gap-3 rounded-md bg-surface px-4 py-2 ring-1 ring-inset ring-line sm:w-auto sm:justify-center sm:gap-4"
+          >
+            <span class="text-sm font-extrabold text-ink-muted">
+              {gettext("Your rope")}
+            </span>
+            <.rope id="match-viewer-rope-svg" tries={@match.viewer_lives} size={:md} />
+          </div>
+
+          <.keyboard
+            :if={@match.status == :playing}
+            id="match-keyboard"
+            word_number={@match.word_number}
+            guesses={@match.guesses}
+            waiting={not @match.your_turn? or @match.viewer_status == :dead}
+            wait_message={keyboard_wait_message(@match)}
+            phone_wait_message={keyboard_phone_wait_message(@match)}
+            desktop_note={keyboard_desktop_note(@match)}
+            shortcuts={@shortcuts?}
+            on_toggle_shortcuts={if(@match.viewer_status == :alive, do: "toggle_shortcuts")}
+            class="w-full max-w-3xl shrink-0"
+          />
         </main>
-      <% true -> %>
-        <.match_header match={@match} current_player={@current_player} match_menu={@match_menu} />
 
-        <div id="match-stage" class="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <aside
-            aria-label={gettext("Players")}
-            class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-2 sm:px-4 lg:w-72 lg:border-r-2 lg:border-line lg:px-6 lg:py-6 xl:w-68 xl:px-4"
-          >
-            <h2 class="hidden font-display text-xl font-bold text-ink lg:block">
-              {gettext("Players")}
-            </h2>
-            <ol
-              id="match-players-order"
-              class={[
-                "grid gap-2 pt-2 lg:flex lg:flex-col lg:gap-3 lg:pt-0",
-                player_grid_class(@match.player_count)
-              ]}
-            >
-              <.player_card
-                :for={{player, idx} <- Enum.with_index(@match.players, 1)}
-                :key={player.id}
-                player={player}
-                position={idx}
-                is_current?={player.id == @match.current_player_id}
-                is_viewer?={player.id == @current_scope.player.id}
-                playing?={@match.status == :playing}
-              />
-            </ol>
-            <p class="mt-auto hidden text-sm text-ink-subtle lg:block">
-              {gettext("Order drawn at the start. Whoever completes a word starts the next one.")}
-            </p>
-          </aside>
+        <.move_log moves={@streams.moves} />
+      </div>
 
-          <main
-            id="match-stage-card"
-            class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
-          >
-            <.turn_banner match={@match} />
-
-            <.all_out_summary
-              :if={@match.status == :game_over}
-              id="match-all-out-summary"
-              match={@match}
-            />
-
-            <section
-              :if={@match.status == :playing}
-              id="match-first-word"
-              aria-label={gettext("Word")}
-              class="flex w-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 py-2"
-            >
-              <span
-                id="match-word-length"
-                class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle tabular-nums"
-              >
-                {ngettext("1 letter", "%{count} letters", @match.current_word_letter_count)}
-              </span>
-              <.word_tiles
-                id="match-word-tiles"
-                letters={@match.current_word_letters}
-                last_letter={@match.last_revealed_letter}
-                wrap
-                class="w-full min-w-0"
-              />
-              <.status_toast
-                :if={@match_notice}
-                id="match-give-up-notice"
-                tone="warning"
-                class="max-w-full wrap-break-word text-center"
-              >
-                {@match_notice}
-              </.status_toast>
-            </section>
-
-            <div
-              :if={@match.status == :playing and not is_nil(@match.viewer_lives)}
-              id="match-viewer-rope"
-              class="flex w-full shrink-0 items-center justify-between gap-3 rounded-md bg-surface px-4 py-2 ring-1 ring-inset ring-line sm:w-auto sm:justify-center sm:gap-4"
-            >
-              <span class="text-sm font-extrabold text-ink-muted">
-                {gettext("Your rope")}
-              </span>
-              <.rope id="match-viewer-rope-svg" tries={@match.viewer_lives} size={:md} />
-            </div>
-
-            <.keyboard
-              :if={@match.status == :playing}
-              id="match-keyboard"
-              word_number={@match.word_number}
-              guesses={@match.guesses}
-              waiting={not @match.your_turn? or @match.viewer_status == :dead}
-              wait_message={keyboard_wait_message(@match)}
-              phone_wait_message={keyboard_phone_wait_message(@match)}
-              desktop_note={keyboard_desktop_note(@match)}
-              shortcuts={@shortcuts?}
-              on_toggle_shortcuts={if(@match.viewer_status == :alive, do: "toggle_shortcuts")}
-              class="w-full max-w-3xl shrink-0"
-            />
-          </main>
-
-          <.move_log moves={@streams.moves} />
-        </div>
-
-        <.word_complete_stage :if={@word_completion} completion={@word_completion} />
-        <.eliminated_stage
-          :if={@elimination}
-          match={@match}
-          elimination={@elimination}
-          viewer_id={@current_scope.player.id}
-        />
-        <.all_out_stage :if={@all_out?} match={@match} />
-        <.match_menu_sheet :if={@match_menu == :list} can_give_up?={can_give_up?(@match)} />
-        <.give_up_confirm_sheet
-          :if={@match_menu == :confirm}
-          score={@match.viewer_score || 0}
-        />
+      <.word_complete_stage :if={@word_completion} completion={@word_completion} />
+      <.eliminated_stage
+        :if={@elimination}
+        match={@match}
+        elimination={@elimination}
+        viewer_id={@current_scope.player.id}
+      />
+      <.all_out_stage :if={@all_out?} match={@match} />
+      <.match_menu_sheet :if={@match_menu == :list} can_give_up?={can_give_up?(@match)} />
+      <.give_up_confirm_sheet
+        :if={@match_menu == :confirm}
+        score={@match.viewer_score || 0}
+      />
     <% end %>
     """
   end
