@@ -119,8 +119,6 @@ defmodule Forka.Games.RoomLobby do
           [String.t()],
           non_neg_integer() | nil
         ) :: t()
-  # Above the size limit before the check existed; split in the cleanup ticket.
-  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def from_game_summary(
         %Scope{player: %AuthPlayer{id: viewer_id}},
         game_id,
@@ -130,38 +128,53 @@ defmodule Forka.Games.RoomLobby do
       )
       when is_list(category_names) do
     word_options = WordOptions.normalize(summary.word_options)
-    player_count = map_size(summary.players)
     players = players_from_map(summary.players)
     owner_id = summary.owner && summary.owner.id
-    is_owner? = not is_nil(owner_id) and owner_id == viewer_id
-    participant? = participant_in_entries?(players, viewer_id)
 
     %__MODULE__{
       id: game_id,
       name: summary.name,
       status: summary.game_status,
       max_players: summary.max_players,
-      player_count: player_count,
-      empty_seats: max(summary.max_players - player_count, 0),
+      player_count: map_size(summary.players),
       language: word_options.language,
       category_names: category_names,
       owner_id: owner_id,
       owner_username: (summary.owner && summary.owner.username) || "",
-      players: players,
-      is_owner?: is_owner?,
-      participant?: participant?,
-      can_edit_settings?: summary.game_status == :lobby and is_owner?,
-      can_leave?: summary.game_status == :lobby and participant?,
-      can_transfer_ownership?: summary.game_status == :lobby and is_owner?,
-      word_availability:
-        build_word_availability(
-          summary.game_status,
-          available_words,
-          player_count,
-          summary.max_players,
-          word_options.language,
-          word_options.category_ids != []
-        )
+      players: players
+    }
+    |> with_viewer(viewer_id, participant_in_entries?(players, viewer_id))
+    |> with_word_availability(available_words, word_options.category_ids != [])
+  end
+
+  # Fills the fields that depend on who is looking and on the room's phase.
+  defp with_viewer(%__MODULE__{} = lobby, viewer_id, participant?) do
+    is_owner? = not is_nil(lobby.owner_id) and lobby.owner_id == viewer_id
+    lobby? = lobby.status == :lobby
+
+    %{
+      lobby
+      | empty_seats: max(lobby.max_players - lobby.player_count, 0),
+        is_owner?: is_owner?,
+        participant?: participant?,
+        can_edit_settings?: lobby? and is_owner?,
+        can_leave?: lobby? and participant?,
+        can_transfer_ownership?: lobby? and is_owner?
+    }
+  end
+
+  defp with_word_availability(%__MODULE__{} = lobby, available_words, category_filter?) do
+    %{
+      lobby
+      | word_availability:
+          build_word_availability(
+            lobby.status,
+            available_words,
+            lobby.player_count,
+            lobby.max_players,
+            lobby.language,
+            category_filter?
+          )
     }
   end
 
