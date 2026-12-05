@@ -193,9 +193,9 @@ defmodule ForkaWeb.CoreComponents do
                 <div
                   :if={@actions != []}
                   class={[
-                    "sticky bottom-0 z-10 mt-6 -mb-6 pb-6",
-                    @variant != "confirm" && "sm:-mb-8 sm:pb-8",
-                    @variant == "confirm" && "flex flex-col gap-3",
+                    "sticky bottom-0 z-10 mt-3 -mb-6 pb-6 pt-3",
+                    @variant != "confirm" && "-mx-3 px-3 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8",
+                    @variant == "confirm" && "-mx-6 flex flex-col gap-3 px-6",
                     sheet_footer_classes(@variant, @tone)
                   ]}
                 >
