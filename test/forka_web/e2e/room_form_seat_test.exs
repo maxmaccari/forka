@@ -22,4 +22,23 @@ defmodule ForkaWeb.E2E.RoomFormSeatTest do
     |> click_link("Voltar para a sala")
     |> assert_has("h1", text: "Noite Estrelada")
   end
+
+  test "an unseated player keeps the typed room name after a rejoin", %{conn: conn} do
+    player = insert(:player, username: "bia")
+
+    conn
+    |> log_in(player)
+    |> visit(~p"/rooms/new")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#room-form")
+    |> fill_in("Nome da sala", with: "Rascunho da Bia")
+    |> evaluate("() => { liveSocket.disconnect(); liveSocket.connect(); return true }",
+      is_function: true
+    )
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#room-form")
+    |> evaluate("() => document.getElementById('room-name').value", [is_function: true], fn v ->
+      assert v == "Rascunho da Bia"
+    end)
+  end
 end

@@ -226,7 +226,7 @@ msgstr ""
 msgid "Ownership passes to"
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:238
+#: lib/forka_web/live/room_form_live.ex:239
 #, elixir-autogen, elixir-format
 msgid "You are already in a room. Leave it before creating another."
 msgstr ""
@@ -640,7 +640,7 @@ msgstr ""
 #: lib/forka_web/live/room_directory_live.ex:172
 #: lib/forka_web/live/room_directory_live.ex:322
 #: lib/forka_web/live/room_directory_live.ex:386
-#: lib/forka_web/live/room_form_live.ex:307
+#: lib/forka_web/live/room_form_live.ex:308
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
 #, elixir-autogen, elixir-format
@@ -864,7 +864,7 @@ msgstr ""
 msgid "You are already in another room. Leave it before playing again."
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:361
+#: lib/forka_web/live/room_form_live.ex:362
 #, elixir-autogen, elixir-format
 msgid "You can create another room once you are out of this one."
 msgstr ""

@@ -43,8 +43,9 @@ defmodule ForkaWeb.RoomFormLive do
   end
 
   # The static render reads the seat once. The connected mount returns before the read, so a
-  # slow room can never outlast the socket join: the seat loads from `handle_async/3`, and
-  # until it is known the page shows neither the form nor the notice.
+  # slow room can never outlast the socket join: the seat loads from `handle_async/3`. The form
+  # stays rendered while it loads, so LiveView can restore a typed draft when the socket
+  # rejoins; a submit in that window is still refused by `Games.create_room/2`.
   defp mount_seat(%{assigns: %{current_scope: nil}} = socket), do: socket
 
   defp mount_seat(socket) do
@@ -360,9 +361,9 @@ defmodule ForkaWeb.RoomFormLive do
         switchable?={false}
         hint={gettext("You can create another room once you are out of this one.")}
       />
-      <SeatComponents.seat_read_state :if={@seat_state != :loaded} state={@seat_state} />
+      <SeatComponents.seat_read_state :if={@seat_state == :failed} state={@seat_state} />
 
-      <.card :if={is_nil(@seat) and @seat_state == :loaded} id="room-form-card" padding="lg" bordered>
+      <.card :if={is_nil(@seat) and @seat_state != :failed} id="room-form-card" padding="lg" bordered>
         <.simple_form for={@form} id="room-form" phx-change="validate" phx-submit="save">
           <.input
             field={@form[:name]}
