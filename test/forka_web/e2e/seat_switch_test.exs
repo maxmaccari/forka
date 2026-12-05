@@ -3,6 +3,8 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
   # `Forka.Games.GameServer` children and broadcast on room topics.
   use ForkaWeb.E2ECase, async: false
 
+  import ForkaWeb.E2E.NoSideScroll
+
   alias Forka.Games
   alias Forka.Scope
 
@@ -96,20 +98,6 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
     |> assert_fits(width)
   end
 
-  defp assert_fits(session, width) do
-    evaluate(
-      session,
-      """
-      () => ({
-        innerWidth: window.innerWidth,
-        docScrollWidth: document.documentElement.scrollWidth
-      })
-      """,
-      [is_function: true],
-      fn m ->
-        assert m["innerWidth"] == width
-        assert m["docScrollWidth"] <= m["innerWidth"], "page overflows: #{inspect(m)}"
-      end
-    )
-  end
+  defp assert_fits(session, width),
+    do: assert_no_side_scroll(session, screen: "seat switch", widths: [width])
 end
