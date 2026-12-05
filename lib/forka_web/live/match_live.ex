@@ -238,16 +238,21 @@ defmodule ForkaWeb.MatchLive do
 
   def handle_event("guess_letter", _params, socket), do: {:noreply, socket}
 
-  def handle_event("restart_match", _params, socket) do
-    match = socket.assigns.match
-
-    if match.status in [:finished, :game_over] and not blocking_overlay_open?(socket.assigns) do
+  def handle_event(
+        "restart_match",
+        _params,
+        %{assigns: %{match: %MatchView{status: status} = match}} = socket
+      )
+      when status in [:finished, :game_over] do
+    if blocking_overlay_open?(socket.assigns) do
+      {:noreply, socket}
+    else
       result = Games.restart_game(socket.assigns.current_scope, match.id)
       handle_restart_result(socket, match.id, result)
-    else
-      {:noreply, socket}
     end
   end
+
+  def handle_event("restart_match", _params, socket), do: {:noreply, socket}
 
   defp can_give_up?(%MatchView{status: :playing, viewer_status: :alive}), do: true
   defp can_give_up?(_match), do: false

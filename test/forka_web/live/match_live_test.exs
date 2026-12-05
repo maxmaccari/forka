@@ -1936,6 +1936,14 @@ defmodule ForkaWeb.MatchLiveTest do
       assert Games.get_game_summary(live_game.id).game_status == :playing
     end
 
+    test "F-01: restart_match leaves the socket unchanged while the match is not loaded" do
+      for assigns <- [%{match: nil, match_state: :loading}, %{match: nil, match_state: :failed}] do
+        socket = %Phoenix.LiveView.Socket{assigns: Map.put(assigns, :__changed__, %{})}
+
+        assert {:noreply, ^socket} = ForkaWeb.MatchLive.handle_event("restart_match", %{}, socket)
+      end
+    end
+
     test "DW-03: owner seated in another room is refused with flash; non-owner seated elsewhere is dropped and redirected home",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = finished_results_fixture()

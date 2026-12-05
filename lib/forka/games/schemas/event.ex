@@ -66,13 +66,13 @@ defmodule Forka.Games.Schemas.Event do
   end
 
   @doc false
-  @spec new(atom(), non_neg_integer(), map() | nil) :: t()
-  def new(type, tick, data \\ nil) do
+  @spec new(atom(), non_neg_integer(), map() | nil, DateTime.t()) :: t()
+  def new(type, tick, data \\ nil, at \\ DateTime.utc_now()) do
     %__MODULE__{
       type: type,
       payload: to_payload(data),
       tick: tick,
-      at: DateTime.utc_now()
+      at: at
     }
   end
 

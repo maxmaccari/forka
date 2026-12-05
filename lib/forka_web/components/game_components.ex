@@ -1806,6 +1806,16 @@ defmodule ForkaWeb.GameComponents do
     ~H"""
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-1">
       <.button
+        id="results-back-to-rooms"
+        navigate={~p"/"}
+        variant="secondary"
+        size="sm"
+        full
+        class="text-center"
+      >
+        {gettext("View other rooms")}
+      </.button>
+      <.button
         id="results-rematch-button"
         type="button"
         variant="primary"
@@ -1813,19 +1823,9 @@ defmodule ForkaWeb.GameComponents do
         full
         phx-click="restart_match"
         phx-disable-with={gettext("Restarting...")}
-        class="order-last text-center lg:order-first"
+        class="text-center"
       >
         {gettext("Play again")}
-      </.button>
-      <.button
-        id="results-back-to-rooms"
-        navigate={~p"/"}
-        variant="secondary"
-        size="sm"
-        full
-        class="order-first text-center lg:order-last"
-      >
-        {gettext("View other rooms")}
       </.button>
     </div>
     <p id="results-rematch-note" class="text-center text-sm text-ink-subtle">

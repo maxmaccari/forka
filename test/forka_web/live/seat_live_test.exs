@@ -156,13 +156,19 @@ defmodule ForkaWeb.SeatLiveTest do
       {:ok, bruno_lv, _} = live_loaded(bruno_conn, ~p"/")
       {:ok, outsider_lv, _} = build_conn() |> log_in_player(outsider) |> live_loaded(~p"/")
 
-      refute has_element?(bruno_lv, "#seat-card")
+      # F-02: Bruno keeps the room pinned while Lia has not restarted: a waiting line, no way in
+      assert has_element?(bruno_lv, "#seat-card #seat-card-room", "Sala da Lia")
+      assert has_element?(bruno_lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+      refute has_element?(bruno_lv, "#seat-card-return")
+      refute has_element?(bruno_lv, "#seat-card-leave")
       refute has_element?(outsider_lv, "#seat-card")
 
-      # Lia triggers rematch -> Bruno's / pins the room live without reload; outsider sees no card
+      # Lia triggers rematch -> the same pin leads to the lobby live; outsider sees no card
       :ok = Games.restart_game(Scope.for_player(lia), room.id)
       _ = render_async(bruno_lv)
       _ = render_async(outsider_lv)
+
+      refute has_element?(bruno_lv, "#seat-card-waiting")
 
       assert has_element?(bruno_lv, "#seat-card #seat-card-room", "Sala da Lia")
 
@@ -215,6 +221,72 @@ defmodule ForkaWeb.SeatLiveTest do
 
       assert has_element?(bruno_lv, "#seat-card #seat-card-room", "Sala B")
       assert has_element?(bruno_lv, ~s|#seat-card-return[href="/rooms/#{room_b.id}"]|)
+    end
+
+    test "F-02: an active seat elsewhere is authoritative over the ended room waiting for a rematch",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+      for text <- ~w(sol mar lua céu), do: insert(:word, text: text, category: cat)
+
+      {:ok, room_a} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Sala A",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room_a.id)
+      :ok = Games.start_game(Scope.for_player(lia), room_a.id)
+      :ok = Games.give_up_game(Scope.for_player(lia), room_a.id)
+      :ok = Games.give_up_game(Scope.for_player(bruno), room_a.id)
+
+      # Waiting on the ended room alone: no active seat, so the pending rematch is read
+      assert {:error, :not_seated} = Games.current_seat(Scope.for_player(bruno))
+      assert {:ok, %{id: id}} = Games.pending_rematch(Scope.for_player(bruno))
+      assert id == room_a.id
+      assert {:error, :not_seated} = Games.pending_rematch(Scope.for_player(lia))
+
+      {:ok, room_b} =
+        Games.create_room(Scope.for_player(bruno), %{name: "Sala B", max_players: 4})
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+
+      assert has_element?(lv, "#seat-card #seat-card-room", "Sala B")
+      assert has_element?(lv, ~s|#seat-card-return[href="/rooms/#{room_b.id}"]|)
+      refute has_element?(lv, "#seat-card-waiting")
+    end
+
+    test "F-02: the waiting pin goes away when the restart drops the guest", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+      for text <- ~w(sol mar lua céu), do: insert(:word, text: text, category: cat)
+
+      {:ok, room_a} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Sala A",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room_a.id)
+      :ok = Games.start_game(Scope.for_player(lia), room_a.id)
+      :ok = Games.give_up_game(Scope.for_player(lia), room_a.id)
+      :ok = Games.give_up_game(Scope.for_player(bruno), room_a.id)
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card-waiting")
+
+      {:ok, _room_b} =
+        Games.create_room(Scope.for_player(bruno), %{name: "Sala B", max_players: 4})
+
+      :ok = Games.restart_game(Scope.for_player(lia), room_a.id)
+      _ = render_async(lv)
+
+      refute has_element?(lv, "#seat-card-waiting")
+      assert has_element?(lv, "#seat-card-room", "Sala B")
     end
   end
 

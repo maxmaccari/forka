@@ -5,6 +5,7 @@ defmodule Forka.Games.Core do
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameSummary
   alias Forka.Games.RoomSettings
+  alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
   alias Forka.Games.Schemas.{Player, Word, WordOptions}
@@ -600,36 +601,33 @@ defmodule Forka.Games.Core do
     end
   end
 
-  @doc "Restarts a non-playing, non-archived game back to lobby when requested by its owner."
-  @spec restart_game(GameState.t(), Ecto.UUID.t()) ::
-          {:ok, GameState.t()} | {:error, :game_archived | :unauthorized | :game_in_progress}
-  def restart_game(%GameState{} = game_state, actor_id) when is_binary(actor_id) do
-    with :ok <- authorize_restart(game_state, actor_id) do
-      do_restart_game(game_state, %{})
-    end
-  end
-
   @doc """
   Restarts a non-playing, non-archived game back to lobby when requested by its owner,
   applying the one-room check against `seated_elsewhere` (`player_id => active_game_id`).
+  `now` stamps every event the restart pushes: the rules never read the clock.
 
   Refuses with `{:error, {:already_seated, game_id}}` if the owner holds another active room.
   Drops any non-owner participant present in `seated_elsewhere`, compacts remaining seats,
   resets scores to `0` and ropes to `6` (`:alive`), clears words and indices, and pushes
   `:player_left` (for dropped players) plus `:game_restarted` on the new tick.
   """
-  @spec restart_game(GameState.t(), Ecto.UUID.t(), %{Ecto.UUID.t() => Ecto.UUID.t()}) ::
+  @spec restart_game(
+          GameState.t(),
+          Ecto.UUID.t(),
+          %{Ecto.UUID.t() => Ecto.UUID.t()},
+          DateTime.t()
+        ) ::
           {:ok, GameState.t()}
           | {:error,
              :game_archived
              | :unauthorized
              | :game_in_progress
              | {:already_seated, Ecto.UUID.t()}}
-  def restart_game(%GameState{} = game_state, actor_id, seated_elsewhere)
+  def restart_game(%GameState{} = game_state, actor_id, seated_elsewhere, %DateTime{} = now)
       when is_binary(actor_id) and is_map(seated_elsewhere) do
     with :ok <- authorize_restart(game_state, actor_id),
          :ok <- ensure_owner_free_seat(game_state.owner.id, seated_elsewhere) do
-      do_restart_game(game_state, seated_elsewhere)
+      do_restart_game(game_state, seated_elsewhere, now)
     end
   end
 
@@ -640,7 +638,7 @@ defmodule Forka.Games.Core do
     end
   end
 
-  defp do_restart_game(%GameState{} = game_state, seated_elsewhere) do
+  defp do_restart_game(%GameState{} = game_state, seated_elsewhere, now) do
     {dropped_entries, kept_entries} =
       game_state.game_players
       |> Enum.sort_by(fn {pos, _gp} -> pos end)
@@ -661,8 +659,8 @@ defmodule Forka.Games.Core do
           game_words: %{}
       }
       |> increment_tick()
-      |> push_removed_player_events(dropped_entries)
-      |> push_event(:game_restarted)
+      |> push_dropped_player_events(dropped_entries, now)
+      |> push_event_at(:game_restarted, nil, now)
 
     {:ok, new_game_state}
   end
@@ -950,6 +948,17 @@ defmodule Forka.Games.Core do
 
     %{game_state | game_words: cleared}
   end
+
+  defp push_dropped_player_events(game_state, dropped_entries, now) do
+    Enum.reduce(
+      dropped_entries,
+      game_state,
+      &push_event_at(&2, :player_left, elem(&1, 1).player, now)
+    )
+  end
+
+  defp push_event_at(%GameState{tick: tick, events: events} = game, type, data, now),
+    do: %{game | events: [Event.new(type, tick, data, now) | events]}
 
   defp push_removed_player_events(game_state, removed_entries) do
     Enum.reduce(removed_entries, game_state, fn {_pos, gp}, acc ->

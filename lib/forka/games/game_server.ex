@@ -645,7 +645,7 @@ defmodule Forka.Games.GameServer do
         |> referenced_player_ids()
         |> Repository.seated_game_ids_for_players(game.id)
 
-      Core.restart_game(game, actor_id, seated_elsewhere)
+      Core.restart_game(game, actor_id, seated_elsewhere, DateTime.utc_now())
     end
   end
 

@@ -140,15 +140,19 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
       |> click("a#results-back-to-rooms")
       |> assert_path(~p"/")
       |> assert_has("[data-phx-main].phx-connected")
-      |> refute_has("#seat-card")
+      # F-02: the Room stays pinned while the owner has not restarted, with no way in yet
+      |> assert_has("#seat-card #seat-card-room", text: "Noite de palavras")
+      |> assert_has("#seat-card-waiting", text: "Esperando lia reiniciar a sala")
+      |> refute_has("#seat-card-return")
 
     owner_session
     |> click_button("#results-rematch-button", "Jogar de novo")
     |> assert_path(~p"/rooms/#{game.id}")
 
-    # Guest sees the restarted room pinned live on /, then returns to the lobby from there
+    # The same pin leads to the lobby live, and the guest returns from there
     guest_session
     |> assert_has("#seat-card #seat-card-room", text: "Noite de palavras")
+    |> refute_has("#seat-card-waiting")
     |> click("a#seat-card-return")
     |> assert_path(~p"/rooms/#{game.id}")
     |> assert_has("[data-phx-main].phx-connected")
@@ -172,7 +176,14 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
 
   defp assert_rematch_layout(conn, context, width) do
     long_owner = "WWWWWWWWWWWWWWWWWWWW"
-    %{game: game, owner: owner, guest: guest} = stage_ended_match(owner_name: long_owner)
+    long_room = "Supercalifragilisticexpialidocious"
+
+    %{game: game, owner: owner, guest: guest} =
+      stage_ended_match(
+        owner_name: long_owner,
+        guest_name: long_owner <> "X",
+        room_name: long_room
+      )
 
     # Owner view: Jogar de novo + Ver outras salas fit cleanly, stay single-line, and keep >= 44px touch targets
     conn
@@ -207,7 +218,8 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
           rematchLines: lineCount(rematchEl),
           backHeight: Math.round(back.height),
           backRight: Math.round(back.right),
-          backLines: lineCount(backEl)
+          backLines: lineCount(backEl),
+          backFirst: Boolean(backEl.compareDocumentPosition(rematchEl) & Node.DOCUMENT_POSITION_FOLLOWING)
         };
       }
       """,
@@ -225,6 +237,7 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
         assert m["backHeight"] >= 44 and m["backHeight"] < 60,
                "back btn height out of single-line range at #{width}px: #{inspect(m)}"
 
+        assert m["backFirst"], "Tab order must match reading order at #{width}px: #{inspect(m)}"
         assert m["backLines"] == 1, "back btn wrapped at #{width}px: #{inspect(m)}"
         assert m["backRight"] <= width + 1, "back btn clipped at #{width}px: #{inspect(m)}"
       end
@@ -265,6 +278,28 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
         assert m["waitRight"] <= width + 1, "waiting pill clipped at #{width}px: #{inspect(m)}"
         assert m["backHeight"] >= 44, "back link < 44px at #{width}px: #{inspect(m)}"
         assert m["backRight"] <= width + 1, "back link clipped at #{width}px: #{inspect(m)}"
+      end
+    )
+
+    # Guest home: the waiting pin fits with a 21-letter name and a long one-word Room name
+    |> visit(~p"/")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#seat-card-waiting")
+    |> evaluate(
+      """
+      () => {
+        const pin = document.querySelector('#seat-card').getBoundingClientRect();
+        return {
+          innerWidth: window.innerWidth,
+          docScrollWidth: document.documentElement.scrollWidth,
+          pinRight: Math.round(pin.right)
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["docScrollWidth"] <= width, "home overflow at #{width}px: #{inspect(m)}"
+        assert m["pinRight"] <= width + 1, "waiting pin clipped at #{width}px: #{inspect(m)}"
       end
     )
   end

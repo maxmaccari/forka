@@ -56,7 +56,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
     socket
     |> assign(:seat_state, :loading)
-    |> start_async(:load_seat, fn -> Games.current_seat(scope) end)
+    |> start_async(:load_seat, fn -> read_seat(scope) end)
   end
 
   @impl true
@@ -73,11 +73,13 @@ defmodule ForkaWeb.RoomDirectoryLive do
     {:noreply, socket |> apply_seat_result(result) |> maybe_subscribe_seat()}
   end
 
-  def handle_async(:refresh_seat, {:ok, {:ok, %RoomLobby{} = seat}}, socket) do
-    {:noreply, socket |> apply_seat_result({:ok, seat}) |> maybe_subscribe_seat()}
+  def handle_async(:refresh_seat, {:ok, {:error, :timeout}}, socket), do: {:noreply, socket}
+
+  def handle_async(:refresh_seat, {:ok, result}, socket) do
+    {:noreply, socket |> apply_seat_result(result) |> maybe_subscribe_seat()}
   end
 
-  def handle_async(:refresh_seat, _result, socket), do: {:noreply, socket}
+  def handle_async(:refresh_seat, _exit, socket), do: {:noreply, socket}
 
   def handle_async(:load_seat, {:exit, _reason}, socket),
     do: {:noreply, apply_seat_result(socket, {:error, :timeout})}
@@ -146,11 +148,19 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   def handle_info({:room_lobby_updated, _payload}, socket), do: {:noreply, socket}
 
+  # An active seat is authoritative; without one, an ended room awaiting its restart is pinned.
+  defp read_seat(scope) do
+    case Games.current_seat(scope) do
+      {:error, :not_seated} -> Games.pending_rematch(scope)
+      result -> result
+    end
+  end
+
   defp assign_current_seat(%{assigns: %{current_scope: nil}} = socket),
     do: assign(socket, :seat, nil)
 
   defp assign_current_seat(socket),
-    do: apply_seat_result(socket, Games.current_seat(socket.assigns.current_scope))
+    do: apply_seat_result(socket, read_seat(socket.assigns.current_scope))
 
   # A silent room is not an empty seat: a seat already on screen stays, and a seat never
   # loaded becomes its own failed state, with a retry.
@@ -170,9 +180,10 @@ defmodule ForkaWeb.RoomDirectoryLive do
   defp failed_state(_unknown), do: :failed
 
   defp maybe_subscribe_seat(
-         %{assigns: %{seat: %RoomLobby{id: id} = seat, seat_topic_id: topic_id}} = socket
+         %{assigns: %{seat: %RoomLobby{id: id, status: status} = seat, seat_topic_id: topic_id}} =
+           socket
        )
-       when id != topic_id do
+       when id != topic_id and status in [:lobby, :playing] do
     :ok = Games.subscribe_to_seat(socket.assigns.current_scope, seat)
     assign(socket, :seat_topic_id, id)
   end
@@ -195,17 +206,15 @@ defmodule ForkaWeb.RoomDirectoryLive do
     maybe_refresh_seat(socket, payload)
   end
 
+  # A rematch reopens an ended room: the pin follows it to the lobby, or goes if the restart
+  # dropped the viewer. A pin waiting on another room ignores the event.
   defp maybe_refresh_seat(
-         %{assigns: %{current_scope: %Scope{} = scope, seat: nil}} = socket,
+         %{assigns: %{current_scope: %Scope{} = scope, seat: seat}} = socket,
          %{id: game_id, status: :lobby, previous_status: prev}
        )
-       when prev in [:finished, :game_over] do
-    start_async(socket, :refresh_seat, fn ->
-      if Games.room_participant?(scope, game_id),
-        do: Games.current_seat(scope),
-        else: {:error, :not_seated}
-    end)
-  end
+       when prev in [:finished, :game_over] and
+              (is_nil(seat) or (seat.id == game_id and seat.status in [:finished, :game_over])),
+       do: start_async(socket, :refresh_seat, fn -> read_seat(scope) end)
 
   defp maybe_refresh_seat(socket, _payload), do: socket
 

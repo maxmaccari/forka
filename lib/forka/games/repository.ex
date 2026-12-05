@@ -141,6 +141,25 @@ defmodule Forka.Games.Repository do
   end
 
   @doc """
+  Returns the newest `:finished` or `:game_over` game since `since` where `player_id` is a
+  non-owner seat, or `nil`.
+  """
+  @spec awaiting_rematch_game_id(Ecto.UUID.t(), DateTime.t()) :: Ecto.UUID.t() | nil
+  def awaiting_rematch_game_id(player_id, %DateTime{} = since) when is_binary(player_id) do
+    from(gp in GamePlayer,
+      join: g in Game,
+      on: g.id == gp.game_id,
+      where:
+        gp.player_id == ^player_id and g.owner_id != ^player_id and
+          g.status in [:finished, :game_over] and g.updated_at >= ^since,
+      order_by: [desc: g.updated_at, desc: g.id],
+      limit: 1,
+      select: g.id
+    )
+    |> Repo.one()
+  end
+
+  @doc """
   Returns a map of `player_id => active_game_id` for each player in `player_ids` who holds a
   seat in another `:lobby` or `:playing` game (excluding `except_game_id`).
   """

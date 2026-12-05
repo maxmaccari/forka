@@ -15,7 +15,7 @@ defmodule ForkaWeb.SeatComponents do
   alias ForkaWeb.RoomComponents
   alias Phoenix.LiveView.JS
 
-  @doc "Renders the pinned card for the room the viewer is seated in."
+  @doc "Renders the pinned card for the room the viewer is seated in, or waits on in results."
   attr :seat, RoomLobby, required: true
 
   def seat_card(assigns) do
@@ -37,7 +37,15 @@ defmodule ForkaWeb.SeatComponents do
         <p id="seat-card-occupancy" class="text-sm text-ink-subtle tabular-nums">
           {gettext("%{count}/%{max} players", count: @seat.player_count, max: @seat.max_players)}
         </p>
-        <:actions>
+        <p
+          :if={@seat.status in [:finished, :game_over]}
+          id="seat-card-waiting"
+          role="status"
+          class="text-sm font-extrabold text-ink-muted wrap-anywhere"
+        >
+          {seat_waiting_label(@seat.owner_username)}
+        </p>
+        <:actions :if={@seat.status not in [:finished, :game_over]}>
           <%= if @seat.status == :playing do %>
             <.button id="seat-card-return" navigate={~p"/rooms/#{@seat.id}/match"}>
               {gettext("Back to the match")}
@@ -60,6 +68,11 @@ defmodule ForkaWeb.SeatComponents do
     </section>
     """
   end
+
+  defp seat_waiting_label(name) when is_binary(name) and name != "",
+    do: gettext("Waiting for %{name} to restart the room", name: name)
+
+  defp seat_waiting_label(_name), do: gettext("Waiting for the host to restart the room")
 
   @doc """
   Renders the seat while it is not known: a skeleton while the read runs, and a retry when the

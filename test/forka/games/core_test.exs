@@ -601,7 +601,7 @@ defmodule Forka.Games.CoreTest do
     end
   end
 
-  describe "restart_game/2" do
+  describe "restart_game/4" do
     setup %{owner: owner} do
       game = Core.new(owner, "Test Game", 4)
       player1 = build_games_player("Player 1")
@@ -640,7 +640,8 @@ defmodule Forka.Games.CoreTest do
     end
 
     test "restarts game successfully when in finished status", %{game_finished: game} do
-      assert {:ok, restarted_game} = Core.restart_game(game, game.owner.id)
+      assert {:ok, restarted_game} =
+               Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
 
       # Check that game is back in lobby state
       assert restarted_game.status == :lobby
@@ -670,19 +671,22 @@ defmodule Forka.Games.CoreTest do
             |> Map.update!(1, &%{&1 | score: 30})
       }
 
-      assert {:ok, restarted} = Core.restart_game(game, game.owner.id)
+      assert {:ok, restarted} = Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
       assert restarted.status == :lobby
       assert %{score: 0, lives: 6, status: :alive} = restarted.game_players[0]
       assert %{score: 0, lives: 6, status: :alive} = restarted.game_players[1]
     end
 
     test "restarts game successfully when in lobby status", %{game_lobby: game} do
-      assert {:ok, restarted_game} = Core.restart_game(game, game.owner.id)
+      assert {:ok, restarted_game} =
+               Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
+
       assert restarted_game.status == :lobby
     end
 
     test "returns error when game is in playing status", %{game_playing: game} do
-      assert {:error, :game_in_progress} = Core.restart_game(game, game.owner.id)
+      assert {:error, :game_in_progress} =
+               Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
     end
 
     test "returns error when game is archived", %{game_finished: game} do
@@ -691,11 +695,12 @@ defmodule Forka.Games.CoreTest do
       assert archived_game.status == :archived
 
       # Then try to restart it
-      assert {:error, :game_archived} = Core.restart_game(archived_game, archived_game.owner.id)
+      assert {:error, :game_archived} =
+               Core.restart_game(archived_game, archived_game.owner.id, %{}, DateTime.utc_now())
     end
   end
 
-  describe "authorize_restart/2 and restart_game/3 one-room check (MAX-65)" do
+  describe "authorize_restart/2 and restart_game/4 one-room check (MAX-65)" do
     test "DW-01 & DW-03: authorize_restart/2 checks archived, owner, and playing phase" do
       owner = build_games_player("Lia")
       guest = build_games_player("Bruno")
@@ -729,11 +734,21 @@ defmodule Forka.Games.CoreTest do
       ended = %{state | status: :finished}
 
       assert {:error, {:already_seated, ^other_room_id}} =
-               Core.restart_game(ended, owner.id, %{owner.id => other_room_id})
+               Core.restart_game(
+                 ended,
+                 owner.id,
+                 %{owner.id => other_room_id},
+                 DateTime.utc_now()
+               )
 
       # Non-owner still gets :unauthorized even if owner holds another room
       assert {:error, :unauthorized} =
-               Core.restart_game(ended, guest.id, %{owner.id => other_room_id})
+               Core.restart_game(
+                 ended,
+                 guest.id,
+                 %{owner.id => other_room_id},
+                 DateTime.utc_now()
+               )
     end
 
     test "DW-01 & DW-03: drops non-owners seated elsewhere, compacts seats, resets scores/ropes, and records events" do
@@ -758,8 +773,10 @@ defmodule Forka.Games.CoreTest do
           }
       }
 
+      now = ~U[2026-01-02 03:04:05Z]
+
       assert {:ok, restarted} =
-               Core.restart_game(ended, owner.id, %{bruno.id => other_room_id})
+               Core.restart_game(ended, owner.id, %{bruno.id => other_room_id}, now)
 
       assert restarted.status == :lobby
       assert restarted.current_game_player_index == nil
@@ -782,9 +799,12 @@ defmodule Forka.Games.CoreTest do
         %{type: :game_restarted},
         %{type: :player_left, payload: %{player_id: bruno.id}}
       ])
+
+      # F-03: the rules take the clock from the caller, so both new events carry `now`.
+      assert [%{at: ^now}, %{at: ^now}] = Enum.take(restarted.events, 2)
     end
 
-    property "DW-01 & DW-03: restart_game/3 keeps only free players, resets scores/ropes, and compacts positions" do
+    property "DW-01 & DW-03: restart_game/4 keeps only free players, resets scores/ropes, and compacts positions" do
       check all extra_count <- integer(1..5),
                 seated_flags <- list_of(boolean(), length: extra_count),
                 scores <- list_of(integer(0..500), length: extra_count + 1),
@@ -817,7 +837,9 @@ defmodule Forka.Games.CoreTest do
           |> Enum.filter(fn {_p, seated?} -> seated? end)
           |> Map.new(fn {p, true} -> {p.id, Ecto.UUID.generate()} end)
 
-        assert {:ok, restarted} = Core.restart_game(ended, owner.id, seated_elsewhere)
+        assert {:ok, restarted} =
+                 Core.restart_game(ended, owner.id, seated_elsewhere, DateTime.utc_now())
+
         assert restarted.status == :lobby
         assert restarted.game_words == %{}
         assert restarted.current_game_player_index == nil
@@ -1319,19 +1341,31 @@ defmodule Forka.Games.CoreTest do
 
       for status <- [:lobby, :playing, :finished, :game_over] do
         state = %{playing | status: status}
-        assert {:error, :unauthorized} = Core.restart_game(state, player1.id)
-        assert {:error, :unauthorized} = Core.restart_game(state, outsider.id)
-        assert {:error, :unauthorized} = Core.restart_game(%{state | owner: nil}, owner.id)
+
+        assert {:error, :unauthorized} =
+                 Core.restart_game(state, player1.id, %{}, DateTime.utc_now())
+
+        assert {:error, :unauthorized} =
+                 Core.restart_game(state, outsider.id, %{}, DateTime.utc_now())
+
+        assert {:error, :unauthorized} =
+                 Core.restart_game(%{state | owner: nil}, owner.id, %{}, DateTime.utc_now())
       end
 
-      assert {:error, :game_in_progress} = Core.restart_game(playing, owner.id)
+      assert {:error, :game_in_progress} =
+               Core.restart_game(playing, owner.id, %{}, DateTime.utc_now())
 
       assert {:error, :game_archived} =
-               Core.restart_game(%{playing | status: :archived}, owner.id)
+               Core.restart_game(
+                 %{playing | status: :archived},
+                 owner.id,
+                 %{},
+                 DateTime.utc_now()
+               )
 
       for status <- [:lobby, :finished, :game_over] do
         state = %{playing | status: status}
-        assert {:ok, restarted} = Core.restart_game(state, owner.id)
+        assert {:ok, restarted} = Core.restart_game(state, owner.id, %{}, DateTime.utc_now())
         assert restarted.status == :lobby
         assert restarted.game_words == %{}
         assert restarted.current_game_player_index == nil
@@ -1413,7 +1447,9 @@ defmodule Forka.Games.CoreTest do
 
         for actor <- [seated, outsider] do
           assert {:error, :unauthorized} = Core.start_game(state, actor.id)
-          assert {:error, :unauthorized} = Core.restart_game(state, actor.id)
+
+          assert {:error, :unauthorized} =
+                   Core.restart_game(state, actor.id, %{}, DateTime.utc_now())
 
           assert {:error, :unauthorized} =
                    Core.transfer_ownership_to_player(state, actor.id, seated.id)
