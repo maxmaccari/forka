@@ -103,28 +103,28 @@ msgstr "deve ser maior ou igual a %{number}"
 msgid "must be equal to %{number}"
 msgstr "deve ser igual a %{number}"
 
-#: lib/forka/players/player.ex:142
+#: lib/forka_web/components/core_components.ex:1461
 #, elixir-autogen, elixir-format
 msgid "did not change"
 msgstr "não foi alterado"
 
-#: lib/forka/players/player.ex:162
+#: lib/forka_web/components/core_components.ex:1462
 #, elixir-autogen, elixir-format
 msgid "does not match password"
 msgstr "não confere com a senha"
 
-#: lib/forka/players/player.ex:202
+#: lib/forka_web/components/core_components.ex:1463
 #, elixir-autogen, elixir-format
 msgid "is not valid"
 msgstr "não é válida"
 
 ## From Forka.Players.Player
-#: lib/forka/players/player.ex:67
+#: lib/forka_web/components/core_components.ex:1459
 #, elixir-autogen, elixir-format
 msgid "must have the @ sign and no spaces"
 msgstr "deve conter @ e não ter espaços"
 
-#: lib/forka/players/player.ex:77
+#: lib/forka_web/components/core_components.ex:1460
 #, elixir-autogen, elixir-format
 msgid "only letters, numbers, and underscores allowed"
 msgstr "use apenas letras, números e underline (_)"

@@ -123,7 +123,7 @@ defmodule Forka.MixProject do
         "compile --warnings-as-errors",
         "deps.unlock --unused",
         "xref graph --format cycles --label compile-connected --fail-above 0",
-        # Templates only. `--merge` would delete the hand-written entries in pt_BR/errors.po.
+        # Refreshes the templates only; run `mix gettext.extract --merge` to update the pt_BR catalogs.
         # Own VM: run after "compile" in the same VM, it force-recompiles and leaves the build
         # stale, so the next `mix precommit` fails at compile --warnings-as-errors.
         "cmd env MIX_ENV=test mix gettext.extract",

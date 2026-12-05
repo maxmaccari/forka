@@ -1452,6 +1452,18 @@ defmodule ForkaWeb.CoreComponents do
     |> JS.remove_class("overflow-hidden", to: unlock_selector)
   end
 
+  # Forka.Players.Player's changeset messages, marked here so gettext extraction finds them.
+  @doc false
+  def player_error_messages do
+    [
+      dgettext_noop("errors", "must have the @ sign and no spaces"),
+      dgettext_noop("errors", "only letters, numbers, and underscores allowed"),
+      dgettext_noop("errors", "did not change"),
+      dgettext_noop("errors", "does not match password"),
+      dgettext_noop("errors", "is not valid")
+    ]
+  end
+
   @doc """
   Translates an error message using gettext.
   """
