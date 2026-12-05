@@ -277,12 +277,12 @@ defmodule ForkaWeb.GameComponents do
         <div
           :for={word <- @words}
           data-word-group=""
-          class={word_group_classes(@wrap, length(word), @on_dark)}
+          class={word_group_classes(@wrap, bp_len(word, @resolved_size), @on_dark)}
         >
           <div
-            :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap))}
+            :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap, @resolved_size))}
             data-word-row=""
-            class={word_row_classes(@wrap, length(word))}
+            class={word_row_classes(@wrap, bp_len(word, @resolved_size))}
           >
             <.word_continuation_mark
               :if={@wrap and row_idx > 0}
@@ -358,10 +358,6 @@ defmodule ForkaWeb.GameComponents do
     ["flex max-w-full items-center justify-center gap-1 flex-wrap", row_bp]
   end
 
-  defp word_breakpoint_classes(len) when len <= 8 do
-    {"@lg:flex-row @lg:flex-wrap @lg:justify-center @lg:gap-1", "@lg:contents", "@lg:hidden"}
-  end
-
   defp word_breakpoint_classes(9) do
     {"@word-9:flex-row @word-9:flex-wrap @word-9:justify-center @word-9:gap-1",
      "@word-9:contents", "@word-9:hidden"}
@@ -370,11 +366,6 @@ defmodule ForkaWeb.GameComponents do
   defp word_breakpoint_classes(10) do
     {"@word-10:flex-row @word-10:flex-wrap @word-10:justify-center @word-10:gap-1",
      "@word-10:contents", "@word-10:hidden"}
-  end
-
-  defp word_breakpoint_classes(11) do
-    {"@word-11:flex-row @word-11:flex-wrap @word-11:justify-center @word-11:gap-1",
-     "@word-11:contents", "@word-11:hidden"}
   end
 
   defp word_breakpoint_classes(len) when len <= 12 do
@@ -406,16 +397,21 @@ defmodule ForkaWeb.GameComponents do
     |> Enum.reject(&match?([{:found, " "} | _], &1))
   end
 
-  defp chunk_word_rows(word, false), do: [word]
-  defp chunk_word_rows(word, true) when length(word) <= 8, do: [word]
+  # At :xs, 9–11 letters fit on one row at 320 px (<= 268 px in a 296 px board).
+  defp bp_len(word, :xs) when length(word) <= 11, do: 1
+  defp bp_len(word, _size), do: length(word)
 
-  # 9 to 11 letters fit one line only from a given container width (see
+  defp chunk_word_rows(word, false, _size), do: [word]
+  defp chunk_word_rows(word, true, _size) when length(word) <= 8, do: [word]
+  defp chunk_word_rows(word, true, :xs) when length(word) <= 11, do: [word]
+
+  # 9 and 10 letters at :sm fit one line only from a given container width (see
   # `word_breakpoint_classes/1`); below it they split into balanced rows so a
   # lone final letter never wraps on its own.
-  defp chunk_word_rows(word, true) when length(word) <= 11,
+  defp chunk_word_rows(word, true, _size) when length(word) <= 11,
     do: Enum.chunk_every(word, div(length(word) + 1, 2))
 
-  defp chunk_word_rows(word, true) do
+  defp chunk_word_rows(word, true, _size) do
     len = length(word)
     row_count = div(len + 9, 10)
     chunk_size = div(len + row_count - 1, row_count)

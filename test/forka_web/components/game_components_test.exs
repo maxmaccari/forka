@@ -416,10 +416,10 @@ defmodule ForkaWeb.GameComponentsTest do
       assert hd(LazyHTML.attribute(marks, "class")) =~ "@word-10:hidden"
     end
 
-    test "11-letter word splits with no lone final letter" do
+    test "11-letter word stays on one row with no mark" do
       {doc, sizes} = wrapped_rows(11)
-      assert sizes == [6, 5]
-      assert Enum.count(LazyHTML.query(doc, "#wt svg[data-word-continuation]")) == 1
+      assert sizes == [11]
+      assert Enum.empty?(LazyHTML.query(doc, "#wt [data-word-continuation]"))
     end
 
     test "word that fits on one line gets no continuation mark" do
@@ -439,6 +439,28 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert Enum.count(LazyHTML.query(doc, "#wt [data-word-group]")) == 2
       assert Enum.empty?(LazyHTML.query(doc, "#wt [data-word-continuation]"))
+    end
+
+    test "seeded phrase keeps artificial on one row with no mark" do
+      letters =
+        Enum.map(String.graphemes("inteligência artificial"), fn
+          " " -> {:found, " "}
+          _ -> :hidden
+        end)
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&word_tiles/1, %{id: "wt", letters: letters, wrap: true})
+        )
+
+      assert Enum.count(LazyHTML.query(doc, "#wt [data-word-group]")) == 2
+
+      second_group = "#wt [data-word-group]:last-child"
+      rows = LazyHTML.query(doc, "#{second_group} [data-word-row]")
+      row_sizes = Enum.map(rows, fn row -> row |> LazyHTML.query("span") |> Enum.count() end)
+
+      assert row_sizes == [10]
+      assert Enum.empty?(LazyHTML.query(doc, "#{second_group} [data-word-continuation]"))
     end
   end
 
