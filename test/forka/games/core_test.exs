@@ -695,6 +695,154 @@ defmodule Forka.Games.CoreTest do
     end
   end
 
+  describe "authorize_restart/2 and restart_game/3 one-room check (MAX-65)" do
+    test "DW-01 & DW-03: authorize_restart/2 checks archived, owner, and playing phase" do
+      owner = build_games_player("Lia")
+      guest = build_games_player("Bruno")
+      {:ok, state} = Core.new(owner, "Sala", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+
+      assert :ok = Core.authorize_restart(%{state | status: :finished}, owner.id)
+      assert :ok = Core.authorize_restart(%{state | status: :game_over}, owner.id)
+      assert :ok = Core.authorize_restart(state, owner.id)
+
+      assert {:error, :game_in_progress} =
+               Core.authorize_restart(%{state | status: :playing}, owner.id)
+
+      assert {:error, :game_archived} =
+               Core.authorize_restart(%{state | status: :archived}, owner.id)
+
+      assert {:error, :unauthorized} =
+               Core.authorize_restart(%{state | status: :finished}, guest.id)
+
+      assert {:error, :unauthorized} =
+               Core.authorize_restart(%{state | owner: nil}, owner.id)
+    end
+
+    test "DW-03: refuses restart when the owner already holds another active room" do
+      owner = build_games_player("Lia")
+      guest = build_games_player("Bruno")
+      other_room_id = Ecto.UUID.generate()
+
+      {:ok, state} = Core.new(owner, "Sala A", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      ended = %{state | status: :finished}
+
+      assert {:error, {:already_seated, ^other_room_id}} =
+               Core.restart_game(ended, owner.id, %{owner.id => other_room_id})
+
+      # Non-owner still gets :unauthorized even if owner holds another room
+      assert {:error, :unauthorized} =
+               Core.restart_game(ended, guest.id, %{owner.id => other_room_id})
+    end
+
+    test "DW-01 & DW-03: drops non-owners seated elsewhere, compacts seats, resets scores/ropes, and records events" do
+      owner = build_games_player("Lia")
+      bruno = build_games_player("Bruno")
+      caio = build_games_player("Caio")
+      other_room_id = Ecto.UUID.generate()
+
+      {:ok, state} = Core.new(owner, "Sala A", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, bruno)
+      {:ok, state} = Core.join_game(state, caio)
+
+      ended = %{
+        state
+        | status: :finished,
+          current_game_player_index: 1,
+          current_game_word_index: 2,
+          game_players: %{
+            0 => %{state.game_players[0] | score: 120, lives: 3, status: :alive},
+            1 => %{state.game_players[1] | score: 80, lives: 0, status: :dead},
+            2 => %{state.game_players[2] | score: 50, lives: 0, status: :dead}
+          }
+      }
+
+      assert {:ok, restarted} =
+               Core.restart_game(ended, owner.id, %{bruno.id => other_room_id})
+
+      assert restarted.status == :lobby
+      assert restarted.current_game_player_index == nil
+      assert restarted.current_game_word_index == nil
+      assert restarted.game_words == %{}
+      assert restarted.tick == ended.tick + 1
+      assert map_size(restarted.game_players) == 2
+
+      assert restarted.game_players[0].player.id == owner.id
+      assert restarted.game_players[0].score == 0
+      assert restarted.game_players[0].lives == 6
+      assert restarted.game_players[0].status == :alive
+
+      assert restarted.game_players[1].player.id == caio.id
+      assert restarted.game_players[1].score == 0
+      assert restarted.game_players[1].lives == 6
+      assert restarted.game_players[1].status == :alive
+
+      assert_last_events(restarted, [
+        %{type: :game_restarted},
+        %{type: :player_left, payload: %{player_id: bruno.id}}
+      ])
+    end
+
+    property "DW-01 & DW-03: restart_game/3 keeps only free players, resets scores/ropes, and compacts positions" do
+      check all extra_count <- integer(1..5),
+                seated_flags <- list_of(boolean(), length: extra_count),
+                scores <- list_of(integer(0..500), length: extra_count + 1),
+                lives_list <- list_of(integer(0..6), length: extra_count + 1),
+                status <- member_of([:finished, :game_over]),
+                max_runs: 30 do
+        owner = build_games_player("Owner")
+        extras = for i <- 1..extra_count, do: build_games_player("P#{i}")
+
+        state =
+          Enum.reduce([owner | extras], Core.new(owner, "Prop", 6), fn p, acc ->
+            {:ok, next} = Core.join_game(acc, p)
+            next
+          end)
+
+        players =
+          state.game_players
+          |> Enum.sort_by(fn {pos, _} -> pos end)
+          |> Enum.zip(Enum.zip(scores, lives_list))
+          |> Map.new(fn {{pos, gp}, {score, lives}} ->
+            gp_status = if lives == 0, do: :dead, else: :alive
+            {pos, %{gp | score: score, lives: lives, status: gp_status}}
+          end)
+
+        ended = %{state | status: status, game_players: players}
+
+        seated_elsewhere =
+          extras
+          |> Enum.zip(seated_flags)
+          |> Enum.filter(fn {_p, seated?} -> seated? end)
+          |> Map.new(fn {p, true} -> {p.id, Ecto.UUID.generate()} end)
+
+        assert {:ok, restarted} = Core.restart_game(ended, owner.id, seated_elsewhere)
+        assert restarted.status == :lobby
+        assert restarted.game_words == %{}
+        assert restarted.current_game_player_index == nil
+        assert restarted.current_game_word_index == nil
+
+        kept_ids =
+          restarted.game_players
+          |> Enum.sort_by(fn {pos, _} -> pos end)
+          |> Enum.map(fn {_pos, gp} -> gp.player.id end)
+
+        assert owner.id in kept_ids
+        assert Enum.all?(kept_ids, &(not Map.has_key?(seated_elsewhere, &1)))
+
+        assert Map.keys(restarted.game_players) |> Enum.sort() ==
+                 Enum.to_list(0..(length(kept_ids) - 1))
+
+        Enum.each(restarted.game_players, fn {_pos, gp} ->
+          assert gp.score == 0
+          assert gp.lives == 6
+          assert gp.status == :alive
+        end)
+      end
+    end
+  end
+
   describe "archive_game/1" do
     setup %{owner: owner} do
       game = Core.new(owner, "Test Game", 4)

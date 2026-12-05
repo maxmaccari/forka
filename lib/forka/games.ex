@@ -886,10 +886,22 @@ defmodule Forka.Games do
   def transfer_ownership(_invalid_scope, _game_id, _target_player_id, _opts),
     do: {:error, :unauthorized}
 
-  @doc "Restarts a non-playing, non-archived game back to lobby for the scoped authenticated owner."
+  @doc """
+  Restarts a non-playing, non-archived game back to lobby for the scoped authenticated owner.
+
+  Applies the one-seat rule to every returning player: refused with
+  `{:error, {:already_seated, game_id}}` if the owner holds another active room, and drops
+  any non-owner participant who already holds another active room.
+  """
   @spec restart_game(Scope.t() | nil, Ecto.UUID.t()) ::
           :ok
-          | {:error, :unauthorized | :not_found | :game_archived | :game_in_progress | :timeout}
+          | {:error,
+             :unauthorized
+             | :not_found
+             | :game_archived
+             | :game_in_progress
+             | :timeout
+             | {:already_seated, Ecto.UUID.t()}}
   def restart_game(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.restart_game(pid, actor_id)

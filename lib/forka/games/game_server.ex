@@ -442,7 +442,7 @@ defmodule Forka.Games.GameServer do
   end
 
   defp handle_reconciled_call({:restart_game, actor_id}, _from, game) do
-    case Core.restart_game(game, actor_id) do
+    case do_restart_game(game, actor_id) do
       {:ok, new_game} ->
         saved_game = save_and_publish!(game, new_game)
         {:reply, :ok, saved_game, @timeout_ms}
@@ -635,6 +635,17 @@ defmodule Forka.Games.GameServer do
       |> Core.set_words(words)
       |> Core.shuffle_players(ordered_ids)
       |> Core.start_game(actor_id)
+    end
+  end
+
+  defp do_restart_game(game, actor_id) do
+    with :ok <- Core.authorize_restart(game, actor_id) do
+      seated_elsewhere =
+        game
+        |> referenced_player_ids()
+        |> Repository.seated_game_ids_for_players(game.id)
+
+      Core.restart_game(game, actor_id, seated_elsewhere)
     end
   end
 
