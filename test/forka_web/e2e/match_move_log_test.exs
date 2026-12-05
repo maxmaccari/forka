@@ -37,7 +37,7 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "desktop move log journey", %{conn: conn} = context do
+  test "move log lists newest first, live and after reload", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} = stage_match()
 
     p1_session =

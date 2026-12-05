@@ -88,7 +88,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     end)
   end
 
-  test "player reset form before app.js loads", %{conn: conn} do
+  test "reset before app.js loads is refused, token kept", %{conn: conn} do
     player = insert(:player, email: "semscript@example.com")
     token = create_reset_token!(player)
     secret_password = "NovaSenhaAntesScript123!"
@@ -151,7 +151,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     end)
   end
 
-  test "forms while socket is connecting", %{conn: conn} do
+  test "forms refuse safely while the socket is connecting", %{conn: conn} do
     player = insert(:player, email: "conectando@example.com")
     admin = insert(:admin, email: "admin-connecting@example.com")
     token = create_reset_token!(player)
@@ -221,7 +221,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     end
   end
 
-  test "reset form while join is pending", %{conn: conn} do
+  test "reset refuses safely while the join is pending", %{conn: conn} do
     player = insert(:player, email: "join-pendente@example.com")
     token = create_reset_token!(player)
     secret_password = "NovaSenhaJoinPendente123!"

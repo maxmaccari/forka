@@ -9,7 +9,7 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
   alias Forka.Scope
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "guess journey on desktop and phone", %{conn: conn} = context do
+  test "guess reveals folded letter and scores live for both", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Escola", language: "pt")

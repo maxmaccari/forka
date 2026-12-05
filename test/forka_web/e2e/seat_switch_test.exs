@@ -6,10 +6,10 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
   alias Forka.Games
   alias Forka.Scope
 
-  test("seat switch journey on desktop", %{conn: conn}, do: journey(conn))
+  test("switching seats hands off the old room on desktop", %{conn: conn}, do: journey(conn))
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test("seat switch journey on phone", %{conn: conn}, do: journey(conn))
+  test("switching seats hands off the old room on phone", %{conn: conn}, do: journey(conn))
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
   test("long names fit at 320px", %{conn: conn}, do: long_names_fit(conn, 320))

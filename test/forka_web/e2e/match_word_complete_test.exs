@@ -10,7 +10,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   alias PlaywrightEx.Page
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "word complete journey", %{conn: conn} = context do
+  test "closing a word shows Cura and starts the next word", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Escola", language: "pt")

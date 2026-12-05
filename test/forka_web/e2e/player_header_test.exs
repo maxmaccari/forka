@@ -51,7 +51,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   """
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "signed out 320", %{conn: conn} do
+  test "signed-out header fits and aligns at 320px", %{conn: conn} do
     conn
     |> visit(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
@@ -70,7 +70,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "signed out 375", %{conn: conn} do
+  test "signed-out header fits and aligns at 375px", %{conn: conn} do
     conn
     |> visit(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
@@ -102,7 +102,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 720}]
-  test "signed out desktop", %{conn: conn} do
+  test "signed-out header fits with nav shown at 1280px", %{conn: conn} do
     conn
     |> visit(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
@@ -128,7 +128,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "signed in 320", %{conn: conn} do
+  test "signed-in header fits with account menu at 320px", %{conn: conn} do
     player = insert(:player, username: "lia")
 
     conn
@@ -157,7 +157,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 720}]
-  test "signed in desktop", %{conn: conn} do
+  test "signed-in header fits with account menu at 1280px", %{conn: conn} do
     player = insert(:player, username: "lia")
 
     conn

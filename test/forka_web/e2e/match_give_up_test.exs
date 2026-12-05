@@ -43,7 +43,7 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "give-up journey", %{conn: conn} = context do
+  test "give-up locks the score and passes the turn on", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} = stage_match()
 
     p1_session =
@@ -297,12 +297,12 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "phone 320px layout", %{conn: conn} do
+  test "give-up menu and board fit without overflow at 320px", %{conn: conn} do
     assert_phone_layout(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "phone 375px layout", %{conn: conn} do
+  test "give-up menu and board fit without overflow at 375px", %{conn: conn} do
     assert_phone_layout(conn, 375)
   end
 
