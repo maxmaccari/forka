@@ -82,6 +82,9 @@ defmodule Forka.Games.MatchView do
           id: Ecto.UUID.t(),
           name: String.t(),
           status: GameState.status(),
+          owner_id: Ecto.UUID.t() | nil,
+          owner_username: String.t(),
+          is_owner?: boolean(),
           max_players: integer(),
           player_count: non_neg_integer(),
           players: [player_entry()],
@@ -125,6 +128,9 @@ defmodule Forka.Games.MatchView do
     :your_turn?,
     :viewer_lives,
     :viewer_status,
+    owner_id: nil,
+    owner_username: "",
+    is_owner?: false,
     viewer_score: nil,
     guesses: %{},
     last_revealed_letter: nil,
@@ -181,6 +187,8 @@ defmodule Forka.Games.MatchView do
       id: game_id,
       name: summary.name,
       status: summary.game_status,
+      owner_id: summary.owner && summary.owner.id,
+      owner_username: (summary.owner && summary.owner.username) || "",
       max_players: summary.max_players,
       player_count: length(players),
       players: players,
@@ -205,11 +213,15 @@ defmodule Forka.Games.MatchView do
   defp build_view(payload, viewer_id, viewer) do
     current_id = payload.current_player_id
     viewer_status = viewer && viewer.status
+    owner_id = Map.get(payload, :owner_id)
 
     %__MODULE__{
       id: payload.id,
       name: payload.name,
       status: payload.status,
+      owner_id: owner_id,
+      owner_username: Map.get(payload, :owner_username, ""),
+      is_owner?: not is_nil(owner_id) and owner_id == viewer_id,
       max_players: payload.max_players,
       player_count: payload.player_count,
       players: payload.players,

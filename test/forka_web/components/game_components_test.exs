@@ -51,7 +51,7 @@ defmodule ForkaWeb.GameComponentsTest do
       refute LazyHTML.text(high_doc) =~ "6 de 6"
     end
 
-    test "R-04a: renders Corda.dc.html capsule body, diagonal twists, neck-anchored frays, and data-state for tries 6..1" do
+    test "renders Corda.dc.html capsule body, diagonal twists, neck-anchored frays, and data-state for tries 6..1" do
       expected_states = %{
         6 => "intact",
         5 => "frayed",
@@ -109,7 +109,7 @@ defmodule ForkaWeb.GameComponentsTest do
              ]
     end
 
-    test "R-04b: renders Corda.dc.html jagged snapped halves, 8 twists per half, and 4 torn end fibers per side at 0 tries" do
+    test "renders Corda.dc.html jagged snapped halves, 8 twists per half, and 4 torn end fibers per side at 0 tries" do
       html = render_component(&rope/1, %{tries: 0, size: :lg, label: false})
       doc = LazyHTML.from_fragment(html)
       root = LazyHTML.query(doc, "span[role=img]")
@@ -164,7 +164,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.attribute(right_fibers, "stroke-width") == ["0.9"]
     end
 
-    test "R-04c: renders lg/md/sm dimensions, Nunito extrabold labels, danger and dark tones, and label: false" do
+    test "renders lg/md/sm dimensions, Nunito extrabold labels, danger and dark tones, and label: false" do
       cases = [
         {:lg, "240", "48", "text-lg", 4, "4 de 6", "text-ink-muted"},
         {:md, "132", "26", "text-sm", 4, "4 de 6", "text-ink-muted"},
@@ -217,7 +217,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "word_tiles/1" do
-    test "F-04: the spoken word is a persistent polite live region" do
+    test "the spoken word is a persistent polite live region" do
       html = render_component(&word_tiles/1, %{letters: [{:found, "c"}, :hidden]})
 
       matches =
@@ -1316,6 +1316,9 @@ defmodule ForkaWeb.GameComponentsTest do
         id: "g1",
         name: "Noite de palavras",
         status: :finished,
+        owner_id: "p1",
+        owner_username: "lia",
+        is_owner?: true,
         max_players: 4,
         player_count: 3,
         players: [
@@ -1459,12 +1462,22 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(LazyHTML.query(doc, "#results-words-list")) =~ "LIÇÃO"
       assert LazyHTML.text(LazyHTML.query(doc, "#results-words-list")) =~ "DESENVOLVIMENTISTA"
 
-      # One back-to-rooms link, no rematch button or waiting message
+      # Owner footer: primary Play again + secondary View other rooms + caption, no waiting status
+      rematch = LazyHTML.query(doc, "button#results-rematch-button")
+      assert Enum.count(rematch) == 1
+      assert LazyHTML.attribute(rematch, "type") == ["button"]
+      assert LazyHTML.attribute(rematch, "phx-click") == ["restart_match"]
+      assert LazyHTML.text(rematch) =~ "Jogar de novo"
+
       back = LazyHTML.query(doc, "a#results-back-to-rooms")
       assert Enum.count(back) == 1
       assert LazyHTML.attribute(back, "href") == ["/"]
-      refute LazyHTML.text(doc) =~ "Jogar de novo"
-      refute LazyHTML.text(doc) =~ "reiniciar a sala"
+      assert LazyHTML.text(back) =~ "Ver outras salas"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-rematch-note")) =~
+               ~s("Jogar de novo" leva todo mundo de volta para a sala, com pontos e cordas zerados.)
+
+      assert Enum.empty?(LazyHTML.query(doc, "#results-waiting-status"))
     end
 
     test "renders shared 1st-place tie heading, tie subtitle, no single-winner sticker, and 1, 1, 3 podium ranks" do
@@ -1638,6 +1651,47 @@ defmodule ForkaWeb.GameComponentsTest do
       assert bruno_text =~ "Fechou 2 palavras"
       assert bruno_text =~ "Corda rompeu na palavra 4 · pontos travados"
       assert Enum.count(LazyHTML.query(doc, "#results-standing-p2 .hero-lock-closed-micro")) == 1
+    end
+
+    test "non-owner sees a neutral waiting status with animated dots and a link back to rooms, without a rematch button" do
+      match = ended_match_view(%{owner_id: "p1", owner_username: "lia", is_owner?: false})
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{
+            match: match,
+            viewer_id: "p2",
+            current_player: %{email: "caio@example.com"}
+          })
+        )
+
+      assert Enum.empty?(LazyHTML.query(doc, "#results-rematch-button"))
+      assert Enum.empty?(LazyHTML.query(doc, "#results-rematch-note"))
+
+      waiting = LazyHTML.query(doc, "#results-waiting-status")
+      assert Enum.count(waiting) == 1
+      assert LazyHTML.attribute(waiting, "role") == ["status"]
+      assert LazyHTML.text(waiting) =~ "Esperando lia reiniciar a sala"
+      refute LazyHTML.text(waiting) =~ "Esperando a lia"
+      assert Enum.count(LazyHTML.query(doc, "#results-waiting-status .forka-dots")) == 1
+
+      back = LazyHTML.query(doc, "a#results-back-to-rooms")
+      assert Enum.count(back) == 1
+      assert LazyHTML.attribute(back, "href") == ["/"]
+      assert LazyHTML.text(back) =~ "Ver outras salas"
+
+      # Blank owner fallback stays gender-neutral
+      blank_doc =
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{
+            match: ended_match_view(%{owner_id: nil, owner_username: "", is_owner?: false}),
+            viewer_id: "p2",
+            current_player: nil
+          })
+        )
+
+      assert LazyHTML.text(LazyHTML.query(blank_doc, "#results-waiting-status")) =~
+               "Esperando quem comanda reiniciar a sala"
     end
   end
 end

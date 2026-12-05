@@ -21,7 +21,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
   end
 
   describe "decrement_lives/1" do
-    test "R-01: takes exactly six misses to eliminate a player and never leaves alive at zero" do
+    test "takes exactly six misses to eliminate a player and never leaves alive at zero" do
       gp = build_game_player()
       assert gp.lives == 6
       assert gp.status == :alive
@@ -48,7 +48,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
       assert GamePlayer.decrement_lives(eliminated) == eliminated
     end
 
-    test "R-01: eliminates an alive player with non-positive lives instead of leaving alive" do
+    test "eliminates an alive player with non-positive lives instead of leaving alive" do
       at_zero = build_game_player(%{status: :alive, lives: 0})
       assert %{status: :dead, lives: 0} = GamePlayer.decrement_lives(at_zero)
 
@@ -58,7 +58,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
   end
 
   describe "add_score/2, give_up/1, and reset_lives/1" do
-    test "R-01: locks score once eliminated and restores 6 alive tries on reset_lives/1" do
+    test "locks score once eliminated and restores 6 alive tries on reset_lives/1" do
       gp =
         build_game_player()
         |> GamePlayer.add_score(40)
@@ -85,7 +85,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
   end
 
   describe "changeset/2" do
-    test "R-01: accepts valid alive (1..6) and eliminated (0) rope states" do
+    test "accepts valid alive (1..6) and eliminated (0) rope states" do
       player_id = UUID.uuid4()
 
       for lives <- 1..6 do
@@ -115,7 +115,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
       assert get_field(dead_changeset, :status) == :dead
     end
 
-    test "R-01: rejects alive at 0 lives, dead with positive lives, out-of-range lives, and negative score" do
+    test "rejects alive at 0 lives, dead with positive lives, out-of-range lives, and negative score" do
       player_id = UUID.uuid4()
 
       alive_zero =
@@ -176,7 +176,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
   end
 
   describe "rope state invariants (property)" do
-    property "R-01: any sequence of misses, scores, give_up, and reset keeps valid rope states and locked dead score" do
+    property "any sequence of misses, scores, give_up, and reset keeps valid rope states and locked dead score" do
       op_gen =
         StreamData.one_of([
           StreamData.constant(:miss),

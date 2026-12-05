@@ -10,7 +10,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
   import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
 
   describe "creating a room whose process is slow to start" do
-    test "F-03: a readiness timeout takes the owner to the room that was created", %{conn: conn} do
+    test "a readiness timeout takes the owner to the room that was created", %{conn: conn} do
       override_game_server_timeouts(ready_timeout_ms: 0)
       owner = insert(:player, username: "lia")
       insert_list(6, :word)

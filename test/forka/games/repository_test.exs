@@ -17,7 +17,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   @tag audit_f05: true
-  test "F-05 reloading a saved game restores the exact turn order" do
+  test "reloading a saved game restores the exact turn order" do
     game = insert(:game)
     player_one = to_games_player(insert(:player))
     player_two = to_games_player(insert(:player))
@@ -280,7 +280,7 @@ defmodule Forka.Games.RepositoryTest do
       assert unchanged_game_state.max_players == game_state.max_players
     end
 
-    test "R-03: rejects saving a game state with an alive player at zero lives" do
+    test "rejects saving a game state with an alive player at zero lives" do
       owner = to_games_player(insert(:player))
       player2 = to_games_player(insert(:player))
       game = insert(:game, owner_id: owner.id)
@@ -670,7 +670,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "reconcile_game_state/2" do
-    test "F-01: locks and reconciles an ownerless game atomically, and treats archived or missing games cleanly" do
+    test "locks and reconciles an ownerless game atomically, and treats archived or missing games cleanly" do
       owner = insert(:player, username: "lia")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Orfa", max_players: 4})
       Repo.delete!(owner)
@@ -693,8 +693,8 @@ defmodule Forka.Games.RepositoryTest do
     end
   end
 
-  describe "F-03: persisted seat position turn resolution" do
-    test "F-03: deleting the active turn player in the last seat wraps turn to the next alive seat on reload" do
+  describe "persisted seat position turn resolution" do
+    test "deleting the active turn player in the last seat wraps turn to the next alive seat on reload" do
       owner = insert(:player, username: "lia")
       p1 = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")
@@ -716,6 +716,90 @@ defmodule Forka.Games.RepositoryTest do
       {:ok, reloaded} = Repository.get_game_state(game.id)
       assert reloaded.current_game_player_index == 0
       assert Core.get_current_player(reloaded).id == owner.id
+    end
+  end
+
+  describe "seated_game_ids_for_players/2" do
+    test "returns newest active :lobby/:playing seat per player excluding except_game_id and ignoring ended/archived rooms" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      duda = insert(:player)
+
+      ended_room =
+        insert(:game,
+          owner: lia,
+          status: :finished,
+          game_player: [
+            %GamePlayer{player_id: lia.id, position: 0},
+            %GamePlayer{player_id: bruno.id, position: 1},
+            %GamePlayer{player_id: caio.id, position: 2},
+            %GamePlayer{player_id: duda.id, position: 3}
+          ]
+        )
+
+      bruno_lobby =
+        insert(:game,
+          owner: bruno,
+          status: :lobby,
+          game_player: [%GamePlayer{player_id: bruno.id, position: 0}]
+        )
+
+      caio_playing =
+        insert(:game,
+          owner: caio,
+          status: :playing,
+          game_player: [%GamePlayer{player_id: caio.id, position: 0}]
+        )
+
+      for status <- [:finished, :game_over, :archived] do
+        insert(:game,
+          owner: duda,
+          status: status,
+          game_player: [%GamePlayer{player_id: duda.id, position: 0}]
+        )
+      end
+
+      assert Repository.seated_game_ids_for_players([], ended_room.id) == %{}
+
+      assert Repository.seated_game_ids_for_players(
+               [lia.id, bruno.id, caio.id, duda.id],
+               ended_room.id
+             ) == %{
+               bruno.id => bruno_lobby.id,
+               caio.id => caio_playing.id
+             }
+
+      # Excluding bruno_lobby itself ignores that room
+      assert Repository.seated_game_ids_for_players([bruno.id], bruno_lobby.id) == %{}
+    end
+  end
+
+  describe "awaiting_rematch_game_id/2" do
+    test "returns the newest recent ended room the player sits in without owning it" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      since = DateTime.add(DateTime.utc_now(), -3600)
+
+      seats = fn ->
+        [
+          %GamePlayer{player_id: lia.id, position: 0},
+          %GamePlayer{player_id: bruno.id, position: 1}
+        ]
+      end
+
+      old = insert(:game, owner: lia, status: :finished, game_player: seats.())
+      newer = insert(:game, owner: lia, status: :game_over, game_player: seats.())
+      insert(:game, owner: lia, status: :lobby, game_player: seats.())
+      insert(:game, owner: lia, status: :archived, game_player: seats.())
+      insert(:game, owner: bruno, status: :finished, game_player: seats.())
+      # owner of the newest ended room has the restart button, not a waiting pin
+
+      stale = DateTime.utc_now() |> DateTime.add(-7200) |> DateTime.truncate(:second)
+      old |> Ecto.Changeset.change(updated_at: stale) |> Forka.Repo.update!()
+
+      assert Repository.awaiting_rematch_game_id(bruno.id, since) == newer.id
+      assert Repository.awaiting_rematch_game_id(bruno.id, DateTime.add(since, 7200)) == nil
     end
   end
 

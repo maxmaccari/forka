@@ -234,7 +234,7 @@ defmodule Forka.Games.GameSummaryTest do
       # End match, restart, and start a fresh match -> prior match events are excluded
       {:ok, s} = Core.give_up_game(after_miss, owner.id)
       {:ok, ended} = Core.give_up_game(s, guest.id)
-      {:ok, restarted} = Core.restart_game(ended, owner.id)
+      {:ok, restarted} = Core.restart_game(ended, owner.id, %{}, DateTime.utc_now())
       assert GameSummary.from_game_state(restarted).match_events == []
 
       {:ok, second_match} =
@@ -327,7 +327,7 @@ defmodule Forka.Games.GameSummaryTest do
       # First match: owner gives up on word 1, guest gives up -> restart
       {:ok, s0} = Core.give_up_game(playing, owner.id)
       {:ok, ended1} = Core.give_up_game(s0, guest.id)
-      {:ok, restarted} = Core.restart_game(ended1, owner.id)
+      {:ok, restarted} = Core.restart_game(ended1, owner.id, %{}, DateTime.utc_now())
 
       {:ok, playing2} =
         restarted

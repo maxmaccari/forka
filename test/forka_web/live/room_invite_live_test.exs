@@ -258,7 +258,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
                live(conn, ~p"/rooms/#{solo.id}/join")
     end
 
-    test "F-13: anonymous preview of a cold populated orphan promotes survivor without starting a GameServer",
+    test "anonymous preview of a cold populated orphan promotes survivor without starting a GameServer",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       member = insert(:player, username: "bruno")
@@ -297,7 +297,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       :ok
     end
 
-    test "F-02: a timed-out seat read hides Join and offers a plain link back to the rooms",
+    test "a timed-out seat read hides Join and offers a plain link back to the rooms",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")

@@ -89,7 +89,7 @@ defmodule Forka.Games.Schemas.GameWordTest do
            ]
   end
 
-  test "F-02: takes the canonical letter as given without renormalizing or revalidating" do
+  test "takes the canonical letter as given without renormalizing or revalidating" do
     game_word = GameWord.new(Word.new("coração-azul", "expressões", nil, "pt"))
 
     assert {:ok, _gw, %Guess{letter: "ç", correct?: false}} = GameWord.guess(game_word, "ç", "p1")

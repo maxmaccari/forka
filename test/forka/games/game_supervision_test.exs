@@ -6,7 +6,7 @@ defmodule Forka.Games.GameSupervisionTest do
 
   @tag audit_f01: true
   @tag :capture_log
-  test "F-01 archiving a supervised game leaves its sibling running" do
+  test "archiving a supervised game leaves its sibling running" do
     supervisor = start_supervised!({DynamicSupervisor, strategy: :one_for_one})
     archived = insert(:game)
     sibling = insert(:game)

@@ -10,7 +10,7 @@ defmodule ForkaWeb.E2E.SmokeTest do
   alias PhoenixTest.Playwright.Config
   alias PlaywrightEx.{Connection, Frame, Page, Request, Route, Supervisor}
 
-  test "E2E-01: LiveView connects over WebSocket and the nonced theme initializer runs under CSP",
+  test "LiveView connects and the nonced theme script runs",
        %{conn: conn} do
     timeout = Config.global(:timeout)
 
@@ -30,7 +30,7 @@ defmodule ForkaWeb.E2E.SmokeTest do
     refute log =~ "Content Security Policy"
   end
 
-  test "E2E-02: an async browser session joins the SQL sandbox across login and LiveView mount",
+  test "an async browser session joins the SQL sandbox",
        %{conn: conn} do
     player = insert(:player)
 

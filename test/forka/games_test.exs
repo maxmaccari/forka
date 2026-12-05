@@ -98,7 +98,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f04: true
-  test "F-04 exposes the saved event for each consecutive public command" do
+  test "exposes the saved event for each consecutive public command" do
     owner = insert(:player)
     guest = insert(:player)
     {:ok, game} = Games.create_game(owner.id, %{name: "Event counter", max_players: 2})
@@ -124,7 +124,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f04: true
-  test "F-04 resumes a legacy game above its largest stored event tick" do
+  test "resumes a legacy game above its largest stored event tick" do
     owner = insert(:player)
     game = insert(:game, owner: owner)
 
@@ -148,7 +148,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f09: true
-  test "F-09 finishing a game updates the list and an ordinary correct guess stays room-only" do
+  test "finishing a game updates the list and an ordinary correct guess stays room-only" do
     {game, owner, other} = start_list_audit_game()
     scopes = %{owner.id => Scope.for_player(owner), other.id => Scope.for_player(other)}
     assert :ok = Games.subscribe_to_game_list()
@@ -177,7 +177,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f09: true
-  test "F-09 the game list observes a surrender ending the round and its restart" do
+  test "the game list observes a surrender ending the round and its restart" do
     {game, owner, other} = start_list_audit_game()
     scopes = %{owner.id => Scope.for_player(owner), other.id => Scope.for_player(other)}
     assert :ok = Games.subscribe_to_game_list()
@@ -191,11 +191,13 @@ defmodule Forka.GamesTest do
     assert_receive {:game_list_updated, %{id: ^game_id, status: :game_over, action: :updated}}
 
     assert :ok = Games.restart_game(Forka.Scope.for_player(owner), game_id)
-    assert_receive {:game_list_updated, %{id: ^game_id, status: :lobby, action: :updated}}
+
+    assert_receive {:game_list_updated,
+                    %{id: ^game_id, status: :lobby, previous_status: :game_over, action: :updated}}
   end
 
   @tag audit_f09: true
-  test "F-09 the game list observes an ownership transfer exactly once" do
+  test "the game list observes an ownership transfer exactly once" do
     {game, owner, other} = start_list_audit_game()
     assert :ok = Games.subscribe_to_game_list()
     game_id = game.id
@@ -2267,7 +2269,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-01 & F-13: concurrent previews of an empty cold orphan serialize, archive once, and never start a GameServer" do
+    test "concurrent previews of an empty cold orphan serialize, archive once, and never start a GameServer" do
       owner = insert(:player, username: "f13_solo")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Solo Paralela", max_players: 4})
 
@@ -2327,7 +2329,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-13: preview-first race with join serializes on lifecycle lock, keeps unrelated room B unblocked, and preserves join and transfer" do
+    test "preview-first race with join serializes on lifecycle lock, keeps unrelated room B unblocked, and preserves join and transfer" do
       owner_a = insert(:player, username: "f13_pf_lia")
       member_a = insert(:player, username: "f13_pf_bruno")
       joiner_a = insert(:player, username: "f13_pf_caio")
@@ -2418,7 +2420,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-13: startup-first race with preview and caller waits past 5s via readiness path with one repair" do
+    test "startup-first race with preview and caller waits past 5s via readiness path with one repair" do
       owner_a = insert(:player, username: "f13_sf_lia")
       member_a = insert(:player, username: "f13_sf_bruno")
       joiner_a = insert(:player, username: "f13_sf_caio")
@@ -2493,7 +2495,7 @@ defmodule Forka.GamesTest do
       assert Enum.count(persisted.events, &(&1.type == :ownership_transferred_to)) == 1
     end
 
-    test "F-13: preview retries cold repair without starting a child when observed PID disappears" do
+    test "preview retries cold repair without starting a child when observed PID disappears" do
       owner = insert(:player, username: "f13_dis_lia")
       member = insert(:player, username: "f13_dis_bruno")
 
@@ -2730,7 +2732,7 @@ defmodule Forka.GamesTest do
       assert summary.players[0].player.id == p2.id
     end
 
-    test "F-14: acknowledges removal when a GameServer crashes after persisting the handoff before replying" do
+    test "acknowledges removal when a GameServer crashes after persisting the handoff before replying" do
       owner = insert(:player, username: "f14_lost_lia")
       p2 = insert(:player, username: "f14_lost_bruno")
 
@@ -2775,7 +2777,7 @@ defmodule Forka.GamesTest do
       assert persisted.game_players[0].player.id == p2.id
     end
 
-    test "F-14: reports uncertain removal outcome when exit cannot confirm cancellation while player remains persisted" do
+    test "reports uncertain removal outcome when exit cannot confirm cancellation while player remains persisted" do
       owner = insert(:player, username: "f14_noconn_lia")
       p2 = insert(:player, username: "f14_noconn_bruno")
       owner_id = owner.id
@@ -2820,9 +2822,9 @@ defmodule Forka.GamesTest do
     end
   end
 
-  describe "F-12: isolated per-room startup and readiness" do
+  describe "isolated per-room startup and readiness" do
     @tag sandbox: :auto
-    test "F-12: holding room A's row lock does not block room B startup and callers on A wait past 5s for readiness" do
+    test "holding room A's row lock does not block room B startup and callers on A wait past 5s for readiness" do
       owner_a = insert(:player, username: "f12_lia")
       joiner_a = insert(:player, username: "f12_bruno")
       owner_b = insert(:player, username: "f12_caio")
@@ -2900,7 +2902,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-12: empty cold orphan stops normally with :game_archived and leaves sibling room running" do
+    test "empty cold orphan stops normally with :game_archived and leaves sibling room running" do
       orphan_owner = insert(:player, username: "f12_orfa")
       sibling_owner = insert(:player, username: "f12_irma")
       outsider = insert(:player, username: "f12_visitante")
@@ -3483,7 +3485,7 @@ defmodule Forka.GamesTest do
       assert {:ok, {:error, {:removal_outcome_unknown, :timeout}}} = result
     end
 
-    test "F-02: current_seat/1 reports a timeout apart from a confirmed absence" do
+    test "current_seat/1 reports a timeout apart from a confirmed absence" do
       override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
       owner = insert(:player, username: "lia_seat_to")
       scope = Scope.for_player(owner)
@@ -3506,7 +3508,7 @@ defmodule Forka.GamesTest do
       assert seat_id == game.id
     end
 
-    test "F-03: a readiness timeout on create keeps the room, announces it and returns its id" do
+    test "a readiness timeout on create keeps the room, announces it and returns its id" do
       override_game_server_timeouts(ready_timeout_ms: 0)
       owner = insert(:player, username: "lia_create_to")
       assert :ok = Games.subscribe_to_game_list()

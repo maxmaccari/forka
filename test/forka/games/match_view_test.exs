@@ -1089,4 +1089,55 @@ defmodule Forka.Games.MatchViewTest do
       end
     end
   end
+
+  describe "owner metadata" do
+    test "projects owner_id, owner_username, and is_owner? in summary and payload projections" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      {:ok, state} = Core.new(owner, "Sala", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      words = for w <- ~w(sol mar lua céu), do: Word.new(w, "Clima", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      {:ok, s} = Core.give_up_game(playing, owner.id)
+      {:ok, ended} = Core.give_up_game(s, guest.id)
+
+      payload = MatchView.payload(ended, ["Clima"])
+      assert payload.owner_id == owner.id
+      assert payload.owner_username == "lia"
+
+      {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
+      {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
+
+      assert owner_view.owner_id == owner.id
+      assert owner_view.owner_username == "lia"
+      assert owner_view.is_owner? == true
+
+      assert guest_view.owner_id == owner.id
+      assert guest_view.owner_username == "lia"
+      assert guest_view.is_owner? == false
+
+      summary_view =
+        MatchView.from_game_summary(scope_for(guest), ended.id, Core.to_game_summary(ended), [
+          "Clima"
+        ])
+
+      assert summary_view == guest_view
+
+      # Ownership transfer updates owner metadata
+      {:ok, transferred} = Core.transfer_ownership_to_player(ended, owner.id, guest.id)
+
+      {:ok, new_owner_view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(transferred, ["Clima"]))
+
+      assert new_owner_view.owner_id == guest.id
+      assert new_owner_view.owner_username == "bruno"
+      assert new_owner_view.is_owner? == true
+    end
+  end
 end

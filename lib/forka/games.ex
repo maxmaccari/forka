@@ -41,6 +41,7 @@ defmodule Forka.Games do
   alias Forka.WordText
 
   @directory_limit 60
+  @rematch_window_seconds 86_400
 
   @doc """
   Returns the maximum number of rooms returned by the public directory query.
@@ -354,6 +355,28 @@ defmodule Forka.Games do
   end
 
   def current_seat(_invalid_scope), do: {:error, :unauthorized}
+
+  @doc """
+  Returns the newest ended room (within a day) the player sits in without owning it, so home
+  can keep it pinned. Not a seat: read it only when `current_seat/1` finds none.
+  """
+  @spec pending_rematch(Scope.t() | nil) ::
+          {:ok, RoomLobby.t()} | {:error, :not_seated | :unauthorized | :timeout}
+  def pending_rematch(%Scope{player: %AuthPlayer{id: player_id}} = scope) do
+    since = DateTime.add(DateTime.utc_now(), -@rematch_window_seconds)
+
+    with game_id when is_binary(game_id) <-
+           Repository.awaiting_rematch_game_id(player_id, since),
+         {:ok, %RoomLobby{participant?: true, status: status} = room}
+         when status in [:finished, :game_over] <- get_room_lobby(scope, game_id) do
+      {:ok, room}
+    else
+      {:error, :timeout} -> {:error, :timeout}
+      _other -> {:error, :not_seated}
+    end
+  end
+
+  def pending_rematch(_invalid_scope), do: {:error, :unauthorized}
 
   @doc "Returns the match projection for a started room scoped to a seated participant."
   @spec get_match_view(Scope.t() | nil, Ecto.UUID.t()) ::
@@ -886,10 +909,22 @@ defmodule Forka.Games do
   def transfer_ownership(_invalid_scope, _game_id, _target_player_id, _opts),
     do: {:error, :unauthorized}
 
-  @doc "Restarts a non-playing, non-archived game back to lobby for the scoped authenticated owner."
+  @doc """
+  Restarts a non-playing, non-archived game back to lobby for the scoped authenticated owner.
+
+  Applies the one-seat rule to every returning player: refused with
+  `{:error, {:already_seated, game_id}}` if the owner holds another active room, and drops
+  any non-owner participant who already holds another active room.
+  """
   @spec restart_game(Scope.t() | nil, Ecto.UUID.t()) ::
           :ok
-          | {:error, :unauthorized | :not_found | :game_archived | :game_in_progress | :timeout}
+          | {:error,
+             :unauthorized
+             | :not_found
+             | :game_archived
+             | :game_in_progress
+             | :timeout
+             | {:already_seated, Ecto.UUID.t()}}
   def restart_game(scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.restart_game(pid, actor_id)

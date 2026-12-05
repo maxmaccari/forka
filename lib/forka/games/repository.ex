@@ -141,6 +141,53 @@ defmodule Forka.Games.Repository do
   end
 
   @doc """
+  Returns the newest `:finished` or `:game_over` game since `since` where `player_id` is a
+  non-owner seat, or `nil`.
+  """
+  @spec awaiting_rematch_game_id(Ecto.UUID.t(), DateTime.t()) :: Ecto.UUID.t() | nil
+  def awaiting_rematch_game_id(player_id, %DateTime{} = since) when is_binary(player_id) do
+    from(gp in GamePlayer,
+      join: g in Game,
+      on: g.id == gp.game_id,
+      where:
+        gp.player_id == ^player_id and g.owner_id != ^player_id and
+          g.status in [:finished, :game_over] and g.updated_at >= ^since,
+      order_by: [desc: g.updated_at, desc: g.id],
+      limit: 1,
+      select: g.id
+    )
+    |> Repo.one()
+  end
+
+  @doc """
+  Returns a map of `player_id => active_game_id` for each player in `player_ids` who holds a
+  seat in another `:lobby` or `:playing` game (excluding `except_game_id`).
+  """
+  @spec seated_game_ids_for_players([Ecto.UUID.t()], Ecto.UUID.t()) ::
+          %{Ecto.UUID.t() => Ecto.UUID.t()}
+  def seated_game_ids_for_players([], except_game_id) when is_binary(except_game_id), do: %{}
+
+  def seated_game_ids_for_players(player_ids, except_game_id)
+      when is_list(player_ids) and is_binary(except_game_id) do
+    ids = Enum.uniq(player_ids)
+
+    from(gp in GamePlayer,
+      join: g in Game,
+      on: g.id == gp.game_id,
+      where:
+        gp.player_id in ^ids and
+          g.id != ^except_game_id and
+          g.status in [:lobby, :playing],
+      order_by: [desc: g.inserted_at, desc: g.id],
+      select: {gp.player_id, g.id}
+    )
+    |> Repo.all()
+    |> Enum.reduce(%{}, fn {player_id, game_id}, acc ->
+      Map.put_new(acc, player_id, game_id)
+    end)
+  end
+
+  @doc """
   Returns `true` when `game_id` exists in persistence, is not `:archived`, and still
   references `player_id` as its owner or a seated player.
   """

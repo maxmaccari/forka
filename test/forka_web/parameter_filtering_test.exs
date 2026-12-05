@@ -31,7 +31,7 @@ defmodule ForkaWeb.ParameterFilteringTest do
     assert filtered["locale"] == "pt_BR"
   end
 
-  test "F-01/F-04: reset fallback chain logs no line containing the reset token while keeping other request logging",
+  test "reset fallback chain logs no line containing the reset token while keeping other request logging",
        %{
          conn: conn
        } do

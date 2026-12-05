@@ -162,7 +162,7 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
     end
   end
 
-  describe "F-01: GameLive index receives gameplay broadcasts" do
+  describe "GameLive index receives gameplay broadcasts" do
     test "a game inserted by Repository appears on the open index without reload", %{
       conn: conn
     } do

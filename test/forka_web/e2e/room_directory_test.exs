@@ -4,7 +4,7 @@ defmodule ForkaWeb.E2E.RoomDirectoryTest do
   # `Forka.GamesSupervisor` and broadcasts on the global `"game_list"` topic.
   use ForkaWeb.E2ECase, async: false
 
-  test "E2E-03: signs a player in through the login form and shows the room list",
+  test "login form signs a player in and shows the room list",
        %{conn: conn} do
     player = insert(:player, username: "lia")
 
@@ -16,7 +16,7 @@ defmodule ForkaWeb.E2E.RoomDirectoryTest do
     |> assert_has(~s|summary[aria-label="Conta"]|)
   end
 
-  test "E2E-04: a second player in a separate browser session sees a newly created room appear live",
+  test "a second session sees a new room appear live",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")

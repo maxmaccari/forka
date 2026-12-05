@@ -2,6 +2,8 @@ defmodule Forka.Games.OneSeatTest do
   use Forka.DataCase
   use ExUnitProperties
 
+  import Forka.TestHelpers, only: [fix_match_draw: 1]
+
   alias Forka.Games
   alias Forka.Games.Repository
   alias Forka.Games.RoomLobby
@@ -309,6 +311,153 @@ defmodule Forka.Games.OneSeatTest do
 
         assert_seat_kept(lia, a.id, [lia.id])
       end
+    end
+  end
+
+  describe "restart_game/2 one-room check and second match" do
+    defp finish_two_player_match(owner, guest) do
+      cat = insert(:category, name: "Clima", language: "pt")
+
+      for text <- ~w(mar casa lata sala),
+          do: insert(:word, text: text, category: cat)
+
+      {:ok, room} =
+        Games.create_room(Scope.for_player(owner), %{
+          name: "Sala Revanche",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), room.id)
+      :ok = Games.start_game(Scope.for_player(owner), room.id)
+
+      summary = Games.get_game_summary(room.id)
+      first_id = summary.current_player_id
+      second_id = Enum.find([owner.id, guest.id], &(&1 != first_id))
+      first_scope = Scope.for_player(if(first_id == owner.id, do: owner, else: guest))
+      second_scope = Scope.for_player(if(second_id == owner.id, do: owner, else: guest))
+
+      # Score points ("a" is in all 4 words) and wear rope ("z" is in none), then both give up
+      :ok = Games.guess(first_scope, room.id, "a")
+      :ok = Games.guess(first_scope, room.id, "z")
+      :ok = Games.give_up_game(first_scope, room.id)
+      :ok = Games.give_up_game(second_scope, room.id)
+
+      room
+    end
+
+    test "refuses restart when the owner holds another active room and emits no broadcast" do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      room_a = finish_two_player_match(lia, bruno)
+      lia_scope = Scope.for_player(lia)
+
+      {:ok, room_b} = Games.create_room(lia_scope, %{name: "Sala B", max_players: 4})
+      :ok = Games.subscribe_to_game(room_a.id)
+
+      room_b_id = room_b.id
+      assert {:error, {:already_seated, ^room_b_id}} = Games.restart_game(lia_scope, room_a.id)
+      refute_receive {:game_updated, _}, 50
+
+      assert Games.get_game_summary(room_a.id).game_status == :game_over
+      assert {:ok, %RoomLobby{id: ^room_b_id}} = Games.current_seat(lia_scope)
+
+      # Non-owner still gets :unauthorized (does not leak owner's other room)
+      assert {:error, :unauthorized} = Games.restart_game(Scope.for_player(bruno), room_a.id)
+    end
+
+    test "drops a non-owner seated in another active room and returns the rest to lobby with reset state" do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      caio = insert(:player, username: "caio")
+      cat = insert(:category, name: "Clima", language: "pt")
+
+      for text <- ~w(sol mar lua céu paz luz), do: insert(:word, text: text, category: cat)
+
+      {:ok, room_a} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Sala A",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room_a.id)
+      {:ok, :joined} = Games.join_room(Scope.for_player(caio), room_a.id)
+      fix_match_draw(player_order: [lia.id, bruno.id, caio.id])
+      :ok = Games.start_game(Scope.for_player(lia), room_a.id)
+
+      for p <- [lia, bruno, caio], do: :ok = Games.give_up_game(Scope.for_player(p), room_a.id)
+
+      # Bruno joins another active room before Lia restarts room_a
+      {:ok, room_b} =
+        Games.create_room(Scope.for_player(bruno), %{name: "Sala B", max_players: 4})
+
+      room_a_id = room_a.id
+      room_b_id = room_b.id
+
+      assert :ok = Games.restart_game(Scope.for_player(lia), room_a.id)
+
+      summary = Games.get_game_summary(room_a.id)
+      assert summary.game_status == :lobby
+      assert seated_ids(room_a.id) == [lia.id, caio.id]
+
+      Enum.each(summary.players, fn {_pos, gp} ->
+        assert gp.score == 0
+        assert gp.lives == 6
+        assert gp.status == :alive
+      end)
+
+      # Persisted DB state matches
+      {:ok, persisted} = Repository.get_game_state(room_a.id)
+      assert persisted.status == :lobby
+      assert map_size(persisted.game_players) == 2
+      assert persisted.game_words == %{}
+
+      # One-seat invariant holds for all three players
+      assert {:ok, %RoomLobby{id: ^room_a_id, status: :lobby}} =
+               Games.current_seat(Scope.for_player(lia))
+
+      assert {:ok, %RoomLobby{id: ^room_a_id, status: :lobby}} =
+               Games.current_seat(Scope.for_player(caio))
+
+      assert {:ok, %RoomLobby{id: ^room_b_id, status: :lobby}} =
+               Games.current_seat(Scope.for_player(bruno))
+    end
+
+    test "a second Match in the same Room starts, plays guesses, and ends normally with clean state" do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      room = finish_two_player_match(lia, bruno)
+      lia_scope = Scope.for_player(lia)
+      bruno_scope = Scope.for_player(bruno)
+
+      assert :ok = Games.restart_game(lia_scope, room.id)
+
+      # Start Match 2
+      assert :ok = Games.start_game(lia_scope, room.id)
+      summary2 = Games.get_game_summary(room.id)
+      assert summary2.game_status == :playing
+      assert summary2.match_events == []
+      assert summary2.total_words == 4
+
+      Enum.each(summary2.players, fn {_pos, gp} ->
+        assert gp.score == 0
+        assert gp.lives == 6
+        assert gp.status == :alive
+      end)
+
+      # Play a guess in Match 2, then finish via give-up
+      current_id = summary2.current_player_id
+      current_scope = if current_id == lia.id, do: lia_scope, else: bruno_scope
+      other_scope = if current_id == lia.id, do: bruno_scope, else: lia_scope
+
+      assert :ok = Games.guess(current_scope, room.id, "a")
+      assert :ok = Games.give_up_game(current_scope, room.id)
+      assert :ok = Games.give_up_game(other_scope, room.id)
+
+      ended2 = Games.get_game_summary(room.id)
+      assert ended2.game_status == :game_over
+      assert ended2.match_events != []
     end
   end
 

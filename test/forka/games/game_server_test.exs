@@ -817,7 +817,7 @@ defmodule Forka.Games.GameServerTest do
       assert {:error, :not_player_turn} = GameServer.guess(game_state.id, inactive_player_id, "a")
     end
 
-    test "R-03: persists sixth-miss elimination with locked score and ends in game_over when all players fall" do
+    test "persists sixth-miss elimination with locked score and ends in game_over when all players fall" do
       category = insert(:category, name: "Deterministic", language: "en")
       for text <- ["cat", "act", "tac", "at"], do: insert(:word, text: text, category: category)
 
@@ -1420,7 +1420,7 @@ defmodule Forka.Games.GameServerTest do
       assert summary.players[0].player.id == owner.id
     end
 
-    test "F-03: cold restart after deleting owner in seat 0 keeps seat 1 as active turn instead of shifting to seat 2" do
+    test "cold restart after deleting owner in seat 0 keeps seat 1 as active turn instead of shifting to seat 2" do
       owner = insert(:player, username: "lia")
       p1 = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")
@@ -1462,7 +1462,7 @@ defmodule Forka.Games.GameServerTest do
       assert Core.get_current_player(persisted).id == p1.id
     end
 
-    test "F-03: cold restart after deleting a non-owner in an earlier seat preserves the active turn player" do
+    test "cold restart after deleting a non-owner in an earlier seat preserves the active turn player" do
       p0 = insert(:player, username: "ana")
       owner = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")
