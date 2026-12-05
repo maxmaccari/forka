@@ -182,10 +182,10 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     |> assert_has("#all-out-continue-button:focus")
     |> click_button("#all-out-continue-button", "Ver placar final")
     |> refute_has("#match-all-out-stage")
-    |> assert_has("#match-turn-heading:focus")
-    |> assert_has("h1#match-turn-heading", text: "Todo mundo caiu!")
+    |> assert_has("#match-results-heading:focus")
+    |> assert_has("h1#match-results-heading", text: "Todo mundo caiu!")
     |> assert_has("#match-all-out-summary", text: "lia termina na frente com 20 pontos.")
-    |> click("#match-logo-link")
+    |> click("a#results-back-to-rooms")
     |> assert_path(~p"/")
   end
 
@@ -334,7 +334,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     p2_session
     |> click_button("#all-out-continue-button", "Ver placar final")
     |> refute_has("#match-all-out-stage")
-    |> assert_has("h1#match-turn-heading", text: "Todo mundo caiu!")
+    |> assert_has("h1#match-results-heading", text: "Todo mundo caiu!")
     |> assert_has("#match-all-out-summary", text: expected_sentence)
     |> evaluate(
       """

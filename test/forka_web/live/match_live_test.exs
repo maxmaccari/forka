@@ -889,7 +889,8 @@ defmodule ForkaWeb.MatchLiveTest do
       for lv <- [guest_lv, owner_lv] do
         lv |> element("#word-complete-continue-button") |> render_click()
         refute has_element?(lv, "#match-word-complete-stage")
-        assert has_element?(lv, "h1#match-turn-heading", "Partida finalizada")
+        assert has_element?(lv, "#match-results")
+        assert has_element?(lv, "h1#match-results-heading", "venceu")
         refute has_element?(lv, "#match-keyboard")
         refute has_element?(lv, "#match-first-word")
       end
@@ -899,7 +900,8 @@ defmodule ForkaWeb.MatchLiveTest do
         build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-word-complete-stage")
-      assert has_element?(reloaded_lv, "h1#match-turn-heading", "Partida finalizada")
+      assert has_element?(reloaded_lv, "#match-results")
+      assert has_element?(reloaded_lv, "h1#match-results-heading", "bruno venceu!")
       refute has_element?(reloaded_lv, "#match-keyboard")
     end
   end
@@ -1142,9 +1144,9 @@ defmodule ForkaWeb.MatchLiveTest do
         refute has_element?(lv, "#match-keyboard")
         refute has_element?(lv, "#match-first-word")
         refute has_element?(lv, "#match-viewer-rope")
-        assert has_element?(lv, "#match-player-score-#{owner.id}", "pontos travados")
-        assert has_element?(lv, "#match-player-score-#{guest.id}", "pontos travados")
-        assert has_element?(lv, "h1#match-turn-heading", "Todo mundo caiu!")
+        assert has_element?(lv, "#results-standing-#{owner.id}", "pontos travados")
+        assert has_element?(lv, "#results-standing-#{guest.id}", "pontos travados")
+        assert has_element?(lv, "h1#match-results-heading", "Todo mundo caiu!")
         assert has_element?(lv, "#match-all-out-stage h2#all-out-heading", "Todo mundo caiu!")
 
         assert has_element?(
@@ -1160,7 +1162,7 @@ defmodule ForkaWeb.MatchLiveTest do
       # The one action closes the sheet onto the board, which keeps the ending and the locked scores
       guest_lv |> element("#all-out-continue-button") |> render_click()
       refute has_element?(guest_lv, "#match-all-out-stage")
-      assert has_element?(guest_lv, "h1#match-turn-heading", "Todo mundo caiu!")
+      assert has_element?(guest_lv, "h1#match-results-heading", "Todo mundo caiu!")
 
       assert has_element?(
                guest_lv,
@@ -1168,8 +1170,9 @@ defmodule ForkaWeb.MatchLiveTest do
                "Ninguém sobrou para fechar a palavra. lia termina na frente com 20 pontos."
              )
 
-      assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "pontos travados")
-      assert has_element?(guest_lv, "#match-player-score-#{guest.id}", "pontos travados")
+      assert has_element?(guest_lv, "#results-standing-#{owner.id}", "pontos travados")
+      assert has_element?(guest_lv, "#results-standing-#{guest.id}", "pontos travados")
+      assert has_element?(guest_lv, ~s|a#results-back-to-rooms[href="/"]|)
       assert has_element?(owner_lv, "#match-all-out-stage")
 
       # A reload lands on the board without reopening the sheet
@@ -1177,7 +1180,7 @@ defmodule ForkaWeb.MatchLiveTest do
         build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-all-out-stage")
-      assert has_element?(reloaded_lv, "h1#match-turn-heading", "Todo mundo caiu!")
+      assert has_element?(reloaded_lv, "h1#match-results-heading", "Todo mundo caiu!")
 
       assert has_element?(
                reloaded_lv,
@@ -1217,8 +1220,9 @@ defmodule ForkaWeb.MatchLiveTest do
 
       owner_lv |> element("#word-complete-continue-button") |> render_click()
       refute has_element?(owner_lv, "#match-word-complete-stage")
-      assert has_element?(owner_lv, "h1#match-turn-heading", "Partida finalizada")
-      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+      assert has_element?(owner_lv, "h1#match-results-heading", "bruno venceu!")
+      assert has_element?(owner_lv, "#results-standing-#{owner.id}", "20")
+      assert has_element?(owner_lv, "#results-standing-#{owner.id}", "pontos travados")
       refute has_element?(owner_lv, "#match-all-out-stage")
       refute has_element?(owner_lv, "#match-keyboard")
     end
@@ -1683,6 +1687,134 @@ defmodule ForkaWeb.MatchLiveTest do
                build_conn() |> log_in_player(outsider) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       assert redirect_to == ~p"/rooms/#{game.id}/join"
+    end
+  end
+
+  describe "MAX-34 final standings screen" do
+    test "DW-01, DW-04 & EDGE-01: finishing the final word opens final-word sheet, dismissing shows identical standings, podium, completed words and back button, and reload preserves standings",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = completion_match_fixture()
+      guest_scope = Scope.for_player(guest)
+
+      # Finish words 1..3 and leave word 4 ("céu") one letter ("u") from complete
+      for l <- ~w(l i c a o v e n t o n u v e m c e),
+          do: :ok = Games.guess(guest_scope, game.id, l)
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      guest_lv |> element(~s|#match-keyboard button[data-letter="U"]|) |> render_click()
+
+      for lv <- [guest_lv, owner_lv] do
+        _ = render(lv)
+        assert has_element?(lv, "#match-word-complete-stage")
+        lv |> element("#word-complete-continue-button") |> render_click()
+        refute has_element?(lv, "#match-word-complete-stage")
+        refute has_element?(lv, "#match-keyboard")
+        assert has_element?(lv, "#match-results")
+        assert has_element?(lv, "#results-podium")
+        assert has_element?(lv, "#results-standing-#{guest.id}[data-rank='1']", "bruno")
+        assert has_element?(lv, "#results-standing-#{owner.id}[data-rank='2']", "lia")
+        assert has_element?(lv, "#results-words-list", "LIÇÃO")
+        assert has_element?(lv, "#results-words-list", "CÉU")
+        assert has_element?(lv, ~s|a#results-back-to-rooms[href="/"]|, "Ver outras salas")
+      end
+
+      assert has_element?(guest_lv, "h1#match-results-heading", "Você venceu, bruno!")
+      assert has_element?(owner_lv, "h1#match-results-heading", "bruno venceu!")
+      assert page_title(owner_lv) =~ "Resultado"
+
+      # Reloading lands directly on the exact same standings without replaying Cura
+      {:ok, reloaded_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      refute has_element?(reloaded_lv, "#match-word-complete-stage")
+      assert has_element?(reloaded_lv, "h1#match-results-heading", "bruno venceu!")
+      assert has_element?(reloaded_lv, "#results-standing-#{guest.id}[data-rank='1']", "bruno")
+      assert has_element?(reloaded_lv, "#results-standing-#{owner.id}[data-rank='2']", "lia")
+      assert has_element?(reloaded_lv, "#results-words-list", "CÉU")
+      assert has_element?(reloaded_lv, ~s|a#results-back-to-rooms[href="/"]|)
+    end
+
+    test "DW-02: tied players share rank 1 and appear in drawn turn order", %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      third = insert(:player, username: "caio")
+      cat = insert(:category, name: "Clima", language: "pt")
+
+      for text <- ~w(sol mar lua céu paz luz), do: insert(:word, text: text, category: cat)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Empate",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      {:ok, :joined} = Games.join_room(Scope.for_player(third), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id, third.id],
+        word_order: ~w(sol mar lua céu paz luz)
+      )
+
+      :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      # Bruno completes "sol" (60 pts), misses 'z'; Lia completes "mar" (60 pts);
+      # then all three give up -> tie 60, 60, 0
+      guest_scope = Scope.for_player(guest)
+      owner_scope = Scope.for_player(owner)
+      third_scope = Scope.for_player(third)
+
+      for l <- ~w(s o l z), do: :ok = Games.guess(guest_scope, game.id, l)
+      for l <- ~w(m a r), do: :ok = Games.guess(owner_scope, game.id, l)
+      :ok = Games.give_up_game(guest_scope, game.id)
+      :ok = Games.give_up_game(owner_scope, game.id)
+      :ok = Games.give_up_game(third_scope, game.id)
+
+      {:ok, lv, html} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(lv, "h1#match-results-heading", "Todo mundo caiu!")
+      assert has_element?(lv, "#results-standing-#{guest.id}[data-rank='1']", "bruno")
+      assert has_element?(lv, "#results-standing-#{guest.id}", "Fechou 1 palavra")
+
+      assert has_element?(
+               lv,
+               "#results-standing-#{guest.id}",
+               "Desistiu na palavra 3 · pontos travados"
+             )
+
+      assert has_element?(lv, "#results-standing-#{owner.id}[data-rank='1']", "lia")
+      assert has_element?(lv, "#results-standing-#{owner.id}", "Fechou 1 palavra")
+
+      assert has_element?(
+               lv,
+               "#results-standing-#{owner.id}",
+               "Desistiu na palavra 3 · pontos travados"
+             )
+
+      assert has_element?(lv, "#results-standing-#{third.id}[data-rank='3']", "caio")
+      assert has_element?(lv, "#results-standing-#{third.id}", "Nenhuma palavra fechada")
+
+      assert has_element?(
+               lv,
+               "#results-standing-#{third.id}",
+               "Desistiu na palavra 3 · pontos travados"
+             )
+
+      doc = LazyHTML.from_fragment(html)
+      order = LazyHTML.attribute(LazyHTML.query(doc, "#results-standings-list > li"), "id")
+
+      assert order == [
+               "results-standing-#{guest.id}",
+               "results-standing-#{owner.id}",
+               "results-standing-#{third.id}"
+             ]
     end
   end
 end

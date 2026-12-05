@@ -402,3 +402,75 @@ msgstr "Sua sala não respondeu"
 
 msgid "We could not check whether you are in a room. Try again."
 msgstr "Não conseguimos verificar se você está em uma sala. Tente de novo."
+
+msgid "Results"
+msgstr "Resultado"
+
+msgid "1st place!"
+msgstr "1º lugar!"
+
+msgid "%{name} won!"
+msgstr "%{name} venceu!"
+
+msgid "You won, %{name}!"
+msgstr "Você venceu, %{name}!"
+
+msgid "Tie for 1st place!"
+msgstr "Empate no 1º lugar!"
+
+msgid "Final standings"
+msgstr "Placar final"
+
+msgid "Completed words"
+msgstr "Palavras concluídas"
+
+msgid "No words were completed."
+msgstr "Nenhuma palavra foi concluída."
+
+msgid "View other rooms"
+msgstr "Ver outras salas"
+
+msgid "Closed %{count} word"
+msgid_plural "Closed %{count} words"
+msgstr[0] "Fechou %{count} palavra"
+msgstr[1] "Fechou %{count} palavras"
+
+msgid "No words closed"
+msgstr "Nenhuma palavra fechada"
+
+msgid "Closed by %{name}"
+msgstr "Fechada por %{name}"
+
+msgid "Rope snapped on word %{number} · locked score"
+msgstr "Corda rompeu na palavra %{number} · pontos travados"
+
+msgid "Gave up on word %{number} · locked score"
+msgstr "Desistiu na palavra %{number} · pontos travados"
+
+msgid "Out · locked score"
+msgstr "Fora · pontos travados"
+
+msgid "Finished with %{points} points."
+msgstr "Terminou com %{points} pontos."
+
+msgid "Closed 1 word and finished with an intact rope."
+msgid_plural "Closed %{count} words and finished with an intact rope."
+msgstr[0] "Fechou 1 palavra e terminou com a corda inteira."
+msgstr[1] "Fechou %{count} palavras e terminou com a corda inteira."
+
+msgid "Closed 1 word."
+msgid_plural "Closed %{count} words."
+msgstr[0] "Fechou 1 palavra."
+msgstr[1] "Fechou %{count} palavras."
+
+msgid "%{names} tied with %{points} points."
+msgstr "%{names} empataram com %{points} pontos."
+
+msgid "%{a} and %{b}"
+msgstr "%{a} e %{b}"
+
+msgid "%{completed} of %{total} words"
+msgstr "%{completed} de %{total} palavras"
+
+msgid "points"
+msgstr "pontos"

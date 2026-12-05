@@ -351,6 +351,21 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert LazyHTML.text(article) =~ "Entrar"
     end
 
+    test "card/1 supports padding none for edge-to-edge list cards" do
+      html =
+        render_component(&ForkaWeb.CoreComponents.card/1, %{
+          id: "list-card",
+          padding: "none",
+          inner_block: [%{__slot__: :inner_block, inner_block: fn _, _ -> "Rows" end}]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      article = LazyHTML.query(doc, "article#list-card")
+      assert Enum.count(article) == 1
+      assert hd(LazyHTML.attribute(article, "class")) =~ "p-0"
+      assert hd(LazyHTML.attribute(article, "class")) =~ "bg-surface"
+    end
+
     test "chip sets aria-pressed" do
       html =
         render_component(&chip/1, %{

@@ -190,7 +190,8 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
       |> assert_has("#word-complete-final-note", text: "Última palavra da partida!")
       |> click_button("#word-complete-continue-button", "Ver placar final")
       |> refute_has("#match-word-complete-stage")
-      |> assert_has("h1#match-turn-heading", text: "Partida finalizada")
+      |> assert_has("#match-results")
+      |> assert_has("h1#match-results-heading", text: "venceu")
       |> refute_has("#match-keyboard")
     end
   end

@@ -960,7 +960,7 @@ defmodule ForkaWeb.CoreComponents do
   padding (`p-4 sm:p-6`) for card grids.
   """
   attr :id, :string, default: nil
-  attr :padding, :string, default: "md", values: ~w(sm md lg responsive)
+  attr :padding, :string, default: "md", values: ~w(none sm md lg responsive)
   attr :layout, :string, default: "stacked", values: ~w(stacked inline_header)
   attr :bordered, :boolean, default: false
   attr :class, :string, default: nil
@@ -1023,6 +1023,7 @@ defmodule ForkaWeb.CoreComponents do
     """
   end
 
+  defp card_padding("none"), do: "p-0"
   defp card_padding("sm"), do: "p-4"
   defp card_padding("md"), do: "p-6"
   defp card_padding("lg"), do: "p-8"
