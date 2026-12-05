@@ -1209,6 +1209,9 @@ defmodule Forka.GamesTest do
       current_player =
         Enum.find([owner, player1, player2], &(&1.id == game_summary.current_player_id))
 
+      :ok = Games.subscribe_to_match(Scope.for_player(owner), game.id)
+      flush_messages()
+
       for idx <- 0..5 do
         unique_letters =
           persisted.game_words[idx].word.text
@@ -1224,6 +1227,19 @@ defmodule Forka.GamesTest do
       # Verify the game is finished after all letters are guessed
       finished_game_summary = Games.get_game_summary(game.id)
       assert finished_game_summary.game_status == :finished
+
+      final_payload = last_match_payload()
+      assert final_payload.status == :finished
+      assert length(final_payload.completed_words) == 6
+      assert length(final_payload.standings) == 3
+      assert Enum.sum(Enum.map(final_payload.standings, & &1.completed_words_count)) == 6
+
+      for player <- [owner, player1, player2] do
+        assert {:ok, view} = Games.get_match_view(Scope.for_player(player), game.id)
+        assert view.status == :finished
+        assert view.standings == final_payload.standings
+        assert view.completed_words == final_payload.completed_words
+      end
     end
   end
 
@@ -1997,6 +2013,16 @@ defmodule Forka.GamesTest do
       assert :ok = Games.give_up_game(owner_scope, game.id)
       assert_receive {:match_updated, end_payload}
       assert end_payload.status == :game_over
+      assert length(end_payload.standings) == 2
+      assert Enum.all?(end_payload.standings, &(&1.status == :dead))
+
+      for scope <- [owner_scope, member_scope] do
+        assert {:ok, view} = Games.get_match_view(scope, game.id)
+        assert view.status == :game_over
+        assert view.standings == end_payload.standings
+        assert view.completed_words == end_payload.completed_words
+      end
+
       summary_before = Games.get_game_summary(game.id, load_all_events: true)
 
       assert {:error, :player_already_out} = Games.give_up_game(owner_scope, game.id)
@@ -3546,6 +3572,14 @@ defmodule Forka.GamesTest do
                Games.subscribe_to_match_view(Scope.for_player(outsider), view)
 
       assert {:error, :unauthorized} = Games.subscribe_to_match_view(nil, view)
+    end
+  end
+
+  defp last_match_payload(last \\ nil) do
+    receive do
+      {:match_updated, payload} -> last_match_payload(payload)
+    after
+      0 -> last
     end
   end
 end

@@ -23,6 +23,18 @@ defmodule Forka.Games.GameSummary do
 
   @move_event_types [:player_guessed, :player_scored]
 
+  @type completed_word :: %{
+          position: pos_integer(),
+          text: String.t(),
+          category: String.t() | nil,
+          finished_by_id: Ecto.UUID.t() | nil
+        }
+
+  @type elimination_info :: %{
+          reason: :rope_snapped | :gave_up,
+          word_number: pos_integer()
+        }
+
   @type t :: %__MODULE__{
           players: %{non_neg_integer() => GamePlayer.t()},
           current_player_id: Ecto.UUID.t() | nil,
@@ -35,6 +47,8 @@ defmodule Forka.Games.GameSummary do
           game_status: GameState.status() | nil,
           last_events: [Event.t()] | Ecto.Association.NotLoaded.t(),
           match_events: [Event.t()],
+          completed_words: [completed_word()],
+          eliminations: %{Ecto.UUID.t() => elimination_info()},
           word_options: WordOptions.t() | keyword() | nil,
           max_players: integer() | nil,
           name: String.t() | nil
@@ -51,6 +65,8 @@ defmodule Forka.Games.GameSummary do
             game_status: nil,
             last_events: [],
             match_events: [],
+            completed_words: [],
+            eliminations: %{},
             word_options: nil,
             max_players: nil,
             name: nil
@@ -129,6 +145,8 @@ defmodule Forka.Games.GameSummary do
       game_status: status,
       last_events: get_last_events(events, tick, opts),
       match_events: get_match_events(events, status),
+      completed_words: completed_words_from_state(game_words, status),
+      eliminations: eliminations_from_events(events, status),
       word_options: word_options,
       max_players: max_players,
       name: name
@@ -161,4 +179,63 @@ defmodule Forka.Games.GameSummary do
     |> Enum.map(& &1.tick)
     |> Enum.max(fn -> nil end)
   end
+
+  defp completed_words_from_state(game_words, status)
+       when status in [:finished, :game_over] and is_map(game_words) do
+    game_words
+    |> Enum.sort_by(fn {pos, _gw} -> pos end)
+    |> Enum.flat_map(fn {pos, %GameWord{} = gw} ->
+      if not is_nil(gw.word) and GameWord.finished?(gw) do
+        [
+          %{
+            position: pos + 1,
+            text: gw.word.text,
+            category: gw.word.category,
+            finished_by_id: gw.finished_by_id
+          }
+        ]
+      else
+        []
+      end
+    end)
+  end
+
+  defp completed_words_from_state(_game_words, _status), do: []
+
+  defp eliminations_from_events(events, status)
+       when status in [:finished, :game_over] and is_list(events) do
+    start_tick = latest_game_started_tick(events)
+
+    events
+    |> Enum.filter(fn event ->
+      event.type in [:moved_to_next_word, :player_died, :player_gave_up] and
+        is_integer(event.tick) and
+        (is_nil(start_tick) or event.tick > start_tick)
+    end)
+    |> Enum.sort_by(& &1.tick, :asc)
+    |> Enum.reduce({1, %{}}, fn event, {word_number, acc} ->
+      case event.type do
+        :moved_to_next_word ->
+          {word_number + 1, acc}
+
+        :player_died ->
+          {word_number, put_elimination(acc, event.payload, :rope_snapped, word_number)}
+
+        :player_gave_up ->
+          {word_number, put_elimination(acc, event.payload, :gave_up, word_number)}
+      end
+    end)
+    |> elem(1)
+  end
+
+  defp eliminations_from_events(_events, _status), do: %{}
+
+  defp put_elimination(acc, %{} = payload, reason, word_number) do
+    case Map.get(payload, :player_id, Map.get(payload, "player_id")) do
+      id when is_binary(id) -> Map.put(acc, id, %{reason: reason, word_number: word_number})
+      _other -> acc
+    end
+  end
+
+  defp put_elimination(acc, _payload, _reason, _word_number), do: acc
 end

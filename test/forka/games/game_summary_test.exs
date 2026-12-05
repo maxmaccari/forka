@@ -251,4 +251,148 @@ defmodule Forka.Games.GameSummaryTest do
       assert length(second_summary.match_events) == 2
     end
   end
+
+  describe "MAX-34 completed_words and eliminations" do
+    test "DW-01: projects completed words in play order on :finished and stays empty while :playing or in :lobby" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      {:ok, lobby} = Core.new(owner, "Final", 4) |> Core.join_game(owner)
+      {:ok, lobby} = Core.join_game(lobby, guest)
+
+      words = [
+        Word.new("sol", "Clima", "Dica secreta 1", "pt"),
+        Word.new("mar", "Clima", "Dica secreta 2", "pt"),
+        Word.new("lua", "Clima", nil, "pt"),
+        Word.new("céu", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        lobby
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      assert GameSummary.from_game_state(lobby).completed_words == []
+      assert GameSummary.from_game_state(lobby).eliminations == %{}
+      assert GameSummary.from_game_state(playing).completed_words == []
+      assert GameSummary.from_game_state(playing).eliminations == %{}
+
+      # Lia completes "sol", misses 'z', Bruno completes "mar", "lua", "céu"
+      {:ok, s} = Core.guess(playing, owner.id, "s")
+      {:ok, s} = Core.guess(s, owner.id, "o")
+      {:ok, s} = Core.guess(s, owner.id, "l")
+      assert GameSummary.from_game_state(s).completed_words == []
+
+      {:ok, s} = Core.guess(s, owner.id, "z")
+
+      finished =
+        Enum.reduce(~w(m a r l u a c e u), s, fn letter, acc ->
+          {:ok, next} = Core.guess(acc, guest.id, letter)
+          next
+        end)
+
+      assert finished.status == :finished
+      summary = GameSummary.from_game_state(finished)
+
+      assert summary.completed_words == [
+               %{position: 1, text: "sol", category: "Clima", finished_by_id: owner.id},
+               %{position: 2, text: "mar", category: "Clima", finished_by_id: guest.id},
+               %{position: 3, text: "lua", category: "Clima", finished_by_id: guest.id},
+               %{position: 4, text: "céu", category: "Clima", finished_by_id: guest.id}
+             ]
+
+      assert summary.eliminations == %{}
+      refute inspect(summary.completed_words) =~ "Dica secreta"
+    end
+
+    test "DW-03 & EDGE-01: on :game_over includes only completed words (never uncompleted), records elimination word and reason across JSONB string keys, and ignores prior restarted match" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      {:ok, lobby} = Core.new(owner, "Todos caem", 4) |> Core.join_game(owner)
+      {:ok, lobby} = Core.join_game(lobby, guest)
+
+      words = [
+        Word.new("sol", "Clima", "Dica 1", "pt"),
+        Word.new("trovão", "Clima", "Dica 2", "pt"),
+        Word.new("nuvem", "Clima", "Dica 3", "pt"),
+        Word.new("vento", "Clima", "Dica 4", "pt")
+      ]
+
+      {:ok, playing} =
+        lobby
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # First match: owner gives up on word 1, guest gives up -> restart
+      {:ok, s0} = Core.give_up_game(playing, owner.id)
+      {:ok, ended1} = Core.give_up_game(s0, guest.id)
+      {:ok, restarted} = Core.restart_game(ended1, owner.id)
+
+      {:ok, playing2} =
+        restarted
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # Match 2: Lia completes word 1 ("sol"), then on word 2 ("trovão") Lia misses 6 times and Bruno gives up
+      {:ok, s} = Core.guess(playing2, owner.id, "s")
+      {:ok, s} = Core.guess(s, owner.id, "o")
+      {:ok, s} = Core.guess(s, owner.id, "l")
+
+      misses = [
+        {owner.id, "b"},
+        {guest.id, "c"},
+        {owner.id, "d"},
+        {guest.id, "f"},
+        {owner.id, "g"},
+        {guest.id, "h"},
+        {owner.id, "j"},
+        {guest.id, "k"},
+        {owner.id, "m"},
+        {guest.id, "p"},
+        {owner.id, "q"}
+      ]
+
+      after_lia_died =
+        Enum.reduce(misses, s, fn {pid, l}, acc ->
+          {:ok, next} = Core.guess(acc, pid, l)
+          next
+        end)
+
+      {:ok, game_over} = Core.give_up_game(after_lia_died, guest.id)
+      assert game_over.status == :game_over
+
+      summary = GameSummary.from_game_state(game_over)
+
+      # Only word 1 ("sol") was completed; uncompleted words never appear
+      assert summary.completed_words == [
+               %{position: 1, text: "sol", category: "Clima", finished_by_id: owner.id}
+             ]
+
+      refute inspect(summary.completed_words) =~ "trovão"
+      refute inspect(summary.completed_words) =~ "nuvem"
+      refute inspect(summary.completed_words) =~ "vento"
+
+      assert summary.eliminations == %{
+               owner.id => %{reason: :rope_snapped, word_number: 2},
+               guest.id => %{reason: :gave_up, word_number: 2}
+             }
+
+      # Simulate PostgreSQL JSONB reload with string keys and reversed event order
+      stringified_events =
+        game_over.events
+        |> Enum.reverse()
+        |> Enum.map(fn ev ->
+          case ev.payload do
+            %{} = map -> %{ev | payload: Map.new(map, fn {k, v} -> {to_string(k), v} end)}
+            other -> %{ev | payload: other}
+          end
+        end)
+
+      reloaded_summary = GameSummary.from_game_state(%{game_over | events: stringified_events})
+      assert reloaded_summary.completed_words == summary.completed_words
+      assert reloaded_summary.eliminations == summary.eliminations
+    end
+  end
 end

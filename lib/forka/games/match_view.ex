@@ -33,7 +33,19 @@ defmodule Forka.Games.MatchView do
           username: String.t(),
           score: non_neg_integer(),
           lives: non_neg_integer(),
-          status: :alive | :dead
+          status: :alive | :dead,
+          completed_words_count: non_neg_integer(),
+          elimination_reason: :rope_snapped | :gave_up | nil,
+          eliminated_on_word: pos_integer() | nil
+        }
+
+  @type completed_word :: %{
+          position: pos_integer(),
+          text: String.t(),
+          category: String.t() | nil,
+          closer_id: Ecto.UUID.t() | nil,
+          closer_username: String.t() | nil,
+          closer_player_index: pos_integer() | nil
         }
 
   @type move_entry :: %{
@@ -90,7 +102,9 @@ defmodule Forka.Games.MatchView do
           word_completion: word_completion() | nil,
           elimination: elimination() | nil,
           give_up: elimination() | nil,
-          moves: [move_entry()]
+          moves: [move_entry()],
+          standings: [standing_entry()],
+          completed_words: [completed_word()]
         }
 
   defstruct [
@@ -117,7 +131,9 @@ defmodule Forka.Games.MatchView do
     word_completion: nil,
     elimination: nil,
     give_up: nil,
-    moves: []
+    moves: [],
+    standings: [],
+    completed_words: []
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -158,6 +174,8 @@ defmodule Forka.Games.MatchView do
     players = players_from_map(summary.players)
     word_summary = summary.current_word_summary
     word_number = compute_word_number(summary.game_status, total_words, summary.remaining_words)
+    completed_words = completed_words_from_summary(summary.completed_words, players)
+    standings = compute_standings(players, summary.completed_words, summary.eliminations)
 
     %{
       id: game_id,
@@ -178,7 +196,9 @@ defmodule Forka.Games.MatchView do
       word_completion: word_completion_from_summary(summary, players, word_number, total_words),
       elimination: player_event_from_summary(summary, players, :player_died),
       give_up: player_event_from_summary(summary, players, :player_gave_up),
-      moves: moves_from_summary(summary, players)
+      moves: moves_from_summary(summary, players),
+      standings: standings,
+      completed_words: completed_words
     }
   end
 
@@ -212,13 +232,19 @@ defmodule Forka.Games.MatchView do
       word_completion: payload.word_completion,
       elimination: payload.elimination,
       give_up: payload.give_up,
-      moves: payload.moves
+      moves: payload.moves,
+      standings: payload.standings,
+      completed_words: payload.completed_words
     }
   end
 
-  @doc "Returns all players ordered by score descending (ties broken by drawn seat order) with competition ranks."
-  @spec standings(t()) :: [standing_entry()]
-  def standings(%__MODULE__{players: players}) when is_list(players) do
+  @doc "Computes competition-ranked standings (1, 1, 3) ordered by score descending, ties by drawn seat order."
+  @spec compute_standings([player_entry()], [GameSummary.completed_word()], map()) ::
+          [standing_entry()]
+  def compute_standings(players, completed_words \\ [], eliminations \\ %{})
+      when is_list(players) and is_list(completed_words) and is_map(eliminations) do
+    closed_counts = closed_word_counts(completed_words)
+
     indexed =
       players
       |> Enum.with_index(1)
@@ -228,22 +254,42 @@ defmodule Forka.Games.MatchView do
       Enum.reduce(Enum.with_index(indexed, 1), {[], nil, 1}, fn
         {{player, seat_index}, pos}, {acc, prev_score, prev_rank} ->
           rank = if player.score == prev_score, do: prev_rank, else: pos
-
-          entry = %{
-            rank: rank,
-            player_index: seat_index,
-            id: player.id,
-            username: player.username,
-            score: player.score,
-            lives: player.lives,
-            status: player.status
-          }
-
+          entry = build_standing_entry(player, seat_index, rank, closed_counts, eliminations)
           {[entry | acc], player.score, rank}
       end)
 
     Enum.reverse(entries)
   end
+
+  defp closed_word_counts(completed_words) do
+    completed_words
+    |> Enum.reject(&is_nil(&1.finished_by_id))
+    |> Enum.frequencies_by(& &1.finished_by_id)
+  end
+
+  defp build_standing_entry(player, seat_index, rank, closed_counts, eliminations) do
+    elim = if player.status == :dead, do: Map.get(eliminations, player.id), else: nil
+
+    %{
+      rank: rank,
+      player_index: seat_index,
+      id: player.id,
+      username: player.username,
+      score: player.score,
+      lives: player.lives,
+      status: player.status,
+      completed_words_count: Map.get(closed_counts, player.id, 0),
+      elimination_reason: elim && elim.reason,
+      eliminated_on_word: elim && elim.word_number
+    }
+  end
+
+  @doc "Returns all players ordered by score descending (ties broken by drawn seat order) with competition ranks."
+  @spec standings(t()) :: [standing_entry()]
+  def standings(%__MODULE__{standings: [_ | _] = standings}), do: standings
+
+  def standings(%__MODULE__{players: players}) when is_list(players),
+    do: compute_standings(players, [], %{})
 
   @doc "Returns the top-ranked standing entries (one entry for a sole leader, multiple on a tie)."
   @spec leaders(t()) :: [standing_entry()]
@@ -451,4 +497,30 @@ defmodule Forka.Games.MatchView do
         0
     end
   end
+
+  defp completed_words_from_summary(completed_words, players) when is_list(completed_words) do
+    players_by_id =
+      players
+      |> Enum.with_index(1)
+      |> Map.new(fn {player, pos} -> {player.id, {player.username, pos}} end)
+
+    Enum.map(completed_words, fn word ->
+      {closer_username, closer_player_index} =
+        case word.finished_by_id && Map.get(players_by_id, word.finished_by_id) do
+          {username, pos} -> {username, pos}
+          nil -> {nil, nil}
+        end
+
+      %{
+        position: word.position,
+        text: word.text,
+        category: word.category,
+        closer_id: closer_username && word.finished_by_id,
+        closer_username: closer_username,
+        closer_player_index: closer_player_index
+      }
+    end)
+  end
+
+  defp completed_words_from_summary(_other, _players), do: []
 end
