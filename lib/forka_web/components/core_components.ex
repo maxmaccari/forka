@@ -169,11 +169,16 @@ defmodule ForkaWeb.CoreComponents do
           phx-key="escape"
           phx-click-away={JS.exec("data-cancel", to: "##{@id}")}
           class={[
-            "forka-pop relative hidden w-full max-w-lg max-h-full overflow-y-auto rounded-xl shadow-5 ring-1 transition motion-reduce:transition-none dark:shadow-none",
+            "forka-pop relative hidden w-full max-w-lg max-h-full flex-col overflow-hidden rounded-xl shadow-5 ring-1 transition motion-reduce:transition-none dark:shadow-none",
             sheet_surface_classes(@variant, @tone)
           ]}
         >
-          <div id={"#{@id}-content"}>
+          <%!--
+            The wrapper above must not scroll: `Phoenix.FocusWrap` focuses it when the
+            show transition ends, and Chromium lets a scrollable box take focus, which
+            pulled focus off the primary action. The content scrolls instead.
+          --%>
+          <div id={"#{@id}-content"} class="min-h-0 overflow-y-auto">
             <%= if @variant in ~w(cura moment confirm) do %>
               <div class={
                 if(@variant == "confirm", do: "p-6 text-left", else: "px-3 py-6 text-center sm:p-8")
@@ -181,9 +186,18 @@ defmodule ForkaWeb.CoreComponents do
                 <div>
                   {render_slot(@inner_block)}
                 </div>
+                <%!--
+                  Pinned to the bottom of the scroll area, so the primary action is in view
+                  when it takes focus and the browser has no reason to scroll the dialog.
+                --%>
                 <div
                   :if={@actions != []}
-                  class={if(@variant == "confirm", do: "mt-6 flex flex-col gap-3", else: "mt-6")}
+                  class={[
+                    "sticky bottom-0 z-10 mt-3 -mb-6 pb-6 pt-3",
+                    @variant != "confirm" && "-mx-3 px-3 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8",
+                    @variant == "confirm" && "-mx-6 flex flex-col gap-3 px-6",
+                    sheet_footer_classes(@variant, @tone)
+                  ]}
                 >
                   {render_slot(@actions)}
                 </div>
@@ -242,6 +256,12 @@ defmodule ForkaWeb.CoreComponents do
     </div>
     """
   end
+
+  # The footer covers what scrolls under it with the colour the box has at its bottom edge.
+  defp sheet_footer_classes("cura", _tone), do: "bg-hero-2"
+  defp sheet_footer_classes("moment", _tone), do: "bg-hero"
+  defp sheet_footer_classes("confirm", "hero"), do: "bg-hero"
+  defp sheet_footer_classes("confirm", "light"), do: "bg-surface"
 
   defp sheet_surface_classes("cura", _tone),
     do: "bg-linear-to-b from-hero to-hero-2 text-hero-ink ring-hero-muted/20"
@@ -1361,9 +1381,10 @@ defmodule ForkaWeb.CoreComponents do
 
   ## JS Commands
 
-  def show(js \\ %JS{}, selector) do
+  def show(js \\ %JS{}, selector, display \\ "block") do
     JS.show(js,
       to: selector,
+      display: display,
       time: 300,
       transition:
         {"transition-all transform ease-out duration-300 motion-reduce:transition-none",
@@ -1404,8 +1425,11 @@ defmodule ForkaWeb.CoreComponents do
     |> JS.pop_focus()
   end
 
-  defp sheet_show_js(id, nil), do: show_modal(id)
-  defp sheet_show_js(id, target), do: show_modal_shell(%JS{}, id) |> JS.focus(to: target)
+  # A sheet is shown as a flex column so its content, not the box, scrolls.
+  defp sheet_show_js(id, nil),
+    do: show_modal_shell(%JS{}, id, "flex") |> JS.focus_first(to: "##{id}-content")
+
+  defp sheet_show_js(id, target), do: show_modal_shell(%JS{}, id, "flex") |> JS.focus(to: target)
 
   defp sheet_hide_js(id, nil),
     do: hide_modal_shell(%JS{}, id, sheet_unlock_selector(id)) |> JS.pop_focus()
@@ -1425,7 +1449,7 @@ defmodule ForkaWeb.CoreComponents do
   # `phx-remove` runs, so presence is the signal (every sheet renders open).
   defp other_open_sheet(id), do: "[data-bottom-sheet]:not(##{id})"
 
-  defp show_modal_shell(js, id) do
+  defp show_modal_shell(js, id, display \\ "block") do
     js
     |> JS.show(to: "##{id}")
     |> JS.show(
@@ -1435,7 +1459,7 @@ defmodule ForkaWeb.CoreComponents do
         {"transition-all transform ease-out duration-300 motion-reduce:transition-none",
          "opacity-0", "opacity-100"}
     )
-    |> show("##{id}-container")
+    |> show("##{id}-container", display)
     |> JS.add_class("overflow-hidden", to: "body")
   end
 

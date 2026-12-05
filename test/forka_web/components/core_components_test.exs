@@ -489,7 +489,9 @@ defmodule ForkaWeb.CoreComponentsTest do
           hd(LazyHTML.attribute(LazyHTML.query(s_doc, "#s-#{tone}-container"), "class"))
 
         assert container_class =~ "max-h-full"
-        assert container_class =~ "overflow-y-auto"
+        # The wrapper never scrolls (FocusWrap would take focus); its content does
+        refute container_class =~ "overflow-y-auto"
+        assert Enum.count(LazyHTML.query(s_doc, "#s-#{tone}-content.overflow-y-auto")) == 1
         assert Enum.count(LazyHTML.query(s_doc, ".sticky.top-0")) == 1
         assert Enum.count(LazyHTML.query(s_doc, "#s-#{tone}-description")) == 1
         assert Enum.empty?(LazyHTML.query(s_doc, ".sticky.top-0 #s-#{tone}-description"))
