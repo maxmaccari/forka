@@ -701,7 +701,7 @@ defmodule Forka.Games.CoreTest do
   end
 
   describe "authorize_restart/2 and restart_game/4 one-room check" do
-    test "authorize_restart/2 checks archived, owner, and playing phase" do
+    test "allows the owner to restart from lobby, finished, or all-out and refuses other callers and states" do
       owner = build_games_player("Lia")
       guest = build_games_player("Bruno")
       {:ok, state} = Core.new(owner, "Sala", 4) |> Core.join_game(owner)
