@@ -2,6 +2,7 @@ defmodule Forka.Players.Player do
   @moduledoc "A player account and its authentication fields."
 
   use Ecto.Schema
+  use Gettext, backend: ForkaWeb.Gettext
   import Ecto.Changeset
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -63,7 +64,9 @@ defmodule Forka.Players.Player do
   defp validate_email(changeset, opts) do
     changeset
     |> validate_required([:email])
-    |> validate_format(:email, ~r/^[^\s]+@[^\s]+$/, message: "must have the @ sign and no spaces")
+    |> validate_format(:email, ~r/^[^\s]+@[^\s]+$/,
+      message: dgettext_noop("errors", "must have the @ sign and no spaces")
+    )
     |> validate_length(:email, max: 160)
     |> maybe_validate_unique_email(opts)
   end
@@ -73,7 +76,7 @@ defmodule Forka.Players.Player do
     |> validate_required([:username])
     |> validate_length(:username, min: 3, max: 20)
     |> validate_format(:username, ~r/^[a-zA-Z0-9_]+$/,
-      message: "only letters, numbers, and underscores allowed"
+      message: dgettext_noop("errors", "only letters, numbers, and underscores allowed")
     )
     |> maybe_validate_unique_username(opts)
   end
@@ -138,7 +141,7 @@ defmodule Forka.Players.Player do
     |> validate_email(opts)
     |> case do
       %{changes: %{email: _}} = changeset -> changeset
-      %{} = changeset -> add_error(changeset, :email, "did not change")
+      %{} = changeset -> add_error(changeset, :email, dgettext_noop("errors", "did not change"))
     end
   end
 
@@ -158,7 +161,9 @@ defmodule Forka.Players.Player do
   def password_changeset(player, attrs, opts \\ []) do
     player
     |> cast(attrs, [:password])
-    |> validate_confirmation(:password, message: "does not match password")
+    |> validate_confirmation(:password,
+      message: dgettext_noop("errors", "does not match password")
+    )
     |> validate_password(opts)
   end
 
@@ -198,7 +203,7 @@ defmodule Forka.Players.Player do
     if valid_password?(changeset.data, password) do
       changeset
     else
-      add_error(changeset, :current_password, "is not valid")
+      add_error(changeset, :current_password, dgettext_noop("errors", "is not valid"))
     end
   end
 end
