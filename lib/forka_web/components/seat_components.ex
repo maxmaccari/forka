@@ -116,6 +116,7 @@ defmodule ForkaWeb.SeatComponents do
   """
   attr :seat, RoomLobby, required: true
   attr :switchable?, :boolean, default: true
+  attr :hint, :string, default: nil, doc: "replaces the invite page's hint"
 
   def seat_notice(assigns) do
     ~H"""
@@ -129,7 +130,11 @@ defmodule ForkaWeb.SeatComponents do
           {gettext("You are already in the room")}
           <span class="wrap-anywhere">{@seat.name}</span>
         </h2>
-        <p :if={@switchable? or @seat.status == :playing} class="mt-1 text-sm text-ink-muted">
+        <p :if={@hint} class="mt-1 text-sm text-ink-muted">{@hint}</p>
+        <p
+          :if={is_nil(@hint) and (@switchable? or @seat.status == :playing)}
+          class="mt-1 text-sm text-ink-muted"
+        >
           {seat_notice_hint(@seat.status)}
         </p>
       </div>
