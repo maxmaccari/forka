@@ -26,7 +26,10 @@ defmodule ForkaWeb.E2E.NoSideScroll do
 
     * `:screen` (required) - what is on screen, used in the failure message.
     * `:widths` - viewport widths in CSS pixels. Default `[320, 375]`.
-    * `:height` - viewport height. Default: the current viewport height.
+    * `:height` - viewport height. Default: the height of the screen the driver
+      configured (`screen.height`), which page overflow cannot inflate.
+    * `:viewport` - `{width, height}` to restore afterwards. Default: the
+      configured screen size.
 
   ## Failure message
 
@@ -35,8 +38,9 @@ defmodule ForkaWeb.E2E.NoSideScroll do
         span#match-room-name.truncate.font-display: right edge 412px > viewport 320px
 
   Elements are listed as `tag#id.class` (first two classes), or with the nearest
-  ancestor id when they have none. Only the deepest overflowing elements are
-  named, and elements clipped by an ancestor with its own `overflow` are skipped,
+  ancestor id when they have none. An element is named when its box or the text
+  it holds ends past the viewport. Only the deepest such elements are named,
+  and elements clipped by an ancestor with its own `overflow` are skipped,
   because they cannot widen the page.
 
   ## Notes
@@ -62,8 +66,14 @@ defmodule ForkaWeb.E2E.NoSideScroll do
     screen = Keyword.fetch!(opts, :screen)
     widths = Keyword.get(opts, :widths, @default_widths)
 
+    # `screen` is the size the driver set; `innerWidth` and `innerHeight` grow with
+    # overflow on phone emulation, so they are never used for sizes.
     original = measure(session, nil)
-    height = Keyword.get(opts, :height, original["innerHeight"])
+
+    {restore_width, restore_height} =
+      Keyword.get(opts, :viewport, {original["screenWidth"], original["screenHeight"]})
+
+    height = Keyword.get(opts, :height, restore_height)
 
     try do
       Enum.each(widths, fn width ->
@@ -71,7 +81,7 @@ defmodule ForkaWeb.E2E.NoSideScroll do
         check_width(session, screen, width)
       end)
     after
-      resize(session, original["innerWidth"], original["innerHeight"])
+      resize(session, restore_width, restore_height)
     end
 
     session
@@ -89,7 +99,8 @@ defmodule ForkaWeb.E2E.NoSideScroll do
     elements =
       case report["offenders"] do
         [] ->
-          "  (no single element found; check margins, transforms and fixed elements)"
+          "  (no element ends past the viewport; check margins, transforms and fixed elements. " <>
+            "Widest element: #{report["widest"]})"
 
         offenders ->
           Enum.map_join(offenders, "\n", fn o ->
@@ -169,8 +180,8 @@ defmodule ForkaWeb.E2E.NoSideScroll do
       // requested width is the limit, not innerWidth.
       const limit = expected === null ? window.innerWidth : expected;
       const report = {
-        innerWidth: window.innerWidth,
-        innerHeight: window.innerHeight,
+        screenWidth: window.screen.width,
+        screenHeight: window.screen.height,
         scrollWidth: doc.scrollWidth,
         limit,
         overflow: false,
@@ -199,19 +210,34 @@ defmodule ForkaWeb.E2E.NoSideScroll do
         return text;
       };
 
-      const over = Array.from(document.body.querySelectorAll('*')).filter((el) => {
+      // Right edge of the box or of the visible text it holds (text can spill out of a box that fits).
+      const extent = (el) => {
         const r = el.getBoundingClientRect();
+        let right = r.width > 1 && r.height > 1 ? r.right : 0;
+        if (getComputedStyle(el).overflowX !== 'visible') return right;
+        for (const node of el.childNodes) {
+          if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const t of range.getClientRects()) if (t.width > 1) right = Math.max(right, t.right);
+        }
+        return right;
+      };
+      const visible = (el) => {
         const s = getComputedStyle(el);
-        return r.width > 1 && r.height > 1 && r.right > limit + 0.5 &&
-          s.display !== 'none' && s.visibility !== 'hidden' &&
-          s.position !== 'fixed' && !clipped(el);
-      });
+        return s.display !== 'none' && s.visibility !== 'hidden' && s.position !== 'fixed' && !clipped(el);
+      };
+
+      const all = Array.from(document.body.querySelectorAll('*'));
+      const over = all.filter((el) => extent(el) > limit + 0.5 && visible(el));
       const set = new Set(over);
       report.offenders = over
         .filter((el) => !Array.from(el.children).some((c) => set.has(c)))
-        .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)
+        .sort((a, b) => extent(b) - extent(a))
         .slice(0, #{@max_listed})
-        .map((el) => ({ selector: label(el), right: Math.round(el.getBoundingClientRect().right) }));
+        .map((el) => ({ selector: label(el), right: Math.round(extent(el)) }));
+      const widest = all.reduce((w, el) => (extent(el) > extent(w) ? el : w), document.body);
+      report.widest = label(widest) + ' (right edge ' + Math.round(extent(widest)) + 'px)';
       return report;
     }
     """

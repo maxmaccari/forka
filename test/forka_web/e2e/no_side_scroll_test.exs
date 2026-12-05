@@ -4,7 +4,7 @@ defmodule ForkaWeb.E2E.NoSideScrollTest do
   #
   # Each test fills one screen with worst-case valid content and checks it at
   # 320px and 375px: the turn-order draw, the live Match board and the
-  # "Todo mundo caiu!" sheet with the ended board.
+  # "Todo mundo caiu!" sheet (a long-named sole leader) with the ended board.
   use ForkaWeb.E2ECase, async: false
 
   import ForkaWeb.E2E.NoSideScroll
@@ -53,9 +53,13 @@ defmodule ForkaWeb.E2E.NoSideScrollTest do
     owner_scope = Scope.for_player(owner)
     guest_scope = Scope.for_player(guest)
 
-    # Alternating misses, owner first: five each, so one miss from each is left.
-    for {letter, idx} <- Enum.with_index(~w(b d e f h i j k l n)) do
-      :ok = Games.guess(if(rem(idx, 2) == 0, do: owner_scope, else: guest_scope), game.id, letter)
+    # The guest scores one letter, then both miss five times each; one miss from each is left.
+    scopes = %{owner: owner_scope, guest: guest_scope}
+
+    for {who, letter} <-
+          [owner: "b", guest: "p", guest: "d", owner: "e", guest: "f", owner: "h", guest: "i"] ++
+            [owner: "j", guest: "k", owner: "l", guest: "n"] do
+      :ok = Games.guess(scopes[who], game.id, letter)
     end
 
     session =
@@ -70,6 +74,7 @@ defmodule ForkaWeb.E2E.NoSideScrollTest do
 
     session
     |> assert_has("#match-all-out-stage")
+    |> assert_has("#all-out-subtitle", text: guest.username)
     |> assert_pt_br()
     |> assert_no_side_scroll(screen: "all-out sheet")
     |> click_button("#all-out-continue-button", "Ver placar final")
