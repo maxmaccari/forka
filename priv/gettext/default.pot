@@ -11,44 +11,44 @@
 msgid ""
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1255
+#: lib/forka_web/components/core_components.ex:1275
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:373
+#: lib/forka_web/components/core_components.ex:393
 #, elixir-autogen, elixir-format
 msgid "Attempting to reconnect"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:362
+#: lib/forka_web/components/core_components.ex:382
 #, elixir-autogen, elixir-format
 msgid "Error!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:387
+#: lib/forka_web/components/core_components.ex:407
 #, elixir-autogen, elixir-format
 msgid "Hang in there while we get back on track"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:380
+#: lib/forka_web/components/core_components.ex:400
 #, elixir-autogen, elixir-format
 msgid "Something went wrong!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:361
+#: lib/forka_web/components/core_components.ex:381
 #, elixir-autogen, elixir-format
 msgid "Success!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:366
+#: lib/forka_web/components/core_components.ex:386
 #, elixir-autogen, elixir-format
 msgid "We can't find the internet"
 msgstr ""
 
 #: lib/forka_web/components/core_components.ex:71
-#: lib/forka_web/components/core_components.ex:208
-#: lib/forka_web/components/core_components.ex:329
+#: lib/forka_web/components/core_components.ex:222
+#: lib/forka_web/components/core_components.ex:349
 #, elixir-autogen, elixir-format
 msgid "close"
 msgstr ""
