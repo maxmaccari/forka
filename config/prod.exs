@@ -15,6 +15,10 @@ config :swoosh, api_client: Swoosh.ApiClient.Finch, finch_name: Forka.Finch
 # Disable Swoosh Local Memory Storage
 config :swoosh, local: false
 
+# No email provider yet: confirmation and reset links go to the logs, so
+# registration works without one. Swap this adapter when emails matter.
+config :forka, Forka.Mailer, adapter: Swoosh.Adapters.Logger, level: :info
+
 # Do not print debug messages in production
 config :logger, level: :info
 
