@@ -238,6 +238,22 @@ defmodule ForkaWeb.MatchLive do
 
   def handle_event("guess_letter", _params, socket), do: {:noreply, socket}
 
+  def handle_event(
+        "restart_match",
+        _params,
+        %{assigns: %{match: %MatchView{status: status} = match}} = socket
+      )
+      when status in [:finished, :game_over] do
+    if blocking_overlay_open?(socket.assigns) do
+      {:noreply, socket}
+    else
+      result = Games.restart_game(socket.assigns.current_scope, match.id)
+      handle_restart_result(socket, match.id, result)
+    end
+  end
+
+  def handle_event("restart_match", _params, socket), do: {:noreply, socket}
+
   defp can_give_up?(%MatchView{status: :playing, viewer_status: :alive}), do: true
   defp can_give_up?(_match), do: false
 
@@ -289,6 +305,33 @@ defmodule ForkaWeb.MatchLive do
   defp handle_guess_result(socket, game_id, {:error, reason}),
     do: {:noreply, redirect_match_error(socket, game_id, reason)}
 
+  defp handle_restart_result(socket, game_id, :ok),
+    do: {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}")}
+
+  defp handle_restart_result(socket, _game_id, {:error, {:already_seated, _seat_id}}) do
+    {:noreply,
+     put_flash(
+       socket,
+       :error,
+       gettext("You are already in another room. Leave it before playing again.")
+     )}
+  end
+
+  defp handle_restart_result(socket, _game_id, {:error, :unauthorized}) do
+    {:noreply, put_flash(socket, :error, gettext("Only the room owner can restart the room."))}
+  end
+
+  defp handle_restart_result(socket, _game_id, {:error, :game_in_progress}),
+    do: {:noreply, socket}
+
+  defp handle_restart_result(socket, _game_id, {:error, :timeout}) do
+    {:noreply,
+     put_flash(socket, :error, gettext("The room took too long to respond. Try again."))}
+  end
+
+  defp handle_restart_result(socket, game_id, {:error, reason}),
+    do: {:noreply, redirect_match_error(socket, game_id, reason)}
+
   @impl true
   def handle_info({:match_updated, payload}, socket) do
     scope = socket.assigns.current_scope
@@ -298,7 +341,7 @@ defmodule ForkaWeb.MatchLive do
         {:noreply, redirect_match_error(socket, payload.id, :game_archived)}
 
       :lobby ->
-        {:noreply, push_navigate(socket, to: ~p"/rooms/#{payload.id}")}
+        {:noreply, handle_lobby_broadcast(socket, scope, payload)}
 
       _other ->
         case Games.match_view_from_payload(scope, payload) do
@@ -311,6 +354,24 @@ defmodule ForkaWeb.MatchLive do
           {:error, _reason} ->
             {:noreply, socket}
         end
+    end
+  end
+
+  defp handle_lobby_broadcast(socket, scope, payload) do
+    case Games.match_view_from_payload(scope, payload) do
+      {:ok, %MatchView{}} ->
+        push_navigate(socket, to: ~p"/rooms/#{payload.id}")
+
+      {:error, :not_a_participant} ->
+        socket
+        |> put_flash(
+          :info,
+          gettext("You are already in another room, so you did not return to this one.")
+        )
+        |> push_navigate(to: ~p"/")
+
+      {:error, _reason} ->
+        socket
     end
   end
 

@@ -191,7 +191,9 @@ defmodule Forka.GamesTest do
     assert_receive {:game_list_updated, %{id: ^game_id, status: :game_over, action: :updated}}
 
     assert :ok = Games.restart_game(Forka.Scope.for_player(owner), game_id)
-    assert_receive {:game_list_updated, %{id: ^game_id, status: :lobby, action: :updated}}
+
+    assert_receive {:game_list_updated,
+                    %{id: ^game_id, status: :lobby, previous_status: :game_over, action: :updated}}
   end
 
   @tag audit_f09: true

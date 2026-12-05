@@ -60,7 +60,7 @@ defmodule ForkaWeb.RoomComponents do
 
       <div class="flex items-center gap-3">
         <.avatar name={@owner_name} player_index={@owner_color} size="xs" />
-        <p class="min-w-0 flex-1 text-sm text-ink-subtle">
+        <p class="min-w-0 flex-1 text-sm text-ink-subtle wrap-anywhere">
           de <strong class="font-bold text-ink-muted">{@owner_name}</strong>
           · {@lang_code} · <span class="tabular-nums">{@room.player_count}/{@room.max_players}</span>
           jogadores

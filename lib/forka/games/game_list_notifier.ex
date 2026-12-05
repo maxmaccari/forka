@@ -28,8 +28,8 @@ defmodule Forka.Games.GameListNotifier do
   @doc """
   Broadcast an update to the game list with a specific action.
   """
-  @spec broadcast_update(GameState.t(), atom()) :: :ok
-  def broadcast_update(game_state, action \\ :updated) do
+  @spec broadcast_update(GameState.t(), atom(), keyword()) :: :ok
+  def broadcast_update(game_state, action \\ :updated, opts \\ []) do
     fields = list_fields(game_state)
     {language, category_ids} = extract_word_options(game_state.word_options)
 
@@ -44,7 +44,8 @@ defmodule Forka.Games.GameListNotifier do
         language: language,
         category_names: category_names,
         updated_at: DateTime.utc_now(),
-        action: action
+        action: action,
+        previous_status: Keyword.get(opts, :previous_status)
       })
 
     PubSub.broadcast!(@pubsub, @topic, {:game_list_updated, data})
@@ -53,7 +54,10 @@ defmodule Forka.Games.GameListNotifier do
   @doc false
   @spec broadcast_update_if_changed(GameState.t(), GameState.t()) :: :ok
   def broadcast_update_if_changed(%GameState{} = previous, %GameState{} = saved) do
-    if list_fields(previous) != list_fields(saved), do: broadcast_update(saved)
+    if list_fields(previous) != list_fields(saved) do
+      broadcast_update(saved, :updated, previous_status: previous.status)
+    end
+
     :ok
   end
 
