@@ -73,8 +73,6 @@
           ## Project checks (.credo/checks)
           #
           {Forka.Checks.BannedCalls, []},
-
-          # Existing functions above the limit carry a credo:disable comment.
           {Credo.Check.Refactor.ABCSize, [max_size: 40, files: %{excluded: ["test/"]}]},
           {Credo.Check.Warning.MixEnv, []},
           {Credo.Check.Warning.UnsafeToAtom, []},

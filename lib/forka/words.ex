@@ -32,82 +32,64 @@ defmodule Forka.Words do
 
   """
   @spec import_words([map()]) :: {:ok, [Word.t()]}
-  # Above the size limit before the check existed; split in the cleanup ticket.
-  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def import_words(words_data) when is_list(words_data) do
-    # Group words by category
-    words_by_category =
-      Enum.group_by(words_data, fn word_data ->
-        String.downcase(word_data["category"] || word_data[:category])
-      end)
+    words_by_category = Enum.group_by(words_data, &category_key/1)
 
-    # 1. Insert the categories using insert_all. Just use on_conflict: :nothing
-    # Extract unique category names and prepare for insertion
-    categories_to_insert =
-      words_by_category
-      |> Map.keys()
-      |> Enum.map(fn category_name ->
-        # Get the first word data for this category to extract language
-        first_word = words_by_category[category_name] |> List.first()
-        language = first_word["language"] || first_word[:language] || "en"
+    inserted = insert_categories(words_by_category)
+    categories = inserted ++ existing_categories(words_by_category, inserted)
 
-        %{
-          name: first_word["category"] || first_word[:category],
-          language: language,
-          inserted_at: DateTime.utc_now() |> DateTime.truncate(:second),
-          updated_at: DateTime.utc_now() |> DateTime.truncate(:second),
-          id: Ecto.UUID.generate()
-        }
-      end)
-
-    # Insert all categories at once, ignoring conflicts and return the inserted records
-    {_, inserted_categories} =
-      Repo.insert_all(Category, categories_to_insert,
+    {_, words} =
+      Repo.insert_all(Word, words_rows(categories, words_by_category),
         on_conflict: :nothing,
         returning: true
       )
 
-    # 2. Find existing categories for the ones that weren't inserted
-    # Get all category names from the data
-    all_category_names = Map.keys(words_by_category)
-
-    # Get names of categories that were successfully inserted
-    inserted_category_names = Enum.map(inserted_categories, &String.downcase(&1.name))
-
-    # Find category names that need to be fetched from the database
-    categories_to_fetch = all_category_names -- inserted_category_names
-
-    # Fetch existing categories from the database
-    existing_categories =
-      if Enum.empty?(categories_to_fetch) do
-        []
-      else
-        Repo.all(from c in Category, where: fragment("lower(?)", c.name) in ^categories_to_fetch)
-      end
-
-    # Combine newly inserted and existing categories
-    categories = inserted_categories ++ existing_categories
-
-    words_to_insert =
-      for category <- categories, word <- words_by_category[String.downcase(category.name)] do
-        # Extract word data and prepare for insertion
-        word_name = word["name"] || word[:name]
-        word_hint = word["hint"] || word[:hint]
-
-        %{
-          text: String.downcase(word_name),
-          hint: word_hint,
-          category_id: category.id,
-          inserted_at: DateTime.utc_now() |> DateTime.truncate(:second),
-          updated_at: DateTime.utc_now() |> DateTime.truncate(:second),
-          id: Ecto.UUID.generate()
-        }
-      end
-
-    {_, words} = Repo.insert_all(Word, words_to_insert, on_conflict: :nothing, returning: true)
-
     {:ok, Repo.preload(words, :category)}
   end
+
+  defp category_key(word_data), do: String.downcase(word_data["category"] || word_data[:category])
+
+  # Inserts every category once, ignoring conflicts, and returns only the new rows.
+  defp insert_categories(words_by_category) do
+    rows =
+      Enum.map(words_by_category, fn {_key, [first_word | _]} ->
+        %{
+          name: first_word["category"] || first_word[:category],
+          language: first_word["language"] || first_word[:language] || "en",
+          inserted_at: now(),
+          updated_at: now(),
+          id: Ecto.UUID.generate()
+        }
+      end)
+
+    {_, inserted} = Repo.insert_all(Category, rows, on_conflict: :nothing, returning: true)
+    inserted
+  end
+
+  # Loads the categories whose insert was skipped because they already exist.
+  defp existing_categories(words_by_category, inserted) do
+    inserted_keys = Enum.map(inserted, &String.downcase(&1.name))
+
+    case Map.keys(words_by_category) -- inserted_keys do
+      [] -> []
+      keys -> Repo.all(from c in Category, where: fragment("lower(?)", c.name) in ^keys)
+    end
+  end
+
+  defp words_rows(categories, words_by_category) do
+    for category <- categories, word <- words_by_category[String.downcase(category.name)] do
+      %{
+        text: String.downcase(word["name"] || word[:name]),
+        hint: word["hint"] || word[:hint],
+        category_id: category.id,
+        inserted_at: now(),
+        updated_at: now(),
+        id: Ecto.UUID.generate()
+      }
+    end
+  end
+
+  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
 
   @doc """
   Returns the list of categories.

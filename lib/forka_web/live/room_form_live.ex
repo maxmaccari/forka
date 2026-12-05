@@ -259,48 +259,41 @@ defmodule ForkaWeb.RoomFormLive do
   defp timeout_message, do: gettext("The room took too long to respond. Try again.")
 
   @impl true
-  # Above the size limit before the check existed; split in the cleanup ticket.
-  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def handle_info({:room_lobby_updated, payload}, %{assigns: %{mode: :edit}} = socket) do
     case Games.room_lobby_from_payload(socket.assigns.current_scope, payload) do
-      {:ok, %RoomLobby{status: :archived}} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Esta sala foi arquivada.")
-         |> push_navigate(to: ~p"/")}
-
-      {:ok, %RoomLobby{participant?: false}} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Você saiu da sala.")
-         |> push_navigate(to: ~p"/")}
-
-      {:ok, %RoomLobby{status: status, id: id}}
-      when status in [:playing, :finished, :game_over] ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "As configurações só podem ser alteradas antes da partida começar.")
-         |> push_navigate(to: ~p"/rooms/#{id}/match")}
-
-      {:ok, %RoomLobby{is_owner?: false, id: id, owner_username: owner_username}} ->
-        notice =
-          if owner_username != "" do
-            "Agora #{owner_username} comanda a sala."
-          else
-            "Você não comanda mais esta sala."
-          end
-
-        {:noreply,
-         socket
-         |> put_flash(:error, notice)
-         |> push_navigate(to: ~p"/rooms/#{id}")}
-
-      {:ok, %RoomLobby{player_count: count}} ->
-        {:noreply, assign(socket, :min_players, max(2, count))}
-
-      {:error, _reason} ->
-        {:noreply, socket}
+      {:ok, %RoomLobby{} = lobby} -> {:noreply, apply_lobby_update(lobby, socket)}
+      {:error, _reason} -> {:noreply, socket}
     end
+  end
+
+  defp apply_lobby_update(%RoomLobby{status: :archived}, socket),
+    do: leave_with_flash(socket, :error, "Esta sala foi arquivada.", ~p"/")
+
+  defp apply_lobby_update(%RoomLobby{participant?: false}, socket),
+    do: leave_with_flash(socket, :info, "Você saiu da sala.", ~p"/")
+
+  defp apply_lobby_update(%RoomLobby{status: status, id: id}, socket)
+       when status in [:playing, :finished, :game_over] do
+    message = "As configurações só podem ser alteradas antes da partida começar."
+    leave_with_flash(socket, :error, message, ~p"/rooms/#{id}/match")
+  end
+
+  defp apply_lobby_update(%RoomLobby{is_owner?: false, id: id} = lobby, socket),
+    do: leave_with_flash(socket, :error, lost_ownership_notice(lobby), ~p"/rooms/#{id}")
+
+  defp apply_lobby_update(%RoomLobby{player_count: count}, socket),
+    do: assign(socket, :min_players, max(2, count))
+
+  defp lost_ownership_notice(%RoomLobby{owner_username: ""}),
+    do: "Você não comanda mais esta sala."
+
+  defp lost_ownership_notice(%RoomLobby{owner_username: name}),
+    do: "Agora #{name} comanda a sala."
+
+  defp leave_with_flash(socket, kind, message, to) do
+    socket
+    |> put_flash(kind, message)
+    |> push_navigate(to: to)
   end
 
   @impl true

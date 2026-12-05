@@ -14,6 +14,23 @@ defmodule Forka.Games.RoomLobbyTest do
   end
 
   describe "from_game_summary/5 and from_payload/2" do
+    test "projects a lobby without an owner as ownerless and empty of permissions" do
+      viewer = build_games_player("lia")
+      {:ok, state} = Core.new(viewer, "Sala", 4) |> Core.join_game(viewer)
+      state = %{state | owner: nil}
+
+      lobby =
+        RoomLobby.from_game_summary(scope_for(viewer), state.id, Core.to_game_summary(state), [])
+
+      assert lobby.owner_id == nil
+      assert lobby.owner_username == ""
+      assert lobby.is_owner? == false
+      assert lobby.can_edit_settings? == false
+      assert lobby.can_transfer_ownership? == false
+      assert lobby.participant? == true
+      assert lobby.can_leave? == true
+    end
+
     test "projects owner_id, is_owner?, participant?, can_leave?, and empty_seats for owner, player, and outsider" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")

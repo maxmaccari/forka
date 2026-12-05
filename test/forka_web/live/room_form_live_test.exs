@@ -546,4 +546,73 @@ defmodule ForkaWeb.RoomFormLiveTest do
              )
     end
   end
+
+  describe "lobby updates while the settings page is open" do
+    setup %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala Aberta", max_players: 5})
+      {:ok, lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/settings")
+
+      payload = %{
+        id: game.id,
+        name: "Sala Aberta",
+        status: :lobby,
+        max_players: 5,
+        player_count: 1,
+        language: "pt",
+        category_names: [],
+        owner_id: owner.id,
+        owner_username: "lia",
+        players: [%{id: owner.id, username: "lia"}]
+      }
+
+      %{lv: lv, game: game, owner: owner, payload: payload}
+    end
+
+    test "raises the minimum capacity to the number of seated players", %{
+      lv: lv,
+      payload: payload,
+      owner: owner
+    } do
+      guests = for name <- ~w(bruno caio), do: %{id: Ecto.UUID.generate(), username: name}
+
+      send(
+        lv.pid,
+        {:room_lobby_updated,
+         %{payload | player_count: 3, players: [%{id: owner.id, username: "lia"} | guests]}}
+      )
+
+      assert %{min_players: 3} = :sys.get_state(lv.pid).socket.assigns
+    end
+
+    test "keeps the minimum capacity at two while fewer players are seated", %{
+      lv: lv,
+      payload: payload
+    } do
+      send(lv.pid, {:room_lobby_updated, payload})
+
+      assert %{min_players: 2} = :sys.get_state(lv.pid).socket.assigns
+    end
+
+    test "sends the owner to the directory when they are no longer seated", %{
+      lv: lv,
+      payload: payload
+    } do
+      send(lv.pid, {:room_lobby_updated, %{payload | player_count: 0, players: []}})
+
+      flash = assert_redirect(lv, ~p"/")
+      assert flash["info"] == "Você saiu da sala."
+    end
+
+    test "tells the former owner the room has no owner when no username is known", %{
+      lv: lv,
+      game: game,
+      payload: payload
+    } do
+      send(lv.pid, {:room_lobby_updated, %{payload | owner_id: nil, owner_username: ""}})
+
+      flash = assert_redirect(lv, ~p"/rooms/#{game.id}")
+      assert flash["error"] == "Você não comanda mais esta sala."
+    end
+  end
 end
