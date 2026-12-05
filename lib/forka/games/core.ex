@@ -863,45 +863,47 @@ defmodule Forka.Games.Core do
       when is_list(existing_player_ids),
       do: :unchanged
 
-  # Above the size limit before the check existed; split in the cleanup ticket.
-  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def reconcile_missing_players(%GameState{} = game_state, existing_player_ids)
       when is_list(existing_player_ids) do
     existing_set = MapSet.new(existing_player_ids)
-
-    {kept_entries, removed_entries} =
-      game_state.game_players
-      |> Enum.sort_by(fn {pos, _gp} -> pos end)
-      |> Enum.split_with(fn {_pos, gp} -> MapSet.member?(existing_set, gp.player.id) end)
-
-    owner_missing? =
-      is_nil(game_state.owner) or not MapSet.member?(existing_set, game_state.owner.id)
+    {kept_entries, removed_entries} = split_seats(game_state, existing_set)
+    owner_missing? = owner_missing?(game_state, existing_set)
 
     if removed_entries == [] and not owner_missing? do
       :unchanged
     else
-      remaining_players = kept_entries |> Enum.map(&elem(&1, 1)) |> indexed_map()
-      removed_ids = Enum.map(removed_entries, fn {_pos, gp} -> gp.player.id end)
-      previous_turn_player_id = current_turn_player_id(game_state)
-      previous_owner_id = game_state.owner && game_state.owner.id
-
-      removed_finisher_ids =
-        if owner_missing? and is_binary(previous_owner_id) do
-          Enum.uniq([previous_owner_id | removed_ids])
-        else
-          removed_ids
-        end
-
-      updated =
-        %{game_state | game_players: remaining_players}
-        |> clear_removed_word_finishers(removed_finisher_ids)
-        |> increment_tick()
-        |> push_removed_player_events(removed_entries)
-        |> reconcile_owner_and_status(owner_missing?, previous_owner_id, previous_turn_player_id)
-
-      {:changed, updated}
+      {:changed, apply_reconciliation(game_state, kept_entries, removed_entries, owner_missing?)}
     end
   end
+
+  defp split_seats(%GameState{game_players: game_players}, existing_set) do
+    game_players
+    |> Enum.sort_by(fn {pos, _gp} -> pos end)
+    |> Enum.split_with(fn {_pos, gp} -> MapSet.member?(existing_set, gp.player.id) end)
+  end
+
+  defp owner_missing?(%GameState{owner: owner}, existing_set),
+    do: is_nil(owner) or not MapSet.member?(existing_set, owner.id)
+
+  defp apply_reconciliation(game_state, kept_entries, removed_entries, owner_missing?) do
+    removed_ids = Enum.map(removed_entries, fn {_pos, gp} -> gp.player.id end)
+    previous_turn_player_id = current_turn_player_id(game_state)
+    previous_owner_id = game_state.owner && game_state.owner.id
+
+    finisher_ids = removed_finisher_ids(removed_ids, owner_missing?, previous_owner_id)
+
+    %{game_state | game_players: kept_entries |> Enum.map(&elem(&1, 1)) |> indexed_map()}
+    |> clear_removed_word_finishers(finisher_ids)
+    |> increment_tick()
+    |> push_removed_player_events(removed_entries)
+    |> reconcile_owner_and_status(owner_missing?, previous_owner_id, previous_turn_player_id)
+  end
+
+  defp removed_finisher_ids(removed_ids, true, previous_owner_id)
+       when is_binary(previous_owner_id),
+       do: Enum.uniq([previous_owner_id | removed_ids])
+
+  defp removed_finisher_ids(removed_ids, _owner_missing?, _previous_owner_id), do: removed_ids
 
   @doc """
   Removes `player_id` from `game_state` in any non-archived phase, reusing
