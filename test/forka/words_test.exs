@@ -193,6 +193,45 @@ defmodule Forka.WordsTest do
     end
   end
 
+  describe "import_words/1 edge cases" do
+    test "returns an empty list when there is nothing to import" do
+      assert {:ok, []} = Words.import_words([])
+    end
+
+    test "creates a category with the language of its first word and the first spelling of its name" do
+      words_data = [
+        %{"category" => "Comida", "name" => "Pão", "hint" => nil, "language" => "pt"},
+        %{"category" => "comida", "name" => "Arroz", "language" => "en"}
+      ]
+
+      assert {:ok, imported} = Words.import_words(words_data)
+
+      assert [%{name: "Comida", language: "pt"}] = Words.list_categories()
+      assert imported |> Enum.map(& &1.text) |> Enum.sort() == ["arroz", "pão"]
+      assert Enum.all?(imported, &(&1.category.name == "Comida"))
+    end
+
+    test "defaults the category language to English and keeps the hint" do
+      assert {:ok, [word]} =
+               Words.import_words([%{category: "Tools", name: "Hammer", hint: "Hits nails"}])
+
+      assert word.text == "hammer"
+      assert word.hint == "Hits nails"
+      assert word.category.language == "en"
+    end
+
+    test "adds new words to the existing category of the same name and language" do
+      existing = insert(:category, name: "Color", language: "pt")
+
+      assert {:ok, [word]} =
+               Words.import_words([%{"category" => "Color", "name" => "red", "language" => "pt"}])
+
+      assert word.category_id == existing.id
+      assert [%{id: id, language: "pt"}] = Words.list_categories()
+      assert id == existing.id
+    end
+  end
+
   describe "count_distinct_playable_words/1 and sample_distinct_playable_words/2" do
     test "counts only distinct playable words by language and categories" do
       pt_food = insert(:category, name: "Comida", language: "pt")
