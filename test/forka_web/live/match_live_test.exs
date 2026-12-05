@@ -8,9 +8,9 @@ defmodule ForkaWeb.MatchLiveTest do
   alias Forka.Games.GameServer
   alias Forka.Scope
 
-  defp started_room_fixture do
-    owner = insert(:player, username: "lia")
-    guest = insert(:player, username: "bruno")
+  defp started_room_fixture(opts \\ []) do
+    owner = insert(:player, username: Keyword.get(opts, :owner_name, "lia"))
+    guest = insert(:player, username: Keyword.get(opts, :guest_name, "bruno"))
     cat = insert(:category, name: "Clima", language: "pt")
 
     for text <- ~w(guarda-chuva vento nuvem trovão), do: insert(:word, text: text, category: cat)
@@ -1815,6 +1815,172 @@ defmodule ForkaWeb.MatchLiveTest do
                "results-standing-#{owner.id}",
                "results-standing-#{third.id}"
              ]
+    end
+  end
+
+  describe "MAX-65 rematch from results" do
+    defp finished_results_fixture do
+      %{game: game, owner: owner, guest: guest} = completion_match_fixture()
+      guest_scope = Scope.for_player(guest)
+
+      for l <- ~w(l i c a o v e n t o n u v e m c e u),
+          do: :ok = Games.guess(guest_scope, game.id, l)
+
+      %{game: game, owner: owner, guest: guest}
+    end
+
+    test "DW-01, DW-02 & DW-04: owner returns group to lobby with reset scores/ropes, non-owner follows live, reload shows lobby, and Match 2 plays normally",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = finished_results_fixture()
+      owner_conn = log_in_player(conn, owner)
+      guest_conn = log_in_player(build_conn(), guest)
+
+      {:ok, owner_lv, _} = live_loaded(owner_conn, ~p"/rooms/#{game.id}/match")
+      {:ok, guest_lv, _} = live_loaded(guest_conn, ~p"/rooms/#{game.id}/match")
+
+      assert has_element?(owner_lv, "#results-rematch-button", "Jogar de novo")
+      assert has_element?(owner_lv, ~s|a#results-back-to-rooms[href="/"]|, "Ver outras salas")
+      refute has_element?(owner_lv, "#results-waiting-status")
+
+      assert has_element?(guest_lv, "#results-waiting-status", "Esperando lia reiniciar a sala")
+      assert has_element?(guest_lv, ~s|a#results-back-to-rooms[href="/"]|, "Ver outras salas")
+      refute has_element?(guest_lv, "#results-rematch-button")
+
+      # Owner clicks Jogar de novo -> owner and live-mounted guest both navigate to lobby
+      {:ok, owner_lobby, _} =
+        owner_lv
+        |> element("#results-rematch-button")
+        |> render_click()
+        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}")
+
+      assert_redirect(guest_lv, ~p"/rooms/#{game.id}")
+      {:ok, guest_lobby, _} = live(guest_conn, ~p"/rooms/#{game.id}")
+
+      assert has_element?(owner_lobby, "#start-match-button")
+      assert has_element?(guest_lobby, "#room-waiting-status", "Esperando lia começar")
+
+      # Reloading /match after rematch redirects to the lobby
+      assert {:error, {:live_redirect, %{to: redirect_to}}} =
+               build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert redirect_to == ~p"/rooms/#{game.id}"
+
+      # Scores and ropes are reset on the server
+      summary = Games.get_game_summary(game.id)
+      assert summary.game_status == :lobby
+
+      Enum.each(summary.players, fn {_pos, gp} ->
+        assert gp.score == 0
+        assert gp.lives == 6
+        assert gp.status == :alive
+      end)
+
+      # Match 2 starts from lobby, displays 0 pts and 6/6 ropes, accepts guesses, and ends normally
+      fix_match_draw(
+        player_order: [owner.id, guest.id],
+        word_order: ["céu", "vento", "nuvem", "lição"]
+      )
+
+      {:ok, owner_m2, _} =
+        owner_lobby
+        |> element("#start-match-button")
+        |> render_click()
+        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+
+      _ = render_async(owner_m2)
+      owner_m2 |> element("#draw-continue-button") |> render_click()
+      assert has_element?(owner_m2, "#match-player-score-#{owner.id}", "0 pts")
+      assert has_element?(owner_m2, "#match-player-score-#{guest.id}", "0 pts")
+      assert has_element?(owner_m2, "#match-viewer-rope", "6 de 6")
+
+      owner_m2 |> element(~s|#match-keyboard button[data-letter="C"]|) |> render_click()
+      assert has_element?(owner_m2, "#match-player-score-#{owner.id}", "10 pts")
+    end
+
+    test "DW-01, DW-02 & JS-OFF: forged non-owner or mid-match restart_match is refused, and dead-render fails safely",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = finished_results_fixture()
+
+      # JS-off dead render: button type="button" outside any form, working back link
+      dead_html =
+        conn
+        |> log_in_player(owner)
+        |> get(~p"/rooms/#{game.id}/match")
+        |> html_response(200)
+
+      dead_doc = LazyHTML.from_fragment(dead_html)
+      rematch_btn = LazyHTML.query(dead_doc, "button#results-rematch-button")
+      assert Enum.count(rematch_btn) == 1
+      assert LazyHTML.attribute(rematch_btn, "type") == ["button"]
+      assert Enum.empty?(LazyHTML.query(dead_doc, "#results-actions form"))
+
+      assert LazyHTML.attribute(LazyHTML.query(dead_doc, "a#results-back-to-rooms"), "href") == [
+               "/"
+             ]
+
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      render_hook(guest_lv, "restart_match", %{"owner_id" => owner.id})
+      assert has_element?(guest_lv, "#flash-error", "Apenas quem comanda a sala")
+      assert Games.get_game_summary(game.id).game_status == :finished
+
+      # Forged restart_match while :playing is refused silently
+      %{game: live_game, owner: live_owner} =
+        started_room_fixture(owner_name: "caio", guest_name: "duda")
+
+      {:ok, live_lv, _} =
+        build_conn() |> log_in_player(live_owner) |> live_loaded(~p"/rooms/#{live_game.id}/match")
+
+      render_hook(live_lv, "restart_match", %{})
+      assert Games.get_game_summary(live_game.id).game_status == :playing
+    end
+
+    test "F-01: restart_match leaves the socket unchanged while the match is not loaded" do
+      for assigns <- [%{match: nil, match_state: :loading}, %{match: nil, match_state: :failed}] do
+        socket = %Phoenix.LiveView.Socket{assigns: Map.put(assigns, :__changed__, %{})}
+
+        assert {:noreply, ^socket} = ForkaWeb.MatchLive.handle_event("restart_match", %{}, socket)
+      end
+    end
+
+    test "DW-03: owner seated in another room is refused with flash; non-owner seated elsewhere is dropped and redirected home",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = finished_results_fixture()
+      owner_scope = Scope.for_player(owner)
+      guest_scope = Scope.for_player(guest)
+
+      # Case 1: Owner creates another active room -> clicking Jogar de novo is refused
+      {:ok, other_owner_room} =
+        Games.create_room(owner_scope, %{name: "Outra do dono", max_players: 4})
+
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      owner_lv |> element("#results-rematch-button") |> render_click()
+      assert has_element?(owner_lv, "#flash-error", "Você já está em outra sala")
+      assert Games.get_game_summary(game.id).game_status == :finished
+      assert has_element?(guest_lv, "#match-results")
+
+      # Owner leaves other room, while guest joins a different active room
+      :ok = Games.leave_game(owner_scope, other_owner_room.id, confirm: :archive)
+
+      {:ok, guest_other_room} =
+        Games.create_room(guest_scope, %{name: "Sala do Bruno", max_players: 4})
+
+      # Case 2: Owner clicks Jogar de novo -> owner enters lobby, dropped guest's results tab redirects to /
+      owner_lv |> element("#results-rematch-button") |> render_click()
+      assert_redirect(owner_lv, ~p"/rooms/#{game.id}")
+
+      flash = assert_redirect(guest_lv, ~p"/")
+      assert flash["info"] =~ "Você já está em outra sala"
+
+      guest_other_id = guest_other_room.id
+      assert {:ok, %{id: ^guest_other_id}} = Games.current_seat(guest_scope)
+      assert map_size(Games.get_game_summary(game.id).players) == 1
     end
   end
 end

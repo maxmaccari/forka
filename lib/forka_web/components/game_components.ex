@@ -1587,7 +1587,7 @@ defmodule ForkaWeb.GameComponents do
         >
           <.results_standings_card standings={@standings} viewer_id={@viewer_id} />
           <.results_words_card words={@match.completed_words} />
-          <.results_footer />
+          <.results_footer match={@match} />
         </aside>
       </div>
     </div>
@@ -1788,14 +1788,78 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
+  attr :match, MatchView, required: true
+
   defp results_footer(assigns) do
     ~H"""
     <footer id="results-actions" class="mt-auto flex flex-col gap-3 pt-2">
-      <.button id="results-back-to-rooms" navigate={~p"/"} variant="primary" size="lg" full>
-        {gettext("View other rooms")}
-      </.button>
+      <%= if @match.is_owner? do %>
+        <.results_owner_actions />
+      <% else %>
+        <.results_waiting_actions owner_username={@match.owner_username} />
+      <% end %>
     </footer>
     """
+  end
+
+  defp results_owner_actions(assigns) do
+    ~H"""
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-1">
+      <.button
+        id="results-back-to-rooms"
+        navigate={~p"/"}
+        variant="secondary"
+        size="sm"
+        full
+        class="text-center"
+      >
+        {gettext("View other rooms")}
+      </.button>
+      <.button
+        id="results-rematch-button"
+        type="button"
+        variant="primary"
+        size="sm"
+        full
+        phx-click="restart_match"
+        phx-disable-with={gettext("Restarting...")}
+        class="text-center"
+      >
+        {gettext("Play again")}
+      </.button>
+    </div>
+    <p id="results-rematch-note" class="text-center text-sm text-ink-subtle">
+      {gettext("\"Play again\" takes everyone back to the room, with scores and ropes reset.")}
+    </p>
+    """
+  end
+
+  attr :owner_username, :string, default: ""
+
+  defp results_waiting_actions(assigns) do
+    ~H"""
+    <p
+      id="results-waiting-status"
+      role="status"
+      class="flex min-h-12 flex-wrap items-center justify-center gap-2 rounded-md bg-sunken px-4 py-3 text-center text-sm font-extrabold text-ink-muted ring-2 ring-inset ring-line"
+    >
+      <span class="min-w-0 wrap-anywhere">{results_waiting_label(@owner_username)}</span>
+      <span class="forka-dots inline-flex shrink-0 items-center gap-1" aria-hidden="true">
+        <i /><i /><i />
+      </span>
+    </p>
+    <.button id="results-back-to-rooms" navigate={~p"/"} variant="link" full>
+      {gettext("View other rooms")}
+    </.button>
+    """
+  end
+
+  defp results_waiting_label(name) when is_binary(name) and name != "" do
+    gettext("Waiting for %{name} to restart the room", name: name)
+  end
+
+  defp results_waiting_label(_name) do
+    gettext("Waiting for the host to restart the room")
   end
 
   defp results_eyebrow_words(%{completed_words: words, total_words: total}) do

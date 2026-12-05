@@ -474,3 +474,27 @@ msgstr "%{completed} de %{total} palavras"
 
 msgid "points"
 msgstr "pontos"
+
+msgid "Play again"
+msgstr "Jogar de novo"
+
+msgid "Restarting..."
+msgstr "Reiniciando..."
+
+msgid "\"Play again\" takes everyone back to the room, with scores and ropes reset."
+msgstr "\"Jogar de novo\" leva todo mundo de volta para a sala, com pontos e cordas zerados."
+
+msgid "Waiting for %{name} to restart the room"
+msgstr "Esperando %{name} reiniciar a sala"
+
+msgid "Waiting for the host to restart the room"
+msgstr "Esperando quem comanda reiniciar a sala"
+
+msgid "You are already in another room. Leave it before playing again."
+msgstr "Você já está em outra sala. Saia dela antes de jogar de novo."
+
+msgid "Only the room owner can restart the room."
+msgstr "Apenas quem comanda a sala pode reiniciar a partida."
+
+msgid "You are already in another room, so you did not return to this one."
+msgstr "Você já está em outra sala, por isso não voltou para esta."
