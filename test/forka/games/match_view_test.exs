@@ -1090,8 +1090,8 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
-  describe "MAX-65 owner metadata" do
-    test "DW-01 & DW-02: projects owner_id, owner_username, and is_owner? in summary and payload projections" do
+  describe "owner metadata" do
+    test "projects owner_id, owner_username, and is_owner? in summary and payload projections" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       {:ok, state} = Core.new(owner, "Sala", 4) |> Core.join_game(owner)

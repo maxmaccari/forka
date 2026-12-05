@@ -44,7 +44,7 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-65: rematch journey", %{conn: conn} = context do
+  test "owner and guest return to the lobby together on rematch", %{conn: conn} = context do
     %{game: game, owner: owner, guest: guest} = stage_ended_match()
 
     owner_session =
@@ -119,7 +119,7 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-65: left before rematch", %{conn: conn} = context do
+  test "a guest who left results returns from the room pin", %{conn: conn} = context do
     %{game: game, owner: owner, guest: guest} = stage_ended_match()
 
     owner_session =
@@ -160,17 +160,17 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-65: rematch 320px", %{conn: conn} = context do
+  test "rematch buttons and waiting status fit at 320px", %{conn: conn} = context do
     assert_rematch_layout(conn, context, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-65: rematch 375px", %{conn: conn} = context do
+  test "rematch buttons and waiting status fit at 375px", %{conn: conn} = context do
     assert_rematch_layout(conn, context, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-65: rematch 1280px", %{conn: conn} = context do
+  test "rematch buttons and waiting status fit at 1280px", %{conn: conn} = context do
     assert_rematch_layout(conn, context, 1280)
   end
 

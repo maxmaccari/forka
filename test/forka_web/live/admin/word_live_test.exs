@@ -10,7 +10,7 @@ defmodule ForkaWeb.Admin.WordLiveTest do
   setup :register_and_log_in_admin
 
   @tag audit_f03: true
-  test "F-03 creates a word in the category selected in the admin form", %{conn: conn} do
+  test "creates a word in the category selected in the admin form", %{conn: conn} do
     category = insert(:category, name: "Birds")
     {:ok, view, _html} = live(conn, ~p"/admin/words/new")
 
@@ -27,7 +27,7 @@ defmodule ForkaWeb.Admin.WordLiveTest do
   end
 
   @tag audit_f03: true
-  test "F-03 changes the category of an existing word", %{conn: conn} do
+  test "changes the category of an existing word", %{conn: conn} do
     original = insert(:category, name: "Birds")
     destination = insert(:category, name: "Animals")
     word = Repo.insert!(%Word{text: "swallow", category_id: original.id})
@@ -43,7 +43,7 @@ defmodule ForkaWeb.Admin.WordLiveTest do
   end
 
   @tag audit_f03: true
-  test "F-03 the standalone admin changeset requires a selected category" do
+  test "the standalone admin changeset requires a selected category" do
     changeset_fun = WordLive.config(:adapter_config)[:create_changeset]
     changeset = changeset_fun.(%Word{}, %{"text" => "Swallow", "category_id" => ""}, [])
 

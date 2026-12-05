@@ -131,7 +131,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert {:ok, %{id: ^room_id}} = Games.current_seat(Scope.for_player(bruno))
     end
 
-    test "MAX-65 EDGE-01: a player who left results for / before rematch sees the room pin live and returns to the lobby",
+    test "a player who left results for / before rematch sees the room pin live and returns to the lobby",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -191,7 +191,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lobby_lv, "#room-waiting-status", "Esperando lia começar")
     end
 
-    test "MAX-65 EDGE-01: a player who left results and joined another room keeps the other room pinned when the old room restarts",
+    test "a player who left results and joined another room keeps the other room pinned when the old room restarts",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -223,7 +223,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(bruno_lv, ~s|#seat-card-return[href="/rooms/#{room_b.id}"]|)
     end
 
-    test "F-02: an active seat elsewhere is authoritative over the ended room waiting for a rematch",
+    test "an active seat elsewhere is authoritative over the ended room waiting for a rematch",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -258,7 +258,7 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-card-waiting")
     end
 
-    test "F-02: the waiting pin goes away when the restart drops the guest", %{conn: conn} do
+    test "the waiting pin goes away when the restart drops the guest", %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       cat = insert(:category, name: "Clima", language: "pt")
@@ -307,7 +307,7 @@ defmodule ForkaWeb.SeatLiveTest do
       end)
     end
 
-    test "F-02: a leave that times out, then a timed-out re-read, keeps the seat card",
+    test "a leave that times out, then a timed-out re-read, keeps the seat card",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -324,7 +324,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-card-room", "Sala")
     end
 
-    test "F-02: opening the room list while the seat's room is silent flashes and keeps the page",
+    test "opening the room list while the seat's room is silent flashes and keeps the page",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
@@ -335,7 +335,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#flash-error", "A sala demorou demais")
     end
 
-    test "F-02: an invite page keeps the seat when the leave and the re-read both time out",
+    test "an invite page keeps the seat when the leave and the re-read both time out",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -354,7 +354,7 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#invite-join-button")
     end
 
-    test "F-02: an invite page opened while the seat's room is silent flashes",
+    test "an invite page opened while the seat's room is silent flashes",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       caio = insert(:player, username: "caio")

@@ -662,7 +662,7 @@ defmodule Forka.Games.CoreTest do
     end
 
     @tag audit_f08: true
-    test "F-08 restarting a finished round resets all player scores", %{game_finished: game} do
+    test "restarting a finished round resets all player scores", %{game_finished: game} do
       game = %{
         game
         | game_players:
@@ -700,8 +700,8 @@ defmodule Forka.Games.CoreTest do
     end
   end
 
-  describe "authorize_restart/2 and restart_game/4 one-room check (MAX-65)" do
-    test "DW-01 & DW-03: authorize_restart/2 checks archived, owner, and playing phase" do
+  describe "authorize_restart/2 and restart_game/4 one-room check" do
+    test "authorize_restart/2 checks archived, owner, and playing phase" do
       owner = build_games_player("Lia")
       guest = build_games_player("Bruno")
       {:ok, state} = Core.new(owner, "Sala", 4) |> Core.join_game(owner)
@@ -724,7 +724,7 @@ defmodule Forka.Games.CoreTest do
                Core.authorize_restart(%{state | owner: nil}, owner.id)
     end
 
-    test "DW-03: refuses restart when the owner already holds another active room" do
+    test "refuses restart when the owner already holds another active room" do
       owner = build_games_player("Lia")
       guest = build_games_player("Bruno")
       other_room_id = Ecto.UUID.generate()
@@ -751,7 +751,7 @@ defmodule Forka.Games.CoreTest do
                )
     end
 
-    test "DW-01 & DW-03: drops non-owners seated elsewhere, compacts seats, resets scores/ropes, and records events" do
+    test "drops non-owners seated elsewhere, compacts seats, resets scores/ropes, and records events" do
       owner = build_games_player("Lia")
       bruno = build_games_player("Bruno")
       caio = build_games_player("Caio")
@@ -804,7 +804,7 @@ defmodule Forka.Games.CoreTest do
       assert [%{at: ^now}, %{at: ^now}] = Enum.take(restarted.events, 2)
     end
 
-    property "DW-01 & DW-03: restart_game/4 keeps only free players, resets scores/ropes, and compacts positions" do
+    property "restart_game/4 keeps only free players, resets scores/ropes, and compacts positions" do
       check all extra_count <- integer(1..5),
                 seated_flags <- list_of(boolean(), length: extra_count),
                 scores <- list_of(integer(0..500), length: extra_count + 1),

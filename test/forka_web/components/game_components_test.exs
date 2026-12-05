@@ -51,7 +51,7 @@ defmodule ForkaWeb.GameComponentsTest do
       refute LazyHTML.text(high_doc) =~ "6 de 6"
     end
 
-    test "R-04a: renders Corda.dc.html capsule body, diagonal twists, neck-anchored frays, and data-state for tries 6..1" do
+    test "renders Corda.dc.html capsule body, diagonal twists, neck-anchored frays, and data-state for tries 6..1" do
       expected_states = %{
         6 => "intact",
         5 => "frayed",
@@ -109,7 +109,7 @@ defmodule ForkaWeb.GameComponentsTest do
              ]
     end
 
-    test "R-04b: renders Corda.dc.html jagged snapped halves, 8 twists per half, and 4 torn end fibers per side at 0 tries" do
+    test "renders Corda.dc.html jagged snapped halves, 8 twists per half, and 4 torn end fibers per side at 0 tries" do
       html = render_component(&rope/1, %{tries: 0, size: :lg, label: false})
       doc = LazyHTML.from_fragment(html)
       root = LazyHTML.query(doc, "span[role=img]")
@@ -164,7 +164,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.attribute(right_fibers, "stroke-width") == ["0.9"]
     end
 
-    test "R-04c: renders lg/md/sm dimensions, Nunito extrabold labels, danger and dark tones, and label: false" do
+    test "renders lg/md/sm dimensions, Nunito extrabold labels, danger and dark tones, and label: false" do
       cases = [
         {:lg, "240", "48", "text-lg", 4, "4 de 6", "text-ink-muted"},
         {:md, "132", "26", "text-sm", 4, "4 de 6", "text-ink-muted"},
@@ -217,7 +217,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "word_tiles/1" do
-    test "F-04: the spoken word is a persistent polite live region" do
+    test "the spoken word is a persistent polite live region" do
       html = render_component(&word_tiles/1, %{letters: [{:found, "c"}, :hidden]})
 
       matches =
@@ -1653,7 +1653,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(LazyHTML.query(doc, "#results-standing-p2 .hero-lock-closed-micro")) == 1
     end
 
-    test "MAX-65 DW-02: non-owner sees gender-neutral waiting status with animated dots and link back to rooms, without rematch button" do
+    test "non-owner sees a neutral waiting status with animated dots and a link back to rooms, without a rematch button" do
       match = ended_match_view(%{owner_id: "p1", owner_username: "lia", is_owner?: false})
 
       doc =

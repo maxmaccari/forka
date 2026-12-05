@@ -314,7 +314,7 @@ defmodule Forka.Games.OneSeatTest do
     end
   end
 
-  describe "restart_game/2 one-room check and second match (MAX-65)" do
+  describe "restart_game/2 one-room check and second match" do
     defp finish_two_player_match(owner, guest) do
       cat = insert(:category, name: "Clima", language: "pt")
 
@@ -346,7 +346,7 @@ defmodule Forka.Games.OneSeatTest do
       room
     end
 
-    test "DW-03: refuses restart when the owner holds another active room and emits no broadcast" do
+    test "refuses restart when the owner holds another active room and emits no broadcast" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       room_a = finish_two_player_match(lia, bruno)
@@ -366,7 +366,7 @@ defmodule Forka.Games.OneSeatTest do
       assert {:error, :unauthorized} = Games.restart_game(Scope.for_player(bruno), room_a.id)
     end
 
-    test "DW-03: drops a non-owner seated in another active room and returns the rest to lobby with reset state" do
+    test "drops a non-owner seated in another active room and returns the rest to lobby with reset state" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       caio = insert(:player, username: "caio")
@@ -424,7 +424,7 @@ defmodule Forka.Games.OneSeatTest do
                Games.current_seat(Scope.for_player(bruno))
     end
 
-    test "DW-04: a second Match in the same Room starts, plays guesses, and ends normally with clean state" do
+    test "a second Match in the same Room starts, plays guesses, and ends normally with clean state" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       room = finish_two_player_match(lia, bruno)

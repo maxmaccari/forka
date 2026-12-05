@@ -366,7 +366,7 @@ defmodule ForkaWeb.MatchLiveTest do
       %{game: game, owner: owner, guest: guest}
     end
 
-    test "F-03: the typing shortcut can be turned off and on again", %{conn: conn} do
+    test "the typing shortcut can be turned off and on again", %{conn: conn} do
       %{game: game, guest: guest} = accent_match_fixture()
 
       {:ok, lv, _} = conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
@@ -1818,7 +1818,7 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-65 rematch from results" do
+  describe "rematch from results" do
     defp finished_results_fixture do
       %{game: game, owner: owner, guest: guest} = completion_match_fixture()
       guest_scope = Scope.for_player(guest)
@@ -1829,7 +1829,7 @@ defmodule ForkaWeb.MatchLiveTest do
       %{game: game, owner: owner, guest: guest}
     end
 
-    test "DW-01, DW-02 & DW-04: owner returns group to lobby with reset scores/ropes, non-owner follows live, reload shows lobby, and Match 2 plays normally",
+    test "owner returns the group to the lobby with reset scores and ropes, non-owner follows live, reload shows the lobby, and match 2 plays normally",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = finished_results_fixture()
       owner_conn = log_in_player(conn, owner)
@@ -1897,7 +1897,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_m2, "#match-player-score-#{owner.id}", "10 pts")
     end
 
-    test "DW-01, DW-02 & JS-OFF: forged non-owner or mid-match restart_match is refused, and dead-render fails safely",
+    test "forged non-owner or mid-match restart_match is refused, and the dead render fails safely",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = finished_results_fixture()
 
@@ -1936,7 +1936,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert Games.get_game_summary(live_game.id).game_status == :playing
     end
 
-    test "F-01: restart_match leaves the socket unchanged while the match is not loaded" do
+    test "restart_match leaves the socket unchanged while the match is not loaded" do
       for assigns <- [%{match: nil, match_state: :loading}, %{match: nil, match_state: :failed}] do
         socket = %Phoenix.LiveView.Socket{assigns: Map.put(assigns, :__changed__, %{})}
 
@@ -1944,7 +1944,7 @@ defmodule ForkaWeb.MatchLiveTest do
       end
     end
 
-    test "DW-03: owner seated in another room is refused with flash; non-owner seated elsewhere is dropped and redirected home",
+    test "owner seated in another room is refused with a flash; non-owner seated elsewhere is dropped and redirected home",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = finished_results_fixture()
       owner_scope = Scope.for_player(owner)

@@ -11,7 +11,7 @@ defmodule Forka.Games.Core.GameLogicTest do
   import Forka.TestHelpers
 
   @tag audit_f06: true
-  test "F-06 a surrender at the last position passes the turn to a surviving player", %{
+  test "a surrender at the last position passes the turn to a surviving player", %{
     game_state: game,
     player1: first,
     player2: last
@@ -27,7 +27,7 @@ defmodule Forka.Games.Core.GameLogicTest do
   end
 
   @tag audit_f06: true
-  test "F-06 reading and taking the turn wrap past a stored dead player", %{
+  test "reading and taking the turn wrap past a stored dead player", %{
     game_state: game,
     player1: first,
     player2: last
@@ -625,7 +625,7 @@ defmodule Forka.Games.Core.GameLogicTest do
     end
 
     @tag audit_f07: true
-    test "F-07 the sixth miss eliminates a player and the survivor can win", %{
+    test "the sixth miss eliminates a player and the survivor can win", %{
       game_state: game,
       player1: survivor,
       player2: eliminated
@@ -671,7 +671,7 @@ defmodule Forka.Games.Core.GameLogicTest do
     end
 
     @tag audit_f07: true
-    test "F-07 twelve alternating misses eliminate both players and end the match", %{
+    test "twelve alternating misses eliminate both players and end the match", %{
       game_state: game,
       player1: first,
       player2: second
@@ -707,7 +707,7 @@ defmodule Forka.Games.Core.GameLogicTest do
                game.events
     end
 
-    test "R-02: sixth miss locks a non-zero score across words and ends in game_over when last survivor falls",
+    test "sixth miss locks a non-zero score across words and ends in game_over when last survivor falls",
          %{
            game_state: game,
            player1: survivor,
