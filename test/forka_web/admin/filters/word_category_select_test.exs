@@ -1,7 +1,7 @@
-defmodule ForkaWeb.Filters.WordCategorySelectTest do
+defmodule ForkaWeb.Admin.Filters.WordCategorySelectTest do
   use Forka.DataCase, async: true
 
-  alias ForkaWeb.Filters.WordLanguageSelect, as: WordCategorySelect
+  alias ForkaWeb.Admin.Filters.WordCategorySelect
 
   test "offers every category as a name and language label paired with its id" do
     animals = insert(:category, name: "Animals", language: "en")

@@ -50,4 +50,16 @@ defmodule ForkaWeb.Admin.WordLiveTest do
     refute changeset.valid?
     assert {"can't be blank", [validation: :required]} = changeset.errors[:category_id]
   end
+
+  test "the words list offers each category with its language in the category filter", %{
+    conn: conn
+  } do
+    insert(:category, name: "Birds", language: "en")
+    insert(:category, name: "Comida", language: "pt")
+
+    {:ok, _view, html} = live(conn, ~p"/admin/words")
+
+    assert html =~ "Birds (en)"
+    assert html =~ "Comida (pt)"
+  end
 end
