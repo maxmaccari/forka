@@ -3,6 +3,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   # because rooms run under `Forka.GamesSupervisor` and fix `:match_draw`.
   use ForkaWeb.E2ECase, async: false
 
+  import ForkaWeb.E2E.NoSideScroll
   import Forka.TestHelpers, only: [fix_match_draw: 1]
 
   alias Forka.Games
@@ -251,14 +252,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#match-room-name", text: "Supercalifragilisticexpialidocious")
-    |> evaluate(
-      "() => ({ innerWidth: window.innerWidth, docScrollWidth: document.documentElement.scrollWidth })",
-      [is_function: true],
-      fn m ->
-        assert m["innerWidth"] == 320
-        assert m["docScrollWidth"] <= 320, "overflow at 320px: #{inspect(m)}"
-      end
-    )
+    |> assert_no_side_scroll(screen: "match board, one-word room name", widths: [320])
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]

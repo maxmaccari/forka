@@ -47,7 +47,9 @@ defmodule Forka.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
-  defp plt_add_apps(:test), do: [:mix, :ex_unit, :phoenix_test, :phoenix_test_playwright]
+  defp plt_add_apps(:test),
+    do: [:mix, :ex_unit, :phoenix_test, :phoenix_test_playwright, :playwright_ex]
+
   defp plt_add_apps(_), do: [:mix, :ex_unit]
 
   # Specifies your project dependencies.
