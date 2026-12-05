@@ -47,7 +47,7 @@ defmodule Forka.Words.WordTest do
       assert changeset.valid?
     end
 
-    test "F-09: returns an error instead of raising when the category does not exist" do
+    test "returns an error instead of raising when the category does not exist" do
       {:error, changeset} =
         %Word{}
         |> Word.changeset(%{text: "orphan", category_id: Ecto.UUID.generate()})

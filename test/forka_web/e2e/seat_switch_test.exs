@@ -6,16 +6,16 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
   alias Forka.Games
   alias Forka.Scope
 
-  test("MAX-48 J-01 desktop", %{conn: conn}, do: journey(conn))
+  test("switching seats hands off the old room on desktop", %{conn: conn}, do: journey(conn))
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test("MAX-48 J-01 phone", %{conn: conn}, do: journey(conn))
+  test("switching seats hands off the old room on phone", %{conn: conn}, do: journey(conn))
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test("MAX-48 F-01 long names 320", %{conn: conn}, do: long_names_fit(conn, 320))
+  test("long names fit at 320px", %{conn: conn}, do: long_names_fit(conn, 320))
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test("MAX-48 F-02 long names 375", %{conn: conn}, do: long_names_fit(conn, 375))
+  test("long names fit at 375px", %{conn: conn}, do: long_names_fit(conn, 375))
 
   defp journey(conn) do
     lia = insert(:player, username: "lia")

@@ -290,7 +290,7 @@ defmodule ForkaWeb.PlayerAuthTest do
   end
 
   describe "player LiveView locale" do
-    test "REQ-01: sets Gettext locale to pt_BR on mount_current_player and translates errors and flash chrome",
+    test "sets Gettext locale to pt_BR on mount_current_player and translates errors and flash chrome",
          %{conn: conn} do
       session = conn |> get_session()
       Gettext.put_locale(ForkaWeb.Gettext, "en")
@@ -333,7 +333,7 @@ defmodule ForkaWeb.PlayerAuthTest do
   end
 
   describe "safe_return_to/1" do
-    test "REQ-02: accepts allowlisted room invite paths and rejects open redirects, backslashes, or non-allowlisted routes" do
+    test "accepts allowlisted room invite paths and rejects open redirects, backslashes, or non-allowlisted routes" do
       valid_id = Ecto.UUID.generate()
       assert PlayerAuth.safe_return_to("/rooms/#{valid_id}/join") == "/rooms/#{valid_id}/join"
 
@@ -351,7 +351,7 @@ defmodule ForkaWeb.PlayerAuthTest do
       assert PlayerAuth.safe_return_to("rooms/#{valid_id}/join") == nil
     end
 
-    test "REQ-02: log_in_player/3 prefers valid session :player_return_to, falls back to allowlisted params return_to, and ignores unsafe values",
+    test "log_in_player/3 prefers valid session :player_return_to, falls back to allowlisted params return_to, and ignores unsafe values",
          %{
            conn: conn,
            player: player

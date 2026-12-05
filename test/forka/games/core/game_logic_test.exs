@@ -11,7 +11,7 @@ defmodule Forka.Games.Core.GameLogicTest do
   import Forka.TestHelpers
 
   @tag audit_f06: true
-  test "F-06 a surrender at the last position passes the turn to a surviving player", %{
+  test "a surrender at the last position passes the turn to a surviving player", %{
     game_state: game,
     player1: first,
     player2: last
@@ -27,7 +27,7 @@ defmodule Forka.Games.Core.GameLogicTest do
   end
 
   @tag audit_f06: true
-  test "F-06 reading and taking the turn wrap past a stored dead player", %{
+  test "reading and taking the turn wrap past a stored dead player", %{
     game_state: game,
     player1: first,
     player2: last
@@ -182,7 +182,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       ])
     end
 
-    test "REQ-01: returns {:error, :not_a_participant} when non-member tries to give up in playing or lobby",
+    test "returns {:error, :not_a_participant} when non-member tries to give up in playing or lobby",
          %{game_state: game} do
       unknown_player = build_games_player("Unknown")
       assert {:error, :not_a_participant} = GameLogic.give_up_game(game, unknown_player.id)
@@ -191,7 +191,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert {:error, :not_a_participant} = GameLogic.give_up_game(lobby_game, unknown_player.id)
     end
 
-    test "REQ-01: returns {:error, :game_not_playing} when seated member tries to give up outside playing",
+    test "returns {:error, :game_not_playing} when seated member tries to give up outside playing",
          %{game_state: game, player1: player1} do
       for status <- [:lobby, :finished, :game_over] do
         assert {:error, :game_not_playing} =
@@ -207,7 +207,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert {:error, :game_archived} = GameLogic.give_up_game(archived_game, player1.id)
     end
 
-    test "MAX-32: preserves score, leaves turn alone for non-current player, and refuses already-out player in playing and all-out",
+    test "preserves score, leaves turn alone for non-current player, and refuses already-out player in playing and all-out",
          %{game_state: game, player1: player1, player2: player2} do
       # Player 1 scores 10 on "cat", then misses so turn passes to Player 2
       {:ok, game} = GameLogic.guess(game, player1.id, "c")
@@ -248,7 +248,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert {:error, :not_player_turn} = GameLogic.guess(game_state, player2.id, "a")
     end
 
-    test "REQ-01: returns {:error, :not_a_participant} when non-member tries to guess in playing or lobby",
+    test "returns {:error, :not_a_participant} when non-member tries to guess in playing or lobby",
          %{game_state: game_state} do
       outsider = build_games_player("Outsider")
       assert {:error, :not_a_participant} = GameLogic.guess(game_state, outsider.id, "a")
@@ -343,7 +343,7 @@ defmodule Forka.Games.Core.GameLogicTest do
   end
 
   describe "game completion scenarios" do
-    test "MAX-31: a guess for a word that already closed is refused and changes nothing" do
+    test "a guess for a word that already closed is refused and changes nothing" do
       owner = build_games_player("lia")
       p1 = build_games_player("bruno")
       p2 = build_games_player("caio")
@@ -386,7 +386,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert get_player_by_id(plain, p1.id).score == 70
     end
 
-    test "MAX-31: word_completed event records final letter, guess points, bonus, total, renewed rope, and closer turn" do
+    test "word_completed event records final letter, guess points, bonus, total, renewed rope, and closer turn" do
       owner = build_games_player("lia")
       p1 = build_games_player("bruno")
       p2 = build_games_player("caio")
@@ -454,7 +454,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert Enum.any?(tick_events, &(&1.type == :moved_to_next_word))
     end
 
-    test "MAX-31: final word completion emits breakdown and finishes the match" do
+    test "final word completion emits breakdown and finishes the match" do
       owner = build_games_player("lia")
       p1 = build_games_player("bruno")
       p2 = build_games_player("caio")
@@ -503,7 +503,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       refute Enum.any?(tick_events, &(&1.type == :moved_to_next_word))
     end
 
-    property "MAX-31: closing any playable word always satisfies letter_points + bonus_points == total_points and heals rope to 6" do
+    property "closing any playable word always satisfies letter_points + bonus_points == total_points and heals rope to 6" do
       check all letters <-
                   list_of(member_of(~w(a b c d e f g h i l m n o p r s t u)),
                     min_length: 2,
@@ -625,7 +625,7 @@ defmodule Forka.Games.Core.GameLogicTest do
     end
 
     @tag audit_f07: true
-    test "F-07 the sixth miss eliminates a player and the survivor can win", %{
+    test "the sixth miss eliminates a player and the survivor can win", %{
       game_state: game,
       player1: survivor,
       player2: eliminated
@@ -671,7 +671,7 @@ defmodule Forka.Games.Core.GameLogicTest do
     end
 
     @tag audit_f07: true
-    test "F-07 twelve alternating misses eliminate both players and end the match", %{
+    test "twelve alternating misses eliminate both players and end the match", %{
       game_state: game,
       player1: first,
       player2: second
@@ -707,7 +707,7 @@ defmodule Forka.Games.Core.GameLogicTest do
                game.events
     end
 
-    test "R-02: sixth miss locks a non-zero score across words and ends in game_over when last survivor falls",
+    test "sixth miss locks a non-zero score across words and ends in game_over when last survivor falls",
          %{
            game_state: game,
            player1: survivor,

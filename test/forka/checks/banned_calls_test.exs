@@ -16,7 +16,7 @@ defmodule Forka.Checks.BannedCallsTest do
     :ok
   end
 
-  test "DW-05: flags {:global, name} tuples in single-line, nested, and multi-line forms" do
+  test "flags {:global, name} tuples in single-line, nested, and multi-line forms" do
     """
     defmodule Sample do
       def a(id), do: {:global, {__MODULE__, id}}
@@ -38,7 +38,7 @@ defmodule Forka.Checks.BannedCallsTest do
     end)
   end
 
-  test "DW-05: does not flag keyword lists, maps, Phoenix attr :global, or strings" do
+  test "does not flag keyword lists, maps, Phoenix attr :global, or strings" do
     """
     defmodule SampleComponent do
       attr :rest, :global
@@ -53,7 +53,7 @@ defmodule Forka.Checks.BannedCallsTest do
     |> refute_issues()
   end
 
-  test "DW-05: continues flagging :global remote calls and :infinity GenServer.call" do
+  test "continues flagging :global remote calls and :infinity GenServer.call" do
     """
     defmodule SampleLegacy do
       def a(id), do: :global.whereis_name(id)

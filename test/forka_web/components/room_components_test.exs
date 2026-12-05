@@ -14,7 +14,7 @@ defmodule ForkaWeb.RoomComponentsTest do
   end
 
   describe "room_status_badge/1" do
-    test "AC-05: renders human pt-BR labels and semantic tones for every visible status" do
+    test "renders human pt-BR labels and semantic tones for every visible status" do
       lobby = render_component(&room_status_badge/1, %{status: :lobby})
       assert lobby =~ "Na sala"
       assert lobby =~ "bg-success-soft"
@@ -34,7 +34,7 @@ defmodule ForkaWeb.RoomComponentsTest do
   end
 
   describe "room_card/1" do
-    test "AC-05: renders open room with name, badge, owner, language, categories, capacity, and signed-in join button" do
+    test "renders open room with name, badge, owner, language, categories, capacity, and signed-in join button" do
       room = %RoomListItem{
         id: "room-1",
         name: "Noite de palavras",
@@ -72,7 +72,7 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert LazyHTML.text(btn) =~ "Entrar"
     end
 
-    test "AC-05: renders login link for guests on open room and all-categories fallback when category_names is empty" do
+    test "renders login link for guests on open room and all-categories fallback when category_names is empty" do
       room = %RoomListItem{
         id: "room-2",
         name: "Friday words",
@@ -100,7 +100,7 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert LazyHTML.attribute(link, "aria-label") == ["Entrar na sala Friday words"]
     end
 
-    test "AC-05: renders availability notes instead of join CTA for full, playing, and finished rooms" do
+    test "renders availability notes instead of join CTA for full, playing, and finished rooms" do
       base = %RoomListItem{
         id: "room-3",
         name: "Turma do RPG",
@@ -144,7 +144,7 @@ defmodule ForkaWeb.RoomComponentsTest do
   end
 
   describe "loading, empty, and error states" do
-    test "AC-06: renders accessible loading skeleton, empty state, and error alert with retry" do
+    test "renders accessible loading skeleton, empty state, and error alert with retry" do
       loading_doc =
         render_component(&rooms_loading_skeleton/1, %{}) |> LazyHTML.from_fragment()
 
@@ -169,7 +169,7 @@ defmodule ForkaWeb.RoomComponentsTest do
   end
 
   describe "word availability messaging and alert" do
-    test "REQ-06: explains how to broaden categories when filtered pool is too small" do
+    test "explains how to broaden categories when filtered pool is too small" do
       availability =
         WordAvailability.evaluate(%{
           available_words: 3,
@@ -207,7 +207,7 @@ defmodule ForkaWeb.RoomComponentsTest do
              ) == 1
     end
 
-    test "REQ-06: explains language and player-count options when all categories are already selected" do
+    test "explains language and player-count options when all categories are already selected" do
       availability =
         WordAvailability.evaluate(%{
           available_words: 4,
@@ -251,7 +251,7 @@ defmodule ForkaWeb.RoomComponentsTest do
   end
 
   describe "lobby presentation components" do
-    test "REQ-02: lobby_invite_card/1 renders read-only invite URL, copy button, hidden progressive share button, and live status region" do
+    test "lobby_invite_card/1 renders read-only invite URL, copy button, hidden progressive share button, and live status region" do
       html =
         render_component(&lobby_invite_card/1, %{
           id: "room-invite-card",
@@ -293,7 +293,7 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert Enum.count(LazyHTML.query(doc, ~s|#copy-invite-status[aria-live="polite"]|)) == 1
     end
 
-    test "REQ-01 & EDGE-04: lobby_roster/1 renders seated players, viewer marker, owner badge, word requirement, and exact empty seats" do
+    test "lobby_roster/1 renders seated players, viewer marker, owner badge, word requirement, and exact empty seats" do
       availability =
         WordAvailability.evaluate(%{
           available_words: 12,
@@ -350,7 +350,7 @@ defmodule ForkaWeb.RoomComponentsTest do
       refute visible_text(full_doc) =~ "Lugar livre"
     end
 
-    test "REQ-03 & MAX-25: lobby_waiting_status/1 renders owner start button enabled only when ready and hides it from guests" do
+    test "lobby_waiting_status/1 renders owner start button enabled only when ready and hides it from guests" do
       enough =
         WordAvailability.evaluate(%{
           available_words: 8,
@@ -434,7 +434,7 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert Enum.empty?(LazyHTML.query(ready_doc, "#start-match-button[disabled]"))
     end
 
-    test "UI-01: lobby_roster/1 renders mobile options button and desktop Passar a posse button for other players only when can_transfer_ownership? is true" do
+    test "lobby_roster/1 renders mobile options button and desktop Passar a posse button for other players only when can_transfer_ownership? is true" do
       players = [
         %{id: "p1", username: "lia"},
         %{id: "p2", username: "bruno"}

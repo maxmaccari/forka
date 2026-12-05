@@ -339,7 +339,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert Games.get_game_summary(game.id).owner.id == owner.id
     end
 
-    test "F-14: waits past 5s when a room is busy instead of cancelling and leaving a queued removal behind",
+    test "waits past 5s when a room is busy instead of cancelling and leaving a queued removal behind",
          %{conn: admin_conn} do
       owner = insert(:player, username: "f14_lia")
       p2 = insert(:player, username: "f14_bruno")
@@ -404,7 +404,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert p2_id == p2.id
     end
 
-    test "F-14: distinguishes uncertain removal outcome from an explicit refusal in on_item_deleting/2",
+    test "distinguishes uncertain removal outcome from an explicit refusal in on_item_deleting/2",
          %{admin: admin} do
       owner = insert(:player, username: "f14_unc_lia")
       p2 = insert(:player, username: "f14_unc_bruno")
@@ -452,7 +452,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert {:ok, %{owner: %{id: ^owner_id}}} = Repository.get_game_state(game.id)
     end
 
-    test "F-15: discloses partial room changes when a player's first room commits before a later room fails",
+    test "discloses partial room changes when a player's first room commits before a later room fails",
          %{conn: admin_conn} do
       owner = insert(:player, username: "f15_lia")
       p2 = insert(:player, username: "f15_bruno")
@@ -557,7 +557,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
              |> Enum.sort() == Enum.sort([owner.id, p2.id])
     end
 
-    test "F-15: batch delete handler discloses partial room changes when an earlier player commits before a later player fails",
+    test "batch delete handler discloses partial room changes when an earlier player commits before a later player fails",
          %{admin: admin} do
       p1 = insert(:player, username: "f15_batch_ana")
       p2 = insert(:player, username: "f15_batch_bruno")

@@ -51,7 +51,7 @@ defmodule ForkaWeb.GameComponentsTest do
       refute LazyHTML.text(high_doc) =~ "6 de 6"
     end
 
-    test "R-04a: renders Corda.dc.html capsule body, diagonal twists, neck-anchored frays, and data-state for tries 6..1" do
+    test "renders Corda.dc.html capsule body, diagonal twists, neck-anchored frays, and data-state for tries 6..1" do
       expected_states = %{
         6 => "intact",
         5 => "frayed",
@@ -109,7 +109,7 @@ defmodule ForkaWeb.GameComponentsTest do
              ]
     end
 
-    test "R-04b: renders Corda.dc.html jagged snapped halves, 8 twists per half, and 4 torn end fibers per side at 0 tries" do
+    test "renders Corda.dc.html jagged snapped halves, 8 twists per half, and 4 torn end fibers per side at 0 tries" do
       html = render_component(&rope/1, %{tries: 0, size: :lg, label: false})
       doc = LazyHTML.from_fragment(html)
       root = LazyHTML.query(doc, "span[role=img]")
@@ -164,7 +164,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.attribute(right_fibers, "stroke-width") == ["0.9"]
     end
 
-    test "R-04c: renders lg/md/sm dimensions, Nunito extrabold labels, danger and dark tones, and label: false" do
+    test "renders lg/md/sm dimensions, Nunito extrabold labels, danger and dark tones, and label: false" do
       cases = [
         {:lg, "240", "48", "text-lg", 4, "4 de 6", "text-ink-muted"},
         {:md, "132", "26", "text-sm", 4, "4 de 6", "text-ink-muted"},
@@ -217,7 +217,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "word_tiles/1" do
-    test "F-04: the spoken word is a persistent polite live region" do
+    test "the spoken word is a persistent polite live region" do
       html = render_component(&word_tiles/1, %{letters: [{:found, "c"}, :hidden]})
 
       matches =
@@ -309,7 +309,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(tiles) == 5
     end
 
-    test "AC-03, AC-04 & AC-05: wrapped 18-letter single word renders inside one framed word group with a non-hyphen continuation mark between rows" do
+    test "wrapped 18-letter single word renders inside one framed word group with a non-hyphen continuation mark between rows" do
       single_18 = List.duplicate(:hidden, 18)
       html = render_component(&word_tiles/1, %{id: "wt-18", letters: single_18, wrap: true})
       doc = LazyHTML.from_fragment(html)
@@ -410,7 +410,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.attribute(LazyHTML.query(wait_doc, "button"), "disabled") == [""]
     end
 
-    test "MAX-54: uses text-lg on md keys and passes aria-describedby through" do
+    test "uses text-lg on md keys and passes aria-describedby through" do
       html =
         render_component(&letter_key/1, %{
           letter: "m",
@@ -484,7 +484,7 @@ defmodule ForkaWeb.GameComponentsTest do
                []
     end
 
-    test "MAX-54: matches MAX-5 design section landmark, phone trailing wait slot, desktop helper note, and aria-describedby" do
+    test "matches the design section landmark, phone trailing wait slot, desktop helper note, and aria-describedby" do
       guesses = %{"A" => :correct, "Z" => :wrong}
 
       # Waiting state (PartidaOutro.dc.html + PartidaDesktopOutro.dc.html)
@@ -572,7 +572,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "turn_order_draw/1" do
-    test "AC-02 & AC-04: renders full drawn order in server markup with CSS stagger, zero scripts, and reduced-motion rule" do
+    test "renders full drawn order in server markup with CSS stagger, zero scripts, and reduced-motion rule" do
       match = %Forka.Games.MatchView{
         id: "game-1",
         name: "Noite de palavras",
@@ -638,7 +638,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "player_card/1" do
-    test "AC-01: renders single responsive player item with avatar, name, score, ropes, and active turn marker" do
+    test "renders single responsive player item with avatar, name, score, ropes, and active turn marker" do
       player = %{id: "p1", username: "bruno", score: 150, lives: 5, status: :alive}
 
       html =
@@ -683,7 +683,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.empty?(LazyHTML.query(out_doc, "#match-player-rope-sm-p2"))
     end
 
-    test "MAX-30: eliminated player card shows locked-score indicator and sr-only label alongside Fora badge" do
+    test "eliminated player card shows locked-score indicator and sr-only label alongside Fora badge" do
       out_player = %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead}
 
       doc =
@@ -706,7 +706,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "turn_banner/1" do
-    test "AC-01: renders h1 turn heading for viewer turn and avatar plus waiting dots for another player's turn" do
+    test "renders h1 turn heading for viewer turn and avatar plus waiting dots for another player's turn" do
       base = %Forka.Games.MatchView{
         id: "g1",
         name: "Sala",
@@ -748,7 +748,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(LazyHTML.query(other_doc, ".forka-dots")) == 1
     end
 
-    test "MAX-30: shows watching copy for eliminated viewer" do
+    test "shows watching copy for eliminated viewer" do
       base = %Forka.Games.MatchView{
         id: "g1",
         name: "Sala",
@@ -778,7 +778,7 @@ defmodule ForkaWeb.GameComponentsTest do
                "Você está assistindo · vez de bruno"
     end
 
-    test "MAX-30: shows Todo mundo caiu! on :game_over" do
+    test "shows Todo mundo caiu! on :game_over" do
       match = %Forka.Games.MatchView{
         id: "g1",
         name: "Sala",
@@ -809,7 +809,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "word_tiles/1 on_dark" do
-    test "MAX-31: wrapped completed tiles on dark hero stage use hero-2 surface and hero-muted continuation mark" do
+    test "wrapped completed tiles on dark hero stage use hero-2 surface and hero-muted continuation mark" do
       letters = "desenvolvimentista" |> String.graphemes() |> Enum.map(&{:found, &1})
 
       html =
@@ -837,7 +837,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "keyboard/1 word_number" do
-    test "MAX-31: every letter key names the word it guesses on" do
+    test "every letter key names the word it guesses on" do
       html = render_component(&keyboard/1, %{id: "kb-word", word_number: 2})
       doc = LazyHTML.from_fragment(html)
 
@@ -877,7 +877,7 @@ defmodule ForkaWeb.GameComponentsTest do
       )
     end
 
-    test "MAX-31: renders Cura.dc.html dialog with sticker, final letter, completed tiles, renewed rope, score breakdown, and closer-starts-next" do
+    test "renders Cura.dc.html dialog with sticker, final letter, completed tiles, renewed rope, score breakdown, and closer-starts-next" do
       html = render_component(&word_complete_stage/1, %{completion: sample_completion()})
       doc = LazyHTML.from_fragment(html)
 
@@ -949,7 +949,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(btn) =~ "Próxima palavra"
     end
 
-    test "MAX-31: renders final-word variant with Ver placar final CTA and no closer-starts-next box" do
+    test "renders final-word variant with Ver placar final CTA and no closer-starts-next box" do
       html =
         render_component(&word_complete_stage/1, %{
           completion: sample_completion(%{final_word?: true, next_word_number: nil})
@@ -967,7 +967,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "eliminated_stage/1" do
-    test "DW-01 & DW-02: renders Eliminado.dc.html on shared moment bottom_sheet with snapped rope, locked score, live standings, and actions" do
+    test "renders Eliminado.dc.html on shared moment bottom_sheet with snapped rope, locked score, live standings, and actions" do
       match = %Forka.Games.MatchView{
         id: "g1",
         name: "Noite de palavras",
@@ -1067,7 +1067,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "all_out_stage/1 and all_out_summary/1" do
-    test "DW-05: all-out ending is a moment sheet with Todo mundo caiu!, the leader sentence and one primary action" do
+    test "all-out ending is a moment sheet with Todo mundo caiu!, the leader sentence and one primary action" do
       base = %Forka.Games.MatchView{
         id: "g1",
         name: "Sala",
@@ -1142,7 +1142,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "match_menu_sheet/1 and give_up_confirm_sheet/1" do
-    test "MAX-32: match_menu_sheet renders Partida.dc.html rules, close button, and give-up link only when can_give_up? is true" do
+    test "match_menu_sheet renders Partida.dc.html rules, close button, and give-up link only when can_give_up? is true" do
       html = render_component(&match_menu_sheet/1, %{can_give_up?: true})
       doc = LazyHTML.from_fragment(html)
 
@@ -1186,7 +1186,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.empty?(LazyHTML.query(watcher_doc, "#match-menu-give-up-button"))
     end
 
-    test "MAX-32: give_up_confirm_sheet renders MenuDesistir.dc.html alertdialog with score, stacked buttons, safe Cancel focus, and phx-disable-with" do
+    test "give_up_confirm_sheet renders MenuDesistir.dc.html alertdialog with score, stacked buttons, safe Cancel focus, and phx-disable-with" do
       html = render_component(&give_up_confirm_sheet/1, %{score: 150})
       doc = LazyHTML.from_fragment(html)
 
@@ -1230,8 +1230,8 @@ defmodule ForkaWeb.GameComponentsTest do
     end
   end
 
-  describe "MAX-61 move_log/1" do
-    test "MAX-61 DW-01 & DW-03: renders hidden-below-xl Lances panel, bounded scroll wrapper, empty state, and right/wrong move rows via shared avatar and badge" do
+  describe "move_log/1" do
+    test "renders hidden-below-xl Lances panel, bounded scroll wrapper, empty state, and right/wrong move rows via shared avatar and badge" do
       empty_doc = LazyHTML.from_fragment(render_component(&move_log/1, %{moves: []}))
       panel = LazyHTML.query(empty_doc, "aside#match-move-log-panel")
       assert Enum.count(panel) == 1
@@ -1399,7 +1399,7 @@ defmodule ForkaWeb.GameComponentsTest do
       Map.merge(base, overrides)
     end
 
-    test "DW-01 & DW-04: renders desktop player_header, winner stage, aria-hidden 3-player podium, standings card with eliminated lock, completed words, and back-to-rooms link with no dead rematch button" do
+    test "renders desktop player_header, winner stage, aria-hidden 3-player podium, standings card with eliminated lock, completed words, and back-to-rooms link with no dead rematch button" do
       match = ended_match_view()
 
       doc =
@@ -1480,7 +1480,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.empty?(LazyHTML.query(doc, "#results-waiting-status"))
     end
 
-    test "DW-02: renders shared 1st-place tie heading, tie subtitle, no single-winner sticker, and 1, 1, 3 podium ranks" do
+    test "renders shared 1st-place tie heading, tie subtitle, no single-winner sticker, and 1, 1, 3 podium ranks" do
       tied =
         ended_match_view(%{
           standings: [
@@ -1546,7 +1546,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p3")) =~ "3º"
     end
 
-    test "DW-03 & DW-04: renders all-out state with snapped rope, Todo mundo caiu!, leader summary, empty completed words note, and back-to-rooms link" do
+    test "renders all-out state with snapped rope, Todo mundo caiu!, leader summary, empty completed words note, and back-to-rooms link" do
       all_out =
         ended_match_view(%{
           status: :game_over,
@@ -1611,7 +1611,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.attribute(LazyHTML.query(doc, "a#results-back-to-rooms"), "href") == ["/"]
     end
 
-    test "DW-04: eliminated player who closed words shows both word count and elimination detail" do
+    test "eliminated player who closed words shows both word count and elimination detail" do
       match =
         ended_match_view(%{
           standings: [
@@ -1653,7 +1653,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(LazyHTML.query(doc, "#results-standing-p2 .hero-lock-closed-micro")) == 1
     end
 
-    test "MAX-65 DW-02: non-owner sees gender-neutral waiting status with animated dots and link back to rooms, without rematch button" do
+    test "non-owner sees a neutral waiting status with animated dots and a link back to rooms, without a rematch button" do
       match = ended_match_view(%{owner_id: "p1", owner_username: "lia", is_owner?: false})
 
       doc =

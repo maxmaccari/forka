@@ -9,7 +9,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   alias Forka.Scope
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-27: phone and desktop live match board", %{conn: conn} = context do
+  test "phone and desktop live match board", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Tecnologia", language: "pt")
@@ -128,17 +128,17 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-27: 18-letter word wraps as one at 320px", %{conn: conn} do
+  test "18-letter word wraps as one at 320px", %{conn: conn} do
     assert_wrapped_single_word(conn, "desenvolvimentista", 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-27: 18-letter word wraps as one at 375px", %{conn: conn} do
+  test "18-letter word wraps as one at 375px", %{conn: conn} do
     assert_wrapped_single_word(conn, "desenvolvimentista", 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1024, height: 768}]
-  test "MAX-27: 12, 14, 16 fit one row and 18 wraps at 1024px", %{conn: conn} do
+  test "12, 14, 16 fit one row and 18 wraps at 1024px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Ciência", language: "pt")
@@ -232,7 +232,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-27: long one-word room name fits at 320px", %{conn: conn} do
+  test "long one-word room name fits at 320px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     for text <- ~w(alfa bravo charlie delta), do: insert(:word, text: text)
@@ -262,7 +262,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-27: 10-letter word fits one row at 375px", %{conn: conn} do
+  test "10-letter word fits one row at 375px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Tech", language: "pt")
@@ -308,27 +308,27 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-27: long category fits header at 320px", %{conn: conn} do
+  test "long category fits header at 320px", %{conn: conn} do
     assert_long_category_header(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-27: long category fits header at 375px", %{conn: conn} do
+  test "long category fits header at 375px", %{conn: conn} do
     assert_long_category_header(conn, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1024, height: 800}]
-  test "MAX-27: on-turn card full name at 1024px", %{conn: conn} do
+  test "on-turn card full name at 1024px", %{conn: conn} do
     assert_desktop_on_turn_card_names(conn, 1024)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-27: on-turn card full name at 1280px", %{conn: conn} do
+  test "on-turn card full name at 1280px", %{conn: conn} do
     assert_desktop_on_turn_card_names(conn, 1280)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1110, height: 800}]
-  test "MAX-27: 18-letter word fits one row at 1110px", %{conn: conn} do
+  test "18-letter word fits one row at 1110px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Ciência", language: "pt")

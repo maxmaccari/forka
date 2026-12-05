@@ -14,7 +14,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   @en_message "Action not completed. JavaScript is needed — enable it or wait for the page to load and try again."
 
   describe "POST /players/reset_password with token" do
-    test "DW-01/DW-04: redirects back to token link with pt-BR error without changing password or consuming token",
+    test "redirects back to token link with pt-BR error without changing password or consuming token",
          %{conn: conn} do
       player = insert(:player)
 
@@ -79,7 +79,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   end
 
   describe "POST /players/reset_password" do
-    test "DW-03/DW-04: redirects back with pt-BR error without creating token or sending email",
+    test "redirects back with pt-BR error without creating token or sending email",
          %{conn: conn} do
       player = insert(:player)
 
@@ -107,7 +107,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   end
 
   describe "POST /players/settings" do
-    test "DW-02/DW-04: redirects authenticated player back with pt-BR error without changing email",
+    test "redirects authenticated player back with pt-BR error without changing email",
          %{conn: conn} do
       player = insert(:player)
 
@@ -141,7 +141,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   end
 
   describe "POST /players/confirm" do
-    test "DW-03/DW-04: redirects back with pt-BR error, preserves safe return_to, and sends no email",
+    test "redirects back with pt-BR error, preserves safe return_to, and sends no email",
          %{conn: conn} do
       player = insert(:player)
       return_to = "/rooms/#{Ecto.UUID.generate()}/join"
@@ -157,7 +157,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
       refute_email_sent()
     end
 
-    test "DW-03/DW-04: drops unsafe return_to and redirects to /players/confirm", %{conn: conn} do
+    test "drops unsafe return_to and redirects to /players/confirm", %{conn: conn} do
       conn =
         post(conn, ~p"/players/confirm?return_to=//evil.com", %{
           "player" => %{"email" => "nobody@example.com"}
@@ -170,7 +170,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   end
 
   describe "POST /admin/confirm" do
-    test "DW-03/DW-04: redirects back with English error without creating token or sending email",
+    test "redirects back with English error without creating token or sending email",
          %{conn: conn} do
       admin = insert(:admin)
 
@@ -187,7 +187,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   end
 
   describe "POST /admin/settings" do
-    test "DW-02/DW-04: redirects authenticated admin back with English error without changing email",
+    test "redirects authenticated admin back with English error without changing email",
          %{conn: conn} do
       admin = insert(:admin)
 

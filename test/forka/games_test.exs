@@ -98,7 +98,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f04: true
-  test "F-04 exposes the saved event for each consecutive public command" do
+  test "exposes the saved event for each consecutive public command" do
     owner = insert(:player)
     guest = insert(:player)
     {:ok, game} = Games.create_game(owner.id, %{name: "Event counter", max_players: 2})
@@ -124,7 +124,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f04: true
-  test "F-04 resumes a legacy game above its largest stored event tick" do
+  test "resumes a legacy game above its largest stored event tick" do
     owner = insert(:player)
     game = insert(:game, owner: owner)
 
@@ -148,7 +148,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f09: true
-  test "F-09 finishing a game updates the list and an ordinary correct guess stays room-only" do
+  test "finishing a game updates the list and an ordinary correct guess stays room-only" do
     {game, owner, other} = start_list_audit_game()
     scopes = %{owner.id => Scope.for_player(owner), other.id => Scope.for_player(other)}
     assert :ok = Games.subscribe_to_game_list()
@@ -177,7 +177,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f09: true
-  test "F-09 the game list observes a surrender ending the round and its restart" do
+  test "the game list observes a surrender ending the round and its restart" do
     {game, owner, other} = start_list_audit_game()
     scopes = %{owner.id => Scope.for_player(owner), other.id => Scope.for_player(other)}
     assert :ok = Games.subscribe_to_game_list()
@@ -197,7 +197,7 @@ defmodule Forka.GamesTest do
   end
 
   @tag audit_f09: true
-  test "F-09 the game list observes an ownership transfer exactly once" do
+  test "the game list observes an ownership transfer exactly once" do
     {game, owner, other} = start_list_audit_game()
     assert :ok = Games.subscribe_to_game_list()
     game_id = game.id
@@ -294,7 +294,7 @@ defmodule Forka.GamesTest do
   end
 
   describe "list_directory_rooms/0" do
-    test "AC-03: returns visible rooms with player counts, owner username, language, and resolved categories while excluding archived rooms" do
+    test "returns visible rooms with player counts, owner username, language, and resolved categories while excluding archived rooms" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       cat_music = insert(:category, name: "Música", language: "pt")
@@ -367,7 +367,7 @@ defmodule Forka.GamesTest do
       assert playing_item.category_names == []
     end
 
-    test "AC-03: returns an empty list when no visible rooms exist" do
+    test "returns an empty list when no visible rooms exist" do
       owner = insert(:player)
       insert(:game, owner: owner, status: :archived, name: "Antiga")
 
@@ -428,7 +428,7 @@ defmodule Forka.GamesTest do
       assert errors_on(changeset).max_players
     end
 
-    test "AC-03: auto-joins the owner at position 0 and broadcasts player_count 1" do
+    test "auto-joins the owner at position 0 and broadcasts player_count 1" do
       :ok = Games.subscribe_to_game_list()
       owner = insert(:player, username: "lia")
       cat_pt = insert(:category, name: "Animais", language: "pt")
@@ -453,7 +453,7 @@ defmodule Forka.GamesTest do
       assert payload.category_names == ["Animais"]
     end
 
-    test "EDGE-02: create_game/2 rejects unsupported language, malformed UUIDs, and cross-language categories even with padded language" do
+    test "create_game/2 rejects unsupported language, malformed UUIDs, and cross-language categories even with padded language" do
       owner = insert(:player)
       en_cat = insert(:category, name: "Animals", language: "en")
       stale_id = Ecto.UUID.generate()
@@ -497,7 +497,7 @@ defmodule Forka.GamesTest do
       %{game: game, owner: owner, owner_scope: Forka.Scope.for_player(owner)}
     end
 
-    test "AC-04: updates game settings in lobby state for owner via scope", %{
+    test "updates game settings in lobby state for owner via scope", %{
       game: game,
       owner_scope: owner_scope
     } do
@@ -517,7 +517,7 @@ defmodule Forka.GamesTest do
       assert updated_game.word_options.category_ids == [cat_pt.id]
     end
 
-    test "AC-04: returns {:error, :unauthorized} for non-owner scope", %{game: game} do
+    test "returns {:error, :unauthorized} for non-owner scope", %{game: game} do
       other = insert(:player)
       other_scope = Forka.Scope.for_player(other)
 
@@ -527,7 +527,7 @@ defmodule Forka.GamesTest do
       assert Games.get_game_summary(game.id).name == "Test Game"
     end
 
-    test "EDGE-01: rejects max_players below current live occupancy", %{
+    test "rejects max_players below current live occupancy", %{
       game: game,
       owner_scope: owner_scope
     } do
@@ -544,7 +544,7 @@ defmodule Forka.GamesTest do
              ]
     end
 
-    test "EDGE-02: validates language-only and category-only partial updates inside serialized state",
+    test "validates language-only and category-only partial updates inside serialized state",
          %{game: game, owner_scope: owner_scope} do
       pt_cat = insert(:category, name: "Filmes", language: "pt")
       en_cat = insert(:category, name: "Movies", language: "en")
@@ -598,7 +598,7 @@ defmodule Forka.GamesTest do
              ).word_options.category_ids
     end
 
-    test "AC-04: returns {:error, :game_not_in_lobby} when game not in lobby", %{
+    test "returns {:error, :game_not_in_lobby} when game not in lobby", %{
       game: game,
       owner_scope: owner_scope
     } do
@@ -611,7 +611,7 @@ defmodule Forka.GamesTest do
                Games.update_room_settings(owner_scope, game.id, %{name: "New Name"})
     end
 
-    test "AC-04: legacy room with non-PT/EN language still persists unrelated state changes" do
+    test "legacy room with non-PT/EN language still persists unrelated state changes" do
       owner = insert(:player)
       guest = insert(:player)
 
@@ -642,7 +642,7 @@ defmodule Forka.GamesTest do
       refute Enum.any?(game_state.players, fn {_, p} -> p.player.id == player.id end)
     end
 
-    test "REQ-04 & REQ-05: owner leave transfers controls to lowest seat and last-player leave archives room" do
+    test "owner leave transfers controls to lowest seat and last-player leave archives room" do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
       p3 = insert(:player, username: "caio")
@@ -689,7 +689,7 @@ defmodule Forka.GamesTest do
       assert {:error, :game_archived} = Games.get_room_lobby(p2_scope, game.id)
     end
 
-    test "REQ-04: leave_game/3 verifies confirmed consequence against current GameServer state via Scope API" do
+    test "leave_game/3 verifies confirmed consequence against current GameServer state via Scope API" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       owner_scope = Scope.for_player(owner)
@@ -722,7 +722,7 @@ defmodule Forka.GamesTest do
       assert {:error, :game_archived} = Games.get_room_lobby(owner_scope, game.id)
     end
 
-    test "REQ-05: calls queued behind final leave_game stop return {:error, :game_archived} instead of exiting" do
+    test "calls queued behind final leave_game stop return {:error, :game_archived} instead of exiting" do
       owner = insert(:player, username: "lia")
       joiner = insert(:player, username: "bruno")
       owner_scope = Scope.for_player(owner)
@@ -794,7 +794,7 @@ defmodule Forka.GamesTest do
       assert {:error, :game_archived} = Games.get_room_lobby(joiner_scope, game.id)
     end
 
-    test "REQ-05: calls queued behind archive_game stop return {:error, :game_archived} instead of exiting" do
+    test "calls queued behind archive_game stop return {:error, :game_archived} instead of exiting" do
       owner = insert(:player, username: "lia")
       joiner = insert(:player, username: "bruno")
       owner_scope = Scope.for_player(owner)
@@ -849,7 +849,7 @@ defmodule Forka.GamesTest do
       assert {:error, :game_archived} = Task.await(lobby_task, 5_000)
     end
 
-    test "REQ-05: calls queued behind idle timeout on a playing game recover by reopening the server" do
+    test "calls queued behind idle timeout on a playing game recover by reopening the server" do
       {game, owner, _other} = start_list_audit_game()
       owner_scope = Scope.for_player(owner)
       game_pid = GameServer.whereis(game.id)
@@ -892,7 +892,7 @@ defmodule Forka.GamesTest do
       assert {:ok, :returning_participant} = Task.await(join_task, 5_000)
     end
 
-    test "MAX-53 EDGE-02: owner and target leaving in either order end with one owner" do
+    test "owner and target leaving in either order end with one owner" do
       task_supervisor = start_supervised!(Task.Supervisor)
 
       # Case A1: 2 players with UI confirm opts — owner first, target second
@@ -1002,7 +1002,7 @@ defmodule Forka.GamesTest do
       assert {:error, :game_not_ready} = Games.start_game(Forka.Scope.for_player(owner), game.id)
     end
 
-    test "MAX-25: fixes seat order and first word through :match_draw control", %{
+    test "fixes seat order and first word through :match_draw control", %{
       owner: owner,
       players: [player1, player2]
     } do
@@ -1106,7 +1106,7 @@ defmodule Forka.GamesTest do
                Games.guess(Scope.for_player(non_current_player), game.id, "a")
     end
 
-    test "DW-04 & SEC-S3: folds uppercase/accented letters, reveals Ã and Ç, and rejects invalid letters without side effects" do
+    test "folds uppercase/accented letters, reveals Ã and Ç, and rejects invalid letters without side effects" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       cat = insert(:category, name: "Corpo", language: "pt")
@@ -1373,7 +1373,7 @@ defmodule Forka.GamesTest do
       refute_receive {:game_list_updated, _}
     end
 
-    test "AC-04: broadcasts owner username, word language, and resolved category names on create and settings update" do
+    test "broadcasts owner username, word language, and resolved category names on create and settings update" do
       owner = insert(:player, username: "lia")
       cat_cinema = insert(:category, name: "Cinema", language: "pt")
       cat_sports = insert(:category, name: "Esportes", language: "pt")
@@ -1410,7 +1410,7 @@ defmodule Forka.GamesTest do
   end
 
   describe "scoped room lobby and authorization" do
-    test "AC-05: rejects empty or nil scope on all scoped room APIs" do
+    test "rejects empty or nil scope on all scoped room APIs" do
       owner = insert(:player)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Segura", max_players: 4})
       empty_scope = %Forka.Scope{player: nil}
@@ -1428,7 +1428,7 @@ defmodule Forka.GamesTest do
       end
     end
 
-    test "AC-05: lobby subscription delivers only lobby-safe fields to a signed-in non-member" do
+    test "lobby subscription delivers only lobby-safe fields to a signed-in non-member" do
       owner = insert(:player, username: "lia")
       viewer = insert(:player, username: "bruno")
       owner_scope = Forka.Scope.for_player(owner)
@@ -1454,7 +1454,7 @@ defmodule Forka.GamesTest do
       assert lobby.can_edit_settings? == false
     end
 
-    test "AC-05: returns {:error, :game_archived} across scoped room APIs after archival" do
+    test "returns {:error, :game_archived} across scoped room APIs after archival" do
       owner = insert(:player)
       owner_scope = Forka.Scope.for_player(owner)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Arquivada", max_players: 4})
@@ -1472,7 +1472,7 @@ defmodule Forka.GamesTest do
                Games.update_room_settings(owner_scope, game.id, %{name: "Outro nome"})
     end
 
-    test "AC-04: rejects explicit nil word_options without crashing GameServer" do
+    test "rejects explicit nil word_options without crashing GameServer" do
       owner = insert(:player)
       owner_scope = Forka.Scope.for_player(owner)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Segura", max_players: 4})
@@ -1488,7 +1488,7 @@ defmodule Forka.GamesTest do
       assert lobby.name == "Sala Segura"
     end
 
-    test "AC-04: rejects name-only update on a legacy room with an unsupported language" do
+    test "rejects name-only update on a legacy room with an unsupported language" do
       owner = insert(:player)
       owner_scope = Forka.Scope.for_player(owner)
 
@@ -1506,7 +1506,7 @@ defmodule Forka.GamesTest do
       assert errors_on(cs).word_options.language
     end
 
-    test "EDGE-02: rejects category_ids exceeding the max limit on create and update" do
+    test "rejects category_ids exceeding the max limit on create and update" do
       owner = insert(:player)
       owner_scope = Forka.Scope.for_player(owner)
       limit = WordOptions.max_categories()
@@ -1539,7 +1539,7 @@ defmodule Forka.GamesTest do
       %{owner: owner, game: game}
     end
 
-    test "REQ-05: returns {:ok, :joined} for new player, {:ok, :already_joined} without duplicate broadcast",
+    test "returns {:ok, :joined} for new player, {:ok, :already_joined} without duplicate broadcast",
          %{
            game: game
          } do
@@ -1554,14 +1554,14 @@ defmodule Forka.GamesTest do
       refute_receive {:room_lobby_updated, _}
     end
 
-    test "REQ-04: returns {:error, :maximum_players} when full for non-participant", %{game: game} do
+    test "returns {:error, :maximum_players} when full for non-participant", %{game: game} do
       p2 = insert(:player)
       p3 = insert(:player)
       assert {:ok, :joined} = Games.join_room(Forka.Scope.for_player(p2), game.id)
       assert {:error, :maximum_players} = Games.join_room(Forka.Scope.for_player(p3), game.id)
     end
 
-    test "REQ-05: returns {:ok, :returning_participant} for participant in playing room and {:error, :game_already_started} for outsider",
+    test "returns {:ok, :returning_participant} for participant in playing room and {:error, :game_already_started} for outsider",
          %{
            owner: owner,
            game: game
@@ -1581,7 +1581,7 @@ defmodule Forka.GamesTest do
                Games.join_room(Forka.Scope.for_player(outsider), game.id)
     end
 
-    test "REQ-04: returns {:error, :unauthorized} for nil scope and {:error, :not_found} for invalid or missing game_id" do
+    test "returns {:error, :unauthorized} for nil scope and {:error, :not_found} for invalid or missing game_id" do
       player = insert(:player)
       scope = Forka.Scope.for_player(player)
 
@@ -1590,7 +1590,7 @@ defmodule Forka.GamesTest do
       assert {:error, :not_found} = Games.join_room(scope, Ecto.UUID.generate())
     end
 
-    test "REQ-07: simultaneous joins to the last seat yield exactly one :joined and :maximum_players for the rest" do
+    test "simultaneous joins to the last seat yield exactly one :joined and :maximum_players for the rest" do
       owner = insert(:player)
 
       {:ok, game} =
@@ -1658,7 +1658,7 @@ defmodule Forka.GamesTest do
   end
 
   describe "get_room_invite/1" do
-    test "REQ-01: returns safe public room preview with availability_state, language, and categories" do
+    test "returns safe public room preview with availability_state, language, and categories" do
       owner = insert(:player, username: "maria")
       cat = insert(:category, name: "Animais", language: "pt")
 
@@ -1681,7 +1681,7 @@ defmodule Forka.GamesTest do
       assert invite.owner_username == "maria"
     end
 
-    test "REQ-03: classifies full and playing states and returns :not_found or :game_archived" do
+    test "classifies full and playing states and returns :not_found or :game_archived" do
       owner = insert(:player)
       p2 = insert(:player)
       insert_list(4, :word)
@@ -1700,7 +1700,7 @@ defmodule Forka.GamesTest do
       assert {:error, :game_archived} = Games.get_room_invite(archived.id)
     end
 
-    test "REQ-01: reads persisted room metadata without starting a cold GameServer" do
+    test "reads persisted room metadata without starting a cold GameServer" do
       owner = insert(:player, username: "sofia")
       cold_game = insert(:game, name: "Sala Fria", status: :lobby, max_players: 4, owner: owner)
 
@@ -1713,7 +1713,7 @@ defmodule Forka.GamesTest do
     end
   end
 
-  describe "REQ-04 & REQ-05: scoped owner commands and stale command rejection" do
+  describe "scoped owner commands and stale command rejection" do
     setup do
       owner = insert(:player, username: "dona")
       member = insert(:player, username: "membro")
@@ -1742,7 +1742,7 @@ defmodule Forka.GamesTest do
       }
     end
 
-    test "REQ-04: rejects nil and empty scope with {:error, :unauthorized}, invalid game_id with {:error, :not_found}, and removes unscoped update_settings/3",
+    test "rejects nil and empty scope with {:error, :unauthorized}, invalid game_id with {:error, :not_found}, and removes unscoped update_settings/3",
          %{game: game, owner_scope: owner_scope, member: member} do
       refute function_exported?(Games, :update_settings, 3)
 
@@ -1763,7 +1763,7 @@ defmodule Forka.GamesTest do
       assert {:error, :not_found} = Games.start_game(owner_scope, Ecto.UUID.generate())
     end
 
-    test "REQ-04 & REQ-06: non-owner cannot invoke owner commands or spoof owner_id/player_id in settings params",
+    test "non-owner cannot invoke owner commands or spoof owner_id/player_id in settings params",
          %{
            game: game,
            owner: owner,
@@ -1794,7 +1794,7 @@ defmodule Forka.GamesTest do
       assert summary.game_status == :lobby
     end
 
-    test "REQ-05: stale commands from old owner are rejected after ownership transfer while new owner succeeds",
+    test "stale commands from old owner are rejected after ownership transfer while new owner succeeds",
          %{
            game: game,
            owner_scope: owner_scope,
@@ -1830,7 +1830,7 @@ defmodule Forka.GamesTest do
       assert {:error, :already_owner} = Games.transfer_ownership(member_scope, game.id, member.id)
     end
 
-    test "REQ-05: stale lobby-only commands are rejected after game starts",
+    test "stale lobby-only commands are rejected after game starts",
          %{
            game: game,
            owner_scope: owner_scope,
@@ -1854,7 +1854,7 @@ defmodule Forka.GamesTest do
       assert Games.get_game_summary(game.id).game_status == :playing
     end
 
-    test "STALE-01: transfer_ownership/4 with lobby_only: true rejects started and archived rooms",
+    test "transfer_ownership/4 with lobby_only: true rejects started and archived rooms",
          %{game: game, owner_scope: owner_scope, member: member, member_scope: member_scope} do
       assert :ok = Games.start_game(owner_scope, game.id)
 
@@ -1873,7 +1873,7 @@ defmodule Forka.GamesTest do
     end
   end
 
-  describe "REQ-04 & REQ-06: scoped participant commands and crafted player_id protection" do
+  describe "scoped participant commands and crafted player_id protection" do
     setup do
       owner = insert(:player, username: "dona")
       member = insert(:player, username: "membro")
@@ -1902,7 +1902,7 @@ defmodule Forka.GamesTest do
       }
     end
 
-    test "REQ-04: rejects nil/empty scope with {:error, :unauthorized}, invalid game_id with {:error, :not_found}, and removes unscoped join_game/2",
+    test "rejects nil/empty scope with {:error, :unauthorized}, invalid game_id with {:error, :not_found}, and removes unscoped join_game/2",
          %{game: game, member_scope: member_scope} do
       refute function_exported?(Games, :join_game, 2)
 
@@ -1918,7 +1918,7 @@ defmodule Forka.GamesTest do
       assert {:error, :not_found} = Games.leave_game(member_scope, Ecto.UUID.generate())
     end
 
-    test "REQ-04 & REQ-05: enforces membership on leave_game/2, give_up_game/2, and guess/3 in lobby and playing phases",
+    test "enforces membership on leave_game/2, give_up_game/2, and guess/3 in lobby and playing phases",
          %{
            game: game,
            owner: owner,
@@ -1957,7 +1957,7 @@ defmodule Forka.GamesTest do
       assert :ok = Games.guess(scopes[current_id], game.id, "a")
     end
 
-    test "REQ-06: crafted raw player_id cannot act for another player on leave, give_up, or guess",
+    test "crafted raw player_id cannot act for another player on leave, give_up, or guess",
          %{
            game: game,
            owner: owner,
@@ -1988,7 +1988,7 @@ defmodule Forka.GamesTest do
       assert players_by_id[owner.id].status == :alive
     end
 
-    test "MAX-32: refuses repeat give_up during playing and after final all-out without state change or match broadcast",
+    test "refuses repeat give_up during playing and after final all-out without state change or match broadcast",
          %{
            game: game,
            owner: owner,
@@ -2035,7 +2035,7 @@ defmodule Forka.GamesTest do
   end
 
   describe "word availability and roster re-validation" do
-    test "REQ-05 & EDGE-02: get_room_lobby/2 and room_lobby_updated payloads re-evaluate availability on join, leave, settings change, and deleted category" do
+    test "get_room_lobby/2 and room_lobby_updated payloads re-evaluate availability on join, leave, settings change, and deleted category" do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
       p3 = insert(:player, username: "caio")
@@ -2114,7 +2114,7 @@ defmodule Forka.GamesTest do
                Games.start_game(owner_scope, game.id)
     end
 
-    test "EDGE-03: lobby projection of a started room omits word_availability" do
+    test "lobby projection of a started room omits word_availability" do
       cat_pt = insert(:category, name: "Frutas", language: "pt")
 
       # "maçã" and "maca" fold to 1 -> 4 distinct words, enough for 2 players
@@ -2142,8 +2142,8 @@ defmodule Forka.GamesTest do
     end
   end
 
-  describe "OWN-04: fallback handling for ownerless rooms" do
-    test "OWN-04: list_directory_rooms_page/1 hides ownerless rooms without repairing them and keeps pagination counts accurate" do
+  describe "fallback handling for ownerless rooms" do
+    test "list_directory_rooms_page/1 hides ownerless rooms without repairing them and keeps pagination counts accurate" do
       base = ~U[2026-11-27 10:00:00Z]
 
       set_inserted_at = fn game_id, offset_seconds ->
@@ -2203,7 +2203,7 @@ defmodule Forka.GamesTest do
       assert {:ok, %{owner: nil, status: :lobby}} = Repository.get_game_state(empty_behind.id)
     end
 
-    test "OWN-04: opening an ownerless room repairs it by promoting next seat or archiving when empty" do
+    test "opening an ownerless room repairs it by promoting next seat or archiving when empty" do
       owner1 = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
       owner2 = insert(:player, username: "caio")
@@ -2256,7 +2256,7 @@ defmodule Forka.GamesTest do
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(solo_game.id)
     end
 
-    test "OWN-04: get_room_lobby/2 reconciles a running GameServer whose sole owner was deleted and returns :game_archived" do
+    test "get_room_lobby/2 reconciles a running GameServer whose sole owner was deleted and returns :game_archived" do
       owner = insert(:player, username: "lia")
       outsider = insert(:player, username: "bruno")
 
@@ -2274,7 +2274,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-01 & F-13: concurrent previews of an empty cold orphan serialize, archive once, and never start a GameServer" do
+    test "concurrent previews of an empty cold orphan serialize, archive once, and never start a GameServer" do
       owner = insert(:player, username: "f13_solo")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Solo Paralela", max_players: 4})
 
@@ -2334,7 +2334,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-13: preview-first race with join serializes on lifecycle lock, keeps unrelated room B unblocked, and preserves join and transfer" do
+    test "preview-first race with join serializes on lifecycle lock, keeps unrelated room B unblocked, and preserves join and transfer" do
       owner_a = insert(:player, username: "f13_pf_lia")
       member_a = insert(:player, username: "f13_pf_bruno")
       joiner_a = insert(:player, username: "f13_pf_caio")
@@ -2425,7 +2425,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-13: startup-first race with preview and caller waits past 5s via readiness path with one repair" do
+    test "startup-first race with preview and caller waits past 5s via readiness path with one repair" do
       owner_a = insert(:player, username: "f13_sf_lia")
       member_a = insert(:player, username: "f13_sf_bruno")
       joiner_a = insert(:player, username: "f13_sf_caio")
@@ -2500,7 +2500,7 @@ defmodule Forka.GamesTest do
       assert Enum.count(persisted.events, &(&1.type == :ownership_transferred_to)) == 1
     end
 
-    test "F-13: preview retries cold repair without starting a child when observed PID disappears" do
+    test "preview retries cold repair without starting a child when observed PID disappears" do
       owner = insert(:player, username: "f13_dis_lia")
       member = insert(:player, username: "f13_dis_bruno")
 
@@ -2737,7 +2737,7 @@ defmodule Forka.GamesTest do
       assert summary.players[0].player.id == p2.id
     end
 
-    test "F-14: acknowledges removal when a GameServer crashes after persisting the handoff before replying" do
+    test "acknowledges removal when a GameServer crashes after persisting the handoff before replying" do
       owner = insert(:player, username: "f14_lost_lia")
       p2 = insert(:player, username: "f14_lost_bruno")
 
@@ -2782,7 +2782,7 @@ defmodule Forka.GamesTest do
       assert persisted.game_players[0].player.id == p2.id
     end
 
-    test "F-14: reports uncertain removal outcome when exit cannot confirm cancellation while player remains persisted" do
+    test "reports uncertain removal outcome when exit cannot confirm cancellation while player remains persisted" do
       owner = insert(:player, username: "f14_noconn_lia")
       p2 = insert(:player, username: "f14_noconn_bruno")
       owner_id = owner.id
@@ -2827,9 +2827,9 @@ defmodule Forka.GamesTest do
     end
   end
 
-  describe "F-12: isolated per-room startup and readiness" do
+  describe "isolated per-room startup and readiness" do
     @tag sandbox: :auto
-    test "F-12: holding room A's row lock does not block room B startup and callers on A wait past 5s for readiness" do
+    test "holding room A's row lock does not block room B startup and callers on A wait past 5s for readiness" do
       owner_a = insert(:player, username: "f12_lia")
       joiner_a = insert(:player, username: "f12_bruno")
       owner_b = insert(:player, username: "f12_caio")
@@ -2907,7 +2907,7 @@ defmodule Forka.GamesTest do
     end
 
     @tag sandbox: :auto
-    test "F-12: empty cold orphan stops normally with :game_archived and leaves sibling room running" do
+    test "empty cold orphan stops normally with :game_archived and leaves sibling room running" do
       orphan_owner = insert(:player, username: "f12_orfa")
       sibling_owner = insert(:player, username: "f12_irma")
       outsider = insert(:player, username: "f12_visitante")
@@ -3106,7 +3106,7 @@ defmodule Forka.GamesTest do
   end
 
   describe "get_match_view/2" do
-    test "MAX-25: returns identical order, masked word, and turn to seated participants and refuses wrong scopes" do
+    test "returns identical order, masked word, and turn to seated participants and refuses wrong scopes" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       outsider = insert(:player, username: "caio")
@@ -3173,7 +3173,7 @@ defmodule Forka.GamesTest do
   end
 
   describe "subscribe_to_match/2 and match_view_from_payload/2" do
-    test "AC-01 & AC-02: enforces participant scope and broadcasts masked match payload on guess without answer" do
+    test "enforces participant scope and broadcasts masked match payload on guess without answer" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       outsider = insert(:player, username: "caio")
@@ -3268,8 +3268,8 @@ defmodule Forka.GamesTest do
     {Task.await(first_task, 5_000), Task.await(second_task, 5_000)}
   end
 
-  describe "MAX-31 match completion broadcasts" do
-    test "DW-01 & DW-04: closing a word broadcasts confirmed word_completion after Postgres JSONB persistence" do
+  describe "match completion broadcasts" do
+    test "closing a word broadcasts confirmed word_completion after Postgres JSONB persistence" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       cat = insert(:category, name: "Escola", language: "pt")
@@ -3330,7 +3330,7 @@ defmodule Forka.GamesTest do
       assert Enum.find(view.players, &(&1.id == guest.id)).lives == 6
     end
 
-    test "DW-04: a letter sent for a word that already closed is refused, changes nothing and broadcasts nothing" do
+    test "a letter sent for a word that already closed is refused, changes nothing and broadcasts nothing" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       cat = insert(:category, name: "Escola", language: "pt")
@@ -3379,8 +3379,8 @@ defmodule Forka.GamesTest do
     end
   end
 
-  describe "MAX-62 single-node Registry lookup and timeouts" do
-    test "DW-03: everyone opening a just-started match reaches the same GameServer in Forka.Games.Registry" do
+  describe "single-node Registry lookup and timeouts" do
+    test "everyone opening a just-started match reaches the same GameServer in Forka.Games.Registry" do
       owner = insert(:player, username: "lia_reg")
       guest = insert(:player, username: "bruno_reg")
       for text <- ~w(gato pato rato sapo), do: insert(:word, text: text)
@@ -3425,7 +3425,7 @@ defmodule Forka.GamesTest do
       assert Registry.lookup(Forka.Games.Registry, game.id) == [{pid1, :ready}]
     end
 
-    test "DW-04: calls to an unresponsive match return {:error, :timeout} instead of exiting" do
+    test "calls to an unresponsive match return {:error, :timeout} instead of exiting" do
       override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
       owner = insert(:player, username: "lia_to")
       guest = insert(:player, username: "bruno_to")
@@ -3460,7 +3460,7 @@ defmodule Forka.GamesTest do
       end
     end
 
-    test "DW-04: remove_player_from_games/1 bounds its call timeout and reports :removal_outcome_unknown" do
+    test "remove_player_from_games/1 bounds its call timeout and reports :removal_outcome_unknown" do
       override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
       owner = insert(:player, username: "lia_rm_to")
       guest = insert(:player, username: "bruno_rm_to")
@@ -3490,7 +3490,7 @@ defmodule Forka.GamesTest do
       assert {:ok, {:error, {:removal_outcome_unknown, :timeout}}} = result
     end
 
-    test "F-02: current_seat/1 reports a timeout apart from a confirmed absence" do
+    test "current_seat/1 reports a timeout apart from a confirmed absence" do
       override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
       owner = insert(:player, username: "lia_seat_to")
       scope = Scope.for_player(owner)
@@ -3513,7 +3513,7 @@ defmodule Forka.GamesTest do
       assert seat_id == game.id
     end
 
-    test "F-03: a readiness timeout on create keeps the room, announces it and returns its id" do
+    test "a readiness timeout on create keeps the room, announces it and returns its id" do
       override_game_server_timeouts(ready_timeout_ms: 0)
       owner = insert(:player, username: "lia_create_to")
       assert :ok = Games.subscribe_to_game_list()

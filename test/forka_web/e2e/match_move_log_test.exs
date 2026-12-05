@@ -37,7 +37,7 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-61: desktop move log journey", %{conn: conn} = context do
+  test "move log lists newest first, live and after reload", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} = stage_match()
 
     p1_session =
@@ -95,17 +95,17 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-61: phone 320px hides log", %{conn: conn} do
+  test "phone 320px hides log", %{conn: conn} do
     assert_phone_hides_log(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-61: phone 375px hides log", %{conn: conn} do
+  test "phone 375px hides log", %{conn: conn} do
     assert_phone_hides_log(conn, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-61: long log scrolls in panel", %{conn: conn} do
+  test "long log scrolls in panel", %{conn: conn} do
     %{game: game, p1: p1} = stage_long_match()
 
     session =
@@ -129,7 +129,7 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 600}]
-  test "MAX-61: short xl viewport keeps board", %{conn: conn} do
+  test "short xl viewport keeps board", %{conn: conn} do
     %{game: game, p1: p1} = stage_long_match()
 
     conn

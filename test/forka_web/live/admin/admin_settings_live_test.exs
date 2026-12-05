@@ -16,7 +16,7 @@ defmodule ForkaWeb.Admin.AdminSettingsLiveTest do
       assert html =~ "Change Password"
     end
 
-    test "MAX-58: email form emits POST action and only binds LiveView events when connected", %{
+    test "email form emits POST action and only binds LiveView events when connected", %{
       conn: conn
     } do
       authed_conn = log_in_admin(conn, insert(:admin))

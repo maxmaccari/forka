@@ -15,7 +15,7 @@ defmodule Forka.Games.MatchViewTest do
   end
 
   describe "from_game_summary/4" do
-    test "MAX-25: projects drawn order, turn, and masked first word without leaking word text" do
+    test "projects drawn order, turn, and masked first word without leaking word text" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -72,7 +72,7 @@ defmodule Forka.Games.MatchViewTest do
       refute inspect(guest_view) =~ "Protege"
     end
 
-    test "MAX-25: handles finished/game_over summary without crashing" do
+    test "handles finished/game_over summary without crashing" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       {:ok, state} = Core.new(owner, "Fim", 4) |> Core.join_game(owner)
@@ -100,7 +100,7 @@ defmodule Forka.Games.MatchViewTest do
   end
 
   describe "scores, lives, status, and payload/2 -> from_payload/2" do
-    test "AC-01 & AC-02: projects live score, lives, status, viewer rope, and never leaks unguessed answer" do
+    test "projects live score, lives, status, viewer rope, and never leaks unguessed answer" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -179,7 +179,7 @@ defmodule Forka.Games.MatchViewTest do
       assert {:error, :not_a_participant} = MatchView.from_payload(scope_for(outsider), payload)
     end
 
-    test "MAX-54: projects guessed letter states and last_revealed_letter across hits, misses, and next word" do
+    test "projects guessed letter states and last_revealed_letter across hits, misses, and next word" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -251,7 +251,7 @@ defmodule Forka.Games.MatchViewTest do
       assert next_word_view.last_revealed_letter == nil
     end
 
-    test "MAX-31: projects word_completion on mid-match and final word completion, handles string JSONB keys, clears on next guess, and never leaks next word" do
+    test "projects word_completion on mid-match and final word completion, handles string JSONB keys, clears on next guess, and never leaks next word" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -393,8 +393,8 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
-  describe "MAX-30 elimination and standings" do
-    test "DW-01, DW-03 & DW-04: projects :player_died elimination across atom and DB string keys, locks score, and never leaks word" do
+  describe "elimination and standings" do
+    test "projects :player_died elimination across atom and DB string keys, locks score, and never leaks word" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -492,7 +492,7 @@ defmodule Forka.Games.MatchViewTest do
       assert next_view.viewer_status == :dead
     end
 
-    test "DW-02: clears elimination on :game_over and computes competition-ranked standings/1" do
+    test "clears elimination on :game_over and computes competition-ranked standings/1" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       third = build_games_player("caio")
@@ -592,8 +592,8 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
-  describe "MAX-30 leaders" do
-    test "DW-05: leaders/1 returns the sole leader, or every player tied at rank 1" do
+  describe "leaders" do
+    test "leaders/1 returns the sole leader, or every player tied at rank 1" do
       tied = %MatchView{
         players: [
           %{id: "p1", username: "bruno", score: 10, lives: 0, status: :dead},
@@ -617,7 +617,7 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
-  describe "MAX-32 viewer_score and give_up" do
+  describe "viewer_score and give_up" do
     test "projects viewer_score and transient :player_gave_up across atom and DB string keys, clears on next tick and :game_over, and never leaks word" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
@@ -709,8 +709,8 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
-  describe "MAX-61 moves projection" do
-    test "DW-01, DW-02 & EDGE-01: projects newest-first moves across words, atom and DB string keys, parity between summary and payload, ignores removed players, and never leaks answer" do
+  describe "moves projection" do
+    test "projects newest-first moves across words, atom and DB string keys, parity between summary and payload, ignores removed players, and never leaks answer" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -921,8 +921,8 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
-  describe "MAX-34 server-computed standings and completed_words" do
-    test "DW-02: compute_standings/3 assigns shared competition ranks (1, 1, 3 and 1, 2, 2, 4) in drawn turn order" do
+  describe "server-computed standings and completed_words" do
+    test "compute_standings/3 assigns shared competition ranks (1, 1, 3 and 1, 2, 2, 4) in drawn turn order" do
       players = [
         %{id: "p1", username: "bruno", score: 120, lives: 6, status: :alive},
         %{id: "p2", username: "lia", score: 120, lives: 5, status: :alive},
@@ -965,7 +965,7 @@ defmodule Forka.Games.MatchViewTest do
              ]
     end
 
-    test "DW-01, DW-03 & EDGE-01: projects standings and completed_words identically via payload and summary, and handles deleted closer safely" do
+    test "projects standings and completed_words identically via payload and summary, and handles deleted closer safely" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       third = build_games_player("caio")
@@ -1090,8 +1090,8 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
-  describe "MAX-65 owner metadata" do
-    test "DW-01 & DW-02: projects owner_id, owner_username, and is_owner? in summary and payload projections" do
+  describe "owner metadata" do
+    test "projects owner_id, owner_username, and is_owner? in summary and payload projections" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       {:ok, state} = Core.new(owner, "Sala", 4) |> Core.join_game(owner)

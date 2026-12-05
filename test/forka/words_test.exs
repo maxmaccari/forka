@@ -19,7 +19,7 @@ defmodule Forka.WordsTest do
       assert Words.list_categories(language: "EN") == [en_category]
     end
 
-    test "AC-01: list_categories_by_ids/1 returns matching categories sorted by name and handles empty list" do
+    test "list_categories_by_ids/1 returns matching categories sorted by name and handles empty list" do
       music = insert(:category, name: "Música", language: "pt")
       games = insert(:category, name: "Jogos", language: "pt")
       _other = insert(:category, name: "Cinema", language: "pt")
@@ -31,7 +31,7 @@ defmodule Forka.WordsTest do
       assert Enum.map(result, & &1.name) == ["Jogos", "Música"]
     end
 
-    test "AC-01: list_categories/1 orders results alphabetically by name" do
+    test "list_categories/1 orders results alphabetically by name" do
       z = insert(:category, name: "Zoologia", language: "pt")
       a = insert(:category, name: "Animais", language: "pt")
       m = insert(:category, name: "Música", language: "pt")
@@ -41,7 +41,7 @@ defmodule Forka.WordsTest do
       assert Enum.map(result, & &1.id) == [a.id, m.id, z.id]
     end
 
-    test "AC-01: list_category_ids_for_language/2 returns only existing IDs belonging to that language" do
+    test "list_category_ids_for_language/2 returns only existing IDs belonging to that language" do
       pt_a = insert(:category, name: "Animais", language: "pt")
       pt_b = insert(:category, name: "Filmes", language: "pt")
       en_a = insert(:category, name: "Animals", language: "en")
@@ -194,7 +194,7 @@ defmodule Forka.WordsTest do
   end
 
   describe "count_distinct_playable_words/1 and sample_distinct_playable_words/2" do
-    test "REQ-01 & EDGE-01: counts only distinct playable words by language and categories" do
+    test "counts only distinct playable words by language and categories" do
       pt_food = insert(:category, name: "Comida", language: "pt")
       pt_drinks = insert(:category, name: "Bebidas", language: "pt")
       en_food = insert(:category, name: "Food", language: "en")
@@ -235,7 +235,7 @@ defmodule Forka.WordsTest do
       assert Words.count_distinct_playable_words(language: "pt", category_ids: [en_food.id]) == 0
     end
 
-    test "REQ-01 & EDGE-01: samples up to count distinct playable entries without duplicate starvation" do
+    test "samples up to count distinct playable entries without duplicate starvation" do
       pt_a = insert(:category, name: "A", language: "pt")
       pt_b = insert(:category, name: "B", language: "pt")
 

@@ -17,7 +17,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   @tag audit_f05: true
-  test "F-05 reloading a saved game restores the exact turn order" do
+  test "reloading a saved game restores the exact turn order" do
     game = insert(:game)
     player_one = to_games_player(insert(:player))
     player_two = to_games_player(insert(:player))
@@ -93,7 +93,7 @@ defmodule Forka.Games.RepositoryTest do
       assert Enum.all?(category_words, fn word -> word.category == "Animals" end)
     end
 
-    test "REQ-01 & EDGE-01: returns distinct playable Word structs and ignores accent/case duplicates and empty text" do
+    test "returns distinct playable Word structs and ignores accent/case duplicates and empty text" do
       cat_a = insert(:category, name: "Comida", language: "pt")
       cat_b = insert(:category, name: "Bebidas", language: "pt")
 
@@ -118,7 +118,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "count_available_words/1" do
-    test "EDGE-03: normalizes legacy keyword word_options for get_random_words/2 and count_available_words/1" do
+    test "normalizes legacy keyword word_options for get_random_words/2 and count_available_words/1" do
       cat_pt = insert(:category, name: "Animais", language: "pt")
       insert(:word, text: "gato", category: cat_pt)
       insert(:word, text: "pato", category: cat_pt)
@@ -280,7 +280,7 @@ defmodule Forka.Games.RepositoryTest do
       assert unchanged_game_state.max_players == game_state.max_players
     end
 
-    test "R-03: rejects saving a game state with an alive player at zero lives" do
+    test "rejects saving a game state with an alive player at zero lives" do
       owner = to_games_player(insert(:player))
       player2 = to_games_player(insert(:player))
       game = insert(:game, owner_id: owner.id)
@@ -483,7 +483,7 @@ defmodule Forka.Games.RepositoryTest do
       assert saved_playing_state.status == :playing
     end
 
-    test "OWN-01: allows saving an archived game with nil owner after owner deletion while still requiring owner_id for non-archived games" do
+    test "allows saving an archived game with nil owner after owner deletion while still requiring owner_id for non-archived games" do
       owner = insert(:player, username: "lia")
       game = insert(:game, owner: owner, status: :lobby)
 
@@ -580,7 +580,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "existing_player_ids/1" do
-    test "OWN-01: returns only player IDs that still exist in persistence" do
+    test "returns only player IDs that still exist in persistence" do
       kept = insert(:player)
       deleted = insert(:player)
       missing_id = Ecto.UUID.generate()
@@ -670,7 +670,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "reconcile_game_state/2" do
-    test "F-01: locks and reconciles an ownerless game atomically, and treats archived or missing games cleanly" do
+    test "locks and reconciles an ownerless game atomically, and treats archived or missing games cleanly" do
       owner = insert(:player, username: "lia")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Orfa", max_players: 4})
       Repo.delete!(owner)
@@ -693,8 +693,8 @@ defmodule Forka.Games.RepositoryTest do
     end
   end
 
-  describe "F-03: persisted seat position turn resolution" do
-    test "F-03: deleting the active turn player in the last seat wraps turn to the next alive seat on reload" do
+  describe "persisted seat position turn resolution" do
+    test "deleting the active turn player in the last seat wraps turn to the next alive seat on reload" do
       owner = insert(:player, username: "lia")
       p1 = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")
@@ -720,7 +720,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "seated_game_ids_for_players/2" do
-    test "DW-03: returns newest active :lobby/:playing seat per player excluding except_game_id and ignoring ended/archived rooms" do
+    test "returns newest active :lobby/:playing seat per player excluding except_game_id and ignoring ended/archived rooms" do
       lia = insert(:player)
       bruno = insert(:player)
       caio = insert(:player)
@@ -776,7 +776,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "awaiting_rematch_game_id/2" do
-    test "F-02: returns the newest recent ended room the player sits in without owning it" do
+    test "returns the newest recent ended room the player sits in without owning it" do
       lia = insert(:player)
       bruno = insert(:player)
       since = DateTime.add(DateTime.utc_now(), -3600)

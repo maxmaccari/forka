@@ -201,8 +201,8 @@ defmodule Forka.Games.GameSummaryTest do
     assert all_events_summary.last_events == events
   end
 
-  describe "MAX-61 match_events" do
-    test "DW-01 & EDGE-01: includes only current-match guess and score events, empty in lobby, excludes prior restarted match" do
+  describe "match_events" do
+    test "includes only current-match guess and score events, empty in lobby, excludes prior restarted match" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -252,8 +252,8 @@ defmodule Forka.Games.GameSummaryTest do
     end
   end
 
-  describe "MAX-34 completed_words and eliminations" do
-    test "DW-01: projects completed words in play order on :finished and stays empty while :playing or in :lobby" do
+  describe "completed_words and eliminations" do
+    test "projects completed words in play order on :finished and stays empty while :playing or in :lobby" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       {:ok, lobby} = Core.new(owner, "Final", 4) |> Core.join_game(owner)
@@ -305,7 +305,7 @@ defmodule Forka.Games.GameSummaryTest do
       refute inspect(summary.completed_words) =~ "Dica secreta"
     end
 
-    test "DW-03 & EDGE-01: on :game_over includes only completed words (never uncompleted), records elimination word and reason across JSONB string keys, and ignores prior restarted match" do
+    test "on :game_over includes only completed words (never uncompleted), records elimination word and reason across JSONB string keys, and ignores prior restarted match" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       {:ok, lobby} = Core.new(owner, "Todos caem", 4) |> Core.join_game(owner)

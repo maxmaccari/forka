@@ -94,7 +94,7 @@ defmodule ForkaWeb.PlayerSessionControllerTest do
       assert redirected_to(conn) == ~p"/players/log_in"
     end
 
-    test "REQ-02: preserves email_or_username in flash after invalid credentials", %{conn: conn} do
+    test "preserves email_or_username in flash after invalid credentials", %{conn: conn} do
       conn =
         post(conn, ~p"/players/log_in", %{
           "player" => %{"email_or_username" => "lia_jogadora", "password" => "wrong_password"}
@@ -107,7 +107,7 @@ defmodule ForkaWeb.PlayerSessionControllerTest do
       assert redirected_to(conn) == ~p"/players/log_in"
     end
 
-    test "REQ-02: logs the player in with return_to param and preserves it on invalid credentials",
+    test "logs the player in with return_to param and preserves it on invalid credentials",
          %{
            conn: conn,
            player: player

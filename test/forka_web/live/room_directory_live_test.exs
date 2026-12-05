@@ -8,7 +8,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
   alias ForkaWeb.RoomDirectoryLive
 
   describe "initial render, loading, empty state, and room list" do
-    test "AC-07: GET / renders player header with active Salas nav and initial loading skeleton",
+    test "GET / renders player header with active Salas nav and initial loading skeleton",
          %{
            conn: conn
          } do
@@ -21,7 +21,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert LazyHTML.text(LazyHTML.query(doc, "main h1")) =~ "Salas"
     end
 
-    test "AC-07: shows empty state when no visible rooms exist after async load", %{conn: conn} do
+    test "shows empty state when no visible rooms exist after async load", %{conn: conn} do
       owner = insert(:player)
       insert(:game, owner: owner, status: :archived, name: "Arquivada")
 
@@ -35,7 +35,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert html =~ "Ao vivo · nenhuma sala"
     end
 
-    test "AC-07: renders visible rooms with details and count after async load", %{conn: conn} do
+    test "renders visible rooms with details and count after async load", %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       cat_music = insert(:category, name: "Música", language: "pt")
@@ -83,7 +83,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert text =~ "Em andamento"
     end
 
-    test "AC-08: handle_async failure exposes recoverable error state and retry_load restarts loading" do
+    test "handle_async failure exposes recoverable error state and retry_load restarts loading" do
       socket = %Phoenix.LiveView.Socket{
         assigns: %{
           __changed__: %{},
@@ -195,7 +195,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
   end
 
   describe "live PubSub updates" do
-    test "AC-09: streams newly created rooms, player count/capacity changes, settings updates, and status transitions live",
+    test "streams newly created rooms, player count/capacity changes, settings updates, and status transitions live",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -245,7 +245,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert playing_html =~ "Em andamento"
     end
 
-    test "AC-09: removes archived rooms live and restores empty state when last room disappears",
+    test "removes archived rooms live and restores empty state when last room disappears",
          %{
            conn: conn
          } do
@@ -267,7 +267,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert html =~ "Nenhuma sala aberta"
     end
 
-    test "EDGE-02: replays PubSub events that arrive while the initial async load is still in flight" do
+    test "replays PubSub events that arrive while the initial async load is still in flight" do
       id = Ecto.UUID.generate()
 
       socket =
@@ -402,7 +402,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       refute has_element?(lv, "#rooms-#{orphan.id}")
     end
 
-    test "MAX-51 E1: two players creating rooms concurrently appear exactly once in each open room list",
+    test "two players creating rooms concurrently appear exactly once in each open room list",
          %{conn: conn} do
       owner_a = insert(:player, username: "lia")
       owner_b = insert(:player, username: "bruno")
@@ -472,7 +472,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
   end
 
   describe "entry points and header controls" do
-    test "AC-10: guests have login entry points for create and join and cannot bypass via socket events",
+    test "guests have login entry points for create and join and cannot bypass via socket events",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala aberta", max_players: 4})
@@ -497,7 +497,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert redirect_to == ~p"/players/log_in?return_to=#{~p"/rooms/#{game.id}/join"}"
     end
 
-    test "AC-10: signed-in players trigger create and join entry points with pt-BR feedback", %{
+    test "signed-in players trigger create and join entry points with pt-BR feedback", %{
       conn: conn
     } do
       player = insert(:player, username: "ana")
@@ -518,7 +518,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert_redirect(lv_create, ~p"/rooms/new")
     end
 
-    test "REQ-04: redirects authenticated player to /rooms/:id/join when room becomes full before click",
+    test "redirects authenticated player to /rooms/:id/join when room becomes full before click",
          %{
            conn: conn
          } do
@@ -538,7 +538,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}/join"
     end
 
-    test "REQ-04: handles malformed join_room payloads without disconnecting", %{conn: conn} do
+    test "handles malformed join_room payloads without disconnecting", %{conn: conn} do
       {:ok, guest_lv, _html} = live(conn, ~p"/")
       _ = render_async(guest_lv)
 
@@ -561,7 +561,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
                "Sala não encontrada."
     end
 
-    test "AC-11: header connects theme toggle and account links for both guests and signed-in players",
+    test "header connects theme toggle and account links for both guests and signed-in players",
          %{conn: conn} do
       guest_doc = conn |> get(~p"/") |> html_response(200) |> LazyHTML.from_document()
       assert Enum.count(LazyHTML.query(guest_doc, "header [data-theme-toggle]")) == 1
@@ -588,7 +588,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
              ) == 1
     end
 
-    test "EDGE-03: unavailable rooms do not render a join entry point", %{conn: conn} do
+    test "unavailable rooms do not render a join entry point", %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
 
@@ -604,7 +604,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       refute has_element?(lv, ~s|#rooms-#{full_game.id} a[href="/players/log_in"]|)
     end
 
-    test "REQ-06: crafted player_id in join_room event joins the authenticated actor, never another player",
+    test "crafted player_id in join_room event joins the authenticated actor, never another player",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       actor = insert(:player, username: "bruno")
@@ -627,7 +627,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       refute victim.id in player_ids
     end
 
-    test "ARCH-02: clicking join on a room archived just before click stays on directory with archived flash and removes card",
+    test "clicking join on a room archived just before click stays on directory with archived flash and removes card",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       joiner = insert(:player, username: "bruno")

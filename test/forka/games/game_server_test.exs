@@ -73,7 +73,7 @@ defmodule Forka.Games.GameServerTest do
       assert GameServer.whereis(non_existent_id) == nil
     end
 
-    test "DW-02: registers in Forka.Games.Registry with :ready value and clears on stop", %{
+    test "registers in Forka.Games.Registry with :ready value and clears on stop", %{
       game_state: game_state,
       pid: pid
     } do
@@ -93,7 +93,7 @@ defmodule Forka.Games.GameServerTest do
       assert GameServer.whereis(game_state.id) == nil
     end
 
-    test "DW-03: starting a duplicate GameServer returns {:error, {:already_started, pid}}", %{
+    test "starting a duplicate GameServer returns {:error, {:already_started, pid}}", %{
       game_state: game_state,
       pid: pid
     } do
@@ -101,7 +101,7 @@ defmodule Forka.Games.GameServerTest do
       assert Registry.lookup(Forka.Games.Registry, game_state.id) == [{pid, :ready}]
     end
 
-    test "DW-04: await_ready/2 returns {:error, :timeout} after a bounded wait when server does not reply" do
+    test "await_ready/2 returns {:error, :timeout} after a bounded wait when server does not reply" do
       override_game_server_timeouts(ready_timeout_ms: 50)
       task_supervisor = start_supervised!(Task.Supervisor)
 
@@ -226,7 +226,7 @@ defmodule Forka.Games.GameServerTest do
              end)
     end
 
-    test "REQ-04: owner leaving persists automatic handoff to lowest seat and broadcasts updated owner",
+    test "owner leaving persists automatic handoff to lowest seat and broadcasts updated owner",
          %{game_state: game_state} do
       owner = game_state.owner
       p2 = insert(:player, username: "bruno")
@@ -257,7 +257,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.owner.id == p2.id
     end
 
-    test "REQ-05: last player leaving persists archival, broadcasts updates, and stops the server",
+    test "last player leaving persists archival, broadcasts updates, and stops the server",
          %{game_state: game_state, pid: pid} do
       owner = game_state.owner
       assert {:ok, :joined} = GameServer.join_room(game_state.id, owner.id)
@@ -277,7 +277,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.game_players == %{}
     end
 
-    test "REQ-04: leave_game/3 checks confirmed consequence and returns confirmation_required payload on mismatch without mutating or stopping server",
+    test "leave_game/3 checks confirmed consequence and returns confirmation_required payload on mismatch without mutating or stopping server",
          %{game_state: game_state, pid: pid} do
       owner = game_state.owner
       guest = insert(:player, username: "bruno")
@@ -525,7 +525,7 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _game_summary}
     end
 
-    test "REQ-04 & EDGE-01: keeps room in lobby with insufficient_words error and no broadcast when pool is too small",
+    test "keeps room in lobby with insufficient_words error and no broadcast when pool is too small",
          %{game_state: game_state} do
       player1 = insert(:player)
       player2 = insert(:player)
@@ -557,7 +557,7 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _}
     end
 
-    test "REQ-03 & REQ-05: validates 2-player and 6-player limits and re-validates as roster changes" do
+    test "validates 2-player and 6-player limits and re-validates as roster changes" do
       owner = insert(:player)
       pt_cat = insert(:category, name: "Limite", language: "pt")
 
@@ -608,7 +608,7 @@ defmodule Forka.Games.GameServerTest do
       assert map_size(started_state.game_words) == 4
     end
 
-    test "REQ-03: enforces 12 distinct playable words for 6-player match and blocks 7th player" do
+    test "enforces 12 distinct playable words for 6-player match and blocks 7th player" do
       owner = insert(:player)
       pt_cat = insert(:category, name: "Seis", language: "pt")
 
@@ -817,7 +817,7 @@ defmodule Forka.Games.GameServerTest do
       assert {:error, :not_player_turn} = GameServer.guess(game_state.id, inactive_player_id, "a")
     end
 
-    test "R-03: persists sixth-miss elimination with locked score and ends in game_over when all players fall" do
+    test "persists sixth-miss elimination with locked score and ends in game_over when all players fall" do
       category = insert(:category, name: "Deterministic", language: "en")
       for text <- ["cat", "act", "tac", "at"], do: insert(:word, text: text, category: category)
 
@@ -1217,8 +1217,8 @@ defmodule Forka.Games.GameServerTest do
     end
   end
 
-  describe "REQ-03: command boundary authorization" do
-    test "REQ-03: rejects unauthorized owner commands without saving or broadcasting", %{
+  describe "command boundary authorization" do
+    test "rejects unauthorized owner commands without saving or broadcasting", %{
       game_state: game_state
     } do
       player1 = insert(:player)
@@ -1244,7 +1244,7 @@ defmodule Forka.Games.GameServerTest do
       assert GameServer.get_game(game_state.id).owner.id == game_state.owner.id
     end
 
-    test "REQ-03: rejects non-member leave, give_up, and guess without saving or broadcasting", %{
+    test "rejects non-member leave, give_up, and guess without saving or broadcasting", %{
       game_state: game_state
     } do
       player1 = insert(:player)
@@ -1269,7 +1269,7 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _}
     end
 
-    test "REQ-03: rejects stale owner commands immediately after transfer_ownership/3", %{
+    test "rejects stale owner commands immediately after transfer_ownership/3", %{
       game_state: game_state
     } do
       player1 = insert(:player)
@@ -1299,8 +1299,8 @@ defmodule Forka.Games.GameServerTest do
     end
   end
 
-  describe "OWN-03: ownerless rooms and deleted players" do
-    test "OWN-03: cold room loaded after owner deletion promotes lowest seat and persists subsequent saves" do
+  describe "ownerless rooms and deleted players" do
+    test "cold room loaded after owner deletion promotes lowest seat and persists subsequent saves" do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
       p3 = insert(:player, username: "caio")
@@ -1339,7 +1339,7 @@ defmodule Forka.Games.GameServerTest do
                Enum.sort([p2.id, p3.id])
     end
 
-    test "OWN-03: cold room loaded after sole owner deletion archives cleanly without starting a server" do
+    test "cold room loaded after sole owner deletion archives cleanly without starting a server" do
       owner = insert(:player, username: "lia")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Solo Fria", max_players: 4})
 
@@ -1362,7 +1362,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.game_players == %{}
     end
 
-    test "OWN-03: running GameServer holding deleted owner promotes lowest seat and broadcasts without crashing",
+    test "running GameServer holding deleted owner promotes lowest seat and broadcasts without crashing",
          %{game_state: game_state} do
       owner = game_state.owner
       p2 = insert(:player, username: "bruno")
@@ -1391,7 +1391,7 @@ defmodule Forka.Games.GameServerTest do
       assert GameServer.get_game(game_state.id).name == "Do Bruno"
     end
 
-    test "OWN-03: running GameServer holding deleted sole owner archives room, stops server, and returns :game_archived",
+    test "running GameServer holding deleted sole owner archives room, stops server, and returns :game_archived",
          %{game_state: game_state, pid: pid} do
       owner = game_state.owner
       joiner = insert(:player, username: "bruno")
@@ -1412,7 +1412,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.owner == nil
     end
 
-    test "OWN-03: running GameServer holding deleted non-owner drops deleted player and saves cleanly",
+    test "running GameServer holding deleted non-owner drops deleted player and saves cleanly",
          %{game_state: game_state} do
       owner = game_state.owner
       guest = insert(:player, username: "bruno")
@@ -1432,7 +1432,7 @@ defmodule Forka.Games.GameServerTest do
       assert summary.players[0].player.id == owner.id
     end
 
-    test "F-03: cold restart after deleting owner in seat 0 keeps seat 1 as active turn instead of shifting to seat 2" do
+    test "cold restart after deleting owner in seat 0 keeps seat 1 as active turn instead of shifting to seat 2" do
       owner = insert(:player, username: "lia")
       p1 = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")
@@ -1474,7 +1474,7 @@ defmodule Forka.Games.GameServerTest do
       assert Core.get_current_player(persisted).id == p1.id
     end
 
-    test "F-03: cold restart after deleting a non-owner in an earlier seat preserves the active turn player" do
+    test "cold restart after deleting a non-owner in an earlier seat preserves the active turn player" do
       p0 = insert(:player, username: "ana")
       owner = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")

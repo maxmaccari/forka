@@ -11,7 +11,7 @@ defmodule Forka.Games.OneSeatTest do
   alias Forka.Scope
 
   describe "current_seat/1" do
-    test "AC-03: returns the seated room's projection for owner and member" do
+    test "returns the seated room's projection for owner and member" do
       lia = insert(:player)
       bruno = insert(:player)
 
@@ -35,7 +35,7 @@ defmodule Forka.Games.OneSeatTest do
                Games.current_seat(Scope.for_player(bruno))
     end
 
-    test "EDGE-01: finished, game over and archived rooms are not a seat" do
+    test "finished, game over and archived rooms are not a seat" do
       lia = insert(:player)
 
       for status <- [:finished, :game_over, :archived] do
@@ -50,7 +50,7 @@ defmodule Forka.Games.OneSeatTest do
       assert Repository.seated_game_id(lia.id) == nil
     end
 
-    test "EDGE-02: another player and a missing scope see no seat" do
+    test "another player and a missing scope see no seat" do
       lia = insert(:player)
       {:ok, _room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
 
@@ -60,7 +60,7 @@ defmodule Forka.Games.OneSeatTest do
   end
 
   describe "join_room/2 and create_room/2 while seated" do
-    test "AC-01: a lobby seat refuses joining and creating; rejoining your own room works" do
+    test "a lobby seat refuses joining and creating; rejoining your own room works" do
       lia = insert(:player)
       bruno = insert(:player)
       {:ok, room_a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
@@ -78,7 +78,7 @@ defmodule Forka.Games.OneSeatTest do
       assert {:ok, :already_joined} = Games.join_room(Scope.for_player(lia), room_a.id)
     end
 
-    test "AC-01: a Match seat refuses joining and creating; returning to the Match works" do
+    test "a Match seat refuses joining and creating; returning to the Match works" do
       lia = insert(:player)
       bruno = insert(:player)
       caio = insert(:player)
@@ -98,7 +98,7 @@ defmodule Forka.Games.OneSeatTest do
       assert {:ok, %RoomLobby{status: :playing}} = Games.current_seat(Scope.for_player(bruno))
     end
 
-    test "EDGE-01: a finished or archived room frees the seat for joining and creating" do
+    test "a finished or archived room frees the seat for joining and creating" do
       lia = insert(:player)
       caio = insert(:player)
       bruno = insert(:player)
@@ -123,7 +123,7 @@ defmodule Forka.Games.OneSeatTest do
   end
 
   describe "seat invariant" do
-    property "AC-01 & EDGE-01: seated if and only if a game is in the lobby or playing" do
+    property "seated if and only if a game is in the lobby or playing" do
       statuses = [:lobby, :playing, :finished, :game_over, :archived]
 
       check all history <- list_of(member_of(statuses), min_length: 1, max_length: 6),
@@ -158,7 +158,7 @@ defmodule Forka.Games.OneSeatTest do
   end
 
   describe "leave_and_join_room/4" do
-    test "AC-06: a member leaves room A and joins room B" do
+    test "a member leaves room A and joins room B" do
       lia = insert(:player)
       bruno = insert(:player)
       caio = insert(:player)
@@ -173,7 +173,7 @@ defmodule Forka.Games.OneSeatTest do
       assert seated_ids(b.id) == [caio.id, bruno.id]
     end
 
-    test "AC-06: the owner must confirm, then ownership passes and the owner joins B" do
+    test "the owner must confirm, then ownership passes and the owner joins B" do
       lia = insert(:player)
       bruno = insert(:player)
       caio = insert(:player)
@@ -203,7 +203,7 @@ defmodule Forka.Games.OneSeatTest do
       assert {:ok, %RoomLobby{id: ^b_id}} = Games.current_seat(lia_scope)
     end
 
-    test "AC-06: an owner alone archives room A and joins B" do
+    test "an owner alone archives room A and joins B" do
       lia = insert(:player)
       caio = insert(:player)
       {:ok, a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
@@ -216,7 +216,7 @@ defmodule Forka.Games.OneSeatTest do
       assert seated_ids(b.id) == [caio.id, lia.id]
     end
 
-    test "EDGE-03: a Match seat cannot switch; a seatless player just joins; no scope is refused" do
+    test "a Match seat cannot switch; a seatless player just joins; no scope is refused" do
       lia = insert(:player)
       bruno = insert(:player)
       caio = insert(:player)
@@ -239,7 +239,7 @@ defmodule Forka.Games.OneSeatTest do
       assert Games.leave_and_join_room(nil, match.id, b.id, []) == {:error, :unauthorized}
     end
 
-    test "EDGE-03: an ended source keeps its participant row; the leave error stays the source's" do
+    test "an ended source keeps its participant row; the leave error stays the source's" do
       lia = insert(:player)
       caio = insert(:player)
 
@@ -261,7 +261,7 @@ defmodule Forka.Games.OneSeatTest do
   end
 
   describe "leave_and_join_room/4 when the target cannot be joined" do
-    test "EDGE-04: a full target is refused and the owner keeps the room and ownership" do
+    test "a full target is refused and the owner keeps the room and ownership" do
       lia = insert(:player)
       bruno = insert(:player)
       lia_scope = Scope.for_player(lia)
@@ -279,7 +279,7 @@ defmodule Forka.Games.OneSeatTest do
       assert_seat_kept(lia, a.id, [lia.id, bruno.id])
     end
 
-    test "EDGE-04: a playing target is refused and a solo owner's room is not archived" do
+    test "a playing target is refused and a solo owner's room is not archived" do
       insert_list(6, :word)
       lia = insert(:player)
       owner = Scope.for_player(insert(:player))
@@ -294,7 +294,7 @@ defmodule Forka.Games.OneSeatTest do
       assert_seat_kept(lia, a.id, [lia.id])
     end
 
-    test "EDGE-04: a finished, archived or missing target is refused and the seat stays" do
+    test "a finished, archived or missing target is refused and the seat stays" do
       lia = insert(:player)
       scope = Scope.for_player(lia)
       {:ok, a} = Games.create_room(scope, %{name: "Sala A", max_players: 4})
@@ -314,7 +314,7 @@ defmodule Forka.Games.OneSeatTest do
     end
   end
 
-  describe "restart_game/2 one-room check and second match (MAX-65)" do
+  describe "restart_game/2 one-room check and second match" do
     defp finish_two_player_match(owner, guest) do
       cat = insert(:category, name: "Clima", language: "pt")
 
@@ -346,7 +346,7 @@ defmodule Forka.Games.OneSeatTest do
       room
     end
 
-    test "DW-03: refuses restart when the owner holds another active room and emits no broadcast" do
+    test "refuses restart when the owner holds another active room and emits no broadcast" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       room_a = finish_two_player_match(lia, bruno)
@@ -366,7 +366,7 @@ defmodule Forka.Games.OneSeatTest do
       assert {:error, :unauthorized} = Games.restart_game(Scope.for_player(bruno), room_a.id)
     end
 
-    test "DW-03: drops a non-owner seated in another active room and returns the rest to lobby with reset state" do
+    test "drops a non-owner seated in another active room and returns the rest to lobby with reset state" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       caio = insert(:player, username: "caio")
@@ -424,7 +424,7 @@ defmodule Forka.Games.OneSeatTest do
                Games.current_seat(Scope.for_player(bruno))
     end
 
-    test "DW-04: a second Match in the same Room starts, plays guesses, and ends normally with clean state" do
+    test "a second Match in the same Room starts, plays guesses, and ends normally with clean state" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       room = finish_two_player_match(lia, bruno)

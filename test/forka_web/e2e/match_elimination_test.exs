@@ -61,7 +61,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-30: elimination journey", %{conn: conn} = context do
+  test "eliminated player keeps locked score and watches on", %{conn: conn} = context do
     # After 1 miss by p1 + 9 alternating misses (5 by p2, 4 by p1):
     # p2 has 1 life (20 pts) and is on turn; p1 has 1 life!
     %{game: game, p1: p1, p2: p2} =
@@ -138,7 +138,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-30: all-out ends match", %{conn: conn} = context do
+  test "all-out ends match", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} =
       stage_elimination_match(misses: ~w(z x b d f g h j k m))
 
@@ -190,7 +190,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-30: Cura replaces an open elimination sheet and keeps focus and scroll lock",
+  test "Cura replaces an open elimination sheet and keeps focus and scroll lock",
        %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} =
       stage_elimination_match(misses: ~w(z x b d f g h j k m))
@@ -233,17 +233,17 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-30: phone 320px layout", %{conn: conn} do
+  test "elimination sheet fits with tappable CTAs at 320px", %{conn: conn} do
     assert_phone_elimination_layout(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-30: phone 375px layout", %{conn: conn} do
+  test "elimination sheet fits with tappable CTAs at 375px", %{conn: conn} do
     assert_phone_elimination_layout(conn, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-30: all-out 320px", %{conn: conn} = context do
+  test "all-out sheet and results fit unclipped at 320px", %{conn: conn} = context do
     assert_phone_all_out_layout(conn, context, 320,
       guest_username: "WWWWWWWWWWWWWWWWWWWW",
       guest_score_letters: ~w(v)
@@ -251,7 +251,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-30: all-out 375px", %{conn: conn} = context do
+  test "all-out sheet and results fit unclipped at 375px", %{conn: conn} = context do
     assert_phone_all_out_layout(conn, context, 375)
   end
 
@@ -430,7 +430,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}, reduced_motion: "reduce"]
-  test "MAX-30: sheet Escape and reduced motion", %{conn: conn} do
+  test "sheet Escape and reduced motion", %{conn: conn} do
     %{game: game, p2: p2} = stage_elimination_match(misses: ~w(z x b d f g h j k m))
 
     conn

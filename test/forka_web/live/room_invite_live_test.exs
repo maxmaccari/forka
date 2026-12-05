@@ -12,7 +12,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
   import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
 
   describe "GET /rooms/:id/join" do
-    test "REQ-01: renders room details and sign-in/register links with return_to for unauthenticated guests",
+    test "renders room details and sign-in/register links with return_to for unauthenticated guests",
          %{
            conn: conn
          } do
@@ -46,7 +46,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
              )
     end
 
-    test "REQ-01 & REQ-05: authenticated new player previews without mutating on GET, then joins via protected action",
+    test "authenticated new player previews without mutating on GET, then joins via protected action",
          %{
            conn: conn
          } do
@@ -70,7 +70,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert Enum.any?(after_summary.players, fn {_pos, gp} -> gp.player.id == joiner.id end)
     end
 
-    test "REQ-05: returning participant in playing match redirects back to /rooms/:id", %{
+    test "returning participant in playing match redirects back to /rooms/:id", %{
       conn: conn
     } do
       owner = insert(:player)
@@ -86,7 +86,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert redirect_to == "/rooms/#{game.id}"
     end
 
-    test "REQ-03: renders full, in-progress, missing, and archived states with room-list fallback link",
+    test "renders full, in-progress, missing, and archived states with room-list fallback link",
          %{
            conn: conn
          } do
@@ -127,7 +127,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
                conn |> log_in_player(outsider) |> live(~p"/rooms/#{archived.id}/join")
     end
 
-    test "REQ-03 & REQ-05: guest viewing full or playing room keeps sign-in link with return_to for returning participants",
+    test "guest viewing full or playing room keeps sign-in link with return_to for returning participants",
          %{conn: conn} do
       owner = insert(:player)
       p2 = insert(:player)
@@ -157,7 +157,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert has_element?(lv_playing, ~s|#invite-directory-link[href="/"]|)
     end
 
-    test "REQ-06: crafted player_id in invite join_room event joins only the authenticated actor",
+    test "crafted player_id in invite join_room event joins only the authenticated actor",
          %{conn: conn} do
       owner = insert(:player)
       actor = insert(:player)
@@ -182,7 +182,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       refute victim.id in player_ids
     end
 
-    test "REQ-05: invite join queued behind final owner leave renders archived state instead of crashing",
+    test "invite join queued behind final owner leave renders archived state instead of crashing",
          %{conn: conn} do
       owner = insert(:player, username: "bia")
       joiner = insert(:player, username: "carlos")
@@ -237,7 +237,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert dir_html =~ "Esta sala foi arquivada."
     end
 
-    test "OWN-06: invite page heals ownerless room with members remaining and redirects archived when empty",
+    test "invite page heals ownerless room with members remaining and redirects archived when empty",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       member = insert(:player, username: "bruno")
@@ -258,7 +258,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
                live(conn, ~p"/rooms/#{solo.id}/join")
     end
 
-    test "F-13: anonymous preview of a cold populated orphan promotes survivor without starting a GameServer",
+    test "anonymous preview of a cold populated orphan promotes survivor without starting a GameServer",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       member = insert(:player, username: "bruno")
@@ -297,7 +297,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       :ok
     end
 
-    test "F-02: a timed-out seat read hides Join and offers a plain link back to the rooms",
+    test "a timed-out seat read hides Join and offers a plain link back to the rooms",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")

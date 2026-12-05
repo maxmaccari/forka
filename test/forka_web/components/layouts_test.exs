@@ -99,7 +99,7 @@ defmodule ForkaWeb.LayoutsTest do
     assert Enum.empty?(LazyHTML.query(admin_doc, "[data-theme-toggle]"))
   end
 
-  test "REQ-03: player header renders pt-BR register and login links when logged out", %{
+  test "player header renders pt-BR register and login links when logged out", %{
     conn: conn
   } do
     doc = home_document(conn)
@@ -111,7 +111,7 @@ defmodule ForkaWeb.LayoutsTest do
     refute LazyHTML.text(header) =~ "Log in"
   end
 
-  test "REQ-03: player header renders pt-BR account and logout links when logged in", %{
+  test "player header renders pt-BR account and logout links when logged in", %{
     conn: conn
   } do
     player = insert(:player)
@@ -125,7 +125,7 @@ defmodule ForkaWeb.LayoutsTest do
     refute LazyHTML.text(header) =~ "Log out"
   end
 
-  test "EDGE-02: app layout places sticky reserved #flash-group slot before main on player and headerless pages",
+  test "app layout places sticky reserved #flash-group slot before main on player and headerless pages",
        %{conn: conn} do
     player_doc = home_document(conn)
 

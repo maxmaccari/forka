@@ -8,7 +8,7 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   alias Forka.Games
   alias Forka.Scope
 
-  test "MAX-25: two browsers draw order then first word", %{conn: conn} = context do
+  test "two browsers draw order then first word", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Clima", language: "pt")
@@ -107,7 +107,7 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     |> assert_has("#match-stage-card")
   end
 
-  test "F-01: six-player draw keeps all seats visible from first paint while Bora jogar! is enabled",
+  test "six-player draw keeps every seat visible from first paint",
        %{conn: conn} do
     owner = insert(:player, username: "lia")
     guests = for i <- 1..5, do: insert(:player, username: "jog#{i}")
@@ -160,7 +160,7 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   end
 
   @tag browser_context_opts: [reduced_motion: "reduce"]
-  test "F-01 & F-03: reduced motion disables draw animation and keeps six slots visible",
+  test "reduced motion stops the draw animation, keeps six slots",
        %{conn: conn} do
     owner = insert(:player, username: "lia")
     guests = for i <- 1..5, do: insert(:player, username: "jog#{i}")
@@ -210,7 +210,7 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "F-02: first word with 11 tiles and hyphen does not overflow at 375px", %{conn: conn} do
+  test "first word with 11 tiles and hyphen fits at 375px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Clima", language: "pt")
@@ -282,42 +282,42 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "QA-1a: long first word shows all boxes without horizontal scroll at 320px", %{conn: conn} do
+  test "long first word shows all boxes without horizontal scroll at 320px", %{conn: conn} do
     assert_long_word_fits(conn, "neuroendocrinologia", 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "QA-1b: long first word shows all boxes without horizontal scroll at 375px", %{conn: conn} do
+  test "long first word shows all boxes without horizontal scroll at 375px", %{conn: conn} do
     assert_long_word_fits(conn, "desenvolvimentista", 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 390, height: 844}, is_mobile: true]
-  test "QA-2a: match room name is readable in full at 390px", %{conn: conn} do
+  test "match room name is readable in full at 390px", %{conn: conn} do
     assert_full_room_name(conn, "Noite de palavras", 390)
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "QA-2b: match room name is readable in full at 320px", %{conn: conn} do
+  test "match room name is readable in full at 320px", %{conn: conn} do
     assert_full_room_name(conn, "Noite de palavras", 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "F-04: long single-word room name does not overflow at 375px", %{conn: conn} do
+  test "long single-word room name does not overflow at 375px", %{conn: conn} do
     assert_full_room_name(conn, "Supercalifragilisticexpialidocious", 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "F-01a: 10-letter word fits at 375px", %{conn: conn} do
+  test "10-letter word fits at 375px", %{conn: conn} do
     assert_word_fits_panel(conn, "computação", 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "F-01b: 10-letter word fits at 320px", %{conn: conn} do
+  test "10-letter word fits at 320px", %{conn: conn} do
     assert_word_fits_panel(conn, "computação", 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1440, height: 900}]
-  test "F-01c: 18-letter word fits one row at 1440px", %{conn: conn} do
+  test "18-letter word fits one row at 1440px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "desenvolvimentista", 1440)
     assert m["rowCount"] == 1
     assert m["rowTileCounts"] == [18]
@@ -325,7 +325,7 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1024, height: 768}]
-  test "F-01d: 18-letter word wraps cleanly at 1024px", %{conn: conn} do
+  test "18-letter word wraps cleanly at 1024px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "desenvolvimentista", 1024)
     assert m["rowCount"] == 2
     assert m["rowTileCounts"] == [9, 9]
@@ -333,13 +333,13 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "QA-1c: 8-letter word fits one row at 375px", %{conn: conn} do
+  test "8-letter word fits one row at 375px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "abacates", 375)
     assert m["rowCount"] == 1
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "QA-1d: 9-letter word fits one row at 375px", %{conn: conn} do
+  test "9-letter word fits one row at 375px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "chocolate", 375)
     assert m["rowCount"] == 1
   end
