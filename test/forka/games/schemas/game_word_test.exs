@@ -65,7 +65,7 @@ defmodule Forka.Games.Schemas.GameWordTest do
     assert Enum.all?(player1_guesses, &(&1.guessed_by_player_id == "player1"))
   end
 
-  test "DW-04: canonical lowercase guesses reveal accented tiles and reject duplicates" do
+  test "canonical lowercase guesses reveal accented tiles and reject duplicates" do
     game_word = GameWord.new(Word.new("coração-azul", "expressões", nil, "pt"))
 
     assert {:ok, gw, %Guess{letter: "c", correct?: true}} = GameWord.guess(game_word, "c", "p1")

@@ -9,7 +9,7 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
   alias Forka.Scope
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-54: guess journey on desktop and phone", %{conn: conn} = context do
+  test "guess journey on desktop and phone", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Escola", language: "pt")
@@ -175,7 +175,7 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 640, height: 800}]
-  test "MAX-54: shortcut switch works at 640px", %{conn: conn} do
+  test "shortcut switch works at 640px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Escola", language: "pt")
@@ -209,12 +209,12 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-54: keyboard fits 18-letter word at 320px", %{conn: conn} do
+  test "keyboard fits 18-letter word at 320px", %{conn: conn} do
     assert_phone_keyboard_layout(conn, 320, 568, 6, fits_in_viewport?: false)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-54: keyboard fits 18-letter word at 375px", %{conn: conn} do
+  test "keyboard fits 18-letter word at 375px", %{conn: conn} do
     assert_phone_keyboard_layout(conn, 375, 812, 7, fits_in_viewport?: true)
   end
 

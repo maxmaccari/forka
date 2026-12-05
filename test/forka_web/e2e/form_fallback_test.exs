@@ -17,7 +17,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
   setup :set_swoosh_global
 
   @tag browser_context_opts: [java_script_enabled: false]
-  test "DW-01: player forms with JS off do not leak", %{conn: conn} do
+  test "player forms with JS off do not leak", %{conn: conn} do
     player = insert(:player, email: "semjs@example.com")
     token = create_reset_token!(player)
 
@@ -88,7 +88,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     end)
   end
 
-  test "DW-02: player reset form before app.js loads", %{conn: conn} do
+  test "player reset form before app.js loads", %{conn: conn} do
     player = insert(:player, email: "semscript@example.com")
     token = create_reset_token!(player)
     secret_password = "NovaSenhaAntesScript123!"
@@ -110,7 +110,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
   end
 
   @tag browser_context_opts: [java_script_enabled: false]
-  test "DW-03: admin forms with JS off do not leak", %{conn: conn} do
+  test "admin forms with JS off do not leak", %{conn: conn} do
     admin = insert(:admin, email: "admin-nojs@example.com")
     new_email = "admin-new-nojs@example.com"
 
@@ -151,7 +151,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     end)
   end
 
-  test "DW-04: forms while socket is connecting", %{conn: conn} do
+  test "forms while socket is connecting", %{conn: conn} do
     player = insert(:player, email: "conectando@example.com")
     admin = insert(:admin, email: "admin-connecting@example.com")
     token = create_reset_token!(player)
@@ -221,7 +221,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     end
   end
 
-  test "DW-05: reset form while join is pending", %{conn: conn} do
+  test "reset form while join is pending", %{conn: conn} do
     player = insert(:player, email: "join-pendente@example.com")
     token = create_reset_token!(player)
     secret_password = "NovaSenhaJoinPendente123!"

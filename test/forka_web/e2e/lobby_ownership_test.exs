@@ -7,7 +7,7 @@ defmodule ForkaWeb.E2E.LobbyOwnershipTest do
   alias Forka.Games
   alias Forka.Scope
 
-  test "MAX-53 DW-01: owner transfers ownership in two browsers without a reload",
+  test "owner transfers ownership in two browsers without a reload",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
@@ -63,7 +63,7 @@ defmodule ForkaWeb.E2E.LobbyOwnershipTest do
     |> assert_no_reload("expected new owner lobby update without reload")
   end
 
-  test "MAX-53 DW-02 & DW-03: owner leave hands off live and last leave archives room",
+  test "owner leave hands off live and last leave archives room",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")

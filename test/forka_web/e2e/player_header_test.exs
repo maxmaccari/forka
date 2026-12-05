@@ -51,7 +51,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   """
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-59: signed out 320", %{conn: conn} do
+  test "signed out 320", %{conn: conn} do
     conn
     |> visit(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
@@ -70,7 +70,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-59: signed out 375", %{conn: conn} do
+  test "signed out 375", %{conn: conn} do
     conn
     |> visit(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
@@ -102,7 +102,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 720}]
-  test "MAX-59: signed out desktop", %{conn: conn} do
+  test "signed out desktop", %{conn: conn} do
     conn
     |> visit(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
@@ -128,7 +128,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-59: signed in 320", %{conn: conn} do
+  test "signed in 320", %{conn: conn} do
     player = insert(:player, username: "lia")
 
     conn
@@ -157,7 +157,7 @@ defmodule ForkaWeb.E2E.PlayerHeaderTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 720}]
-  test "MAX-59: signed in desktop", %{conn: conn} do
+  test "signed in desktop", %{conn: conn} do
     player = insert(:player, username: "lia")
 
     conn

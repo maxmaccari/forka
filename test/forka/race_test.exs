@@ -4,7 +4,7 @@ defmodule Forka.RaceTest do
   alias Forka.Race
   alias Forka.Words.Category
 
-  test "RACE-01: runs callback once after a matching query outside a transaction and detaches" do
+  test "runs callback once after a matching query outside a transaction and detaches" do
     test_pid = self()
 
     :ok =
@@ -19,7 +19,7 @@ defmodule Forka.RaceTest do
     refute_received :raced
   end
 
-  test "RACE-02: skips matching queries inside a transaction and fires after one outside" do
+  test "skips matching queries inside a transaction and fires after one outside" do
     test_pid = self()
 
     :ok =
@@ -34,7 +34,7 @@ defmodule Forka.RaceTest do
     assert_received :raced
   end
 
-  test "RACE-03: treats a raising matcher as non-matching without detaching before a later match" do
+  test "treats a raising matcher as non-matching without detaching before a later match" do
     test_pid = self()
     {:ok, counter} = Agent.start_link(fn -> 0 end)
 
@@ -56,7 +56,7 @@ defmodule Forka.RaceTest do
     assert_received :raced
   end
 
-  test "RACE-04: fails teardown when the race callback raises instead of swallowing it" do
+  test "fails teardown when the race callback raises instead of swallowing it" do
     teardown =
       Race.arm(self(), &(&1.source == "categories"), fn ->
         raise "callback boom"
@@ -67,7 +67,7 @@ defmodule Forka.RaceTest do
     assert_raise ExUnit.AssertionError, ~r/callback failed.*callback boom/s, teardown
   end
 
-  test "RACE-05: fails teardown when no query matches and includes a raising matcher error" do
+  test "fails teardown when no query matches and includes a raising matcher error" do
     teardown =
       Race.arm(
         self(),

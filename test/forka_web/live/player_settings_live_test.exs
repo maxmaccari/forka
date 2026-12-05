@@ -6,7 +6,7 @@ defmodule ForkaWeb.PlayerSettingsLiveTest do
   import Forka.TestHelpers
 
   describe "Settings page" do
-    test "REQ-08: renders settings page in player shell with pt-BR copy and logout action", %{
+    test "renders settings page in player shell with pt-BR copy and logout action", %{
       conn: conn
     } do
       {:ok, lv, html} =
@@ -30,7 +30,7 @@ defmodule ForkaWeb.PlayerSettingsLiveTest do
       assert html =~ "Alterar senha"
     end
 
-    test "MAX-58: email form emits POST action and only binds LiveView events when connected", %{
+    test "email form emits POST action and only binds LiveView events when connected", %{
       conn: conn
     } do
       authed_conn = log_in_player(conn, insert(:player))

@@ -4,7 +4,7 @@ defmodule ForkaWeb.E2E.RoomSetupTest do
   # `Forka.GamesSupervisor` and broadcasts on the global `"game_list"` topic.
   use ForkaWeb.E2ECase, async: false
 
-  test "MAX-51: empty directory, custom room setup, live directory sync, settings edit, and too-small word pool guidance",
+  test "empty directory, custom room setup, live directory sync, settings edit, and too-small word pool guidance",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     viewer = insert(:player, username: "bruno")

@@ -14,7 +14,7 @@ defmodule Forka.Games.RoomLobbyTest do
   end
 
   describe "from_game_summary/5 and from_payload/2" do
-    test "REQ-01 & REQ-04: projects owner_id, is_owner?, participant?, can_leave?, and empty_seats for owner, player, and outsider" do
+    test "projects owner_id, is_owner?, participant?, can_leave?, and empty_seats for owner, player, and outsider" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       outsider = build_games_player("caio")
@@ -70,7 +70,7 @@ defmodule Forka.Games.RoomLobbyTest do
       end
     end
 
-    test "EDGE-04 & REQ-08: reports zero empty_seats when full and disables leave/edit once playing" do
+    test "reports zero empty_seats when full and disables leave/edit once playing" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -107,7 +107,7 @@ defmodule Forka.Games.RoomLobbyTest do
       end
     end
 
-    test "UI-01: projects can_transfer_ownership? only for the owner while in lobby" do
+    test "projects can_transfer_ownership? only for the owner while in lobby" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       words = for word <- ~w(samba bossa frevo choro), do: Word.new(word, "Música", "Ritmo")
@@ -148,7 +148,7 @@ defmodule Forka.Games.RoomLobbyTest do
   end
 
   describe "next_owner/2" do
-    test "AC-06: the owner's next owner is the first other player by seat; members get nil" do
+    test "the owner's next owner is the first other player by seat; members get nil" do
       lia_id = Ecto.UUID.generate()
       bruno = %{id: Ecto.UUID.generate(), username: "bruno", position: 1}
       lia = %{id: lia_id, username: "lia", position: 0}

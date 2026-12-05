@@ -52,7 +52,7 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-34: final standings journey", %{conn: conn} = context do
+  test "final standings journey", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} = stage_final_word_match()
 
     p1_session =
@@ -125,17 +125,17 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-34: results 320px", %{conn: conn} do
+  test "results 320px", %{conn: conn} do
     assert_results_layout(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-34: results 375px", %{conn: conn} do
+  test "results 375px", %{conn: conn} do
     assert_results_layout(conn, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-34: results 1280px", %{conn: conn} do
+  test "results 1280px", %{conn: conn} do
     assert_results_layout(conn, 1280)
   end
 

@@ -186,7 +186,7 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert LazyHTML.attribute(LazyHTML.query(doc, "input"), "value") == ["Lia"]
     end
 
-    test "REQ-04A: associates hints and errors with aria-describedby and aria-invalid" do
+    test "associates hints and errors with aria-describedby and aria-invalid" do
       hint_html =
         render_component(&input/1, %{
           id: "field-hint",
@@ -405,7 +405,7 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert hd(LazyHTML.attribute(elim_span, "class")) =~ "bg-sunken"
     end
 
-    test "MAX-30: eliminated avatar on_dark uses the hero-out fill instead of the sunken disc" do
+    test "eliminated avatar on_dark uses the hero-out fill instead of the sunken disc" do
       on_dark_class =
         render_component(&avatar/1, %{name: "Duda", eliminated: true, on_dark: true})
         |> LazyHTML.from_fragment()
@@ -561,7 +561,7 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert on_cancel =~ "phx-remove"
     end
 
-    test "MAX-30: bottom_sheet variant=moment uses solid bg-hero without EX-02 gradient, omits close header, and keeps focus and reduced motion" do
+    test "bottom_sheet variant=moment uses solid bg-hero without EX-02 gradient, omits close header, and keeps focus and reduced motion" do
       html =
         render_component(&bottom_sheet/1, %{
           id: "elim-sheet",
@@ -599,7 +599,7 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert Enum.empty?(LazyHTML.query(doc, ~s|#elim-sheet button[aria-label]|))
     end
 
-    test "MAX-32: bottom_sheet supports custom close_label on default and frameless light variant=confirm alertdialog" do
+    test "bottom_sheet supports custom close_label on default and frameless light variant=confirm alertdialog" do
       menu_html =
         render_component(&bottom_sheet/1, %{
           id: "rules-sheet",
@@ -825,7 +825,7 @@ defmodule ForkaWeb.CoreComponentsTest do
   end
 
   describe "flash/1 and flash_group/1" do
-    test "EDGE-01: flash_group reserves a sticky slot, toggles non-dismissible disconnect notices via hidden attribute, and keeps ordinary fade transitions" do
+    test "flash_group reserves a sticky slot, toggles non-dismissible disconnect notices via hidden attribute, and keeps ordinary fade transitions" do
       long_info =
         "Se este e-mail estiver cadastrado, você receberá as instruções para redefinir sua senha em instantes."
 

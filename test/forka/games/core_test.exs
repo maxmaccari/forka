@@ -136,7 +136,7 @@ defmodule Forka.Games.CoreTest do
       assert %{1 => %{player: %{username: "Player 3"}}} = updated_game.game_players
     end
 
-    test "REQ-04 & EDGE-01: transfers ownership automatically to lowest remaining seat when owner leaves in lobby",
+    test "transfers ownership automatically to lowest remaining seat when owner leaves in lobby",
          %{owner: owner} do
       p1 = build_games_player("Bruno")
       p2 = build_games_player("Caio")
@@ -197,7 +197,7 @@ defmodule Forka.Games.CoreTest do
       assert {m0, m1} == {p1.id, p2.id}
     end
 
-    test "REQ-05: archives room when last player leaves in lobby", %{owner: owner} do
+    test "archives room when last player leaves in lobby", %{owner: owner} do
       {:ok, solo_owner_game} = Core.new(owner, "Sala Solo", 4) |> Core.join_game(owner)
 
       assert {:ok, archived} = Core.leave_game(solo_owner_game, owner.id)
@@ -212,7 +212,7 @@ defmodule Forka.Games.CoreTest do
              ])
     end
 
-    property "EDGE-01: owner leaving a 2..6 player lobby always transfers ownership to lowest remaining seat and preserves order" do
+    property "owner leaving a 2..6 player lobby always transfers ownership to lowest remaining seat and preserves order" do
       check all(
               roster_size <- integer(2..6),
               owner_seat <- integer(0..(roster_size - 1))
@@ -242,7 +242,7 @@ defmodule Forka.Games.CoreTest do
       end
     end
 
-    test "REQ-01: returns {:error, :not_a_participant} when non-member tries to leave in lobby or playing",
+    test "returns {:error, :not_a_participant} when non-member tries to leave in lobby or playing",
          %{game: game} do
       unknown_player = build_games_player("Unknown")
       assert {:error, :not_a_participant} = Core.leave_game(game, unknown_player.id)
@@ -261,7 +261,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_archived} = Core.leave_game(game_archived, player.id)
     end
 
-    test "REQ-04: leave_game/3 verifies confirmed consequence for current owner while allowing non-owner leave",
+    test "leave_game/3 verifies confirmed consequence for current owner while allowing non-owner leave",
          %{owner: owner, game: game, player: player} do
       {:ok, game_with_two} = Core.join_game(game, owner)
 
@@ -354,7 +354,7 @@ defmodule Forka.Games.CoreTest do
       assert ^game_archived = Core.set_words(game_archived, words)
     end
 
-    test "REQ-02 & EDGE-01: deduplicates case/accent variants across categories and drops unplayable words",
+    test "deduplicates case/accent variants across categories and drops unplayable words",
          %{game: game} do
       words = [
         Word.new("Café", "Bebidas", "Quente"),
@@ -521,7 +521,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_archived} = Core.start_game(game_archived, game_archived.owner.id)
     end
 
-    test "REQ-02: requires two distinct playable words per player for 2-player and 6-player matches",
+    test "requires two distinct playable words per player for 2-player and 6-player matches",
          %{owner: owner} do
       # 2 players need 4 distinct playable words
       game_2 = Core.new(owner, "Sala 2", 2)
@@ -572,7 +572,7 @@ defmodule Forka.Games.CoreTest do
       assert map_size(started_6.game_words) == 12
     end
 
-    test "REQ-03: rejects starting when roster exceeds 6-player limit or room max_players", %{
+    test "rejects starting when roster exceeds 6-player limit or room max_players", %{
       owner: owner
     } do
       game_7 =
@@ -591,7 +591,7 @@ defmodule Forka.Games.CoreTest do
                game_7 |> Core.set_words(words_14) |> Core.start_game(owner.id)
     end
 
-    test "REQ-02: required_words_for_players/1 and words_per_player/0 enforce 2 words per player" do
+    test "required_words_for_players/1 and words_per_player/0 enforce 2 words per player" do
       assert Core.words_per_player() == 2
       assert Core.required_words_for_players(0) == 4
       assert Core.required_words_for_players(1) == 4
@@ -822,7 +822,7 @@ defmodule Forka.Games.CoreTest do
         Core.transfer_ownership_to_player(game_archived, game_archived.owner.id, player2.id)
     end
 
-    test "STALE-01: transfer_ownership_to_player/4 with lobby_only: true rejects non-lobby phases while preserving archive and owner precedence",
+    test "transfer_ownership_to_player/4 with lobby_only: true rejects non-lobby phases while preserving archive and owner precedence",
          %{game: game, owner: owner, player1: player1, player2: player2} do
       assert {:ok, transferred} =
                Core.transfer_ownership_to_player(game, owner.id, player1.id, lobby_only: true)
@@ -857,7 +857,7 @@ defmodule Forka.Games.CoreTest do
       {:ok, game: game}
     end
 
-    test "AC-04: authorize_settings_update/2 enforces owner and lobby state", %{
+    test "authorize_settings_update/2 enforces owner and lobby state", %{
       game: game,
       owner: owner
     } do
@@ -876,7 +876,7 @@ defmodule Forka.Games.CoreTest do
                Core.authorize_settings_update(%{game | status: :archived}, owner.id)
     end
 
-    test "AC-04: updates settings when called by owner in lobby with validated RoomSettings",
+    test "updates settings when called by owner in lobby with validated RoomSettings",
          %{game: game, owner: owner} do
       cat_1 = Ecto.UUID.generate()
       cat_2 = Ecto.UUID.generate()
@@ -897,14 +897,14 @@ defmodule Forka.Games.CoreTest do
       assert_last_events(updated_game, [%{type: :settings_updated}])
     end
 
-    test "AC-04: returns {:error, :unauthorized} when called by a non-owner", %{game: game} do
+    test "returns {:error, :unauthorized} when called by a non-owner", %{game: game} do
       other = build_games_player("Other")
       settings = %RoomSettings{name: "Hijacked", max_players: 4, word_options: %WordOptions{}}
 
       assert {:error, :unauthorized} = Core.update_settings(game, other.id, settings)
     end
 
-    test "AC-04: returns {:error, :invalid_name} for blank, whitespace-only, or over-60-char name",
+    test "returns {:error, :invalid_name} for blank, whitespace-only, or over-60-char name",
          %{game: game, owner: owner} do
       base = %RoomSettings{name: "Sala", max_players: 4, word_options: %WordOptions{}}
 
@@ -914,7 +914,7 @@ defmodule Forka.Games.CoreTest do
                Core.update_settings(game, owner.id, %{base | name: String.duplicate("a", 61)})
     end
 
-    test "AC-04: returns {:error, :invalid_max_players} for max_players outside 2..6", %{
+    test "returns {:error, :invalid_max_players} for max_players outside 2..6", %{
       game: game,
       owner: owner
     } do
@@ -927,7 +927,7 @@ defmodule Forka.Games.CoreTest do
                Core.update_settings(game, owner.id, %{base | max_players: 10})
     end
 
-    test "EDGE-01: returns {:error, :invalid_max_players} when max_players is below current occupancy",
+    test "returns {:error, :invalid_max_players} when max_players is below current occupancy",
          %{game: game, owner: owner} do
       p1 = build_games_player("P1")
       p2 = build_games_player("P2")
@@ -942,7 +942,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :invalid_max_players} = Core.update_settings(game, owner.id, settings)
     end
 
-    test "EDGE-02: rejects nil word_options or unsupported language", %{
+    test "rejects nil word_options or unsupported language", %{
       game: game,
       owner: owner
     } do
@@ -958,7 +958,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :invalid_word_options} = Core.update_settings(game, owner.id, bad_lang)
     end
 
-    test "AC-04: returns {:error, :game_not_in_lobby} when not in lobby state", %{
+    test "returns {:error, :game_not_in_lobby} when not in lobby state", %{
       game: game,
       owner: owner
     } do
@@ -996,7 +996,7 @@ defmodule Forka.Games.CoreTest do
       {:ok, game: game, player1: player1, player2: player2, player3: player3}
     end
 
-    test "REQ-05: returns {:ok, :joined, state} for new player in lobby with open seat", %{
+    test "returns {:ok, :joined, state} for new player in lobby with open seat", %{
       game: game,
       player1: player1
     } do
@@ -1006,7 +1006,7 @@ defmodule Forka.Games.CoreTest do
       assert_last_events(updated, [%{type: :player_joined, payload: %{player_id: player1.id}}])
     end
 
-    test "REQ-05: returns {:ok, :already_joined, state} without duplicate event for existing lobby participant",
+    test "returns {:ok, :already_joined, state} without duplicate event for existing lobby participant",
          %{
            game: game,
            player1: player1
@@ -1020,7 +1020,7 @@ defmodule Forka.Games.CoreTest do
       assert map_size(returned.game_players) == 1
     end
 
-    test "REQ-04: returns {:error, :maximum_players} when lobby is full for a new player", %{
+    test "returns {:error, :maximum_players} when lobby is full for a new player", %{
       game: game,
       player1: player1,
       player2: player2,
@@ -1032,7 +1032,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :maximum_players} = Core.join_room(g2, player3)
     end
 
-    test "REQ-05: returns {:ok, :returning_participant, state} for existing participant in playing or ended match",
+    test "returns {:ok, :returning_participant, state} for existing participant in playing or ended match",
          %{
            game: game,
            player1: player1,
@@ -1049,7 +1049,7 @@ defmodule Forka.Games.CoreTest do
       end
     end
 
-    test "REQ-04: returns {:error, :game_already_started} or {:error, :game_ended} for non-participant",
+    test "returns {:error, :game_already_started} or {:error, :game_ended} for non-participant",
          %{
            game: game,
            player1: player1,
@@ -1064,14 +1064,14 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_ended} = Core.join_room(%{g2 | status: :game_over}, player3)
     end
 
-    test "REQ-04: returns {:error, :game_archived} when game is archived", %{
+    test "returns {:error, :game_archived} when game is archived", %{
       game: game,
       player1: player1
     } do
       assert {:error, :game_archived} = Core.join_room(%{game | status: :archived}, player1)
     end
 
-    property "REQ-05: repeat join_room/2 leaves existing participant membership, events, and tick unchanged" do
+    property "repeat join_room/2 leaves existing participant membership, events, and tick unchanged" do
       check all(
               max_players <- StreamData.integer(2..6),
               roster_size <- StreamData.integer(1..max_players),
@@ -1100,7 +1100,7 @@ defmodule Forka.Games.CoreTest do
     end
   end
 
-  describe "REQ-02: owner and phase authorization" do
+  describe "owner and phase authorization" do
     setup %{owner: owner} do
       game = Core.new(owner, "Sala Segura", 4)
       player1 = build_games_player("Player 1")
@@ -1122,7 +1122,7 @@ defmodule Forka.Games.CoreTest do
       }
     end
 
-    test "REQ-02: authorize_start/2 and start_game/2 enforce owner, lobby phase, and readiness",
+    test "authorize_start/2 and start_game/2 enforce owner, lobby phase, and readiness",
          %{
            owner: owner,
            player1: player1,
@@ -1160,7 +1160,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_not_ready} = Core.start_game(one_player, owner.id)
     end
 
-    test "REQ-02: restart_game/2 enforces owner only and allows any non-playing, non-archived phase",
+    test "restart_game/2 enforces owner only and allows any non-playing, non-archived phase",
          %{
            owner: owner,
            player1: player1,
@@ -1191,7 +1191,7 @@ defmodule Forka.Games.CoreTest do
       end
     end
 
-    test "REQ-02: transfer_ownership_to_player/3 enforces owner in any non-archived phase and participant target",
+    test "transfer_ownership_to_player/3 enforces owner in any non-archived phase and participant target",
          %{
            owner: owner,
            player1: player1,
@@ -1229,7 +1229,7 @@ defmodule Forka.Games.CoreTest do
                )
     end
 
-    test "REQ-02: archive_game/2 enforces owner and non-playing while archive_game/1 remains for system timeout",
+    test "archive_game/2 enforces owner and non-playing while archive_game/1 remains for system timeout",
          %{
            owner: owner,
            player1: player1,
@@ -1250,7 +1250,7 @@ defmodule Forka.Games.CoreTest do
       assert sys_archived.status == :archived
     end
 
-    property "REQ-02: non-owners are always rejected with {:error, :unauthorized} on all owner commands in any non-archived phase" do
+    property "non-owners are always rejected with {:error, :unauthorized} on all owner commands in any non-archived phase" do
       check all(status <- StreamData.member_of([:lobby, :playing, :finished, :game_over])) do
         owner = build_games_player("Owner")
         seated = build_games_player("Seated")
@@ -1278,7 +1278,7 @@ defmodule Forka.Games.CoreTest do
   end
 
   describe "reconcile_missing_players/2" do
-    test "OWN-02: cold ownerless lobby promotes lowest seat and emits ownership_transferred_to" do
+    test "cold ownerless lobby promotes lowest seat and emits ownership_transferred_to" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
       p3 = build_games_player("caio")
@@ -1307,7 +1307,7 @@ defmodule Forka.Games.CoreTest do
              ]
     end
 
-    test "OWN-02: cold ownerless empty room archives with nil owner" do
+    test "cold ownerless empty room archives with nil owner" do
       owner = build_games_player("lia")
       ownerless_empty = %{Core.new(owner, "Vazia", 4) | owner: nil}
 
@@ -1326,7 +1326,7 @@ defmodule Forka.Games.CoreTest do
       assert tick_events == [:game_archived]
     end
 
-    test "OWN-02: running state with deleted owner drops owner, compacts seats, and promotes next seat" do
+    test "running state with deleted owner drops owner, compacts seats, and promotes next seat" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
       p3 = build_games_player("caio")
@@ -1353,7 +1353,7 @@ defmodule Forka.Games.CoreTest do
       assert {:ownership_transferred_to, %{from_player_id: owner.id, to_player_id: p2.id}} in tick_types
     end
 
-    test "OWN-02: running state with deleted solo owner drops owner and archives room" do
+    test "running state with deleted solo owner drops owner and archives room" do
       owner = build_games_player("lia")
       {:ok, g1} = Core.new(owner, "Solo", 4) |> Core.join_game(owner)
 
@@ -1372,7 +1372,7 @@ defmodule Forka.Games.CoreTest do
       assert :game_archived in tick_types
     end
 
-    test "OWN-02: running playing state with deleted owner compacts seats, promotes owner, and preserves or advances turn index" do
+    test "running playing state with deleted owner compacts seats, promotes owner, and preserves or advances turn index" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
       p3 = build_games_player("caio")
@@ -1426,7 +1426,7 @@ defmodule Forka.Games.CoreTest do
       assert healed.game_words[1].finished_by_id == p2.id
     end
 
-    test "OWN-02: running state with deleted non-owner drops only that player and keeps owner; healthy or archived state is unchanged" do
+    test "running state with deleted non-owner drops only that player and keeps owner; healthy or archived state is unchanged" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
 
@@ -1447,7 +1447,7 @@ defmodule Forka.Games.CoreTest do
       assert reconciled.game_players[0].player.id == owner.id
     end
 
-    property "OWN-02: after reconcile_missing_players/2, non-archived games always have an existing owner and only existing seated players" do
+    property "after reconcile_missing_players/2, non-archived games always have an existing owner and only existing seated players" do
       check all(
               status <- StreamData.member_of([:lobby, :playing, :finished, :game_over]),
               player_count <- StreamData.integer(1..4),

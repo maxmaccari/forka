@@ -43,7 +43,7 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-32: give-up journey", %{conn: conn} = context do
+  test "give-up journey", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} = stage_match()
 
     p1_session =
@@ -139,7 +139,7 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-32: last player gives up", %{conn: conn} = context do
+  test "last player gives up", %{conn: conn} = context do
     %{game: game, p1: p1, p2: p2} = stage_match()
 
     p1_session =
@@ -190,7 +190,7 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}, reduced_motion: "reduce"]
-  test "MAX-32: menu Esc, X, reduced motion", %{conn: conn} do
+  test "menu Esc, X, reduced motion", %{conn: conn} do
     %{game: game, p1: p1} = stage_match()
 
     conn
@@ -297,12 +297,12 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-32: phone 320px layout", %{conn: conn} do
+  test "phone 320px layout", %{conn: conn} do
     assert_phone_layout(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-32: phone 375px layout", %{conn: conn} do
+  test "phone 375px layout", %{conn: conn} do
     assert_phone_layout(conn, 375)
   end
 

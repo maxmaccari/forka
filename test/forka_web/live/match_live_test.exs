@@ -35,14 +35,14 @@ defmodule ForkaWeb.MatchLiveTest do
   end
 
   describe "GET /rooms/:id/match" do
-    test "REQ-08: redirects unauthenticated visitor to login", %{conn: conn} do
+    test "redirects unauthenticated visitor to login", %{conn: conn} do
       %{game: game} = started_room_fixture()
 
       assert {:error, {:redirect, %{to: "/players/log_in"}}} =
                live(conn, ~p"/rooms/#{game.id}/match")
     end
 
-    test "REQ-08: redirects signed-in non-participant to join page", %{conn: conn} do
+    test "redirects signed-in non-participant to join page", %{conn: conn} do
       %{game: game} = started_room_fixture()
       outsider = insert(:player, username: "caio")
 
@@ -52,7 +52,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}/join"
     end
 
-    test "REQ-08: redirects seated participant back to lobby when match has not started", %{
+    test "redirects seated participant back to lobby when match has not started", %{
       conn: conn
     } do
       owner = insert(:player, username: "lia")
@@ -64,7 +64,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}"
     end
 
-    test "AC-03 & EDGE-01: late load skips draw and renders drawn order, turn, masked first word, and keyboard",
+    test "late load skips draw and renders drawn order, turn, masked first word, and keyboard",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = started_room_fixture()
 
@@ -118,7 +118,7 @@ defmodule ForkaWeb.MatchLiveTest do
              )
     end
 
-    test "AC-01, AC-02 & AC-03: live start shows draw once per player, Bora jogar reveals match, reload skips draw",
+    test "live start shows draw once per player, Bora jogar reveals match, reload skips draw",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -192,7 +192,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(reloaded_lv, "#match-stage-card")
     end
 
-    test "REQ-08: redirects to directory with flash for missing or archived rooms", %{conn: conn} do
+    test "redirects to directory with flash for missing or archived rooms", %{conn: conn} do
       owner = insert(:player)
       missing_id = Ecto.UUID.generate()
 
@@ -210,7 +210,7 @@ defmodule ForkaWeb.MatchLiveTest do
                conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
     end
 
-    test "EDGE-03: redirects mounted participant to lobby on restart and to directory on archive",
+    test "redirects mounted participant to lobby on restart and to directory on archive",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = started_room_fixture()
 
@@ -236,7 +236,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert flash["error"] == "Esta sala foi arquivada."
     end
 
-    test "AC-01, AC-02, AC-03 & AC-04: dedicated match shell syncs masked word, accents/Ç, scores, ropes, and turn without reload and never leaks answer",
+    test "dedicated match shell syncs masked word, accents/Ç, scores, ropes, and turn without reload and never leaks answer",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -338,7 +338,7 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-54 letter guessing" do
+  describe "letter guessing" do
     defp accent_match_fixture do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -382,7 +382,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(lv, ~s|#match-keyboard[data-shortcuts="on"]|)
     end
 
-    test "DW-01, DW-03 & DW-04: clicking right and wrong keys updates word, accents/Ç, scores, ropes, turn, and keyboard states on both LiveViews",
+    test "clicking right and wrong keys updates word, accents/Ç, scores, ropes, turn, and keyboard states on both LiveViews",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = accent_match_fixture()
 
@@ -487,7 +487,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, ~s|#match-keyboard button[data-letter="X"]:not([disabled])|)
     end
 
-    test "DW-03 & SEC-S2/S3: server refuses out-of-turn, turn-change race, duplicate, and forged invalid guesses quietly",
+    test "server refuses out-of-turn, turn-change race, duplicate, and forged invalid guesses quietly",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = accent_match_fixture()
 
@@ -540,7 +540,7 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(guest_lv, "#flash-error")
     end
 
-    test "EDGE-01 & JS-off: hides keyboard on ended match, disables keyboard for eliminated player with design wait note, and dead-render uses button type=button",
+    test "hides keyboard on ended match, disables keyboard for eliminated player with design wait note, and dead-render uses button type=button",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = accent_match_fixture()
 
@@ -578,7 +578,7 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(guest_lv, "#match-keyboard")
     end
 
-    test "EDGE-01: shows error flash and keeps match page usable when a guess times out", %{
+    test "shows error flash and keeps match page usable when a guess times out", %{
       conn: conn
     } do
       override_game_server_timeouts(call_timeout_ms: 50)
@@ -613,7 +613,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert render(guest_lv) =~ "Ã"
     end
 
-    test "EDGE-01: redirects with timeout error flash instead of crashing when match mount times out",
+    test "redirects with timeout error flash instead of crashing when match mount times out",
          %{conn: conn} do
       override_game_server_timeouts(call_timeout_ms: 50)
       %{game: game, guest: guest} = accent_match_fixture()
@@ -637,7 +637,7 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-62 match loads after mount" do
+  describe "match loads after mount" do
     test "shows a skeleton while the room answers, then the match", %{conn: conn} do
       %{game: game, guest: guest} = accent_match_fixture()
       conn = conn |> log_in_player(guest) |> get(~p"/rooms/#{game.id}/match")
@@ -689,7 +689,7 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-31 word completion" do
+  describe "word completion" do
     defp completion_match_fixture do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -717,7 +717,7 @@ defmodule ForkaWeb.MatchLiveTest do
       %{game: game, owner: owner, guest: guest}
     end
 
-    test "DW-01, DW-02, DW-03 & DW-04: closing a word shows bonus and renewed rope on both views, blocks guesses while open, reloads directly to word 2, and auto-syncs on next guess",
+    test "closing a word shows bonus and renewed rope on both views, blocks guesses while open, reloads directly to word 2, and auto-syncs on next guess",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = completion_match_fixture()
       guest_scope = Scope.for_player(guest)
@@ -845,7 +845,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, "#match-player-score-#{guest.id}", "110 pts")
     end
 
-    test "DW-05: completing the final word shows Ver placar final and dismissing or reloading lands on finished match state",
+    test "completing the final word shows Ver placar final and dismissing or reloading lands on finished match state",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = completion_match_fixture()
       guest_scope = Scope.for_player(guest)
@@ -906,7 +906,7 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-30 elimination and watching" do
+  describe "elimination and watching" do
     defp one_miss_from_elimination_fixture do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -961,7 +961,7 @@ defmodule ForkaWeb.MatchLiveTest do
       }
     end
 
-    test "DW-01, DW-02, DW-04 & OQ-1/OQ-2: 6th miss opens eliminated sheet for loser only, updates standings live, dismisses to watching board, and reload skips replay",
+    test "6th miss opens eliminated sheet for loser only, updates standings live, dismisses to watching board, and reload skips replay",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
 
@@ -1063,7 +1063,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(reloaded_lv, ~s|#match-keyboard[data-disabled="true"]|)
     end
 
-    test "DW-03 & JS-OFF: server refuses forged guesses from an eliminated player across words and dead-render fails safely",
+    test "server refuses forged guesses from an eliminated player across words and dead-render fails safely",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest, guest_scope: guest_scope} =
         one_miss_from_elimination_fixture()
@@ -1119,7 +1119,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert LazyHTML.attribute(LazyHTML.query(dead_doc, "#match-back-to-rooms"), "href") == ["/"]
     end
 
-    test "DW-05: when the last survivor falls, everyone gets the Todo mundo caiu! sheet, closes it onto the board, and a reload keeps the board",
+    test "when the last survivor falls, everyone gets the Todo mundo caiu! sheet, closes it onto the board, and a reload keeps the board",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
 
@@ -1194,7 +1194,7 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(owner_lv, "#flash-error")
     end
 
-    test "DW-02: eliminated player watching to the final word reaches MAX-31's finished screen without stacked sheets",
+    test "eliminated player watching to the final word reaches the finished screen without stacked sheets",
          %{conn: conn} do
       %{game: game, owner: owner, guest_scope: guest_scope} =
         one_miss_from_elimination_fixture()
@@ -1228,7 +1228,7 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-32 in-game menu and give up" do
+  describe "in-game menu and give up" do
     defp menu_match_fixture do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -1266,7 +1266,7 @@ defmodule ForkaWeb.MatchLiveTest do
       }
     end
 
-    test "DW-01, DW-02, DW-03 & DW-04: menu shows rules, cancel changes nothing, confirm locks points, moves turn, lands on watching board with neutral copy and notice, reload skips replay, and syncs live",
+    test "menu shows rules, cancel changes nothing, confirm locks points, moves turn, lands on watching board with neutral copy and notice, reload skips replay, and syncs live",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = menu_match_fixture()
 
@@ -1426,7 +1426,7 @@ defmodule ForkaWeb.MatchLiveTest do
              )
     end
 
-    test "DW-03 & DW-05: non-turn give-up keeps turn; last remaining player giving up ends match with all-out state for everyone",
+    test "non-turn give-up keeps turn; last remaining player giving up ends match with all-out state for everyone",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = menu_match_fixture()
 
@@ -1468,7 +1468,7 @@ defmodule ForkaWeb.MatchLiveTest do
       end
     end
 
-    test "SEC-S2/S3 & JS-OFF: confirm requires open confirmation sheet, crafted params only affect scoped actor, late/repeat confirms are refused, and dead-render fails safely",
+    test "confirm requires open confirmation sheet, crafted params only affect scoped actor, late/repeat confirms are refused, and dead-render fails safely",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = menu_match_fixture()
 
@@ -1557,8 +1557,8 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-61 desktop move log" do
-    test "DW-01, DW-02 & EDGE-01: live moves stream newest-first on both players without reload, survive reload and word transitions, and appear after dismissing draw",
+  describe "desktop move log" do
+    test "live moves stream newest-first on both players without reload, survive reload and word transitions, and appear after dismissing draw",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -1690,8 +1690,8 @@ defmodule ForkaWeb.MatchLiveTest do
     end
   end
 
-  describe "MAX-34 final standings screen" do
-    test "DW-01, DW-04 & EDGE-01: finishing the final word opens final-word sheet, dismissing shows identical standings, podium, completed words and back button, and reload preserves standings",
+  describe "final standings screen" do
+    test "finishing the final word opens final-word sheet, dismissing shows identical standings, podium, completed words and back button, and reload preserves standings",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = completion_match_fixture()
       guest_scope = Scope.for_player(guest)
@@ -1739,7 +1739,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(reloaded_lv, ~s|a#results-back-to-rooms[href="/"]|)
     end
 
-    test "DW-02: tied players share rank 1 and appear in drawn turn order", %{conn: conn} do
+    test "tied players share rank 1 and appear in drawn turn order", %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       third = insert(:player, username: "caio")

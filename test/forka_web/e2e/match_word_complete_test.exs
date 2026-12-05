@@ -10,7 +10,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   alias PlaywrightEx.Page
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-31: word complete journey", %{conn: conn} = context do
+  test "word complete journey", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Escola", language: "pt")
@@ -144,7 +144,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-31: final word reaches results", %{conn: conn} = context do
+  test "final word reaches results", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Clima", language: "pt")
@@ -197,12 +197,12 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-31: 18-letter complete at 320px", %{conn: conn} do
+  test "18-letter complete at 320px", %{conn: conn} do
     assert_long_word_completion_layout(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-31: 18-letter complete at 375px", %{conn: conn} do
+  test "18-letter complete at 375px", %{conn: conn} do
     assert_long_word_completion_layout(conn, 375)
   end
 
@@ -305,7 +305,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-31: Cura bottom sheet closes on Escape and backdrop click and restores focus to turn heading",
+  test "Cura bottom sheet closes on Escape and backdrop click and restores focus to turn heading",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
@@ -391,7 +391,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}, reduced_motion: "reduce"]
-  test "MAX-31: Cura sheet stays still with reduced motion", %{conn: conn} do
+  test "Cura sheet stays still with reduced motion", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Escola", language: "pt")

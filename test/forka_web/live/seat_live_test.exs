@@ -11,7 +11,7 @@ defmodule ForkaWeb.SeatLiveTest do
   alias Forka.Scope
 
   describe "seat card on the room list" do
-    test "AC-03 & AC-04: a lobby seat is pinned with Back to the room and Leave", %{conn: conn} do
+    test "a lobby seat is pinned with Back to the room and Leave", %{conn: conn} do
       lia = insert(:player, username: "lia")
 
       {:ok, room} =
@@ -25,14 +25,14 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-card-leave")
     end
 
-    test "EDGE-02: a seatless player and a guest see no card", %{conn: conn} do
+    test "a seatless player and a guest see no card", %{conn: conn} do
       {:ok, lv, _html} = conn |> log_in_player(insert(:player)) |> live_loaded(~p"/")
       refute has_element?(lv, "#seat-card")
       {:ok, guest_lv, _html} = live_loaded(build_conn(), ~p"/")
       refute has_element?(guest_lv, "#seat-card")
     end
 
-    test "AC-03 & AC-04: the card follows the start live and offers only Back to the match",
+    test "the card follows the start live and offers only Back to the match",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -49,7 +49,7 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-card-leave")
     end
 
-    test "AC-03: the card disappears when the player leaves from another page", %{conn: conn} do
+    test "the card disappears when the player leaves from another page", %{conn: conn} do
       lia = insert(:player)
       bruno = insert(:player)
       {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
@@ -63,13 +63,13 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-card")
     end
 
-    test "AC-02: account settings open while seated", %{conn: conn} do
+    test "account settings open while seated", %{conn: conn} do
       lia = insert(:player)
       {:ok, _room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
       assert {:ok, _lv, _html} = conn |> log_in_player(lia) |> live(~p"/players/settings")
     end
 
-    test "AC-06: a member cancels, then confirms, and leaves", %{conn: conn} do
+    test "a member cancels, then confirms, and leaves", %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
@@ -88,7 +88,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert {:error, :not_seated} = Games.current_seat(Scope.for_player(bruno))
     end
 
-    test "AC-06: the owner's modal names the next owner; alone it says the room is archived",
+    test "the owner's modal names the next owner; alone it says the room is archived",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -111,7 +111,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert Repository.get_game_status(solo_room.id) == {:ok, :archived}
     end
 
-    test "AC-06: a confirm outside an open dialog leaves nobody", %{conn: conn} do
+    test "a confirm outside an open dialog leaves nobody", %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
       {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
@@ -328,7 +328,7 @@ defmodule ForkaWeb.SeatLiveTest do
   end
 
   describe "room form while seated" do
-    test "AC-01: creating is refused with a flash and the player goes home", %{conn: conn} do
+    test "creating is refused with a flash and the player goes home", %{conn: conn} do
       lia = insert(:player)
       {:ok, _room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
       {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/new")
@@ -343,7 +343,7 @@ defmodule ForkaWeb.SeatLiveTest do
   end
 
   describe "invite page for a seated player" do
-    test "AC-05 & AC-06: a lobby seat shows the notice and Leave and join moves the seat",
+    test "a lobby seat shows the notice and Leave and join moves the seat",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -370,7 +370,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert Games.get_game_summary(a.id).owner.id == bruno.id
     end
 
-    test "EDGE-03: a Match seat links back to the Match without Leave and join", %{conn: conn} do
+    test "a Match seat links back to the Match without Leave and join", %{conn: conn} do
       lia = insert(:player)
       bruno = insert(:player)
       caio = insert(:player)
@@ -393,7 +393,7 @@ defmodule ForkaWeb.SeatLiveTest do
                [caio.id]
     end
 
-    test "AC-06: a confirm outside an open dialog moves nobody", %{conn: conn} do
+    test "a confirm outside an open dialog moves nobody", %{conn: conn} do
       lia = insert(:player)
       bruno = insert(:player)
       caio = insert(:player)
@@ -416,7 +416,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(bruno))
     end
 
-    test "AC-05: the notice gives way to Join when the seat ends elsewhere, dialog open or not",
+    test "the notice gives way to Join when the seat ends elsewhere, dialog open or not",
          %{conn: conn} do
       lia = insert(:player)
       bruno = insert(:player)
@@ -437,7 +437,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#invite-join-button")
     end
 
-    test "AC-06: an ended source with a stale open dialog shows no error about the destination",
+    test "an ended source with a stale open dialog shows no error about the destination",
          %{conn: conn} do
       lia = insert(:player)
       caio = insert(:player)
@@ -483,7 +483,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#invite-join-button")
     end
 
-    test "AC-05: Entrar in the room list lands on the notice, not on an error", %{conn: conn} do
+    test "Entrar in the room list lands on the notice, not on an error", %{conn: conn} do
       lia = insert(:player)
       caio = insert(:player)
       {:ok, _a} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
@@ -504,7 +504,7 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(invite_lv, "#invite-join-button")
     end
 
-    test "AC-05: a join refused by a seat taken after mount shows the notice", %{conn: conn} do
+    test "a join refused by a seat taken after mount shows the notice", %{conn: conn} do
       lia = insert(:player)
       caio = insert(:player)
       {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
@@ -519,7 +519,7 @@ defmodule ForkaWeb.SeatLiveTest do
   end
 
   describe "the invited room changes while the dialog is open" do
-    test "EDGE-04: a started target is refused and the player keeps the room", %{conn: conn} do
+    test "a started target is refused and the player keeps the room", %{conn: conn} do
       insert_list(6, :word)
       edu = insert(:player)
       fabi = Scope.for_player(insert(:player))
@@ -548,7 +548,7 @@ defmodule ForkaWeb.SeatLiveTest do
       %{conn: log_in_player(conn, lia), lia: lia, a: a}
     end
 
-    test "AC-05: a full room keeps the notice and the way back", %{conn: conn, lia: lia, a: a} do
+    test "a full room keeps the notice and the way back", %{conn: conn, lia: lia, a: a} do
       {:ok, b} =
         Games.create_room(Scope.for_player(insert(:player)), %{name: "Sala B", max_players: 2})
 
@@ -569,7 +569,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(lia))
     end
 
-    test "AC-05: a playing room keeps the notice and the way back", %{conn: conn, a: a} do
+    test "a playing room keeps the notice and the way back", %{conn: conn, a: a} do
       insert_list(6, :word)
       owner = Scope.for_player(insert(:player))
       {:ok, b} = Games.create_room(owner, %{name: "Sala B", max_players: 4})
@@ -583,7 +583,7 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-notice-switch")
     end
 
-    test "AC-05: a finished room keeps the notice and the way back", %{conn: conn, a: a} do
+    test "a finished room keeps the notice and the way back", %{conn: conn, a: a} do
       b = insert(:game, status: :finished)
 
       {:ok, lv, _html} = live_loaded(conn, ~p"/rooms/#{b.id}/join")

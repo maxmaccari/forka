@@ -93,7 +93,7 @@ defmodule Forka.Games.RepositoryTest do
       assert Enum.all?(category_words, fn word -> word.category == "Animals" end)
     end
 
-    test "REQ-01 & EDGE-01: returns distinct playable Word structs and ignores accent/case duplicates and empty text" do
+    test "returns distinct playable Word structs and ignores accent/case duplicates and empty text" do
       cat_a = insert(:category, name: "Comida", language: "pt")
       cat_b = insert(:category, name: "Bebidas", language: "pt")
 
@@ -118,7 +118,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "count_available_words/1" do
-    test "EDGE-03: normalizes legacy keyword word_options for get_random_words/2 and count_available_words/1" do
+    test "normalizes legacy keyword word_options for get_random_words/2 and count_available_words/1" do
       cat_pt = insert(:category, name: "Animais", language: "pt")
       insert(:word, text: "gato", category: cat_pt)
       insert(:word, text: "pato", category: cat_pt)
@@ -483,7 +483,7 @@ defmodule Forka.Games.RepositoryTest do
       assert saved_playing_state.status == :playing
     end
 
-    test "OWN-01: allows saving an archived game with nil owner after owner deletion while still requiring owner_id for non-archived games" do
+    test "allows saving an archived game with nil owner after owner deletion while still requiring owner_id for non-archived games" do
       owner = insert(:player, username: "lia")
       game = insert(:game, owner: owner, status: :lobby)
 
@@ -580,7 +580,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "existing_player_ids/1" do
-    test "OWN-01: returns only player IDs that still exist in persistence" do
+    test "returns only player IDs that still exist in persistence" do
       kept = insert(:player)
       deleted = insert(:player)
       missing_id = Ecto.UUID.generate()
