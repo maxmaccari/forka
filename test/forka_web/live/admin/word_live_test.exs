@@ -57,9 +57,9 @@ defmodule ForkaWeb.Admin.WordLiveTest do
     insert(:category, name: "Birds", language: "en")
     insert(:category, name: "Comida", language: "pt")
 
-    {:ok, _view, html} = live(conn, ~p"/admin/words")
+    {:ok, view, _html} = live(conn, ~p"/admin/words")
 
-    assert html =~ "Birds (en)"
-    assert html =~ "Comida (pt)"
+    assert has_element?(view, "#filter-form .label-text", "Birds (en)")
+    assert has_element?(view, "#filter-form .label-text", "Comida (pt)")
   end
 end
