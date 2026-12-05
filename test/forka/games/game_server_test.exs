@@ -1009,7 +1009,7 @@ defmodule Forka.Games.GameServerTest do
       assert game_summary.game_status == :archived
 
       # Verify the server was terminated
-      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
       refute GameServer.exists?(game_state.id)
     end
 
@@ -1082,7 +1082,7 @@ defmodule Forka.Games.GameServerTest do
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
-      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1117,7 +1117,7 @@ defmodule Forka.Games.GameServerTest do
       # and Core.archive_game/1 returns {:error, :game_in_progress}
       refute_receive {:game_updated, _}
 
-      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1141,7 +1141,7 @@ defmodule Forka.Games.GameServerTest do
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
-      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1185,7 +1185,7 @@ defmodule Forka.Games.GameServerTest do
       # Don't receive nothing when the game halt
       refute_receive {:game_updated, _game_summary}
 
-      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
