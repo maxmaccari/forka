@@ -665,7 +665,7 @@ defmodule ForkaWeb.GameComponents do
     <section
       id="match-draw-stage"
       aria-labelledby="match-draw-heading"
-      class="mx-auto flex max-w-lg flex-col gap-8 rounded-xl bg-hero px-6 py-8 text-hero-ink shadow-4 dark:shadow-none sm:p-12"
+      class="mx-auto flex w-full min-w-0 max-w-lg flex-col gap-8 rounded-xl bg-hero px-6 py-8 text-hero-ink shadow-4 dark:shadow-none sm:p-12"
     >
       <div class="flex flex-col items-center gap-3 text-center">
         <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true" class="shrink-0">
@@ -1053,7 +1053,7 @@ defmodule ForkaWeb.GameComponents do
         id="match-turn-heading"
         tabindex="-1"
         aria-live="polite"
-        class="font-display text-2xl font-bold leading-tight text-ink sm:text-3xl lg:text-4xl"
+        class="font-display text-2xl font-bold leading-tight wrap-anywhere text-ink sm:text-3xl lg:text-4xl"
       >
         {turn_heading(@match)}
       </h1>
