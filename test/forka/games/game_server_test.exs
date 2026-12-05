@@ -999,18 +999,17 @@ defmodule Forka.Games.GameServerTest do
 
   describe "archive_game/2" do
     test "archives the game, sends update via PubSub and terminates the server", %{
-      game_state: game_state
+      game_state: game_state,
+      pid: pid
     } do
+      ref = Process.monitor(pid)
       assert :ok = GameServer.archive_game(game_state.id, game_state.owner.id)
 
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
       # Verify the server was terminated
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
       refute GameServer.exists?(game_state.id)
     end
 
@@ -1053,10 +1052,7 @@ defmodule Forka.Games.GameServerTest do
       pid = GameServer.whereis(game_state.id)
       GenServer.stop(pid, :normal)
 
-      # Wait for the server to stop
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      # GenServer.stop/2 returns only after the server has terminated
       refute Process.alive?(pid)
 
       # Start the server again
@@ -1079,16 +1075,14 @@ defmodule Forka.Games.GameServerTest do
     } do
       # Send a timeout message directly to the server process
       # This simulates what would happen after 30 minutes of inactivity
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Verify we receive a game update with archived status
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1115,6 +1109,7 @@ defmodule Forka.Games.GameServerTest do
 
       # Send a timeout message directly to the server process
       # This simulates what would happen after 30 minutes of inactivity
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Verify we receive a game update with archived status
@@ -1122,10 +1117,7 @@ defmodule Forka.Games.GameServerTest do
       # and Core.archive_game/1 returns {:error, :game_in_progress}
       refute_receive {:game_updated, _}
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1142,16 +1134,14 @@ defmodule Forka.Games.GameServerTest do
 
       # Send a timeout message directly to the server process
       # This simulates what would happen after 30 minutes of inactivity
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Verify we receive a game update with archived status
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1189,15 +1179,13 @@ defmodule Forka.Games.GameServerTest do
       flush_messages()
 
       # Send a timeout message directly to the server process
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Don't receive nothing when the game halt
       refute_receive {:game_updated, _game_summary}
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)

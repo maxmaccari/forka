@@ -1351,11 +1351,6 @@ defmodule Forka.GamesTest do
       # Archive the game
       :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
 
-      # Sleep to ensure the message has time to propagate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(10)
-
       assert_receive {:game_list_updated, game_list_data}
       assert game_list_data.id == game.id
       assert game_list_data.action == :updated
