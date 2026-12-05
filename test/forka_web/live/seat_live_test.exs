@@ -130,6 +130,92 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-card")
       assert {:ok, %{id: ^room_id}} = Games.current_seat(Scope.for_player(bruno))
     end
+
+    test "MAX-65 EDGE-01: a player who left results for / before rematch sees the room pin live and returns to the lobby",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      outsider = insert(:player, username: "caio")
+      cat = insert(:category, name: "Clima", language: "pt")
+      for text <- ~w(sol mar lua céu), do: insert(:word, text: text, category: cat)
+
+      {:ok, room} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Sala da Lia",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room.id)
+      :ok = Games.start_game(Scope.for_player(lia), room.id)
+      :ok = Games.give_up_game(Scope.for_player(lia), room.id)
+      :ok = Games.give_up_game(Scope.for_player(bruno), room.id)
+
+      # Bruno left results for / before the rematch; outsider is also on /
+      bruno_conn = log_in_player(conn, bruno)
+      {:ok, bruno_lv, _} = live_loaded(bruno_conn, ~p"/")
+      {:ok, outsider_lv, _} = build_conn() |> log_in_player(outsider) |> live_loaded(~p"/")
+
+      refute has_element?(bruno_lv, "#seat-card")
+      refute has_element?(outsider_lv, "#seat-card")
+
+      # Lia triggers rematch -> Bruno's / pins the room live without reload; outsider sees no card
+      :ok = Games.restart_game(Scope.for_player(lia), room.id)
+      _ = render_async(bruno_lv)
+      _ = render_async(outsider_lv)
+
+      assert has_element?(bruno_lv, "#seat-card #seat-card-room", "Sala da Lia")
+
+      assert has_element?(
+               bruno_lv,
+               ~s|#seat-card-return[href="/rooms/#{room.id}"]|,
+               "Voltar para a sala"
+             )
+
+      refute has_element?(outsider_lv, "#seat-card")
+      refute has_element?(outsider_lv, "#seat-loading")
+
+      # Clicking Voltar para a sala returns Bruno to the lobby
+      {:ok, lobby_lv, _} =
+        bruno_lv
+        |> element("#seat-card-return")
+        |> render_click()
+        |> follow_redirect(bruno_conn, ~p"/rooms/#{room.id}")
+
+      assert has_element?(lobby_lv, "#room-waiting-status", "Esperando lia começar")
+    end
+
+    test "MAX-65 EDGE-01: a player who left results and joined another room keeps the other room pinned when the old room restarts",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+      for text <- ~w(sol mar lua céu), do: insert(:word, text: text, category: cat)
+
+      {:ok, room_a} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Sala A",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room_a.id)
+      :ok = Games.start_game(Scope.for_player(lia), room_a.id)
+      :ok = Games.give_up_game(Scope.for_player(lia), room_a.id)
+      :ok = Games.give_up_game(Scope.for_player(bruno), room_a.id)
+
+      {:ok, room_b} =
+        Games.create_room(Scope.for_player(bruno), %{name: "Sala B", max_players: 4})
+
+      {:ok, bruno_lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(bruno_lv, "#seat-card #seat-card-room", "Sala B")
+
+      :ok = Games.restart_game(Scope.for_player(lia), room_a.id)
+      _ = render(bruno_lv)
+
+      assert has_element?(bruno_lv, "#seat-card #seat-card-room", "Sala B")
+      assert has_element?(bruno_lv, ~s|#seat-card-return[href="/rooms/#{room_b.id}"]|)
+    end
   end
 
   describe "a seat whose room does not answer" do
