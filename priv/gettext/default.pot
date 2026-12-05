@@ -189,18 +189,18 @@ msgid "%{count}/%{max} players"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:51
-#: lib/forka_web/components/seat_components.ex:139
+#: lib/forka_web/components/seat_components.ex:144
 #, elixir-autogen, elixir-format
 msgid "Back to the match"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:63
-#: lib/forka_web/components/seat_components.ex:143
+#: lib/forka_web/components/seat_components.ex:148
 #, elixir-autogen, elixir-format
 msgid "Back to the room"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:204
+#: lib/forka_web/components/seat_components.ex:209
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr ""
@@ -211,32 +211,32 @@ msgstr ""
 msgid "Leave the room"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:181
+#: lib/forka_web/components/seat_components.ex:186
 #, elixir-autogen, elixir-format
 msgid "Leave the room?"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:213
+#: lib/forka_web/components/seat_components.ex:218
 #, elixir-autogen, elixir-format
 msgid "Leaving..."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:185
+#: lib/forka_web/components/seat_components.ex:190
 #, elixir-autogen, elixir-format
 msgid "Ownership passes to"
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:190
+#: lib/forka_web/live/room_form_live.ex:239
 #, elixir-autogen, elixir-format
 msgid "You are already in a room. Leave it before creating another."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:192
+#: lib/forka_web/components/seat_components.ex:197
 #, elixir-autogen, elixir-format
 msgid "You are the last person in the room. When you leave, it will be archived."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:200
+#: lib/forka_web/components/seat_components.ex:205
 #, elixir-autogen, elixir-format
 msgid "You can come back through the invite link."
 msgstr ""
@@ -246,7 +246,7 @@ msgstr ""
 msgid "You left the room."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:183
+#: lib/forka_web/components/seat_components.ex:188
 #, elixir-autogen, elixir-format
 msgid "You will leave"
 msgstr ""
@@ -256,23 +256,23 @@ msgstr ""
 msgid "Your room"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:152
+#: lib/forka_web/components/seat_components.ex:157
 #: lib/forka_web/live/room_invite_live.ex:434
 #, elixir-autogen, elixir-format
 msgid "Leave and join"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:163
+#: lib/forka_web/components/seat_components.ex:168
 #, elixir-autogen, elixir-format
 msgid "To join this room, leave yours first."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:129
+#: lib/forka_web/components/seat_components.ex:130
 #, elixir-autogen, elixir-format
 msgid "You are already in the room"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:161
+#: lib/forka_web/components/seat_components.ex:166
 #, elixir-autogen, elixir-format
 msgid "Your match is in progress. You can join another room when it ends."
 msgstr ""
@@ -640,7 +640,7 @@ msgstr ""
 #: lib/forka_web/live/room_directory_live.ex:172
 #: lib/forka_web/live/room_directory_live.ex:322
 #: lib/forka_web/live/room_directory_live.ex:386
-#: lib/forka_web/live/room_form_live.ex:259
+#: lib/forka_web/live/room_form_live.ex:308
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
 #, elixir-autogen, elixir-format
@@ -862,4 +862,9 @@ msgstr ""
 #: lib/forka_web/live/match_live.ex:316
 #, elixir-autogen, elixir-format
 msgid "You are already in another room. Leave it before playing again."
+msgstr ""
+
+#: lib/forka_web/live/room_form_live.ex:362
+#, elixir-autogen, elixir-format
+msgid "You can create another room once you are out of this one."
 msgstr ""

@@ -18,6 +18,8 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       {:ok, lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/new")
 
+      _ = render_async(lv)
+
       assert {:error, {:live_redirect, %{to: "/rooms/" <> game_id}}} =
                lv
                |> form("#room-form", room_settings: %{name: "Sala Lenta"})
@@ -48,7 +50,8 @@ defmodule ForkaWeb.RoomFormLiveTest do
       en_movies = insert(:category, name: "Movies", language: "en")
 
       conn = log_in_player(conn, player)
-      {:ok, lv, html} = live(conn, ~p"/rooms/new")
+      {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      html = render_async(lv)
 
       assert page_title(lv) =~ "Criar sala"
       assert has_element?(lv, "#room-form")
@@ -365,6 +368,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       conn = log_in_player(conn, player)
       {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
 
       lv |> element(~s|#room-max-players button[phx-value-option="5"]|) |> render_click()
       lv |> element("#category-chip-#{pt_cat.id}") |> render_click()
@@ -387,6 +391,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       conn = log_in_player(conn, player)
       {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
 
       lv |> element(~s|#room-max-players button[phx-value-option="5"]|) |> render_click()
       lv |> element("#category-chip-#{keep_cat.id}") |> render_click()
@@ -454,6 +459,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       conn = log_in_player(conn, player)
       {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
 
       lv |> element("#category-chip-#{pt_cat.id}") |> render_click()
       assert has_element?(lv, "#category-chip-#{pt_cat.id}[aria-pressed='true']")
@@ -521,6 +527,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
     test "displays live wordsNote matching the selected capacity", %{conn: conn} do
       player = insert(:player, username: "lia")
       {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/rooms/new")
+      _ = render_async(lv)
 
       # Default max_players is 4 -> 8 words
       assert has_element?(

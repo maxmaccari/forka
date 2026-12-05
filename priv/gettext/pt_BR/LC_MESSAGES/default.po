@@ -110,6 +110,9 @@ msgstr "Você já está em uma sala. Saia dela antes de criar outra."
 msgid "Your room"
 msgstr "Sua sala"
 
+msgid "You can create another room once you are out of this one."
+msgstr "Você pode criar outra sala quando sair desta."
+
 msgid "%{count}/%{max} players"
 msgstr "%{count}/%{max} jogadores"
 

@@ -486,10 +486,41 @@ defmodule ForkaWeb.SeatLiveTest do
   end
 
   describe "room form while seated" do
-    test "creating is refused with a flash and the player goes home", %{conn: conn} do
+    test "a seated player sees the notice and no form fields", %{conn: conn} do
       lia = insert(:player)
-      {:ok, _room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
+
+      {:ok, room} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Anticonstitucionalmente",
+          max_players: 4
+        })
+
       {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/new")
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#seat-notice", "Anticonstitucionalmente")
+      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{room.id}"]|)
+      refute has_element?(lv, "#room-form")
+      refute has_element?(lv, "#room-name")
+      refute has_element?(lv, "#room-form-submit")
+    end
+
+    test "a player without a seat sees the form", %{conn: conn} do
+      lia = insert(:player)
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/new")
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#room-form")
+      assert has_element?(lv, "#room-name")
+      refute has_element?(lv, "#seat-notice")
+    end
+
+    test "a seat taken after the form opened is still refused on submit", %{conn: conn} do
+      lia = insert(:player)
+      {:ok, lv, _html} = conn |> log_in_player(lia) |> live(~p"/rooms/new")
+      _ = render_async(lv)
+
+      {:ok, _room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
 
       lv |> form("#room-form", room_settings: %{name: "Outra"}) |> render_submit()
       {path, flash} = assert_redirect(lv)
