@@ -358,6 +358,25 @@ defmodule ForkaWeb.GameComponents do
     ["flex max-w-full items-center justify-center gap-1 flex-wrap", row_bp]
   end
 
+  defp word_breakpoint_classes(len) when len <= 8 do
+    {"@lg:flex-row @lg:flex-wrap @lg:justify-center @lg:gap-1", "@lg:contents", "@lg:hidden"}
+  end
+
+  defp word_breakpoint_classes(9) do
+    {"@word-9:flex-row @word-9:flex-wrap @word-9:justify-center @word-9:gap-1",
+     "@word-9:contents", "@word-9:hidden"}
+  end
+
+  defp word_breakpoint_classes(10) do
+    {"@word-10:flex-row @word-10:flex-wrap @word-10:justify-center @word-10:gap-1",
+     "@word-10:contents", "@word-10:hidden"}
+  end
+
+  defp word_breakpoint_classes(11) do
+    {"@word-11:flex-row @word-11:flex-wrap @word-11:justify-center @word-11:gap-1",
+     "@word-11:contents", "@word-11:hidden"}
+  end
+
   defp word_breakpoint_classes(len) when len <= 12 do
     {"@lg:flex-row @lg:flex-wrap @lg:justify-center @lg:gap-1", "@lg:contents", "@lg:hidden"}
   end
@@ -388,7 +407,13 @@ defmodule ForkaWeb.GameComponents do
   end
 
   defp chunk_word_rows(word, false), do: [word]
-  defp chunk_word_rows(word, true) when length(word) <= 11, do: [word]
+  defp chunk_word_rows(word, true) when length(word) <= 8, do: [word]
+
+  # 9 to 11 letters fit one line only from a given container width (see
+  # `word_breakpoint_classes/1`); below it they split into balanced rows so a
+  # lone final letter never wraps on its own.
+  defp chunk_word_rows(word, true) when length(word) <= 11,
+    do: Enum.chunk_every(word, div(length(word) + 1, 2))
 
   defp chunk_word_rows(word, true) do
     len = length(word)

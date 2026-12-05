@@ -316,6 +316,27 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     assert_word_fits_panel(conn, "computação", 320)
   end
 
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "10-letter word shows a continuation mark at 320px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "computação", 320)
+    assert m["rowTileCounts"] == [5, 5]
+    assert m["visibleMarks"] == 1
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 347, height: 740}, is_mobile: true]
+  test "10-letter word shows a continuation mark at 347px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "computação", 347)
+    assert m["rowTileCounts"] == [5, 5]
+    assert m["visibleMarks"] == 1
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "10-letter word stays on one row with no mark at 375px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "computação", 375)
+    assert m["rowTileCounts"] == [10]
+    assert m["visibleMarks"] == 0
+  end
+
   @tag browser_context_opts: [viewport: %{width: 1440, height: 900}]
   test "18-letter word fits one row at 1440px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "desenvolvimentista", 1440)
