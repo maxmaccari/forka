@@ -240,6 +240,84 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert {:error, :game_archived} =
                GameLogic.give_up_game(%{ended | status: :archived}, player2.id)
     end
+
+    test "player can give up while out for the current word", %{
+      game_state: game,
+      player1: p1,
+      player2: p2
+    } do
+      # P1 scores 10 ('c'), then takes 6 misses -> :out_for_word
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "c")
+
+      game =
+        Enum.reduce(
+          [
+            {p1.id, "z"},
+            {p2.id, "x"},
+            {p1.id, "v"},
+            {p2.id, "b"},
+            {p1.id, "n"},
+            {p2.id, "m"},
+            {p1.id, "q"},
+            {p2.id, "w"},
+            {p1.id, "e"},
+            {p2.id, "r"},
+            {p1.id, "y"}
+          ],
+          game,
+          fn {pid, l}, s ->
+            {:ok, next} = GameLogic.guess(s, pid, l)
+            next
+          end
+        )
+
+      assert %{status: :out_for_word, lives: 0, score: 10} = game.game_players[0]
+      assert {:ok, after_give_up} = GameLogic.give_up_game(game, p1.id)
+      assert %{status: :dead, lives: 0, score: 10} = after_give_up.game_players[0]
+      assert after_give_up.status == :playing
+      assert after_give_up.current_game_player_index == 1
+      assert GameLogic.give_up_game(after_give_up, p1.id) == {:error, :player_already_out}
+    end
+
+    test "last active give-up ends word unsolved when others sit out", %{
+      game_state: game,
+      player1: p1,
+      player2: p2
+    } do
+      # P1 takes 6 misses -> :out_for_word, P2 is last active on word 0 and gives up
+      game =
+        Enum.reduce(
+          [
+            {p1.id, "z"},
+            {p2.id, "x"},
+            {p1.id, "v"},
+            {p2.id, "b"},
+            {p1.id, "n"},
+            {p2.id, "m"},
+            {p1.id, "q"},
+            {p2.id, "w"},
+            {p1.id, "e"},
+            {p2.id, "r"},
+            {p1.id, "y"}
+          ],
+          game,
+          fn {pid, l}, s ->
+            {:ok, next} = GameLogic.guess(s, pid, l)
+            next
+          end
+        )
+
+      assert {:ok, next_word} = GameLogic.give_up_game(game, p2.id)
+      assert next_word.status == :playing
+      assert next_word.current_game_word_index == 1
+      assert next_word.current_game_player_index == 0
+      assert %{status: :alive, lives: 6} = next_word.game_players[0]
+      assert %{status: :dead, lives: 0} = next_word.game_players[1]
+
+      # If P1 now also gives up, nobody remains -> :game_over
+      assert {:ok, game_over} = GameLogic.give_up_game(next_word, p1.id)
+      assert game_over.status == :game_over
+    end
   end
 
   describe "guess/3" do
@@ -657,10 +735,10 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       assert %{status: :alive, lives: 1} = game.game_players[1]
       assert {:ok, game} = GameLogic.guess(game, eliminated.id, "y")
-      assert %{status: :dead, lives: 0} = game.game_players[1]
+      assert %{status: :out_for_word, lives: 0} = game.game_players[1]
       assert game.status == :playing
       assert game.current_game_player_index == 0
-      assert [%{type: :next_player_turn}, %{type: :player_died} | _] = game.events
+      assert [%{type: :next_player_turn}, %{type: :player_out_for_word} | _] = game.events
 
       assert {:ok, game} = GameLogic.guess(game, survivor.id, "d")
       assert {:ok, game} = GameLogic.guess(game, survivor.id, "o")
@@ -670,12 +748,78 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert game.game_players[1].score == 0
     end
 
-    @tag audit_f07: true
-    test "twelve alternating misses eliminate both players and end the match", %{
+    test "sixth miss sits out word and returns on next word", %{
+      game_state: game,
+      player1: p1,
+      player2: p2
+    } do
+      p3 = build_games_player("Player 3")
+      game = %{game | game_players: Map.put(game.game_players, 2, GamePlayer.new(p3))}
+
+      # P1 scores 20 on word 1 ("cat"), then P1 misses 6 times (P2 misses 5, P3 misses 5)
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "c")
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "a")
+
+      misses = [
+        {p1.id, "z"},
+        {p2.id, "x"},
+        {p3.id, "v"},
+        {p1.id, "b"},
+        {p2.id, "n"},
+        {p3.id, "m"},
+        {p1.id, "q"},
+        {p2.id, "w"},
+        {p3.id, "e"},
+        {p1.id, "r"},
+        {p2.id, "y"},
+        {p3.id, "u"},
+        {p1.id, "i"},
+        {p2.id, "o"},
+        {p3.id, "p"},
+        {p1.id, "d"}
+      ]
+
+      game =
+        Enum.reduce(misses, game, fn {pid, letter}, state ->
+          assert {:ok, updated} = GameLogic.guess(state, pid, letter)
+          updated
+        end)
+
+      assert %{status: :out_for_word, lives: 0, score: 20} = game.game_players[0]
+      assert %{status: :alive, lives: 1, score: 0} = game.game_players[1]
+      assert %{status: :alive, lives: 1, score: 0} = game.game_players[2]
+      assert game.current_game_player_index == 1
+      assert GameLogic.guess(game, p1.id, "t") == {:error, :not_player_turn}
+      assert [%{type: :next_player_turn}, %{type: :player_out_for_word} | _] = game.events
+
+      # P2 closes word 1 ("t") -> P2 heals to 6, P1 returns to :alive with 6 tries and 20 pts,
+      # P3 (still :alive) keeps 1 life untouched (D-04)
+      assert {:ok, game} = GameLogic.guess(game, p2.id, "t")
+      assert game.status == :playing
+      assert game.current_game_word_index == 1
+      assert game.current_game_player_index == 1
+      assert %{status: :alive, lives: 6, score: 20} = game.game_players[0]
+      assert %{status: :alive, lives: 6, score: 40} = game.game_players[1]
+      assert %{status: :alive, lives: 1, score: 0} = game.game_players[2]
+
+      # P2 misses, P3 misses (out for word 2), turn returns to P1 who scores on word 2 ("dog")
+      assert {:ok, game} = GameLogic.guess(game, p2.id, "z")
+      assert {:ok, game} = GameLogic.guess(game, p3.id, "x")
+      assert %{status: :out_for_word, lives: 0} = game.game_players[2]
+      assert game.current_game_player_index == 0
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "d")
+      assert game.game_players[0].score == 30
+    end
+
+    test "all ropes out ends word unsolved and advances next word", %{
       game_state: game,
       player1: first,
       player2: second
     } do
+      # First scores 20 ('c', 'a') on word 0 ("cat"), then both take 6 misses -> word 0 unsolved
+      assert {:ok, game} = GameLogic.guess(game, first.id, "c")
+      assert {:ok, game} = GameLogic.guess(game, first.id, "a")
+
       guesses = [
         {first.id, "z"},
         {second.id, "x"},
@@ -697,70 +841,168 @@ defmodule Forka.Games.Core.GameLogicTest do
           updated
         end)
 
-      assert game.status == :game_over
-      assert game.current_game_player_index == nil
-      assert game.current_game_word_index == nil
-      assert %{status: :dead, lives: 0} = game.game_players[0]
-      assert %{status: :dead, lives: 0} = game.game_players[1]
+      assert game.status == :playing
+      assert game.current_game_word_index == 1
+      # Next seat after second (seat 1) is first (seat 0)
+      assert game.current_game_player_index == 0
+      assert %{status: :alive, lives: 6, score: 20} = game.game_players[0]
+      assert %{status: :alive, lives: 6, score: 0} = game.game_players[1]
+      assert game.game_words[0].finished_by_id == nil
 
-      assert [%{type: :game_over}, %{type: :player_died}, %{type: :player_guessed} | _] =
-               game.events
+      assert [
+               %{type: :next_player_turn, payload: %{player_id: first_id}},
+               %{type: :moved_to_next_word},
+               %{
+                 type: :word_unsolved,
+                 payload: %{word: "cat", category: "animals", next_player_id: next_id}
+               },
+               %{type: :player_out_for_word},
+               %{type: :player_guessed}
+               | _
+             ] = game.events
+
+      assert first_id == first.id
+      assert next_id == first.id
+
+      # Both players can score on word 1 ("dog")
+      assert {:ok, game} = GameLogic.guess(game, first.id, "d")
+      assert game.game_players[0].score == 30
     end
 
-    test "sixth miss locks a non-zero score across words and ends in game_over when last survivor falls",
-         %{
-           game_state: game,
-           player1: survivor,
-           player2: eliminated
-         } do
-      # Player 1 misses once (turn -> Player 2), Player 2 scores 20 pts ('c', 'a') then misses 6 times
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "z")
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "c")
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "a")
-      assert game.game_players[1].score == 20
+    test "all ropes out on final word finishes the match", %{
+      game_state: game,
+      player1: first,
+      player2: second
+    } do
+      # Single-word match: cut to word 0 ("cat") after start_game
+      game = %{game | game_words: Map.take(game.game_words, [0])}
+      assert {:ok, game} = GameLogic.guess(game, first.id, "c")
 
-      # Five misses for Player 2 (alternating with Player 1, who stays alive and finishes word 1)
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "x")
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "v")
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "b")
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "n")
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "m")
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "q")
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "w")
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "e")
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "r")
+      guesses = [
+        {first.id, "z"},
+        {second.id, "x"},
+        {first.id, "v"},
+        {second.id, "b"},
+        {first.id, "n"},
+        {second.id, "m"},
+        {first.id, "q"},
+        {second.id, "w"},
+        {first.id, "e"},
+        {second.id, "r"},
+        {first.id, "y"},
+        {second.id, "u"}
+      ]
 
-      # Player 2 is down to 1 life; Player 1 finishes word 1 ('t') and heals to 6 lives
-      assert %{status: :alive, lives: 1, score: 20} = game.game_players[1]
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "t")
-      assert game.current_game_word_index == 1
-      assert %{status: :alive, lives: 6, score: 40} = game.game_players[0]
-      assert %{status: :alive, lives: 1, score: 20} = game.game_players[1]
-
-      # Word 2 ("dog"): Player 1 misses once (turn -> Player 2), Player 2 takes 6th miss
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "z")
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "x")
-
-      assert %{status: :dead, lives: 0, score: 20} = game.game_players[1]
-      assert game.status == :playing
-      assert game.current_game_player_index == 0
-      assert GameLogic.guess(game, eliminated.id, "d") == {:error, :not_player_turn}
-
-      # Player 1 takes 5 more misses on word 2 (total 6 since heal) -> everyone out -> :game_over
       game =
-        Enum.reduce(["v", "b", "n", "m", "q"], game, fn letter, state ->
-          assert {:ok, updated} = GameLogic.guess(state, survivor.id, letter)
+        Enum.reduce(guesses, game, fn {player_id, letter}, state ->
+          assert {:ok, updated} = GameLogic.guess(state, player_id, letter)
           updated
         end)
 
-      assert game.status == :game_over
-      assert game.current_game_player_index == nil
-      assert game.current_game_word_index == nil
-      assert %{status: :dead, lives: 0, score: 40} = game.game_players[0]
-      assert %{status: :dead, lives: 0, score: 20} = game.game_players[1]
+      assert game.status == :finished
+      assert %{status: :out_for_word, lives: 0, score: 10} = game.game_players[0]
+      assert %{status: :out_for_word, lives: 0, score: 0} = game.game_players[1]
 
-      assert [%{type: :game_over}, %{type: :player_died}, %{type: :player_guessed} | _] =
-               game.events
+      assert [
+               %{type: :game_finished},
+               %{
+                 type: :word_unsolved,
+                 payload: %{word: "cat", category: "animals", next_player_id: nil}
+               },
+               %{type: :player_out_for_word},
+               %{type: :player_guessed}
+               | _
+             ] = game.events
+    end
+
+    test "next word starter after unsolved word follows seat order", %{
+      game_state: game,
+      player1: p1,
+      player2: p2
+    } do
+      # 3 seats: [p1 (0), p2 (1), p3 (2)]. P2 gives up (:dead). P1 takes 6 misses, P3 takes 6 misses last.
+      # Next non-gave-up seat after P3 (2) wraps to P1 (0).
+      p3 = build_games_player("Player 3")
+      game = %{game | game_players: Map.put(game.game_players, 2, GamePlayer.new(p3))}
+      {:ok, game} = GameLogic.give_up_game(game, p2.id)
+
+      guesses = [
+        {p1.id, "z"},
+        {p3.id, "x"},
+        {p1.id, "v"},
+        {p3.id, "b"},
+        {p1.id, "n"},
+        {p3.id, "m"},
+        {p1.id, "q"},
+        {p3.id, "w"},
+        {p1.id, "e"},
+        {p3.id, "r"},
+        {p1.id, "y"},
+        {p3.id, "u"}
+      ]
+
+      game =
+        Enum.reduce(guesses, game, fn {pid, letter}, state ->
+          assert {:ok, updated} = GameLogic.guess(state, pid, letter)
+          updated
+        end)
+
+      assert game.status == :playing
+      assert game.current_game_word_index == 1
+      assert game.current_game_player_index == 0
+      assert %{status: :alive, lives: 6} = game.game_players[0]
+      assert %{status: :dead, lives: 0} = game.game_players[1]
+      assert %{status: :alive, lives: 6} = game.game_players[2]
+    end
+
+    property "unsolved words never break match completion (property)" do
+      check all outcomes <-
+                  StreamData.list_of(StreamData.member_of([:solve, :unsolved]),
+                    min_length: 2,
+                    max_length: 4
+                  ) do
+        owner = build_games_player("Owner")
+        p1 = build_games_player("P1")
+        p2 = build_games_player("P2")
+
+        # 4 distinct playable words all solved by ~w(c a t) so Core.start_game/2 passes validation
+        words = [
+          Word.new("cat", "animals", "Hint 1"),
+          Word.new("act", "animals", "Hint 2"),
+          Word.new("tac", "animals", "Hint 3"),
+          Word.new("cata", "animals", "Hint 4")
+        ]
+
+        {:ok, state} = Core.new(owner, "Prop", 4) |> Core.join_game(p1)
+        {:ok, state} = Core.join_game(state, p2)
+        {:ok, state} = state |> Core.set_words(words) |> Core.start_game(owner.id)
+
+        # Trim to the generated outcome length after start_game
+        indices = Enum.to_list(0..(length(outcomes) - 1))
+        state = %{state | game_words: Map.take(state.game_words, indices)}
+
+        final =
+          Enum.reduce(outcomes, state, fn outcome, acc ->
+            case outcome do
+              :solve ->
+                actor = GameLogic.get_current_player(acc)
+
+                Enum.reduce(~w(c a t), acc, fn l, s ->
+                  {:ok, next} = GameLogic.guess(s, actor.id, l)
+                  next
+                end)
+
+              :unsolved ->
+                Enum.reduce(~w(z x v b n m q w e r y u), acc, fn l, s ->
+                  actor = GameLogic.get_current_player(s)
+                  {:ok, next} = GameLogic.guess(s, actor.id, l)
+                  next
+                end)
+            end
+          end)
+
+        assert final.status == :finished
+      end
     end
   end
 

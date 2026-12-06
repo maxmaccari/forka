@@ -1777,6 +1777,72 @@ defmodule Forka.Games.CoreTest do
       assert archived.game_players == %{}
     end
 
+    test "removing last active player advances unsolved word" do
+      owner = build_games_player("lia")
+      p2 = build_games_player("bruno")
+      words = for text <- ~w(alfa bravo charlie delta), do: Word.new(text, "Geral")
+
+      {:ok, g1} = Core.new(owner, "Partida", 4) |> Core.join_game(owner)
+      {:ok, g2} = Core.join_game(g1, p2)
+      {:ok, playing} = g2 |> Core.set_words(words) |> Core.start_game(owner.id)
+
+      # Owner sits out word 0; removing last active player (p2) advances to word 1 with owner restored
+      sitting_owner = %{playing.game_players[0] | status: :out_for_word, lives: 0}
+
+      staged = %{
+        playing
+        | current_game_player_index: 1,
+          game_players: Map.put(playing.game_players, 0, sitting_owner)
+      }
+
+      assert {:changed, next_word} = Core.remove_player(staged, p2.id)
+      assert next_word.status == :playing
+      assert next_word.current_game_word_index == 1
+      assert next_word.current_game_player_index == 0
+      assert %{status: :alive, lives: 6} = next_word.game_players[0]
+      assert Enum.any?(next_word.events, &(&1.type == :word_unsolved))
+    end
+
+    test "removing turn player passes next word to next seat" do
+      p_a = build_games_player("ana")
+      p_b = build_games_player("bruno")
+      p_c = build_games_player("caio")
+
+      words =
+        for text <- ~w(alfa bravo charlie delta echo foxtrot), do: Word.new(text, "Geral")
+
+      {:ok, g1} = Core.new(p_a, "Partida", 4) |> Core.join_game(p_a)
+      {:ok, g2} = Core.join_game(g1, p_b)
+      {:ok, g3} = Core.join_game(g2, p_c)
+
+      {:ok, playing} =
+        g3
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p_a.id, p_b.id, p_c.id])
+        |> Core.start_game(p_a.id)
+
+      # Seats: [A (0, out_for_word), B (1, alive on turn), C (2, out_for_word)]
+      # Removing B must open word 1 for C (next seat after B), NOT A (lowest seat)
+      staged = %{
+        playing
+        | current_game_player_index: 1,
+          game_players: %{
+            0 => %{playing.game_players[0] | status: :out_for_word, lives: 0},
+            1 => playing.game_players[1],
+            2 => %{playing.game_players[2] | status: :out_for_word, lives: 0}
+          }
+      }
+
+      assert {:changed, next_word} = Core.remove_player(staged, p_b.id)
+      assert next_word.status == :playing
+      assert next_word.current_game_word_index == 1
+      # Compacted seats are 0 => A, 1 => C; next seat after removed B (orig 1) is C (compacted 1)
+      assert next_word.current_game_player_index == 1
+      assert Core.get_current_player(next_word).id == p_c.id
+      assert %{status: :alive, lives: 6} = next_word.game_players[0]
+      assert %{status: :alive, lives: 6} = next_word.game_players[1]
+    end
+
     test "archives a room when removing or reconciling the last seated player leaves zero seated players even with a surviving unseated owner" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")

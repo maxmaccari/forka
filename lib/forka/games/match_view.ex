@@ -11,12 +11,14 @@ defmodule Forka.Games.MatchView do
   alias Forka.Players.Player, as: AuthPlayer
   alias Forka.Scope
 
+  @type player_status :: :alive | :out_for_word | :dead
+
   @type player_entry :: %{
           id: Ecto.UUID.t(),
           username: String.t(),
           score: non_neg_integer(),
           lives: non_neg_integer(),
-          status: :alive | :dead
+          status: player_status()
         }
 
   @type elimination :: %{
@@ -33,7 +35,7 @@ defmodule Forka.Games.MatchView do
           username: String.t(),
           score: non_neg_integer(),
           lives: non_neg_integer(),
-          status: :alive | :dead,
+          status: player_status(),
           completed_words_count: non_neg_integer(),
           elimination_reason: :rope_snapped | :gave_up | nil,
           eliminated_on_word: pos_integer() | nil
@@ -98,7 +100,7 @@ defmodule Forka.Games.MatchView do
           current_player_username: String.t() | nil,
           your_turn?: boolean(),
           viewer_lives: non_neg_integer() | nil,
-          viewer_status: :alive | :dead | nil,
+          viewer_status: player_status() | nil,
           viewer_score: non_neg_integer() | nil,
           guesses: %{String.t() => :correct | :wrong},
           last_revealed_letter: String.t() | nil,
@@ -202,12 +204,21 @@ defmodule Forka.Games.MatchView do
       guesses: guesses_from_summary(summary.guesses),
       last_revealed_letter: last_revealed_letter(summary.guesses),
       word_completion: word_completion_from_summary(summary, players, word_number, total_words),
-      elimination: player_event_from_summary(summary, players, :player_died),
+      elimination: elimination_from_summary(summary, players),
       give_up: player_event_from_summary(summary, players, :player_gave_up),
       moves: moves_from_summary(summary, players),
       standings: standings,
       completed_words: completed_words
     }
+  end
+
+  defp elimination_from_summary(summary, players) do
+    if is_list(summary.last_events) and
+         Enum.any?(summary.last_events, &(&1.type == :word_unsolved)) do
+      nil
+    else
+      player_event_from_summary(summary, players, :player_out_for_word)
+    end
   end
 
   defp build_view(payload, viewer_id, viewer) do

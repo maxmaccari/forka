@@ -19,7 +19,7 @@ defmodule Forka.Games.Core.GameLogic do
       %GamePlayer{player: player, status: :alive} ->
         player
 
-      %GamePlayer{status: :dead} ->
+      %GamePlayer{status: status} when status != :alive ->
         case find_next_alive_game_player_index(game, game.current_game_player_index) do
           nil -> nil
           index -> game.game_players[index].player
@@ -51,14 +51,15 @@ defmodule Forka.Games.Core.GameLogic do
       nil ->
         {:error, :not_a_participant}
 
-      {_idx, %GamePlayer{status: status}}
-      when game_state.status in [:playing, :game_over] and status != :alive ->
+      {_idx, %GamePlayer{status: :dead}}
+      when game_state.status in [:playing, :game_over] ->
         {:error, :player_already_out}
 
       {_idx, _game_player} when game_state.status != :playing ->
         {:error, :game_not_playing}
 
-      {idx, %GamePlayer{status: :alive} = game_player} ->
+      {idx, %GamePlayer{status: status} = game_player}
+      when status in [:alive, :out_for_word] ->
         updated_player = GamePlayer.give_up(game_player)
 
         new_game_state =
@@ -264,17 +265,15 @@ defmodule Forka.Games.Core.GameLogic do
 
   defp process_reduce_player_lives_event(
          %GameState{} = game_state,
-         %GamePlayer{status: :dead, player: player}
+         %GamePlayer{status: :out_for_word, player: player}
        ) do
-    # Player has died (ran out of lives)
-    push_event(game_state, :player_died, player)
+    push_event(game_state, :player_out_for_word, player)
   end
 
   defp process_reduce_player_lives_event(
          %GameState{} = game_state,
          %GamePlayer{player: player}
        ) do
-    # Player lost a life but is still alive
     push_event(game_state, :player_lost_life, player)
   end
 
@@ -289,13 +288,94 @@ defmodule Forka.Games.Core.GameLogic do
   defp handle_next_player(%GameState{} = game_state) do
     case find_next_alive_game_player_index(game_state, game_state.current_game_player_index) do
       nil ->
-        game_over(game_state)
+        resolve_no_alive_players(game_state, game_state.current_game_player_index)
 
       index ->
         %{game_state | current_game_player_index: index}
         |> push_event(:next_player_turn, game_state.game_players[index].player)
     end
   end
+
+  @doc false
+  @spec resolve_no_alive_players(GameState.t(), integer() | nil) :: GameState.t()
+  def resolve_no_alive_players(%GameState{} = game_state, start_after_index \\ nil) do
+    case find_next_in_match_game_player_index(game_state, start_after_index) do
+      nil ->
+        game_over(game_state)
+
+      next_index ->
+        end_word_unsolved(game_state, next_index)
+    end
+  end
+
+  defp end_word_unsolved(%GameState{} = game_state, next_index) do
+    game_word = current_word(game_state)
+    word_text = game_word && game_word.word && game_word.word.text
+    category = game_word && game_word.word && game_word.word.category
+
+    if all_words_completed?(game_state) do
+      game_state
+      |> push_event(:word_unsolved, %{
+        word: word_text,
+        category: category,
+        next_player_id: nil
+      })
+      |> finish_game()
+    else
+      restored = restore_in_match_players(game_state)
+      next_player = restored.game_players[next_index].player
+
+      restored
+      |> push_event(:word_unsolved, %{
+        word: word_text,
+        category: category,
+        next_player_id: next_player.id
+      })
+      |> Map.put(:current_game_word_index, game_state.current_game_word_index + 1)
+      |> Map.put(:current_game_player_index, next_index)
+      |> push_event(:moved_to_next_word)
+      |> push_event(:next_player_turn, next_player)
+    end
+  end
+
+  defp restore_in_match_players(%GameState{game_players: players} = game_state) do
+    restored =
+      Map.new(players, fn
+        {idx, %GamePlayer{status: status} = gp} when status in [:alive, :out_for_word] ->
+          {idx, GamePlayer.reset_lives(gp)}
+
+        {idx, gp} ->
+          {idx, gp}
+      end)
+
+    %{game_state | game_players: restored}
+  end
+
+  defp find_next_in_match_game_player_index(%GameState{game_players: players}, nil)
+       when map_size(players) > 0 do
+    players
+    |> Enum.sort_by(fn {idx, _gp} -> idx end)
+    |> Enum.find_value(fn
+      {idx, %GamePlayer{status: status}} when status in [:alive, :out_for_word] -> idx
+      _ -> nil
+    end)
+  end
+
+  defp find_next_in_match_game_player_index(%GameState{game_players: players}, current_index)
+       when map_size(players) > 0 and is_integer(current_index) do
+    player_count = map_size(players)
+
+    Enum.find_value(1..player_count, fn offset ->
+      index = Integer.mod(current_index + offset, player_count)
+
+      case Map.get(players, index) do
+        %GamePlayer{status: status} when status in [:alive, :out_for_word] -> index
+        _ -> nil
+      end
+    end)
+  end
+
+  defp find_next_in_match_game_player_index(_game, _current_index), do: nil
 
   defp update_game_state_with_guess(game_state, new_game_word) do
     %{
@@ -313,9 +393,15 @@ defmodule Forka.Games.Core.GameLogic do
     Map.get(game_words, word_index)
   end
 
-  defp all_words_completed?(%GameState{game_words: game_words}) do
-    Enum.all?(game_words, fn {_index, word} -> GameWord.finished?(word) end)
+  defp all_words_completed?(%GameState{
+         game_words: game_words,
+         current_game_word_index: word_index
+       })
+       when is_integer(word_index) do
+    word_index + 1 >= map_size(game_words)
   end
+
+  defp all_words_completed?(_game_state), do: true
 
   defp finish_game(game_state) do
     %{game_state | status: :finished}
@@ -326,11 +412,23 @@ defmodule Forka.Games.Core.GameLogic do
     if all_words_completed?(game_state) do
       finish_game(game_state)
     else
-      %{
-        game_state
-        | current_game_word_index: game_state.current_game_word_index + 1
-      }
+      game_state
+      |> restore_out_for_word_players()
+      |> Map.put(:current_game_word_index, game_state.current_game_word_index + 1)
       |> push_event(:moved_to_next_word)
     end
+  end
+
+  defp restore_out_for_word_players(%GameState{game_players: players} = game_state) do
+    restored =
+      Map.new(players, fn
+        {idx, %GamePlayer{status: :out_for_word} = gp} ->
+          {idx, GamePlayer.reset_lives(gp)}
+
+        {idx, gp} ->
+          {idx, gp}
+      end)
+
+    %{game_state | game_players: restored}
   end
 end
