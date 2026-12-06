@@ -451,6 +451,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
         confirm_event="confirm_leave_seat"
         cancel_event="cancel_leave_seat"
         confirm_label={gettext("Leave the room")}
+        focus_on_close="#seat-card-leave"
       />
 
       <%= cond do %>
