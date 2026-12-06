@@ -4,6 +4,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   use ForkaWeb.E2ECase, async: false
 
   import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
   alias Forka.Scope
@@ -204,6 +205,104 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
   test "18-letter complete at 375px", %{conn: conn} do
     assert_long_word_completion_layout(conn, 375)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "8-letter complete wraps 4+4 with mark at 320px", %{conn: conn} do
+    m = assert_word_completion_tiles(conn, "elefante", ~w(l f a n t), "E", 320)
+    assert m["rowTileCounts"] == [4, 4]
+    assert m["visibleMarks"] == 1
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "8-letter complete stays one row without mark at 375px", %{conn: conn} do
+    m = assert_word_completion_tiles(conn, "elefante", ~w(l f a n t), "E", 375)
+    assert m["rowTileCounts"] == [8]
+    assert m["visibleMarks"] == 0
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "7-letter complete stays one row without mark at 320px", %{conn: conn} do
+    m = assert_word_completion_tiles(conn, "abacaxi", ~w(b c x i), "A", 320)
+    assert m["rowTileCounts"] == [7]
+    assert m["visibleMarks"] == 0
+  end
+
+  defp assert_word_completion_tiles(conn, word_text, pre_guesses, final_letter, width) do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Animais", language: "pt")
+
+    for text <- [word_text, "vento", "nuvem", "trovão"],
+        do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+
+    fix_match_draw(
+      player_order: [guest.id, owner.id],
+      word_order: [word_text, "vento", "nuvem", "trovão"]
+    )
+
+    :ok = Games.start_game(owner_scope, game.id)
+    for l <- pre_guesses, do: :ok = Games.guess(guest_scope, game.id, l)
+
+    parent = self()
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> click(~s|#match-keyboard button[data-letter="#{final_letter}"]|)
+    |> assert_has("#match-word-complete-stage")
+    |> assert_no_side_scroll(screen: "word complete dialog", widths: [width])
+    |> evaluate(
+      """
+      () => {
+        const tilesRoot = document.querySelector('#word-complete-word-tiles');
+        const groups = Array.from(tilesRoot.querySelectorAll('[data-word-group]'));
+        const spans = Array.from(tilesRoot.querySelectorAll('[data-word-group] span'));
+        const marks = Array.from(tilesRoot.querySelectorAll('[data-word-continuation]'));
+        const rows = new Map();
+        for (const s of spans) {
+          const top = Math.round(s.getBoundingClientRect().top);
+          rows.set(top, (rows.get(top) || 0) + 1);
+        }
+        const outsideGroup = groups.reduce((acc, g) => {
+          const gr = g.getBoundingClientRect();
+          return acc + Array.from(g.querySelectorAll('span')).filter((s) => {
+            const r = s.getBoundingClientRect();
+            return r.left < gr.left - 0.5 || r.right > gr.right + 0.5;
+          }).length;
+        }, 0);
+        return {
+          tileCount: spans.length,
+          rowTileCounts: Array.from(rows.entries()).sort((a, b) => a[0] - b[0]).map((e) => e[1]),
+          visibleMarks: marks.filter((el) => getComputedStyle(el).display !== 'none').length,
+          outsideGroup,
+          overflowingGroups: groups.filter((g) => g.scrollWidth > g.clientWidth).length
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["tileCount"] == String.length(word_text)
+        assert m["outsideGroup"] == 0, "tiles outside group: #{inspect(m)}"
+        assert m["overflowingGroups"] == 0, "overflowing group: #{inspect(m)}"
+        send(parent, {:dialog_metrics, m})
+      end
+    )
+
+    assert_receive {:dialog_metrics, m}
+    m
   end
 
   defp assert_long_word_completion_layout(conn, width) do

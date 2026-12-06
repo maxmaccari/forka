@@ -423,8 +423,20 @@ defmodule ForkaWeb.GameComponentsTest do
     end
 
     test "word that fits on one line gets no continuation mark" do
-      {doc, sizes} = wrapped_rows(8)
-      assert sizes == [8]
+      {doc, sizes} = wrapped_rows(7)
+      assert sizes == [7]
+      assert Enum.empty?(LazyHTML.query(doc, "#wt [data-word-continuation]"))
+    end
+
+    test "8-letter word at :sm stays on one row with no mark" do
+      html =
+        render_component(&word_tiles/1, %{id: "wt", letters: hidden(8), size: :sm, wrap: true})
+
+      doc = LazyHTML.from_fragment(html)
+      rows = LazyHTML.query(doc, "#wt [data-word-group] [data-word-row]")
+      row_sizes = Enum.map(rows, fn row -> row |> LazyHTML.query("span") |> Enum.count() end)
+
+      assert row_sizes == [8]
       assert Enum.empty?(LazyHTML.query(doc, "#wt [data-word-continuation]"))
     end
 
@@ -1044,6 +1056,28 @@ defmodule ForkaWeb.GameComponentsTest do
 
       btn = LazyHTML.query(doc, "#word-complete-continue-button")
       assert LazyHTML.text(btn) =~ "Ver placar final"
+    end
+
+    test "splits 8-letter word into 4+4 rows with @word-8 mark" do
+      letters = "elefante" |> String.graphemes() |> Enum.map(&{:found, &1})
+
+      html =
+        render_component(&word_complete_stage/1, %{
+          completion: sample_completion(%{word: "elefante", letters: letters, letter_count: 8})
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      rows = LazyHTML.query(doc, "#word-complete-word-tiles [data-word-group] [data-word-row]")
+      row_sizes = Enum.map(rows, fn row -> row |> LazyHTML.query("span") |> Enum.count() end)
+
+      assert row_sizes == [4, 4]
+
+      group = LazyHTML.query(doc, "#word-complete-word-tiles [data-word-group]")
+      assert hd(LazyHTML.attribute(group, "class")) =~ "@word-8:flex-row"
+
+      marks = LazyHTML.query(doc, "#word-complete-word-tiles svg[data-word-continuation]")
+      assert Enum.count(marks) == 1
+      assert hd(LazyHTML.attribute(marks, "class")) =~ "@word-8:hidden"
     end
   end
 

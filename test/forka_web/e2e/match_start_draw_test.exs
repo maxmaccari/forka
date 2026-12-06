@@ -373,6 +373,13 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     assert m["visibleMarks"] == 1
   end
 
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "8-letter word stays one row with no mark at 320px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "abacates", 320)
+    assert m["rowCount"] == 1
+    assert m["visibleMarks"] == 0
+  end
+
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
   test "8-letter word fits one row at 375px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "abacates", 375)

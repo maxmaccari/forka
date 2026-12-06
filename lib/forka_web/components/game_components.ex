@@ -286,7 +286,7 @@ defmodule ForkaWeb.GameComponents do
           >
             <.word_continuation_mark
               :if={@wrap and row_idx > 0}
-              len={length(word)}
+              len={bp_len(word, @resolved_size)}
               on_dark={@on_dark}
             />
             <span
@@ -358,6 +358,11 @@ defmodule ForkaWeb.GameComponents do
     ["flex max-w-full items-center justify-center gap-1 flex-wrap", row_bp]
   end
 
+  defp word_breakpoint_classes(8) do
+    {"@word-8:flex-row @word-8:flex-wrap @word-8:justify-center @word-8:gap-1",
+     "@word-8:contents", "@word-8:hidden"}
+  end
+
   defp word_breakpoint_classes(9) do
     {"@word-9:flex-row @word-9:flex-wrap @word-9:justify-center @word-9:gap-1",
      "@word-9:contents", "@word-9:hidden"}
@@ -397,19 +402,19 @@ defmodule ForkaWeb.GameComponents do
     |> Enum.reject(&match?([{:found, " "} | _], &1))
   end
 
-  # At :xs, 9–11 letters fit on one row at 320 px (<= 268 px in a 296 px board).
+  # At :xs, 9–11 fit at 320 px; at :sm, 8 fits in the 280 px dialog (260 px).
   defp bp_len(word, :xs) when length(word) <= 11, do: 1
+  defp bp_len(word, :sm) when length(word) <= 8, do: 1
   defp bp_len(word, _size), do: length(word)
 
   defp chunk_word_rows(word, false, _size), do: [word]
-  defp chunk_word_rows(word, true, _size) when length(word) <= 8, do: [word]
-  defp chunk_word_rows(word, true, :xs) when length(word) <= 11, do: [word]
 
-  # 9 and 10 letters at :sm fit one line only from a given container width (see
-  # `word_breakpoint_classes/1`); below it they split into balanced rows so a
-  # lone final letter never wraps on its own.
-  defp chunk_word_rows(word, true, _size) when length(word) <= 11,
-    do: Enum.chunk_every(word, div(length(word) + 1, 2))
+  # Below their container token, 8 (:md) and 9–10 (:sm) split evenly.
+  defp chunk_word_rows(word, true, size) when length(word) <= 11 do
+    if bp_len(word, size) <= 7,
+      do: [word],
+      else: Enum.chunk_every(word, div(length(word) + 1, 2))
+  end
 
   defp chunk_word_rows(word, true, _size) do
     len = length(word)
