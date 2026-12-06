@@ -1013,9 +1013,6 @@ defmodule ForkaWeb.GameComponents do
           >
             {gettext("Final word of the match!")}
           </h3>
-          <p class="text-sm text-hero-muted">
-            {gettext("All words have been completed.")}
-          </p>
         </section>
       </div>
 

@@ -393,7 +393,11 @@ defmodule ForkaWeb.MatchLive do
       next_elimination_state(match, viewer_id, completion, prev_assigns, show_draw?)
 
     announcement =
-      next_elimination_announcement(match, viewer_id, prev_assigns.elimination_announcement)
+      next_elimination_announcement(
+        match,
+        viewer_id,
+        carried_announcement(prev_assigns.match, match, prev_assigns.elimination_announcement)
+      )
 
     all_out? = next_all_out?(match, prev_assigns)
     match_menu = next_match_menu(match, completion, all_out?, prev_assigns.match_menu)
@@ -561,6 +565,12 @@ defmodule ForkaWeb.MatchLive do
   end
 
   defp next_elimination_announcement(_match, _viewer_id, prev), do: prev
+
+  # An announcement lasts for its word: a new word or the end of the Match clears it.
+  defp carried_announcement(%MatchView{word_number: word}, %MatchView{word_number: word}, prev),
+    do: prev
+
+  defp carried_announcement(_prev_match, _match, _prev), do: nil
 
   defp next_completion_state(%{tick: tick} = completion, dismissed_tick, _show_draw?)
        when tick != dismissed_tick do

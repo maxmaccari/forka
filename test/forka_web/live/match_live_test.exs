@@ -34,6 +34,15 @@ defmodule ForkaWeb.MatchLiveTest do
     %{game: game, owner: owner, guest: guest, category: cat}
   end
 
+  defp elimination_status_text(lv) do
+    lv
+    |> element("#match-elimination-status")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.trim()
+  end
+
   describe "GET /rooms/:id/match" do
     test "redirects unauthenticated visitor to login", %{conn: conn} do
       %{game: game} = started_room_fixture()
@@ -1130,7 +1139,10 @@ defmodule ForkaWeb.MatchLiveTest do
       # Lia takes 6th miss -> leave her sheet open to prove returning to :alive auto-clears it
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
       _ = render(owner_lv)
+      _ = render(guest_lv)
       assert has_element?(owner_lv, "#match-eliminated-stage")
+      assert has_element?(owner_lv, "#match-elimination-status", "Fora desta palavra")
+      assert has_element?(guest_lv, "#match-elimination-status", "lia")
 
       # Bruno takes 6th miss ("P") -> word 1 ends unsolved -> advances cleanly to word 2
       guest_lv |> element(~s|#match-keyboard button[data-letter="P"]|) |> render_click()
@@ -1138,6 +1150,8 @@ defmodule ForkaWeb.MatchLiveTest do
       _ = render(guest_lv)
 
       for lv <- [owner_lv, guest_lv] do
+        # The sit-out announcement belongs to word 1, so the live region clears at word 2
+        assert elimination_status_text(lv) == ""
         refute has_element?(lv, "#match-eliminated-stage")
         refute has_element?(lv, "#match-all-out-stage")
         assert has_element?(lv, "#match-word-progress", "Palavra 2 de 4")

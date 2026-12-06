@@ -253,9 +253,6 @@ msgstr "Atalho de digitação: desligado. Ligar"
   msgid "Final word of the match!"
   msgstr "Última palavra da partida!"
 
-  msgid "All words have been completed."
-  msgstr "Todas as palavras foram concluídas."
-
   msgid "Next word"
   msgstr "Próxima palavra"
 

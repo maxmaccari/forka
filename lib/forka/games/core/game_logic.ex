@@ -340,12 +340,8 @@ defmodule Forka.Games.Core.GameLogic do
 
   defp restore_in_match_players(%GameState{game_players: players} = game_state) do
     restored =
-      Map.new(players, fn
-        {idx, %GamePlayer{status: status} = gp} when status in [:alive, :out_for_word] ->
-          {idx, GamePlayer.reset_lives(gp)}
-
-        {idx, gp} ->
-          {idx, gp}
+      Map.new(players, fn {idx, gp} ->
+        if GamePlayer.in_match?(gp), do: {idx, GamePlayer.reset_lives(gp)}, else: {idx, gp}
       end)
 
     %{game_state | game_players: restored}
@@ -355,9 +351,8 @@ defmodule Forka.Games.Core.GameLogic do
        when map_size(players) > 0 do
     players
     |> Enum.sort_by(fn {idx, _gp} -> idx end)
-    |> Enum.find_value(fn
-      {idx, %GamePlayer{status: status}} when status in [:alive, :out_for_word] -> idx
-      _ -> nil
+    |> Enum.find_value(fn {idx, gp} ->
+      if GamePlayer.in_match?(gp), do: idx
     end)
   end
 
@@ -368,14 +363,18 @@ defmodule Forka.Games.Core.GameLogic do
     Enum.find_value(1..player_count, fn offset ->
       index = Integer.mod(current_index + offset, player_count)
 
-      case Map.get(players, index) do
-        %GamePlayer{status: status} when status in [:alive, :out_for_word] -> index
-        _ -> nil
-      end
+      if in_match_seat?(players, index), do: index
     end)
   end
 
   defp find_next_in_match_game_player_index(_game, _current_index), do: nil
+
+  defp in_match_seat?(players, index) do
+    case Map.get(players, index) do
+      %GamePlayer{} = gp -> GamePlayer.in_match?(gp)
+      nil -> false
+    end
+  end
 
   defp update_game_state_with_guess(game_state, new_game_word) do
     %{

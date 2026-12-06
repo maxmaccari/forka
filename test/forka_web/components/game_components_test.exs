@@ -1089,8 +1089,11 @@ defmodule ForkaWeb.GameComponentsTest do
       doc = LazyHTML.from_fragment(html)
       assert Enum.empty?(LazyHTML.query(doc, "#word-complete-next-word"))
 
-      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-final-note")) =~
-               "Última palavra da partida!"
+      final_note = LazyHTML.text(LazyHTML.query(doc, "#word-complete-final-note"))
+      assert final_note =~ "Última palavra da partida!"
+
+      # An earlier word may have ended unsolved, so the note never claims every word was completed.
+      refute final_note =~ "Todas as palavras foram concluídas"
 
       btn = LazyHTML.query(doc, "#word-complete-continue-button")
       assert LazyHTML.text(btn) =~ "Ver placar final"
