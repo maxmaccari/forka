@@ -775,7 +775,7 @@ defmodule ForkaWeb.GameComponents do
       aria-current={if(@playing? and @is_current?, do: "true", else: "false")}
       class={[
         "relative flex flex-col items-center gap-1 rounded-lg px-2 pt-3 pb-2 text-center shadow-2 dark:shadow-none lg:items-stretch lg:gap-2 lg:px-4 lg:py-3 lg:text-left",
-        if(@player.status == :dead, do: "bg-sunken shadow-none", else: "bg-surface"),
+        if(@player.status != :alive, do: "bg-sunken shadow-none", else: "bg-surface"),
         if(@playing? and @is_current? and @player.status == :alive,
           do: "ring-3 ring-inset ring-brand",
           else: "ring-1 ring-inset ring-line"
@@ -793,7 +793,7 @@ defmodule ForkaWeb.GameComponents do
           name={@player.username}
           player_index={@position}
           size="sm"
-          eliminated={@player.status == :dead}
+          eliminated={@player.status != :alive}
         />
         <span class="max-w-full max-lg:truncate text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:wrap-break-word lg:text-base">
           {@player.username}<span
@@ -818,17 +818,24 @@ defmodule ForkaWeb.GameComponents do
           {gettext("%{points} pts", points: @player.score)}
         </span>
       </div>
-      <%= if @player.status == :alive do %>
-        <span class="lg:hidden">
-          <.rope id={"match-player-rope-sm-#{@player.id}"} tries={@player.lives} size={:sm} />
-        </span>
-        <span class="hidden lg:inline-flex">
-          <.rope id={"match-player-rope-md-#{@player.id}"} tries={@player.lives} size={:md} />
-        </span>
-      <% else %>
-        <div>
-          <.badge tone="danger">{gettext("Out")}</.badge>
-        </div>
+      <%= cond do %>
+        <% @player.status == :alive -> %>
+          <span class="lg:hidden">
+            <.rope id={"match-player-rope-sm-#{@player.id}"} tries={@player.lives} size={:sm} />
+          </span>
+          <span class="hidden lg:inline-flex">
+            <.rope id={"match-player-rope-md-#{@player.id}"} tries={@player.lives} size={:md} />
+          </span>
+        <% @player.status == :out_for_word -> %>
+          <div class="max-w-full">
+            <.badge tone="warning" class="max-w-full text-center">
+              {gettext("Out for this word")}
+            </.badge>
+          </div>
+        <% true -> %>
+          <div>
+            <.badge tone="danger">{gettext("Out")}</.badge>
+          </div>
       <% end %>
     </li>
     """
@@ -1081,8 +1088,12 @@ defmodule ForkaWeb.GameComponents do
     gettext("Your turn, %{name}!", name: name)
   end
 
-  defp turn_heading(%{status: :playing, viewer_status: :dead, current_player_username: name})
-       when is_binary(name) do
+  defp turn_heading(%{
+         status: :playing,
+         viewer_status: status,
+         current_player_username: name
+       })
+       when status in [:dead, :out_for_word] and is_binary(name) do
     gettext("You are watching · %{name}'s turn", name: name)
   end
 
@@ -1095,8 +1106,8 @@ defmodule ForkaWeb.GameComponents do
   defp turn_heading(_match), do: gettext("Match")
 
   @doc """
-  Renders the eliminated-player moment (`Eliminado.dc.html`, Phase 1) on the shared
-  `bottom_sheet/1` (`variant="moment"`, solid `bg-hero`).
+  Renders the sit-out moment (`F2Fora.dc.html`, `Eliminado.dc.html` with `modo="palavra"`)
+  on the shared `bottom_sheet/1` (`variant="moment"`, solid `bg-hero`).
 
   Focus moves to the primary CTA on open and returns to `#match-turn-heading` on close.
   """
@@ -1124,25 +1135,25 @@ defmodule ForkaWeb.GameComponents do
         <div class="flex flex-col items-center gap-2 text-center">
           <h2
             id="eliminated-heading"
-            class="font-display text-3xl font-bold leading-tight text-hero-danger sm:text-4xl"
+            class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
           >
-            {gettext("Your rope snapped")}
+            {gettext("Out for this word")}
           </h2>
-          <p id="eliminated-subtitle" class="max-w-prose text-base text-hero-muted">
+          <p id="eliminated-subtitle" class="max-w-full wrap-anywhere text-base text-hero-muted">
             {gettext(
-              "You used all 6 tries and are out until the end of the match, %{name}.",
+              "You used all 6 tries, %{name}. Watch the rest of the word: on the next one you return with a new rope.",
               name: @elimination.username
             )}
           </p>
         </div>
 
         <div
-          id="eliminated-locked-score"
-          class="flex w-full items-center justify-center gap-3 rounded-xl border-b-4 border-hero bg-hero-2 px-4 py-3 text-base font-bold text-hero-ink"
+          id="eliminated-score"
+          class="flex w-full flex-wrap items-center justify-center gap-3 rounded-xl border-b-4 border-hero bg-hero-2 px-4 py-3 text-center text-base font-bold text-hero-ink"
         >
-          <.icon name="hero-lock-closed" class="size-6 shrink-0 text-accent" />
+          <.rope id="eliminated-next-rope" tries={6} size={:md} label={false} on_dark />
           <span class="tabular-nums">
-            {gettext("%{points} pts locked", points: @elimination.score)}
+            {gettext("Your %{points} pts still count", points: @elimination.score)}
           </span>
         </div>
 
@@ -1162,25 +1173,16 @@ defmodule ForkaWeb.GameComponents do
       </div>
 
       <:actions>
-        <div class="flex flex-col items-center gap-3">
-          <.button
-            id="eliminated-watch-button"
-            type="button"
-            variant="primary"
-            size="lg"
-            full
-            phx-click="dismiss_elimination"
-          >
-            {gettext("Watch until the end")}
-          </.button>
-          <.link
-            id="eliminated-leave-link"
-            navigate={~p"/"}
-            class="inline-flex min-h-11 items-center justify-center rounded-md px-3 font-sans text-base font-extrabold text-hero-link underline decoration-2 underline-offset-4 hover:text-hero-ink"
-          >
-            {gettext("Leave to room list")}
-          </.link>
-        </div>
+        <.button
+          id="eliminated-watch-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_elimination"
+        >
+          {gettext("Watch this word")}
+        </.button>
       </:actions>
     </.bottom_sheet>
     """
@@ -1280,7 +1282,7 @@ defmodule ForkaWeb.GameComponents do
           name={entry.username}
           player_index={entry.player_index}
           size="sm"
-          eliminated={entry.status == :dead}
+          eliminated={if(@show_details?, do: entry.status == :dead, else: entry.status != :alive)}
           on_dark={@tone == "hero"}
         />
         <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -1344,8 +1346,16 @@ defmodule ForkaWeb.GameComponents do
 
   defp standing_tag(%{id: id}, id, true), do: gettext("you")
   defp standing_tag(_entry, _viewer_id, true), do: nil
+
+  defp standing_tag(%{id: id, status: :out_for_word}, id, false),
+    do: gettext("you, back on the next one")
+
   defp standing_tag(%{id: id, status: :dead}, id, false), do: gettext("you, out")
   defp standing_tag(%{id: id}, id, false), do: gettext("you")
+
+  defp standing_tag(%{status: :out_for_word}, _viewer_id, false),
+    do: gettext("back on the next one")
+
   defp standing_tag(%{status: :dead}, _viewer_id, false), do: gettext("out")
   defp standing_tag(_entry, _viewer_id, false), do: nil
 

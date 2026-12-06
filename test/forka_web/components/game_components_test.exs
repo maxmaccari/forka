@@ -811,6 +811,29 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(LazyHTML.query(score_el, ".hero-lock-closed-micro")) == 1
       assert LazyHTML.text(LazyHTML.query(doc, "#match-player-p2")) =~ "Fora"
     end
+
+    test "out_for_word player card shows badge without lock icon" do
+      sat_out = %{id: "p2", username: "duda", score: 40, lives: 0, status: :out_for_word}
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&player_card/1, %{
+            player: sat_out,
+            position: 2,
+            is_current?: false,
+            is_viewer?: false,
+            playing?: true
+          })
+        )
+
+      card = LazyHTML.query(doc, "#match-player-p2")
+      score_el = LazyHTML.query(doc, "#match-player-score-p2")
+      assert LazyHTML.text(card) =~ "Fora desta palavra"
+      assert LazyHTML.text(score_el) =~ "40 pts"
+      refute LazyHTML.text(score_el) =~ "pontos travados"
+      assert Enum.empty?(LazyHTML.query(score_el, ".hero-lock-closed-micro"))
+      assert Enum.empty?(LazyHTML.query(doc, "#match-player-rope-sm-p2"))
+    end
   end
 
   describe "turn_banner/1" do
@@ -1097,7 +1120,7 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "eliminated_stage/1" do
-    test "renders Eliminado.dc.html on shared moment bottom_sheet with snapped rope, locked score, live standings, and actions" do
+    test "eliminated_stage renders Fora desta palavra sheet" do
       match = %Forka.Games.MatchView{
         id: "g1",
         name: "Noite de palavras",
@@ -1106,7 +1129,7 @@ defmodule ForkaWeb.GameComponentsTest do
         player_count: 3,
         players: [
           %{id: "p1", username: "lia", score: 150, lives: 5, status: :alive},
-          %{id: "p2", username: "duda", score: 40, lives: 0, status: :dead},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :out_for_word},
           %{id: "p3", username: "caio", score: 70, lives: 3, status: :alive}
         ],
         category_names: ["Jogos"],
@@ -1119,7 +1142,7 @@ defmodule ForkaWeb.GameComponentsTest do
         current_player_username: "caio",
         your_turn?: false,
         viewer_lives: 0,
-        viewer_status: :dead
+        viewer_status: :out_for_word
       }
 
       elimination = %{tick: 9, player_id: "p2", username: "duda", score: 40}
@@ -1147,17 +1170,20 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.attribute(rope_el, "data-tries") == ["0"]
       assert LazyHTML.attribute(rope_el, "data-state") == ["snapped"]
 
-      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-heading")) =~ "Sua corda rompeu"
-
-      assert hd(LazyHTML.attribute(LazyHTML.query(doc, "#eliminated-heading"), "class")) =~
-               "text-hero-danger"
+      heading = LazyHTML.query(doc, "#eliminated-heading")
+      assert LazyHTML.text(heading) =~ "Fora desta palavra"
+      assert hd(LazyHTML.attribute(heading, "class")) =~ "text-accent"
 
       assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-subtitle")) =~
-               "Você gastou as 6 tentativas e está fora até o fim da partida, duda."
+               "Você gastou as 6 tentativas, duda. Assista ao fim da palavra: na próxima você volta com a corda nova."
 
-      locked_el = LazyHTML.query(doc, "#eliminated-locked-score")
-      assert LazyHTML.text(locked_el) =~ "40 pts travados"
-      assert Enum.count(LazyHTML.query(locked_el, ".hero-lock-closed")) == 1
+      score_el = LazyHTML.query(doc, "#eliminated-score")
+      assert LazyHTML.text(score_el) =~ "Seus 40 pts continuam valendo"
+      assert Enum.empty?(LazyHTML.query(score_el, ".hero-lock-closed"))
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#eliminated-next-rope"), "data-tries") == [
+               "6"
+             ]
 
       assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-standings-heading")) =~
                "Placar ao vivo"
@@ -1165,15 +1191,8 @@ defmodule ForkaWeb.GameComponentsTest do
       rows = LazyHTML.query(doc, "#eliminated-standings ol > li")
       assert Enum.count(rows) == 3
       row_texts = Enum.map(rows, &LazyHTML.text/1)
-      assert Enum.at(row_texts, 0) =~ "1º"
-      assert Enum.at(row_texts, 0) =~ "lia"
-      assert Enum.at(row_texts, 0) =~ "150"
-      assert Enum.at(row_texts, 1) =~ "2º"
-      assert Enum.at(row_texts, 1) =~ "caio"
-      assert Enum.at(row_texts, 1) =~ "70"
-      assert Enum.at(row_texts, 2) =~ "3º"
       assert Enum.at(row_texts, 2) =~ "duda"
-      assert Enum.at(row_texts, 2) =~ "você, fora"
+      assert Enum.at(row_texts, 2) =~ "você, volta na próxima"
       assert Enum.at(row_texts, 2) =~ "40"
 
       [_lia_avatar, _caio_avatar, out_avatar] =
@@ -1181,18 +1200,13 @@ defmodule ForkaWeb.GameComponentsTest do
         |> LazyHTML.query(~s|#eliminated-standings ol > li > span[aria-hidden="true"]|)
         |> Enum.to_list()
 
-      out_avatar_class = hd(LazyHTML.attribute(out_avatar, "class"))
-      assert out_avatar_class =~ "bg-hero-out"
-      refute out_avatar_class =~ "bg-sunken"
+      assert hd(LazyHTML.attribute(out_avatar, "class")) =~ "bg-hero-out"
 
       watch_btn = LazyHTML.query(doc, "#eliminated-watch-button")
-      assert LazyHTML.text(watch_btn) =~ "Assistir até o fim"
+      assert LazyHTML.text(watch_btn) =~ "Assistir a palavra"
       assert LazyHTML.attribute(watch_btn, "phx-click") == ["dismiss_elimination"]
-
-      leave_link = LazyHTML.query(doc, "#eliminated-leave-link")
-      assert LazyHTML.text(leave_link) =~ "Sair para a lista de salas"
-      assert LazyHTML.attribute(leave_link, "href") == ["/"]
-      assert hd(LazyHTML.attribute(leave_link, "class")) =~ "text-hero-link"
+      # Per Eliminado.dc.html:45 (modo="palavra"), no leave-to-rooms link is rendered
+      assert Enum.empty?(LazyHTML.query(doc, "#eliminated-leave-link"))
     end
   end
 

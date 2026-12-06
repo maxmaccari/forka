@@ -69,8 +69,12 @@ defmodule ForkaWeb.E2E.NoSideScrollTest do
       |> assert_has("[data-phx-main].phx-connected")
       |> click(~s|#match-keyboard button[data-letter="Q"]|)
       |> assert_has("#match-eliminated-stage")
+      |> assert_pt_br()
+      |> assert_no_side_scroll(screen: "Fora desta palavra sheet")
 
-    :ok = Games.guess(guest_scope, game.id, "s")
+    # Both players give up -> :game_over ("Todo mundo caiu!") opens all-out sheet
+    :ok = Games.give_up_game(owner_scope, game.id)
+    :ok = Games.give_up_game(guest_scope, game.id)
 
     session
     |> assert_has("#match-all-out-stage")

@@ -501,3 +501,33 @@ msgstr "Apenas quem comanda a sala pode reiniciar a partida."
 
 msgid "You are already in another room, so you did not return to this one."
 msgstr "Você já está em outra sala, por isso não voltou para esta."
+
+msgid "Out for this word"
+msgstr "Fora desta palavra"
+
+msgid "You used all 6 tries, %{name}. Watch the rest of the word: on the next one you return with a new rope."
+msgstr "Você gastou as 6 tentativas, %{name}. Assista ao fim da palavra: na próxima você volta com a corda nova."
+
+msgid "Your %{points} pts still count"
+msgstr "Seus %{points} pts continuam valendo"
+
+msgid "you, back on the next one"
+msgstr "você, volta na próxima"
+
+msgid "back on the next one"
+msgstr "volta na próxima"
+
+msgid "Watch this word"
+msgstr "Assistir a palavra"
+
+msgid "Out for this word. Your %{points} pts still count. You return on the next word with a new rope."
+msgstr "Fora desta palavra. Seus %{points} pts continuam valendo. Você volta na próxima com a corda nova."
+
+msgid "%{name} is out for this word and returns on the next word."
+msgstr "%{name} ficou fora desta palavra e volta na próxima."
+
+msgid "Out for this word. You return on the next word while watching %{name} live."
+msgstr "Fora desta palavra. Você volta na próxima enquanto acompanha %{name} ao vivo."
+
+msgid "Out for this word. You return on the next word with a new rope."
+msgstr "Fora desta palavra. Você volta na próxima com a corda nova."

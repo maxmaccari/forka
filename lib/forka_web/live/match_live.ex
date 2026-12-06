@@ -254,7 +254,10 @@ defmodule ForkaWeb.MatchLive do
 
   def handle_event("restart_match", _params, socket), do: {:noreply, socket}
 
-  defp can_give_up?(%MatchView{status: :playing, viewer_status: :alive}), do: true
+  defp can_give_up?(%MatchView{status: :playing, viewer_status: status})
+       when status in [:alive, :out_for_word],
+       do: true
+
   defp can_give_up?(_match), do: false
 
   defp blocking_overlay_open?(%{
@@ -489,6 +492,16 @@ defmodule ForkaWeb.MatchLive do
     {nil, dismissed_tick(assigns), show_draw?}
   end
 
+  defp next_elimination_state(
+         %MatchView{viewer_status: :alive},
+         _viewer_id,
+         _completion,
+         assigns,
+         show_draw?
+       ) do
+    {nil, dismissed_tick(assigns), show_draw?}
+  end
+
   defp next_elimination_state(_match, _viewer_id, completion, assigns, show_draw?)
        when not is_nil(completion) do
     {nil, dismissed_tick(assigns), show_draw?}
@@ -522,20 +535,17 @@ defmodule ForkaWeb.MatchLive do
          _prev
        ) do
     gettext(
-      "Your rope snapped. You are out until the end of the match with %{points} pts locked.",
+      "Out for this word. Your %{points} pts still count. You return on the next word with a new rope.",
       points: score
     )
   end
 
   defp next_elimination_announcement(
-         %MatchView{elimination: %{username: name, score: score}},
+         %MatchView{elimination: %{username: name}},
          _viewer_id,
          _prev
        ) do
-    gettext("%{name} is out until the end of the match with %{points} pts locked.",
-      name: name,
-      points: score
-    )
+    gettext("%{name} is out for this word and returns on the next word.", name: name)
   end
 
   defp next_elimination_announcement(
@@ -696,7 +706,7 @@ defmodule ForkaWeb.MatchLive do
             id="match-keyboard"
             word_number={@match.word_number}
             guesses={@match.guesses}
-            waiting={not @match.your_turn? or @match.viewer_status == :dead}
+            waiting={not @match.your_turn? or @match.viewer_status != :alive}
             wait_message={keyboard_wait_message(@match)}
             phone_wait_message={keyboard_phone_wait_message(@match)}
             desktop_note={keyboard_desktop_note(@match)}
@@ -855,10 +865,27 @@ defmodule ForkaWeb.MatchLive do
   defp player_grid_class(3), do: "grid-cols-2 min-[420px]:grid-cols-3"
   defp player_grid_class(_count), do: "grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4"
 
+  defp keyboard_phone_wait_message(%MatchView{viewer_status: :out_for_word}),
+    do: gettext("Out for this word")
+
   defp keyboard_phone_wait_message(%MatchView{viewer_status: :dead}),
     do: gettext("You are out")
 
   defp keyboard_phone_wait_message(_match), do: gettext("Wait for your turn")
+
+  defp keyboard_wait_message(%MatchView{
+         viewer_status: :out_for_word,
+         current_player_username: name
+       })
+       when is_binary(name) do
+    gettext("Out for this word. You return on the next word while watching %{name} live.",
+      name: name
+    )
+  end
+
+  defp keyboard_wait_message(%MatchView{viewer_status: :out_for_word}) do
+    gettext("Out for this word. You return on the next word with a new rope.")
+  end
 
   defp keyboard_wait_message(%MatchView{viewer_status: :dead, current_player_username: name})
        when is_binary(name) do
