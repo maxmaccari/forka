@@ -250,6 +250,7 @@ defmodule ForkaWeb.GameComponents do
   attr :size, :atom, default: :auto, values: [:auto, :lg, :md, :sm, :xs]
   attr :wrap, :boolean, default: false
   attr :on_dark, :boolean, default: false
+  attr :split_eight, :boolean, default: false
   attr :class, :string, default: nil
 
   def word_tiles(assigns) do
@@ -277,16 +278,21 @@ defmodule ForkaWeb.GameComponents do
         <div
           :for={word <- @words}
           data-word-group=""
-          class={word_group_classes(@wrap, length(word), @on_dark)}
+          class={word_group_classes(@wrap, bp_len(word, @resolved_size, @split_eight), @on_dark)}
         >
           <div
-            :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap))}
+            :for={
+              {row, row_idx} <-
+                Enum.with_index(
+                  chunk_word_rows(word, @wrap, bp_len(word, @resolved_size, @split_eight))
+                )
+            }
             data-word-row=""
-            class={word_row_classes(@wrap, length(word))}
+            class={word_row_classes(@wrap, bp_len(word, @resolved_size, @split_eight))}
           >
             <.word_continuation_mark
               :if={@wrap and row_idx > 0}
-              len={length(word)}
+              len={bp_len(word, @resolved_size, @split_eight)}
               on_dark={@on_dark}
             />
             <span
@@ -358,6 +364,21 @@ defmodule ForkaWeb.GameComponents do
     ["flex max-w-full items-center justify-center gap-1 flex-wrap", row_bp]
   end
 
+  defp word_breakpoint_classes(8) do
+    {"@word-8:flex-row @word-8:flex-wrap @word-8:justify-center @word-8:gap-1",
+     "@word-8:contents", "@word-8:hidden"}
+  end
+
+  defp word_breakpoint_classes(9) do
+    {"@word-9:flex-row @word-9:flex-wrap @word-9:justify-center @word-9:gap-1",
+     "@word-9:contents", "@word-9:hidden"}
+  end
+
+  defp word_breakpoint_classes(10) do
+    {"@word-10:flex-row @word-10:flex-wrap @word-10:justify-center @word-10:gap-1",
+     "@word-10:contents", "@word-10:hidden"}
+  end
+
   defp word_breakpoint_classes(len) when len <= 12 do
     {"@lg:flex-row @lg:flex-wrap @lg:justify-center @lg:gap-1", "@lg:contents", "@lg:hidden"}
   end
@@ -387,11 +408,19 @@ defmodule ForkaWeb.GameComponents do
     |> Enum.reject(&match?([{:found, " "} | _], &1))
   end
 
-  defp chunk_word_rows(word, false), do: [word]
-  defp chunk_word_rows(word, true) when length(word) <= 11, do: [word]
+  # At :xs, 9–11 fit at 320 px; at :sm or without split_eight, 8 stays one row.
+  defp bp_len(word, :xs, _split_eight) when length(word) <= 11, do: 1
+  defp bp_len(word, :sm, _split_eight) when length(word) <= 8, do: 1
+  defp bp_len(word, _size, false) when length(word) == 8, do: 1
+  defp bp_len(word, _size, _split_eight), do: length(word)
 
-  defp chunk_word_rows(word, true) do
-    len = length(word)
+  defp chunk_word_rows(word, false, _len), do: [word]
+  defp chunk_word_rows(word, true, len) when len <= 7, do: [word]
+
+  defp chunk_word_rows(word, true, len) when len <= 11,
+    do: Enum.chunk_every(word, div(len + 1, 2))
+
+  defp chunk_word_rows(word, true, len) do
     row_count = div(len + 9, 10)
     chunk_size = div(len + row_count - 1, row_count)
     Enum.chunk_every(word, chunk_size)
@@ -860,6 +889,7 @@ defmodule ForkaWeb.GameComponents do
           completed
           wrap
           on_dark
+          split_eight
           class="w-full min-w-0"
         />
 
