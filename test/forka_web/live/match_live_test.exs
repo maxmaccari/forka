@@ -916,12 +916,18 @@ defmodule ForkaWeb.MatchLiveTest do
   end
 
   describe "elimination and watching" do
-    defp one_miss_from_elimination_fixture do
+    defp one_miss_from_elimination_fixture(opts \\ []) do
+      last_word? = Keyword.get(opts, :last_word?, false)
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       cat = insert(:category, name: "Escola", language: "pt")
 
-      for text <- ["lição", "vento", "nuvem", "trovão"],
+      word_order =
+        if last_word?,
+          do: ["sol", "mar", "lua", "lição"],
+          else: ["lição", "vento", "nuvem", "trovão"]
+
+      for text <- word_order,
           do: insert(:word, text: text, category: cat, hint: "Tarefa secreta")
 
       {:ok, game} =
@@ -937,10 +943,14 @@ defmodule ForkaWeb.MatchLiveTest do
 
       fix_match_draw(
         player_order: [owner.id, guest.id],
-        word_order: ["lição", "vento", "nuvem", "trovão"]
+        word_order: word_order
       )
 
       :ok = Games.start_game(owner_scope, game.id)
+
+      if last_word? do
+        for l <- ~w(s o l m a r l u a), do: :ok = Games.guess(owner_scope, game.id, l)
+      end
 
       # Lia scores 20 pts ('c', 'a'), then both take 5 misses -> both at 1 life, Lia's turn
       :ok = Games.guess(owner_scope, game.id, "c")
@@ -1065,6 +1075,66 @@ defmodule ForkaWeb.MatchLiveTest do
 
       refute has_element?(reloaded_lv, "#match-player-score-#{owner.id}", "pontos travados")
       assert has_element?(reloaded_lv, ~s|#match-keyboard[data-disabled="true"]|)
+    end
+
+    test "sixth miss on last word uses last-word sit-out copy", %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} =
+        one_miss_from_elimination_fixture(last_word?: true)
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(owner_lv, "#match-word-progress", "Palavra 4 de 4")
+
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      owner_html = render(owner_lv)
+      guest_html = render(guest_lv)
+
+      assert has_element?(
+               owner_lv,
+               "#eliminated-subtitle",
+               "Você gastou as 6 tentativas, lia. Era a última palavra: assista ao fim da partida."
+             )
+
+      assert has_element?(owner_lv, "#eliminated-standings", "você, fora desta palavra")
+
+      assert has_element?(
+               owner_lv,
+               "#match-elimination-status",
+               "Fora desta palavra. Seus 200 pts continuam valendo. Era a última palavra."
+             )
+
+      assert has_element?(
+               guest_lv,
+               "#match-elimination-status",
+               "lia ficou fora da última palavra."
+             )
+
+      refute owner_html =~ "volta na próxima"
+      refute owner_html =~ "na próxima"
+      refute guest_html =~ "volta na próxima"
+      refute guest_html =~ "na próxima"
+
+      owner_lv |> element("#eliminated-watch-button") |> render_click()
+      watching_html = render(owner_lv)
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard-wait-note",
+               "Fora desta palavra. Acompanhe bruno ao vivo até o fim da partida."
+             )
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard [data-keyboard-desktop-note]",
+               "Fora desta palavra. Acompanhe bruno ao vivo até o fim da partida."
+             )
+
+      refute watching_html =~ "volta na próxima"
+      refute watching_html =~ "na próxima"
     end
 
     test "forged guesses fail while sitting out then work next word",

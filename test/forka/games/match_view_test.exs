@@ -1167,5 +1167,27 @@ defmodule Forka.Games.MatchViewTest do
       assert new_owner_view.owner_username == "bruno"
       assert new_owner_view.is_owner? == true
     end
+
+    test "last_word?/1 checks word_number against total_words" do
+      base = %MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :playing,
+        max_players: 4,
+        player_count: 2,
+        players: [],
+        category_names: [],
+        total_words: 4,
+        word_number: 4,
+        current_word_letters: [],
+        current_word_letter_count: 0,
+        your_turn?: false
+      }
+
+      assert MatchView.last_word?(base)
+      refute MatchView.last_word?(%{base | word_number: 3})
+      refute MatchView.last_word?(%{base | word_number: nil, status: :finished})
+      refute MatchView.last_word?(%{base | total_words: 0, word_number: 0})
+    end
   end
 end

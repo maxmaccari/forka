@@ -1211,6 +1211,55 @@ defmodule ForkaWeb.GameComponentsTest do
       # Per Eliminado.dc.html:45 (modo="palavra"), no leave-to-rooms link is rendered
       assert Enum.empty?(LazyHTML.query(doc, "#eliminated-leave-link"))
     end
+
+    test "last word sheet omits next-word copy" do
+      match = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Noite de palavras",
+        status: :playing,
+        max_players: 4,
+        player_count: 3,
+        players: [
+          %{id: "p1", username: "lia", score: 150, lives: 5, status: :alive},
+          %{id: "p2", username: "duda", score: 40, lives: 0, status: :out_for_word},
+          %{id: "p3", username: "caio", score: 70, lives: 0, status: :out_for_word}
+        ],
+        category_names: ["Jogos"],
+        total_words: 4,
+        word_number: 4,
+        current_word_letters: [:hidden],
+        current_word_category: "Jogos",
+        current_word_letter_count: 1,
+        current_player_id: "p1",
+        current_player_username: "lia",
+        your_turn?: false,
+        viewer_lives: 0,
+        viewer_status: :out_for_word
+      }
+
+      elimination = %{tick: 9, player_id: "p2", username: "duda", score: 40}
+
+      html =
+        render_component(&eliminated_stage/1, %{
+          match: match,
+          elimination: elimination,
+          viewer_id: "p2"
+        })
+
+      doc = LazyHTML.from_fragment(html)
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#eliminated-subtitle")) =~
+               "Você gastou as 6 tentativas, duda. Era a última palavra: assista ao fim da partida."
+
+      rows = LazyHTML.query(doc, "#eliminated-standings ol > li")
+      row_texts = Enum.map(rows, &LazyHTML.text/1)
+      assert Enum.at(row_texts, 1) =~ "caio"
+      assert Enum.at(row_texts, 1) =~ "fora desta palavra"
+      assert Enum.at(row_texts, 2) =~ "duda"
+      assert Enum.at(row_texts, 2) =~ "você, fora desta palavra"
+      refute html =~ "volta na próxima"
+      refute html =~ "na próxima"
+    end
   end
 
   describe "all_out_stage/1 and all_out_summary/1" do

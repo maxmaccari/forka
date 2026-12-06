@@ -12,6 +12,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
 
   defp stage_elimination_match(opts) do
     word_1 = Keyword.get(opts, :word_1, "lição")
+    last_word? = Keyword.get(opts, :last_word?, false)
     room_name = Keyword.get(opts, :room_name, "Noite de palavras")
     misses = Keyword.get(opts, :misses, ~w(z x b d f g h j k m))
     owner_username = Keyword.get(opts, :owner_username, "lia")
@@ -21,7 +22,12 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     guest = insert(:player, username: guest_username)
     cat = insert(:category, name: "Escola", language: "pt")
 
-    for text <- [word_1, "vento", "nuvem", "trovão"],
+    word_order =
+      if last_word?,
+        do: ["sol", "mar", "lua", word_1],
+        else: [word_1, "vento", "nuvem", "trovão"]
+
+    for text <- word_order,
         do: insert(:word, text: text, category: cat, hint: "Dica secreta")
 
     {:ok, game} =
@@ -38,10 +44,14 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     # Player 2 = lia (starts so after 5 alternating misses each, lia is on turn with 1 life), Player 1 = bruno
     fix_match_draw(
       player_order: [owner.id, guest.id],
-      word_order: [word_1, "vento", "nuvem", "trovão"]
+      word_order: word_order
     )
 
     :ok = Games.start_game(owner_scope, game.id)
+
+    if last_word? do
+      guess_letters(owner_scope, game.id, ~w(s o l m a r l u a))
+    end
 
     if Keyword.get(opts, :lia_scores?, true) do
       :ok = Games.guess(owner_scope, game.id, "c")
@@ -163,6 +173,73 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "sit out on last word shows last-word copy and results",
+       %{conn: conn} = context do
+    %{game: game, p1: bruno, p2: lia} =
+      stage_elimination_match(last_word?: true, misses: ~w(z x b d f g h j k m))
+
+    bruno_session =
+      conn
+      |> log_in(bruno)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 4 de 4")
+
+    lia_session =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(lia)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 4 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+
+    lia_session =
+      lia_session
+      |> click(~s|#match-keyboard button[data-letter="N"]|)
+      |> assert_has("#match-eliminated-stage")
+      |> assert_has("#eliminated-heading", text: "Fora desta palavra")
+      |> assert_has("#eliminated-subtitle",
+        text: "Você gastou as 6 tentativas, lia. Era a última palavra: assista ao fim da partida."
+      )
+      |> assert_has("#eliminated-standings", text: "você, fora desta palavra")
+      |> refute_has("#match-eliminated-stage", text: "volta na próxima")
+      |> click_button("#eliminated-watch-button", "Assistir a palavra")
+      |> refute_has("#match-eliminated-stage")
+      |> assert_has("#match-keyboard-wait-note",
+        text: "Fora desta palavra. Acompanhe bruno ao vivo até o fim da partida."
+      )
+
+    bruno_session =
+      bruno_session
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> click(~s|#match-keyboard button[data-letter="L"]|)
+      |> click(~s|#match-keyboard button[data-letter="I"]|)
+      |> click(~s|#match-keyboard button[data-letter="O"]|)
+      |> assert_has("#match-word-complete-stage")
+      |> click_button("#word-complete-continue-button", "Ver placar final")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-results")
+
+    lia_session =
+      lia_session
+      |> assert_has("#match-word-complete-stage")
+      |> click_button("#word-complete-continue-button", "Ver placar final")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-results")
+
+    for session <- [bruno_session, lia_session] do
+      session
+      |> assert_has("#results-standing-#{lia.id}", text: "lia")
+      |> refute_has("#results-standing-#{lia.id} .hero-lock-closed-micro")
+      |> refute_has("#results-standing-#{lia.id}", text: "Desistiu")
+      |> refute_has("#results-standing-#{lia.id}", text: "Corda rompida")
+    end
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
   test "all ropes out advances to next word unsolved in browsers",
        %{conn: conn} = context do
     %{game: game, p1: p2_bruno, p2: p1_lia} =
@@ -259,10 +336,23 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     assert_phone_sit_out_layout(conn, 375)
   end
 
-  defp assert_phone_sit_out_layout(conn, width) do
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "last-word sheet fits on phone at 320px", %{conn: conn} do
+    assert_phone_sit_out_layout(conn, 320, last_word?: true)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "last-word sheet fits on phone at 375px", %{conn: conn} do
+    assert_phone_sit_out_layout(conn, 375, last_word?: true)
+  end
+
+  defp assert_phone_sit_out_layout(conn, width, opts \\ []) do
+    last_word? = Keyword.get(opts, :last_word?, false)
+
     %{game: game, p2: p2} =
       stage_elimination_match(
         word_1: "desenvolvimentista",
+        last_word?: last_word?,
         room_name: "Supercalifragilisticoespialidosoincrivelsala",
         owner_username: long_username(0),
         guest_username: long_username(1),
@@ -270,13 +360,23 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
         lia_scores?: false
       )
 
-    conn
-    |> log_in(p2)
-    |> visit(~p"/rooms/#{game.id}/match")
-    |> assert_has("[data-phx-main].phx-connected")
-    |> click(~s|#match-keyboard button[data-letter="W"]|)
-    |> assert_has("#match-eliminated-stage")
-    |> assert_has("#eliminated-heading", text: "Fora desta palavra")
+    session =
+      conn
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> click(~s|#match-keyboard button[data-letter="W"]|)
+      |> assert_has("#match-eliminated-stage")
+      |> assert_has("#eliminated-heading", text: "Fora desta palavra")
+
+    session =
+      if last_word? do
+        assert_has(session, "#eliminated-subtitle", text: "Era a última palavra")
+      else
+        session
+      end
+
+    session
     |> assert_pt_br()
     |> assert_no_side_scroll(screen: "Fora desta palavra sheet", widths: [width])
     |> evaluate(

@@ -323,6 +323,13 @@ defmodule Forka.Games.MatchView do
     end
   end
 
+  @doc "Returns true when the Match is on its final word."
+  @spec last_word?(t()) :: boolean()
+  def last_word?(%__MODULE__{word_number: n, total_words: n}) when is_integer(n) and n > 0,
+    do: true
+
+  def last_word?(%__MODULE__{}), do: false
+
   defp player_event_from_summary(
          %GameSummary{game_status: :playing, last_events: events},
          players,

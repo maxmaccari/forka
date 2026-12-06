@@ -1111,9 +1111,13 @@ defmodule ForkaWeb.GameComponents do
   attr :match, MatchView, required: true
   attr :elimination, :map, required: true
   attr :viewer_id, :string, required: true
+  attr :last_word?, :boolean, default: nil
 
   def eliminated_stage(assigns) do
-    assigns = assign(assigns, :standings, MatchView.standings(assigns.match))
+    last_word? = assigns.last_word? || MatchView.last_word?(assigns.match)
+
+    assigns =
+      assign(assigns, standings: MatchView.standings(assigns.match), last_word?: last_word?)
 
     ~H"""
     <.bottom_sheet
@@ -1137,10 +1141,7 @@ defmodule ForkaWeb.GameComponents do
             {gettext("Out for this word")}
           </h2>
           <p id="eliminated-subtitle" class="max-w-full wrap-anywhere text-base text-hero-muted">
-            {gettext(
-              "You used all 6 tries, %{name}. Watch the rest of the word: on the next one you return with a new rope.",
-              name: @elimination.username
-            )}
+            {eliminated_body(@elimination.username, @last_word?)}
           </p>
         </div>
 
@@ -1165,7 +1166,7 @@ defmodule ForkaWeb.GameComponents do
           >
             {gettext("Live standings")}
           </h3>
-          <.standings_list entries={@standings} viewer_id={@viewer_id} />
+          <.standings_list entries={@standings} viewer_id={@viewer_id} last_word?={@last_word?} />
         </section>
       </div>
 
@@ -1184,6 +1185,20 @@ defmodule ForkaWeb.GameComponents do
     </.bottom_sheet>
     """
   end
+
+  defp eliminated_body(name, true),
+    do:
+      gettext(
+        "You used all 6 tries, %{name}. It was the last word: watch the end of the match.",
+        name: name
+      )
+
+  defp eliminated_body(name, false),
+    do:
+      gettext(
+        "You used all 6 tries, %{name}. Watch the rest of the word: on the next one you return with a new rope.",
+        name: name
+      )
 
   @doc """
   Renders the all-out ending (`Partida.dc.html` end sheet, "Todo mundo caiu!") on the
@@ -1259,6 +1274,7 @@ defmodule ForkaWeb.GameComponents do
   attr :tone, :string, default: "hero", values: ~w(hero surface)
   attr :item_id_prefix, :string, default: nil
   attr :show_details?, :boolean, default: false
+  attr :last_word?, :boolean, default: false
 
   defp standings_list(assigns) do
     assigns = assign(assigns, :theme, standing_theme(assigns.tone))
@@ -1285,9 +1301,9 @@ defmodule ForkaWeb.GameComponents do
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <span class={@theme.name}>
             {entry.username}<span
-              :if={standing_tag(entry, @viewer_id, @show_details?)}
+              :if={standing_tag(entry, @viewer_id, @show_details?, @last_word?)}
               class={@theme.tag}
-            > · {standing_tag(entry, @viewer_id, @show_details?)}</span>
+            > · {standing_tag(entry, @viewer_id, @show_details?, @last_word?)}</span>
           </span>
           <span :if={@show_details?} class="wrap-anywhere text-sm text-ink-subtle">
             {standing_word_count(entry)}
@@ -1340,6 +1356,15 @@ defmodule ForkaWeb.GameComponents do
 
   defp standing_row_class("hero", false),
     do: "flex items-center gap-3 rounded-lg bg-hero-2 px-3 py-2 sm:px-4"
+
+  defp standing_tag(%{status: :out_for_word} = entry, viewer_id, false, true) do
+    if entry.id == viewer_id,
+      do: gettext("you, out for this word"),
+      else: gettext("out for this word")
+  end
+
+  defp standing_tag(entry, viewer_id, show_details?, _last_word?),
+    do: standing_tag(entry, viewer_id, show_details?)
 
   defp standing_tag(%{id: id}, id, true), do: gettext("you")
   defp standing_tag(_entry, _viewer_id, true), do: nil

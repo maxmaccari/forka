@@ -76,6 +76,7 @@ defmodule ForkaWeb.MatchLive do
      socket
      |> assign(:page_title, page_title)
      |> assign(:match, match)
+     |> assign(:last_word?, MatchView.last_word?(match))
      |> assign_defaults()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
@@ -396,7 +397,8 @@ defmodule ForkaWeb.MatchLive do
       next_elimination_announcement(
         match,
         viewer_id,
-        carried_announcement(prev_assigns.match, match, prev_assigns.elimination_announcement)
+        carried_announcement(prev_assigns.match, match, prev_assigns.elimination_announcement),
+        MatchView.last_word?(match)
       )
 
     all_out? = next_all_out?(match, prev_assigns)
@@ -528,6 +530,20 @@ defmodule ForkaWeb.MatchLive do
 
   defp dismissed_tick(%{elimination: %{tick: tick}}), do: tick
   defp dismissed_tick(%{dismissed_elimination_tick: tick}), do: tick
+
+  defp next_elimination_announcement(%{status: :playing, elimination: %{} = elim}, id, _p, true) do
+    if elim.player_id == id do
+      gettext(
+        "Out for this word. Your %{points} pts still count. It was the last word.",
+        points: elim.score
+      )
+    else
+      gettext("%{name} is out for the last word.", name: elim.username)
+    end
+  end
+
+  defp next_elimination_announcement(match, viewer_id, prev, _last_word?),
+    do: next_elimination_announcement(match, viewer_id, prev)
 
   defp next_elimination_announcement(%MatchView{status: :game_over}, _viewer_id, _prev) do
     gettext("Everyone is out! Nobody was left to complete the word.")
@@ -717,9 +733,9 @@ defmodule ForkaWeb.MatchLive do
             word_number={@match.word_number}
             guesses={@match.guesses}
             waiting={not @match.your_turn? or @match.viewer_status != :alive}
-            wait_message={keyboard_wait_message(@match)}
+            wait_message={keyboard_wait_message(@match, @last_word?)}
             phone_wait_message={keyboard_phone_wait_message(@match)}
-            desktop_note={keyboard_desktop_note(@match)}
+            desktop_note={keyboard_desktop_note(@match, @last_word?)}
             shortcuts={@shortcuts?}
             on_toggle_shortcuts={if(@match.viewer_status == :alive, do: "toggle_shortcuts")}
             class="w-full max-w-3xl shrink-0"
@@ -735,6 +751,7 @@ defmodule ForkaWeb.MatchLive do
         match={@match}
         elimination={@elimination}
         viewer_id={@current_scope.player.id}
+        last_word?={@last_word?}
       />
       <.all_out_stage :if={@all_out?} match={@match} />
       <.match_menu_sheet :if={@match_menu == :list} can_give_up?={can_give_up?(@match)} />
@@ -883,6 +900,18 @@ defmodule ForkaWeb.MatchLive do
 
   defp keyboard_phone_wait_message(_match), do: gettext("Wait for your turn")
 
+  defp keyboard_wait_message(
+         %MatchView{viewer_status: :out_for_word, current_player_username: name},
+         true
+       ) do
+    if is_binary(name),
+      do:
+        gettext("Out for this word. Watch %{name} live until the end of the match.", name: name),
+      else: gettext("Out for this word. It was the last word.")
+  end
+
+  defp keyboard_wait_message(match, _last_word?), do: keyboard_wait_message(match)
+
   defp keyboard_wait_message(%MatchView{
          viewer_status: :out_for_word,
          current_player_username: name
@@ -913,9 +942,9 @@ defmodule ForkaWeb.MatchLive do
 
   defp keyboard_wait_message(_match), do: gettext("Wait for your turn")
 
-  defp keyboard_desktop_note(%MatchView{your_turn?: true}) do
-    gettext("Click a letter or type on your keyboard. Accents and Ç count as the base letter.")
-  end
+  defp keyboard_desktop_note(%MatchView{your_turn?: true}, _last_word?),
+    do:
+      gettext("Click a letter or type on your keyboard. Accents and Ç count as the base letter.")
 
-  defp keyboard_desktop_note(match), do: keyboard_wait_message(match)
+  defp keyboard_desktop_note(match, last_word?), do: keyboard_wait_message(match, last_word?)
 end
