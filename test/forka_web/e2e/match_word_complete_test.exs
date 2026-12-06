@@ -790,4 +790,103 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
       end
     )
   end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "three-player sit-out skips opener on word complete", %{conn: conn} = context do
+    p1 = insert(:player, username: "ana")
+    p2 = insert(:player, username: "hugo")
+    p3 = insert(:player, username: "caio")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    words = ~w(sol mar lua céu paz luz)
+    for text <- words, do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(p1.id, %{
+        name: "Pula Sentado",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    p1_scope = Scope.for_player(p1)
+    p2_scope = Scope.for_player(p2)
+    p3_scope = Scope.for_player(p3)
+    {:ok, :joined} = Games.join_room(p2_scope, game.id)
+    {:ok, :joined} = Games.join_room(p3_scope, game.id)
+    fix_match_draw(player_order: [p1.id, p2.id, p3.id], word_order: words)
+    :ok = Games.start_game(p1_scope, game.id)
+
+    # Word 1 ("sol"): p1 and p2 sit out (6 misses each), p3 reveals "s", "o"
+    for {scope, letter} <- [
+          {p1_scope, "a"},
+          {p2_scope, "b"},
+          {p3_scope, "c"},
+          {p1_scope, "d"},
+          {p2_scope, "e"},
+          {p3_scope, "f"},
+          {p1_scope, "g"},
+          {p2_scope, "h"},
+          {p3_scope, "i"},
+          {p1_scope, "j"},
+          {p2_scope, "k"},
+          {p3_scope, "m"},
+          {p1_scope, "n"},
+          {p2_scope, "p"},
+          {p3_scope, "q"},
+          {p1_scope, "r"},
+          {p2_scope, "t"},
+          {p3_scope, "s"},
+          {p3_scope, "o"}
+        ],
+        do: :ok = Games.guess(scope, game.id, letter)
+
+    p3_browser =
+      conn
+      |> log_in(p3)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, caio!")
+
+    p2_browser =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("h1#match-turn-heading", text: "Vez de caio")
+
+    p3_browser = click(p3_browser, ~s|#match-keyboard button[data-letter="L"]|)
+
+    for session <- [p3_browser, p2_browser] do
+      session
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-next-heading", text: "Próxima palavra, nova ordem")
+      |> assert_has("#word-complete-next-opener", text: "caio começa a próxima")
+      |> assert_has(
+        ~s|#word-complete-order-#{p3.id}[data-order-position="1"][data-next-opener="true"]|,
+        text: "caio"
+      )
+      |> assert_has(
+        ~s|#word-complete-order-#{p1.id}[data-order-position="2"][data-next-opener="false"]|,
+        text: "ana"
+      )
+      |> assert_has(
+        ~s|#word-complete-order-#{p2.id}[data-order-position="3"][data-next-opener="false"]|,
+        text: "hugo"
+      )
+    end
+
+    p3_browser
+    |> click_button("#word-complete-continue-button", "Próxima palavra")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 6")
+    |> assert_has("h1#match-turn-heading", text: "Sua vez, caio!")
+
+    p2_browser
+    |> click_button("#word-complete-continue-button", "Próxima palavra")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 6")
+    |> assert_has("h1#match-turn-heading", text: "Vez de caio")
+    |> assert_has("#match-viewer-rope", text: "6 de 6")
+  end
 end

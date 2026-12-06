@@ -1248,72 +1248,192 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert GameLogic.get_current_player(w4).id == p3.id
     end
 
-    test "sat-out player returns and opens the next word in order" do
-      owner = build_games_player("lia")
-      p1 = build_games_player("bruno")
-      p2 = build_games_player("caio")
-      p3 = build_games_player("duda")
+    test "sat-out player is skipped as opener in 3-player match" do
+      owner = build_games_player("owner")
+      ana = build_games_player("ana")
+      hugo = build_games_player("hugo")
+      caio = build_games_player("caio")
 
       words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
 
-      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(p1)
-      {:ok, game} = Core.join_game(game, p2)
-      {:ok, game} = Core.join_game(game, p3)
+      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(ana)
+      {:ok, game} = Core.join_game(game, hugo)
+      {:ok, game} = Core.join_game(game, caio)
 
-      {:ok, game} =
+      {:ok, w1} =
         game
         |> Core.set_words(words)
-        |> Core.shuffle_players([p1.id, p2.id, p3.id])
+        |> Core.shuffle_players([ana.id, hugo.id, caio.id])
         |> Core.start_game(owner.id)
 
-      # Word 1 ("sol", opener p1): p1 misses 6 (sits out), p2 misses 5, p3 misses 5 -> p2 closes word 1
-      # p1 returns with 6 lives, p2 heals to 6, p3 stays at 1 life; word 2 ("mar") opens with p2
-      w1_misses = [
-        {p1.id, "z"},
-        {p2.id, "x"},
-        {p3.id, "v"},
-        {p1.id, "b"},
-        {p2.id, "n"},
-        {p3.id, "m"},
-        {p1.id, "q"},
-        {p2.id, "w"},
-        {p3.id, "e"},
-        {p1.id, "r"},
-        {p2.id, "y"},
-        {p3.id, "u"},
-        {p1.id, "i"},
-        {p2.id, "p"},
-        {p3.id, "d"},
-        {p1.id, "f"}
+      # Word 1 ("sol", opener ana): ana closes -> word 2 ("mar") opens with hugo
+      {:ok, s} = GameLogic.guess(w1, ana.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = GameLogic.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+
+      # Word 2 ("mar", opener hugo): hugo misses 1, caio misses 1, ana closes -> word 3 ("lua") opens with caio
+      {:ok, s} = GameLogic.guess(w2, hugo.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, caio.id, "x", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = GameLogic.guess(s, ana.id, "r", ~U[2026-01-02 03:04:05Z])
+
+      # Word 3 ("lua", opener caio): caio sits out, ana heals to 6, hugo stays at 1 -> word 4 ("céu") opens with ana
+      w3_misses = [
+        {caio.id, "z"},
+        {ana.id, "x"},
+        {hugo.id, "v"},
+        {caio.id, "b"},
+        {ana.id, "n"},
+        {hugo.id, "m"},
+        {caio.id, "q"},
+        {ana.id, "w"},
+        {hugo.id, "e"},
+        {caio.id, "r"},
+        {ana.id, "y"},
+        {hugo.id, "i"},
+        {caio.id, "p"}
       ]
 
-      game =
-        Enum.reduce(w1_misses, game, fn {pid, l}, acc ->
+      s =
+        Enum.reduce(w3_misses, w3, fn {pid, l}, acc ->
           {:ok, next} = GameLogic.guess(acc, pid, l, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
-      {:ok, game} = GameLogic.guess(game, p2.id, "s", ~U[2026-01-02 03:04:05Z])
-      {:ok, game} = GameLogic.guess(game, p2.id, "o", ~U[2026-01-02 03:04:05Z])
-      {:ok, w2} = GameLogic.guess(game, p2.id, "l", ~U[2026-01-02 03:04:05Z])
-      assert GameLogic.get_current_player(w2).id == p2.id
-      assert %{status: :alive, lives: 1} = w2.game_players[2]
+      {:ok, s} = GameLogic.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "u", ~U[2026-01-02 03:04:05Z])
+      {:ok, w4} = GameLogic.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+      assert GameLogic.get_current_player(w4).id == ana.id
+      assert %{status: :alive, lives: 1} = w4.game_players[1]
 
-      # Word 2 ("mar", opener p2): p2 misses, p3 takes 6th miss (:out_for_word), p1 closes word 2
-      {:ok, game} = GameLogic.guess(w2, p2.id, "z", ~U[2026-01-02 03:04:05Z])
-      {:ok, game} = GameLogic.guess(game, p3.id, "x", ~U[2026-01-02 03:04:05Z])
-      assert %{status: :out_for_word, lives: 0} = game.game_players[2]
+      # Word 4 ("céu", opener ana): ana misses 1 (:alive), hugo misses 1 (:out_for_word), caio closes word 4
+      {:ok, s} = GameLogic.guess(w4, ana.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, hugo.id, "x", ~U[2026-01-02 03:04:05Z])
+      assert %{status: :out_for_word, lives: 0} = s.game_players[1]
 
-      {:ok, game} = GameLogic.guess(game, p1.id, "m", ~U[2026-01-02 03:04:05Z])
-      {:ok, game} = GameLogic.guess(game, p1.id, "a", ~U[2026-01-02 03:04:05Z])
-      {:ok, w3} = GameLogic.guess(game, p1.id, "r", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, caio.id, "c", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, caio.id, "e", ~U[2026-01-02 03:04:05Z])
+      {:ok, w5} = GameLogic.guess(s, caio.id, "u", ~U[2026-01-02 03:04:05Z])
 
-      # Word 3 opens with p3 (restored to :alive with 6 lives), not closer p1
-      assert w3.current_game_word_index == 2
-      assert w3.current_game_player_index == 2
-      assert w3.current_word_opener_index == 2
-      assert GameLogic.get_current_player(w3).id == p3.id
-      assert %{status: :alive, lives: 6} = w3.game_players[2]
+      # Word 5 ("paz") skips sat-out hugo and opens with caio; hugo returns with fresh 6-try rope
+      assert w5.current_game_word_index == 4
+      assert w5.current_game_player_index == 2
+      assert w5.current_word_opener_index == 2
+      assert GameLogic.get_current_player(w5).id == caio.id
+      assert %{status: :alive, lives: 6} = w5.game_players[1]
+
+      w5_completed =
+        Enum.find(w5.events, &(&1.tick == w5.tick and &1.type == :word_completed))
+
+      assert w5_completed.payload.next_player_id == caio.id
+
+      # Word 5 ("paz", opener caio): caio closes -> word 6 ("luz") opens with ana
+      {:ok, s} = GameLogic.guess(w5, caio.id, "p", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, caio.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w6} = GameLogic.guess(s, caio.id, "z", ~U[2026-01-02 03:04:05Z])
+
+      assert w6.current_game_word_index == 5
+      assert w6.current_game_player_index == 0
+      assert w6.current_word_opener_index == 0
+      assert GameLogic.get_current_player(w6).id == ana.id
+    end
+
+    test "two-player next opener sat out keeps current opener" do
+      owner = build_games_player("owner")
+      ana = build_games_player("ana")
+      hugo = build_games_player("hugo")
+
+      words = for text <- ~w(sol mar lua céu), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(ana)
+      {:ok, game} = Core.join_game(game, hugo)
+
+      {:ok, w1} =
+        game
+        |> Core.set_words(words)
+        |> Core.shuffle_players([ana.id, hugo.id])
+        |> Core.start_game(owner.id)
+
+      # Word 1 ("sol", opener ana): ana closes -> word 2 ("mar") opens with hugo
+      {:ok, s} = GameLogic.guess(w1, ana.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = GameLogic.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+
+      # Word 2 ("mar", opener hugo): hugo misses 1, ana closes -> word 3 ("lua") opens with ana (hugo has 5 lives)
+      {:ok, s} = GameLogic.guess(w2, hugo.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = GameLogic.guess(s, ana.id, "r", ~U[2026-01-02 03:04:05Z])
+
+      # Word 3 ("lua", opener ana): hugo takes 5 more misses (sits out), ana stays alive (1 life) and closes
+      w3_misses = [
+        {ana.id, "z"},
+        {hugo.id, "x"},
+        {ana.id, "v"},
+        {hugo.id, "b"},
+        {ana.id, "n"},
+        {hugo.id, "m"},
+        {ana.id, "q"},
+        {hugo.id, "w"},
+        {ana.id, "e"},
+        {hugo.id, "r"}
+      ]
+
+      s =
+        Enum.reduce(w3_misses, w3, fn {pid, l}, acc ->
+          {:ok, next} = GameLogic.guess(acc, pid, l, ~U[2026-01-02 03:04:05Z])
+          next
+        end)
+
+      assert %{status: :out_for_word, lives: 0} = s.game_players[1]
+      {:ok, s} = GameLogic.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, ana.id, "u", ~U[2026-01-02 03:04:05Z])
+      {:ok, w4} = GameLogic.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+
+      # Next opener hugo sat out, so ana opens word 4 and hugo returns with 6 lives
+      assert w4.current_game_word_index == 3
+      assert w4.current_game_player_index == 0
+      assert w4.current_word_opener_index == 0
+      assert GameLogic.get_current_player(w4).id == ana.id
+      assert %{status: :alive, lives: 6} = w4.game_players[1]
+    end
+
+    test "all-sat-out unsolved word uses plain opener rotation" do
+      owner = build_games_player("owner")
+      ana = build_games_player("ana")
+      hugo = build_games_player("hugo")
+      caio = build_games_player("caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(ana)
+      {:ok, game} = Core.join_game(game, hugo)
+      {:ok, game} = Core.join_game(game, caio)
+
+      {:ok, w1} =
+        game
+        |> Core.set_words(words)
+        |> Core.shuffle_players([ana.id, hugo.id, caio.id])
+        |> Core.start_game(owner.id)
+
+      # Everyone still in the match sits out word 1 -> plain rotation opens word 2 with hugo
+      misses_3 = ~w(b d f g h j k m n p q r t v w x y z)
+
+      w2 =
+        Enum.reduce(misses_3, w1, fn letter, acc ->
+          actor = GameLogic.get_current_player(acc)
+          {:ok, next} = GameLogic.guess(acc, actor.id, letter, ~U[2026-01-02 03:04:05Z])
+          next
+        end)
+
+      assert w2.current_game_word_index == 1
+      assert w2.current_game_player_index == 1
+      assert w2.current_word_opener_index == 1
+      assert GameLogic.get_current_player(w2).id == hugo.id
+      assert %{status: :alive, lives: 6} = w2.game_players[0]
+      assert %{status: :alive, lives: 6} = w2.game_players[1]
+      assert %{status: :alive, lives: 6} = w2.game_players[2]
     end
 
     test "unsolved word opens next seat in starting order" do

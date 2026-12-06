@@ -758,6 +758,82 @@ defmodule Forka.Games.RepositoryTest do
       assert Core.get_current_player(w3).id == owner.id
     end
 
+    test "reload after sit-out skip keeps the same word opener" do
+      ana = insert(:player, username: "ana")
+      hugo = insert(:player, username: "hugo")
+      caio = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(ana.id, %{name: "Reload SitOut", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(hugo.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(caio.id))
+
+      {:ok, w1} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([ana.id, hugo.id, caio.id])
+        |> Core.start_game(ana.id)
+
+      # Reach word 4 (opener ana, hugo at 1 life) so only hugo sits out word 4
+      {:ok, s} = Core.guess(w1, ana.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, s} = Core.guess(w2, hugo.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "x", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, ana.id, "r", ~U[2026-01-02 03:04:05Z])
+
+      w3_misses = [
+        {caio.id, "z"},
+        {ana.id, "x"},
+        {hugo.id, "v"},
+        {caio.id, "b"},
+        {ana.id, "n"},
+        {hugo.id, "m"},
+        {caio.id, "q"},
+        {ana.id, "w"},
+        {hugo.id, "e"},
+        {caio.id, "r"},
+        {ana.id, "y"},
+        {hugo.id, "i"},
+        {caio.id, "p"}
+      ]
+
+      s =
+        Enum.reduce(w3_misses, w3, fn {pid, l}, acc ->
+          {:ok, next} = Core.guess(acc, pid, l, ~U[2026-01-02 03:04:05Z])
+          next
+        end)
+
+      {:ok, s} = Core.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "u", ~U[2026-01-02 03:04:05Z])
+      {:ok, w4} = Core.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+
+      # Word 4: ana misses 1, hugo sits out, caio closes -> word 5 skips hugo and opens with caio
+      {:ok, s} = Core.guess(w4, ana.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, hugo.id, "x", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "c", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "e", ~U[2026-01-02 03:04:05Z])
+      {:ok, w5} = Core.guess(s, caio.id, "u", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, _saved} = Repository.save_game_state(w5)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_game_word_index == 4
+      assert reloaded.current_game_player_index == 2
+      assert reloaded.current_word_opener_index == 2
+      assert Core.get_current_player(reloaded).id == caio.id
+
+      # Completing word 5 after reload wraps to ana (seat 0)
+      {:ok, s} = Core.guess(reloaded, caio.id, "p", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w6} = Core.guess(s, caio.id, "z", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w6).id == ana.id
+    end
+
     test "reload preserves opener cursor after removing opener" do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")

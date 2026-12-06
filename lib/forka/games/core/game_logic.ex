@@ -141,21 +141,9 @@ defmodule Forka.Games.Core.GameLogic do
     end
   end
 
-  defp find_next_alive_game_player_index(%GameState{game_players: players}, current_index)
-       when map_size(players) > 0 and is_integer(current_index) do
-    player_count = map_size(players)
-
-    Enum.find_value(1..player_count, fn offset ->
-      index = Integer.mod(current_index + offset, player_count)
-
-      case Map.get(players, index) do
-        %GamePlayer{status: :alive} -> index
-        _ -> nil
-      end
-    end)
+  defp find_next_alive_game_player_index(game_state, current_index) do
+    find_next_matching_player_index(game_state, current_index, &GamePlayer.alive?/1)
   end
-
-  defp find_next_alive_game_player_index(_game, _current_index), do: nil
 
   defp game_over(game_state) do
     %{
@@ -224,17 +212,17 @@ defmodule Forka.Games.Core.GameLogic do
   end
 
   defp advance_after_word_completed(game_state, game_word, letter, breakdown, now) do
-    restored = restore_out_for_word_players(game_state)
-
-    case find_next_word_opener_index(restored) do
+    case find_next_word_opener_index(game_state) do
       nil ->
         payload = word_completed_payload(game_word, letter, breakdown, nil)
 
-        restored
+        game_state
+        |> restore_out_for_word_players()
         |> push_event(:word_completed, payload)
         |> game_over()
 
       next_index ->
+        restored = restore_out_for_word_players(game_state)
         next_player = restored.game_players[next_index].player
         payload = word_completed_payload(game_word, letter, breakdown, next_player.id)
 
@@ -394,37 +382,41 @@ defmodule Forka.Games.Core.GameLogic do
     %{game_state | game_players: restored}
   end
 
+  # Compute the next opener before sit-out players are restored; fall back to
+  # plain in_match? rotation when every remaining player sat out (unsolved word).
   defp find_next_word_opener_index(
          %GameState{current_word_opener_index: opener_index} = game_state
        ) do
-    find_next_in_match_game_player_index(game_state, opener_index)
+    find_next_matching_player_index(game_state, opener_index, &GamePlayer.alive?/1) ||
+      find_next_matching_player_index(game_state, opener_index, &GamePlayer.in_match?/1)
   end
 
-  defp find_next_in_match_game_player_index(%GameState{game_players: players}, nil)
+  defp find_next_matching_player_index(%GameState{game_players: players}, nil, predicate)
        when map_size(players) > 0 do
     players
     |> Enum.sort_by(fn {idx, _gp} -> idx end)
-    |> Enum.find_value(fn {idx, gp} ->
-      if GamePlayer.in_match?(gp), do: idx
-    end)
+    |> Enum.find_value(fn {idx, gp} -> if predicate.(gp), do: idx end)
   end
 
-  defp find_next_in_match_game_player_index(%GameState{game_players: players}, current_index)
+  defp find_next_matching_player_index(
+         %GameState{game_players: players},
+         current_index,
+         predicate
+       )
        when map_size(players) > 0 and is_integer(current_index) do
     player_count = map_size(players)
 
     Enum.find_value(1..player_count, fn offset ->
       index = Integer.mod(current_index + offset, player_count)
-
-      if in_match_seat?(players, index), do: index
+      if seat_matches?(players, index, predicate), do: index
     end)
   end
 
-  defp find_next_in_match_game_player_index(_game, _current_index), do: nil
+  defp find_next_matching_player_index(_game, _current_index, _predicate), do: nil
 
-  defp in_match_seat?(players, index) do
+  defp seat_matches?(players, index, predicate) do
     case Map.get(players, index) do
-      %GamePlayer{} = gp -> GamePlayer.in_match?(gp)
+      %GamePlayer{} = gp -> predicate.(gp)
       nil -> false
     end
   end
