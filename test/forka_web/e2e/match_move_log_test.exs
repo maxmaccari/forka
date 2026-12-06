@@ -221,10 +221,12 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
 
     :ok = Games.guess(p1_scope, game.id, "z")
     :ok = Games.guess(p2_scope, game.id, "x")
-    # Complete word 1 with "a" (heals p1, opens word 2 "computador")
+    # Complete word 1 with "a" (heals p1, opens word 2 "computador" with p2)
     :ok = Games.guess(p1_scope, game.id, "a")
+    # p2 misses "z" (move 14) so p1 takes the next 6 hits (20 total, newest "D", p1 on turn)
+    :ok = Games.guess(p2_scope, game.id, "z")
 
-    for letter <- ~w(c o m p u t d),
+    for letter <- ~w(c o m p u d),
         do: :ok = Games.guess(p1_scope, game.id, letter)
 
     staged

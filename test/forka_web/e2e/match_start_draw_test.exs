@@ -4,6 +4,8 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
   use ForkaWeb.E2ECase, async: false
 
   import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import Forka.WorstCaseContent, only: [assert_pt_br: 1, long_username: 1]
+  import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
   alias Forka.Scope
@@ -51,18 +53,28 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
       |> assert_path(~p"/rooms/#{game.id}/match")
       |> assert_has("#match-draw-stage")
       |> assert_has("#match-draw-heading", text: "Sorteando a ordem")
+      |> assert_has("#match-draw-subtitle",
+        text: "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
+      )
       |> assert_has("#match-draw-slot-1", text: "bruno")
+      |> assert_has("#match-draw-slot-1", text: "começa a 1ª palavra")
       |> assert_has("#match-draw-slot-2", text: "lia")
       |> assert_has("#match-draw-slot-2", text: "você")
+      |> refute_has("#match-draw-slot-2", text: "começa a 1ª palavra")
 
     guest_session =
       guest_session
       |> assert_path(~p"/rooms/#{game.id}/match")
       |> assert_has("#match-draw-stage")
       |> assert_has("#match-draw-heading", text: "Sorteando a ordem")
+      |> assert_has("#match-draw-subtitle",
+        text: "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
+      )
       |> assert_has("#match-draw-slot-1", text: "bruno")
+      |> assert_has("#match-draw-slot-1", text: "começa a 1ª palavra")
       |> assert_has("#match-draw-slot-1", text: "você")
       |> assert_has("#match-draw-slot-2", text: "lia")
+      |> refute_has("#match-draw-slot-2", text: "começa a 1ª palavra")
 
     # Owner advances on their own; guest stays on draw until clicking Bora jogar!
     owner_session =
@@ -105,6 +117,74 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     |> assert_has("[data-phx-main].phx-connected")
     |> refute_has("#match-draw-stage")
     |> assert_has("#match-stage-card")
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "draw screen with long names fits at 320px", %{conn: conn} do
+    assert_long_names_draw_layout(conn, 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "draw screen with long names fits at 375px", %{conn: conn} do
+    assert_long_names_draw_layout(conn, 375)
+  end
+
+  defp assert_long_names_draw_layout(conn, width) do
+    owner = insert(:player, username: long_username(0))
+    guests = for i <- 1..3, do: insert(:player, username: long_username(i))
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- ~w(alfa bravo charlie delta eco foxtrot golfe hotel) do
+      insert(:word, text: text, category: cat)
+    end
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Sala Sorteio Longo",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    for guest <- guests, do: {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [owner.id | Enum.map(guests, & &1.id)])
+
+    conn
+    |> log_in(owner)
+    |> visit_lobby(game.id, "Sala Sorteio Longo")
+    |> click_button("#start-match-button", "Começar partida")
+    |> assert_path(~p"/rooms/#{game.id}/match")
+    |> assert_has("#match-draw-stage")
+    |> assert_has("#match-draw-subtitle",
+      text: "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
+    )
+    |> assert_has("#match-draw-slot-1", text: "começa a 1ª palavra")
+    |> assert_pt_br()
+    |> assert_no_side_scroll(screen: "turn-order draw long names", widths: [width])
+    |> evaluate(
+      """
+      () => {
+        const stage = document.querySelector('#match-draw-stage');
+        const slot1 = document.querySelector('#match-draw-slot-1');
+        return {
+          innerWidth: window.innerWidth,
+          stageScrollWidth: stage.scrollWidth,
+          stageClientWidth: stage.clientWidth,
+          slot1ScrollWidth: slot1.scrollWidth,
+          slot1ClientWidth: slot1.clientWidth
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+
+        assert m["stageScrollWidth"] <= m["stageClientWidth"],
+               "draw stage overflowed at #{width}px: #{inspect(m)}"
+
+        assert m["slot1ScrollWidth"] <= m["slot1ClientWidth"],
+               "draw slot 1 overflowed at #{width}px: #{inspect(m)}"
+      end
+    )
   end
 
   test "six-player draw keeps every seat visible from first paint",

@@ -24,7 +24,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
 
     word_order =
       if last_word?,
-        do: ["sol", "mar", "lua", word_1],
+        do: ["sol", "abacate", "lua", word_1],
         else: [word_1, "vento", "nuvem", "trovão"]
 
     for text <- word_order,
@@ -41,16 +41,19 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     guest_scope = Scope.for_player(guest)
     {:ok, :joined} = Games.join_room(guest_scope, game.id)
 
-    # Player 2 = lia (starts so after 5 alternating misses each, lia is on turn with 1 life), Player 1 = bruno
+    player_order = if last_word?, do: [guest.id, owner.id], else: [owner.id, guest.id]
+
     fix_match_draw(
-      player_order: [owner.id, guest.id],
+      player_order: player_order,
       word_order: word_order
     )
 
     :ok = Games.start_game(owner_scope, game.id)
 
     if last_word? do
-      guess_letters(owner_scope, game.id, ~w(s o l m a r l u a))
+      guess_letters(guest_scope, game.id, ~w(s o l))
+      guess_letters(owner_scope, game.id, ~w(a b c t e))
+      guess_letters(guest_scope, game.id, ~w(l u a))
     end
 
     if Keyword.get(opts, :lia_scores?, true) do
@@ -282,7 +285,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
       )
       |> refute_has("#word-unsolved-subtitle", text: "Ninguém pontuou")
       |> assert_has("#word-unsolved-word-tiles", text: "Palavra: L, I, Ç, Ã, O")
-      |> assert_has("#word-unsolved-next-word", text: "lia começa a próxima")
+      |> assert_has("#word-unsolved-next-word", text: "bruno começa a próxima")
       |> assert_has("#word-unsolved-continue-button", text: "Próxima palavra")
     end
 
@@ -332,7 +335,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
 
     session
     |> assert_has("#match-word-unsolved-stage")
-    |> assert_has("#word-unsolved-next-word", text: p2_owner.username)
+    |> assert_has("#word-unsolved-next-word", text: p1_guest.username)
     |> assert_pt_br()
     |> assert_no_side_scroll(screen: "word unsolved sheet", widths: [width])
     |> evaluate(
