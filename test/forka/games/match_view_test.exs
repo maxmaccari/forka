@@ -539,6 +539,8 @@ defmodule Forka.Games.MatchViewTest do
                  lives: 0,
                  status: :dead,
                  completed_words_count: 0,
+                 correct_letters_count: 1,
+                 words_sat_out_count: 0,
                  elimination_reason: :gave_up,
                  eliminated_on_word: 1
                },
@@ -551,6 +553,8 @@ defmodule Forka.Games.MatchViewTest do
                  lives: 0,
                  status: :dead,
                  completed_words_count: 0,
+                 correct_letters_count: 1,
+                 words_sat_out_count: 0,
                  elimination_reason: :gave_up,
                  eliminated_on_word: 1
                },
@@ -563,13 +567,15 @@ defmodule Forka.Games.MatchViewTest do
                  lives: 0,
                  status: :dead,
                  completed_words_count: 0,
+                 correct_letters_count: 0,
+                 words_sat_out_count: 0,
                  elimination_reason: :gave_up,
                  eliminated_on_word: 1
                }
              ]
     end
 
-    test "clears elimination on unsolved-word tick" do
+    test "projects word_unsolved for mid-match and final word" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       {:ok, state} = Core.new(owner, "Sem fechar", 4) |> Core.join_game(owner)
@@ -587,6 +593,9 @@ defmodule Forka.Games.MatchViewTest do
         |> Core.set_words(words)
         |> Core.shuffle_players([owner.id, guest.id])
         |> Core.start_game(owner.id)
+
+      # Trim to 2 words ("lição", "sol") after start_game validation
+      playing = %{playing | game_words: Map.take(playing.game_words, [0, 1])}
 
       misses = [
         {owner.id, "z"},
@@ -609,14 +618,131 @@ defmodule Forka.Games.MatchViewTest do
           next
         end)
 
-      {:ok, view} =
-        MatchView.from_payload(scope_for(guest), MatchView.payload(after_unsolved, ["Escola"]))
+      payload = MatchView.payload(after_unsolved, ["Escola", "Clima"])
+      refute inspect(payload) =~ "Dica secreta"
+      assert {:ok, view} = MatchView.from_payload(scope_for(owner), payload)
 
       assert view.status == :playing
+      assert view.elimination == nil
       assert view.word_number == 2
       assert view.viewer_status == :alive
       assert view.viewer_lives == 6
-      assert view.elimination == nil
+
+      assert view.word_unsolved == %{
+               tick: after_unsolved.tick,
+               word: "lição",
+               letters: [
+                 {:found, "l"},
+                 {:found, "i"},
+                 {:found, "ç"},
+                 {:found, "ã"},
+                 {:found, "o"}
+               ],
+               category: "Escola",
+               next_player_id: owner.id,
+               next_player_username: "lia",
+               next_player_position: 1,
+               next_word_number: 2,
+               total_words: 2,
+               final_word?: false
+             }
+
+      # Verify JSONB string-key parity
+      stringified_events =
+        Enum.map(after_unsolved.events, fn
+          %{type: :word_unsolved, payload: %{} = map} = ev ->
+            %{ev | payload: Map.new(map, fn {k, v} -> {to_string(k), v} end)}
+
+          ev ->
+            ev
+        end)
+
+      from_db =
+        MatchView.from_game_summary(
+          scope_for(owner),
+          state.id,
+          Core.to_game_summary(%{after_unsolved | events: stringified_events}),
+          ["Escola", "Clima"]
+        )
+
+      assert from_db == view
+
+      # Both miss 6 times on final word 2 ("sol") -> :finished + final_word?: true
+      final_state =
+        Enum.reduce(misses, after_unsolved, fn {pid, l}, acc ->
+          {:ok, next} = Core.guess(acc, pid, l)
+          next
+        end)
+
+      {:ok, final_view} =
+        MatchView.from_payload(
+          scope_for(owner),
+          MatchView.payload(final_state, ["Escola", "Clima"])
+        )
+
+      assert final_view.status == :finished
+      assert final_view.elimination == nil
+
+      assert final_view.word_unsolved == %{
+               tick: final_state.tick,
+               word: "sol",
+               letters: [{:found, "s"}, {:found, "o"}, {:found, "l"}],
+               category: "Clima",
+               next_player_id: nil,
+               next_player_username: nil,
+               next_player_position: nil,
+               next_word_number: nil,
+               total_words: 2,
+               final_word?: true
+             }
+    end
+
+    test "projects give_up with word_unsolved on final word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} = Core.new(owner, "Final", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      words = for w <- ~w(sol mar ceu lua), do: Word.new(w, "Clima", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      s =
+        Enum.reduce(~w(s o l m a r c e u), playing, fn l, acc ->
+          elem(Core.guess(acc, owner.id, l), 1)
+        end)
+
+      s =
+        Enum.reduce(
+          [
+            {owner.id, "z"},
+            {guest.id, "x"},
+            {owner.id, "b"},
+            {guest.id, "d"},
+            {owner.id, "f"},
+            {guest.id, "g"},
+            {owner.id, "h"},
+            {guest.id, "j"},
+            {owner.id, "k"},
+            {guest.id, "m"},
+            {owner.id, "n"}
+          ],
+          s,
+          fn {pid, l}, acc -> elem(Core.guess(acc, pid, l), 1) end
+        )
+
+      {:ok, ended} = Core.give_up_game(s, guest.id)
+
+      {:ok, view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(ended, ["Clima"]))
+
+      assert view.status == :finished
+      assert view.word_unsolved.final_word? == true
+      assert view.give_up == %{tick: ended.tick, player_id: guest.id, username: "bruno", score: 0}
     end
   end
 
@@ -990,6 +1116,38 @@ defmodule Forka.Games.MatchViewTest do
                {"caio", 0, :rope_snapped, 2},
                {"duda", 0, nil, nil},
                {"eva", 0, :gave_up, 3}
+             ]
+    end
+
+    test "compute_standings includes sit-outs and correct letters" do
+      players = [
+        %{id: "p1", username: "lia", score: 340, lives: 6, status: :alive},
+        %{id: "p2", username: "duda", score: 90, lives: 6, status: :alive},
+        %{id: "p3", username: "caio", score: 40, lives: 0, status: :dead}
+      ]
+
+      completed = [
+        %{position: 1, text: "sol", category: "Clima", finished_by_id: "p1"},
+        %{position: 2, text: "mar", category: "Clima", finished_by_id: "p2"}
+      ]
+
+      eliminations = %{"p3" => %{reason: :gave_up, word_number: 2}}
+
+      stats = %{
+        correct_letters: %{"p1" => 18, "p2" => 5, "p3" => 4},
+        sit_outs: %{"p2" => 2}
+      }
+
+      standings = MatchView.compute_standings(players, completed, eliminations, stats)
+
+      assert Enum.map(
+               standings,
+               &{&1.username, &1.completed_words_count, &1.correct_letters_count,
+                &1.words_sat_out_count, &1.elimination_reason}
+             ) == [
+               {"lia", 1, 18, 0, nil},
+               {"duda", 1, 5, 2, nil},
+               {"caio", 0, 4, 0, :gave_up}
              ]
     end
 

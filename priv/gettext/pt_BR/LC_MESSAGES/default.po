@@ -529,6 +529,45 @@ msgstr "Fora desta palavra. Você volta na próxima enquanto acompanha %{name} a
 msgid "Out for this word. You return on the next word with a new rope."
 msgstr "Fora desta palavra. Você volta na próxima com a corda nova."
 
+msgid "Nobody got this word"
+msgstr "Ninguém fechou a palavra"
+
+msgid "This word went unsolved. Everyone still in the match gets a new rope for the next one."
+msgstr "A palavra ficou sem solução. Quem continua na partida volta com a corda nova."
+
+msgid "The last word went unsolved."
+msgstr "A última palavra ficou sem solução."
+
+msgid "Word %{current} of %{total}."
+msgstr "Palavra %{current} de %{total}."
+
+msgid "No words left. Check the final score."
+msgstr "Não restam palavras. Veja o placar final."
+
+msgid "%{count} word closed"
+msgid_plural "%{count} words closed"
+msgstr[0] "%{count} palavra fechada"
+msgstr[1] "%{count} palavras fechadas"
+
+msgid "sat out %{count} word"
+msgid_plural "sat out %{count} words"
+msgstr[0] "ficou fora de %{count} palavra"
+msgstr[1] "ficou fora de %{count} palavras"
+
+msgid "%{count} right letter"
+msgid_plural "%{count} right letters"
+msgstr[0] "%{count} letra certa"
+msgstr[1] "%{count} letras certas"
+
+msgid "0 right letters"
+msgstr "0 letras certas"
+
+msgid "Nobody completed the word %{word}. Final word of the match!"
+msgstr "Ninguém fechou a palavra %{word}. Última palavra da partida!"
+
+msgid "Nobody completed the word %{word}. %{name} starts the next one."
+msgstr "Ninguém fechou a palavra %{word}. %{name} começa a próxima."
+
 msgid "You used all 6 tries, %{name}. It was the last word: watch the end of the match."
 msgstr "Você gastou as 6 tentativas, %{name}. Era a última palavra: assista ao fim da partida."
 

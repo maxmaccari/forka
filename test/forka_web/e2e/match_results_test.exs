@@ -4,6 +4,8 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
   use ForkaWeb.E2ECase, async: false
 
   import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import Forka.WorstCaseContent, only: [assert_pt_br: 1, long_username: 1]
+  import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
   alias Forka.Scope
@@ -171,7 +173,7 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#match-results")
     |> assert_has("#results-standing-#{guest.id}", text: long_name)
-    |> assert_has("#results-standing-#{owner.id}", text: "Fechou 1 palavra")
+    |> assert_has("#results-standing-#{owner.id}", text: "1 palavra fechada")
     |> assert_has("#results-standing-#{owner.id}",
       text: "Desistiu na palavra 2 · pontos travados"
     )
@@ -200,5 +202,63 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
         assert m["backRight"] <= width + 1, "back button clipped at #{width}px: #{inspect(m)}"
       end
     )
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "phase 2 results fit without side scroll on phone", %{conn: conn} do
+    long_name = long_username(0)
+    owner = insert(:player, username: long_name)
+    guest = insert(:player, username: long_username(1))
+    cat = insert(:category, name: "Escola", language: "pt")
+
+    words = ["sol", "mar", "lua", "céu"]
+    for text <- words, do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Supercalifragilisticoespialidosoincrivelsala",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    guest_scope = Scope.for_player(guest)
+    {:ok, :joined} = Games.join_room(guest_scope, game.id)
+    fix_match_draw(player_order: [owner.id, guest.id], word_order: words)
+    :ok = Games.start_game(owner_scope, game.id)
+
+    # Owner sits out word 1 ("sol") -> guest closes word 1, 2, 3, 4 -> :finished
+    for {scope, l} <- [
+          {owner_scope, "b"},
+          {guest_scope, "c"},
+          {owner_scope, "d"},
+          {guest_scope, "f"},
+          {owner_scope, "g"},
+          {guest_scope, "h"},
+          {owner_scope, "j"},
+          {guest_scope, "k"},
+          {owner_scope, "m"},
+          {guest_scope, "n"},
+          {owner_scope, "p"}
+        ],
+        do: :ok = Games.guess(scope, game.id, l)
+
+    for l <- ~w(s o l m a r l u a c e u),
+        do: :ok = Games.guess(guest_scope, game.id, l)
+
+    conn
+    |> log_in(owner)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-results")
+    |> assert_has("#results-standing-#{owner.id}",
+      text: "Nenhuma palavra fechada · ficou fora de 1 palavra"
+    )
+    |> refute_has("#results-standing-#{owner.id} .hero-lock-closed-micro")
+    |> assert_has("#results-standing-#{guest.id}",
+      text: "4 palavras fechadas · 12 letras certas"
+    )
+    |> assert_pt_br()
+    |> assert_no_side_scroll(screen: "phase 2 results", widths: [320, 375])
   end
 end

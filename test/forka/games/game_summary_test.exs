@@ -400,5 +400,96 @@ defmodule Forka.Games.GameSummaryTest do
       assert reloaded_summary.completed_words == summary.completed_words
       assert reloaded_summary.eliminations == summary.eliminations
     end
+
+    test "counts sit-outs and correct letters across JSONB keys" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      {:ok, lobby} = Core.new(owner, "Fase 2", 4) |> Core.join_game(owner)
+      {:ok, lobby} = Core.join_game(lobby, guest)
+
+      words = [
+        Word.new("sol", "Clima", nil, "pt"),
+        Word.new("mar", "Clima", nil, "pt"),
+        Word.new("lua", "Clima", nil, "pt"),
+        Word.new("céu", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        lobby
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # First match: both give up -> rematch (prior match events must be ignored)
+      {:ok, s0} = Core.give_up_game(playing, owner.id)
+      {:ok, ended1} = Core.give_up_game(s0, guest.id)
+      {:ok, restarted} = Core.restart_game(ended1, owner.id, %{}, DateTime.utc_now())
+
+      {:ok, playing2} =
+        restarted
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # Trim match 2 to 2 words ("sol", "mar") after start_game validation
+      playing2 = %{playing2 | game_words: Map.take(playing2.game_words, [0, 1])}
+
+      # While playing, sit_outs and correct_letters stay empty
+      assert GameSummary.from_game_state(playing2).sit_outs == %{}
+      assert GameSummary.from_game_state(playing2).correct_letters == %{}
+
+      # Word 1 ("sol"): Lia hits 's', then sits out (6 misses); Bruno finishes 'o', 'l'
+      {:ok, s} = Core.guess(playing2, owner.id, "s")
+
+      s =
+        Enum.reduce(
+          [
+            {owner.id, "b"},
+            {guest.id, "c"},
+            {owner.id, "d"},
+            {guest.id, "f"},
+            {owner.id, "g"},
+            {guest.id, "h"},
+            {owner.id, "j"},
+            {guest.id, "k"},
+            {owner.id, "m"},
+            {guest.id, "n"},
+            {owner.id, "p"}
+          ],
+          s,
+          fn {pid, l}, acc ->
+            {:ok, next} = Core.guess(acc, pid, l)
+            next
+          end
+        )
+
+      {:ok, s} = Core.guess(s, guest.id, "o")
+      {:ok, s} = Core.guess(s, guest.id, "l")
+
+      # Word 2 ("mar"): Bruno hits 'm', misses 'z'; Lia returns and hits 'a', 'r' -> :finished
+      {:ok, s} = Core.guess(s, guest.id, "m")
+      {:ok, s} = Core.guess(s, guest.id, "z")
+      {:ok, s} = Core.guess(s, owner.id, "a")
+      {:ok, finished} = Core.guess(s, owner.id, "r")
+      assert finished.status == :finished
+
+      summary = GameSummary.from_game_state(finished)
+      assert summary.sit_outs == %{owner.id => 1}
+      assert summary.correct_letters == %{owner.id => 3, guest.id => 3}
+
+      # Verify JSONB string-key parity for events
+      stringified_events =
+        Enum.map(finished.events, fn
+          %{payload: %{} = map} = ev ->
+            %{ev | payload: Map.new(map, fn {k, v} -> {to_string(k), v} end)}
+
+          ev ->
+            ev
+        end)
+
+      reloaded = GameSummary.from_game_state(%{finished | events: stringified_events})
+      assert reloaded.sit_outs == summary.sit_outs
+      assert reloaded.correct_letters == summary.correct_letters
+    end
   end
 end

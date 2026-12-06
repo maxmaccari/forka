@@ -49,6 +49,8 @@ defmodule Forka.Games.GameSummary do
           match_events: [Event.t()],
           completed_words: [completed_word()],
           eliminations: %{Ecto.UUID.t() => elimination_info()},
+          sit_outs: %{Ecto.UUID.t() => non_neg_integer()},
+          correct_letters: %{Ecto.UUID.t() => non_neg_integer()},
           word_options: WordOptions.t() | keyword() | nil,
           max_players: integer() | nil,
           name: String.t() | nil
@@ -67,6 +69,8 @@ defmodule Forka.Games.GameSummary do
             match_events: [],
             completed_words: [],
             eliminations: %{},
+            sit_outs: %{},
+            correct_letters: %{},
             word_options: nil,
             max_players: nil,
             name: nil
@@ -147,6 +151,8 @@ defmodule Forka.Games.GameSummary do
       match_events: get_match_events(events, status),
       completed_words: completed_words_from_state(game_words, status),
       eliminations: eliminations_from_events(events, status),
+      sit_outs: sit_outs_from_events(events, status),
+      correct_letters: correct_letters_from_state(game_words, status),
       word_options: word_options,
       max_players: max_players,
       name: name
@@ -233,12 +239,48 @@ defmodule Forka.Games.GameSummary do
   defp elimination_event_rank(:moved_to_next_word), do: 1
   defp elimination_event_rank(_type), do: 0
 
-  defp put_elimination(acc, %{} = payload, reason, word_number) do
-    case Map.get(payload, :player_id, Map.get(payload, "player_id")) do
+  defp put_elimination(acc, payload, reason, word_number) do
+    case event_player_id(payload) do
       id when is_binary(id) -> Map.put(acc, id, %{reason: reason, word_number: word_number})
       _other -> acc
     end
   end
 
-  defp put_elimination(acc, _payload, _reason, _word_number), do: acc
+  defp sit_outs_from_events(events, status)
+       when status in [:finished, :game_over] and is_list(events) do
+    start_tick = latest_game_started_tick(events)
+
+    events
+    |> Enum.filter(fn event ->
+      event.type == :player_out_for_word and is_integer(event.tick) and
+        (is_nil(start_tick) or event.tick > start_tick)
+    end)
+    |> Enum.reduce(%{}, fn event, acc ->
+      case event_player_id(event.payload) do
+        id when is_binary(id) -> Map.update(acc, id, 1, &(&1 + 1))
+        _other -> acc
+      end
+    end)
+  end
+
+  defp sit_outs_from_events(_events, _status), do: %{}
+
+  defp correct_letters_from_state(game_words, status)
+       when status in [:finished, :game_over] and is_map(game_words) do
+    game_words
+    |> Map.values()
+    |> Enum.flat_map(fn
+      %GameWord{guesses: guesses} when is_list(guesses) -> guesses
+      _other -> []
+    end)
+    |> Enum.filter(&(&1.correct? == true and is_binary(&1.guessed_by_player_id)))
+    |> Enum.frequencies_by(& &1.guessed_by_player_id)
+  end
+
+  defp correct_letters_from_state(_game_words, _status), do: %{}
+
+  defp event_player_id(%{} = payload),
+    do: Map.get(payload, :player_id, Map.get(payload, "player_id"))
+
+  defp event_player_id(_payload), do: nil
 end

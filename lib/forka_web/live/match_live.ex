@@ -86,6 +86,8 @@ defmodule ForkaWeb.MatchLive do
     |> assign_new(:shortcuts?, fn -> true end)
     |> assign_new(:word_completion, fn -> nil end)
     |> assign_new(:dismissed_completion_tick, fn -> nil end)
+    |> assign_new(:word_unsolved, fn -> nil end)
+    |> assign_new(:dismissed_unsolved_tick, fn -> nil end)
     |> assign_new(:elimination, fn -> nil end)
     |> assign_new(:dismissed_elimination_tick, fn -> nil end)
     |> assign_new(:elimination_announcement, fn -> nil end)
@@ -178,6 +180,19 @@ defmodule ForkaWeb.MatchLive do
      |> assign(:dismissed_completion_tick, tick)}
   end
 
+  def handle_event("dismiss_word_unsolved", _params, socket) do
+    tick =
+      case socket.assigns.word_unsolved do
+        %{tick: t} -> t
+        _ -> socket.assigns.dismissed_unsolved_tick
+      end
+
+    {:noreply,
+     socket
+     |> assign(:word_unsolved, nil)
+     |> assign(:dismissed_unsolved_tick, tick)}
+  end
+
   def handle_event("dismiss_elimination", _params, socket) do
     tick =
       case socket.assigns.elimination do
@@ -264,10 +279,13 @@ defmodule ForkaWeb.MatchLive do
   defp blocking_overlay_open?(%{
          show_draw?: show_draw?,
          word_completion: completion,
+         word_unsolved: unsolved,
          elimination: elimination,
          all_out?: all_out?
        }),
-       do: show_draw? or not is_nil(completion) or not is_nil(elimination) or all_out?
+       do:
+         show_draw? or not is_nil(completion) or not is_nil(unsolved) or
+           not is_nil(elimination) or all_out?
 
   defp guesses_paused?(%{match_menu: match_menu} = assigns),
     do: blocking_overlay_open?(assigns) or not is_nil(match_menu)
@@ -382,7 +400,23 @@ defmodule ForkaWeb.MatchLive do
   defp apply_live_match_update(socket, %MatchView{} = match) do
     prev_assigns = socket.assigns
     viewer_id = prev_assigns.current_scope.player.id
+    overlays = next_overlay_states(match, viewer_id, prev_assigns)
 
+    {:ok, updated} = assign_match(socket, match, overlays.show_draw?)
+
+    updated
+    |> sync_move_log(prev_assigns, match, overlays.show_draw?)
+    |> assign(:word_completion, overlays.completion)
+    |> assign(:word_unsolved, overlays.unsolved)
+    |> assign(:elimination, overlays.elimination)
+    |> assign(:dismissed_elimination_tick, overlays.dismissed_elim_tick)
+    |> assign(:elimination_announcement, overlays.announcement)
+    |> assign(:all_out?, overlays.all_out?)
+    |> assign(:match_menu, overlays.match_menu)
+    |> assign(:match_notice, overlays.match_notice)
+  end
+
+  defp next_overlay_states(match, viewer_id, prev_assigns) do
     {completion, show_draw?} =
       next_completion_state(
         match.word_completion,
@@ -390,32 +424,37 @@ defmodule ForkaWeb.MatchLive do
         prev_assigns.show_draw?
       )
 
-    {elimination, dismissed_elim_tick, show_draw?} =
-      next_elimination_state(match, viewer_id, completion, prev_assigns, show_draw?)
-
-    announcement =
-      next_elimination_announcement(
-        match,
-        viewer_id,
-        carried_announcement(prev_assigns.match, match, prev_assigns.elimination_announcement),
-        MatchView.last_word?(match)
+    {unsolved, show_draw?} =
+      next_completion_state(
+        match.word_unsolved,
+        prev_assigns.dismissed_unsolved_tick,
+        show_draw?
       )
 
+    word_ended? = not is_nil(completion) or not is_nil(unsolved)
+
+    {elimination, dismissed_elim_tick, show_draw?} =
+      next_elimination_state(match, viewer_id, word_ended?, prev_assigns, show_draw?)
+
     all_out? = next_all_out?(match, prev_assigns)
-    match_menu = next_match_menu(match, completion, all_out?, prev_assigns.match_menu)
-    match_notice = next_match_notice(match, viewer_id)
 
-    {:ok, updated} = assign_match(socket, match, show_draw?)
-
-    updated
-    |> sync_move_log(prev_assigns, match, show_draw?)
-    |> assign(:word_completion, completion)
-    |> assign(:elimination, elimination)
-    |> assign(:dismissed_elimination_tick, dismissed_elim_tick)
-    |> assign(:elimination_announcement, announcement)
-    |> assign(:all_out?, all_out?)
-    |> assign(:match_menu, match_menu)
-    |> assign(:match_notice, match_notice)
+    %{
+      completion: completion,
+      unsolved: unsolved,
+      elimination: elimination,
+      dismissed_elim_tick: dismissed_elim_tick,
+      show_draw?: show_draw?,
+      announcement:
+        next_elimination_announcement(
+          match,
+          viewer_id,
+          carried_announcement(prev_assigns.match, match, prev_assigns.elimination_announcement),
+          MatchView.last_word?(match)
+        ),
+      all_out?: all_out?,
+      match_menu: next_match_menu(match, word_ended?, all_out?, prev_assigns.match_menu),
+      match_notice: next_match_notice(match, viewer_id)
+    }
   end
 
   defp sync_move_log(socket, _prev_assigns, _match, true), do: socket
@@ -457,19 +496,17 @@ defmodule ForkaWeb.MatchLive do
   defp newest_move_tick([%{tick: tick} | _]), do: tick
   defp newest_move_tick([]), do: nil
 
-  defp next_match_menu(_match, completion, _all_out?, _current) when not is_nil(completion),
-    do: nil
+  defp next_match_menu(_match, true, _all_out?, _current), do: nil
+  defp next_match_menu(_match, _word_ended?, true, _current), do: nil
 
-  defp next_match_menu(_match, _completion, true, _current), do: nil
-
-  defp next_match_menu(%MatchView{status: status}, _completion, _all_out?, :confirm)
+  defp next_match_menu(%MatchView{status: status}, _word_ended?, _all_out?, :confirm)
        when status != :playing,
        do: nil
 
-  defp next_match_menu(%MatchView{viewer_status: :dead}, _completion, _all_out?, :confirm),
+  defp next_match_menu(%MatchView{viewer_status: :dead}, _word_ended?, _all_out?, :confirm),
     do: nil
 
-  defp next_match_menu(_match, _completion, _all_out?, current), do: current
+  defp next_match_menu(_match, _word_ended?, _all_out?, current), do: current
 
   defp next_match_notice(
          %MatchView{status: :playing, give_up: %{player_id: viewer_id}},
@@ -490,7 +527,7 @@ defmodule ForkaWeb.MatchLive do
   defp next_elimination_state(
          %MatchView{status: status},
          _viewer_id,
-         _completion,
+         _word_ended?,
          assigns,
          show_draw?
        )
@@ -501,22 +538,21 @@ defmodule ForkaWeb.MatchLive do
   defp next_elimination_state(
          %MatchView{viewer_status: :alive},
          _viewer_id,
-         _completion,
+         _word_ended?,
          assigns,
          show_draw?
        ) do
     {nil, dismissed_tick(assigns), show_draw?}
   end
 
-  defp next_elimination_state(_match, _viewer_id, completion, assigns, show_draw?)
-       when not is_nil(completion) do
+  defp next_elimination_state(_match, _viewer_id, true, assigns, show_draw?) do
     {nil, dismissed_tick(assigns), show_draw?}
   end
 
   defp next_elimination_state(
          %MatchView{elimination: %{player_id: viewer_id, tick: tick} = elim},
          viewer_id,
-         nil,
+         false,
          %{dismissed_elimination_tick: dismissed},
          _show_draw?
        )
@@ -524,7 +560,7 @@ defmodule ForkaWeb.MatchLive do
     {elim, dismissed, false}
   end
 
-  defp next_elimination_state(_match, _viewer_id, nil, assigns, show_draw?) do
+  defp next_elimination_state(_match, _viewer_id, false, assigns, show_draw?) do
     {assigns.elimination, assigns.dismissed_elimination_tick, show_draw?}
   end
 
@@ -550,6 +586,20 @@ defmodule ForkaWeb.MatchLive do
   end
 
   defp next_elimination_announcement(
+         %MatchView{word_unsolved: %{} = unsolved, give_up: give_up},
+         viewer_id,
+         prev
+       ) do
+    unsolved_text = unsolved_announcement(unsolved)
+
+    case give_up_announcement(give_up, viewer_id) do
+      nil -> unsolved_text || prev
+      give_up_text when is_binary(unsolved_text) -> "#{give_up_text} #{unsolved_text}"
+      give_up_text -> give_up_text
+    end
+  end
+
+  defp next_elimination_announcement(
          %MatchView{elimination: %{player_id: viewer_id, score: score}},
          viewer_id,
          _prev
@@ -568,11 +618,26 @@ defmodule ForkaWeb.MatchLive do
     gettext("%{name} is out for this word and returns on the next word.", name: name)
   end
 
-  defp next_elimination_announcement(
-         %MatchView{give_up: %{player_id: actor_id, username: name, score: score}},
-         viewer_id,
-         _prev
-       )
+  defp next_elimination_announcement(%MatchView{give_up: give_up}, viewer_id, prev) do
+    give_up_announcement(give_up, viewer_id) || prev
+  end
+
+  defp unsolved_announcement(%{word: word, final_word?: true}) do
+    gettext("Nobody completed the word %{word}. Final word of the match!",
+      word: String.upcase(word)
+    )
+  end
+
+  defp unsolved_announcement(%{word: word, next_player_username: name}) when is_binary(name) do
+    gettext("Nobody completed the word %{word}. %{name} starts the next one.",
+      word: String.upcase(word),
+      name: name
+    )
+  end
+
+  defp unsolved_announcement(_unsolved), do: nil
+
+  defp give_up_announcement(%{player_id: actor_id, username: name, score: score}, viewer_id)
        when actor_id != viewer_id do
     gettext("%{name} gave up the match with %{points} pts locked.",
       name: name,
@@ -580,7 +645,7 @@ defmodule ForkaWeb.MatchLive do
     )
   end
 
-  defp next_elimination_announcement(_match, _viewer_id, prev), do: prev
+  defp give_up_announcement(_give_up, _viewer_id), do: nil
 
   # An announcement lasts for its word: a new word or the end of the Match clears it.
   defp carried_announcement(%MatchView{word_number: word}, %MatchView{word_number: word}, prev),
@@ -620,6 +685,7 @@ defmodule ForkaWeb.MatchLive do
       current_player={@current_player}
     />
     <.word_complete_stage :if={@word_completion} completion={@word_completion} />
+    <.word_unsolved_stage :if={@word_unsolved} unsolved={@word_unsolved} />
     <.all_out_stage :if={@all_out?} match={@match} />
     """
   end
@@ -746,6 +812,7 @@ defmodule ForkaWeb.MatchLive do
       </div>
 
       <.word_complete_stage :if={@word_completion} completion={@word_completion} />
+      <.word_unsolved_stage :if={@word_unsolved} unsolved={@word_unsolved} />
       <.eliminated_stage
         :if={@elimination}
         match={@match}
