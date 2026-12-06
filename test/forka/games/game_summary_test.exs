@@ -360,7 +360,13 @@ defmodule Forka.Games.GameSummaryTest do
           next
         end)
 
-      {:ok, game_over} = Core.give_up_game(after_lia_died, guest.id)
+      # Bruno gives up on word 2 while Lia sits out -> word 2 ends unsolved and moves to word 3
+      {:ok, on_word_3} = Core.give_up_game(after_lia_died, guest.id)
+      assert on_word_3.status == :playing
+      assert on_word_3.current_game_word_index == 2
+
+      # Lia gives up on word 3 -> nobody left -> :game_over
+      {:ok, game_over} = Core.give_up_game(on_word_3, owner.id)
       assert game_over.status == :game_over
 
       summary = GameSummary.from_game_state(game_over)
@@ -375,8 +381,8 @@ defmodule Forka.Games.GameSummaryTest do
       refute inspect(summary.completed_words) =~ "vento"
 
       assert summary.eliminations == %{
-               owner.id => %{reason: :rope_snapped, word_number: 2},
-               guest.id => %{reason: :gave_up, word_number: 2}
+               guest.id => %{reason: :gave_up, word_number: 2},
+               owner.id => %{reason: :gave_up, word_number: 3}
              }
 
       # Simulate PostgreSQL JSONB reload with string keys and reversed event order

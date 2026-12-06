@@ -34,6 +34,15 @@ defmodule ForkaWeb.MatchLiveTest do
     %{game: game, owner: owner, guest: guest, category: cat}
   end
 
+  defp elimination_status_text(lv) do
+    lv
+    |> element("#match-elimination-status")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.trim()
+  end
+
   describe "GET /rooms/:id/match" do
     test "redirects unauthenticated visitor to login", %{conn: conn} do
       %{game: game} = started_room_fixture()
@@ -907,12 +916,18 @@ defmodule ForkaWeb.MatchLiveTest do
   end
 
   describe "elimination and watching" do
-    defp one_miss_from_elimination_fixture do
+    defp one_miss_from_elimination_fixture(opts \\ []) do
+      last_word? = Keyword.get(opts, :last_word?, false)
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
       cat = insert(:category, name: "Escola", language: "pt")
 
-      for text <- ["lição", "vento", "nuvem", "trovão"],
+      word_order =
+        if last_word?,
+          do: ["sol", "mar", "lua", "lição"],
+          else: ["lição", "vento", "nuvem", "trovão"]
+
+      for text <- word_order,
           do: insert(:word, text: text, category: cat, hint: "Tarefa secreta")
 
       {:ok, game} =
@@ -928,10 +943,14 @@ defmodule ForkaWeb.MatchLiveTest do
 
       fix_match_draw(
         player_order: [owner.id, guest.id],
-        word_order: ["lição", "vento", "nuvem", "trovão"]
+        word_order: word_order
       )
 
       :ok = Games.start_game(owner_scope, game.id)
+
+      if last_word? do
+        for l <- ~w(s o l m a r l u a), do: :ok = Games.guess(owner_scope, game.id, l)
+      end
 
       # Lia scores 20 pts ('c', 'a'), then both take 5 misses -> both at 1 life, Lia's turn
       :ok = Games.guess(owner_scope, game.id, "c")
@@ -961,7 +980,7 @@ defmodule ForkaWeb.MatchLiveTest do
       }
     end
 
-    test "6th miss opens eliminated sheet for loser only, updates standings live, dismisses to watching board, and reload skips replay",
+    test "sixth miss shows Fora desta palavra and lets player give up",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
 
@@ -974,49 +993,41 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, "#match-viewer-rope", "1 de 6")
       assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
 
-      # Lia guesses wrong letter N -> eliminated with 20 pts locked
+      # Lia misses N -> Fora desta palavra sheet opens for Lia only; score unlocked
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
       owner_html = render(owner_lv)
       guest_html = render(guest_lv)
 
-      # Eliminated player sees Eliminado sheet and live announcement; unguessed answer never leaks
       assert has_element?(owner_lv, "#match-eliminated-stage")
       assert has_element?(owner_lv, "#eliminated-rope[data-tries='0']")
-      assert has_element?(owner_lv, "#eliminated-heading", "Sua corda rompeu")
-      assert has_element?(owner_lv, "#eliminated-locked-score", "20 pts travados")
+      assert has_element?(owner_lv, "#eliminated-heading", "Fora desta palavra")
+      assert has_element?(owner_lv, "#eliminated-score", "Seus 20 pts continuam valendo")
+      assert has_element?(owner_lv, "#eliminated-next-rope[data-tries='6']")
       assert has_element?(owner_lv, "#eliminated-standings", "Placar ao vivo")
-      assert has_element?(owner_lv, "#eliminated-standings", "você, fora")
-      assert has_element?(owner_lv, "#eliminated-watch-button", "Assistir até o fim")
-
-      assert has_element?(
-               owner_lv,
-               ~s|#eliminated-leave-link[href="/"]|,
-               "Sair para a lista de salas"
-             )
-
-      assert has_element?(owner_lv, "#match-elimination-status", "Sua corda rompeu")
+      assert has_element?(owner_lv, "#eliminated-standings", "você, volta na próxima")
+      assert has_element?(owner_lv, "#eliminated-watch-button", "Assistir a palavra")
+      refute has_element?(owner_lv, "#eliminated-leave-link")
+      assert has_element?(owner_lv, "#match-elimination-status", "Fora desta palavra")
       refute String.downcase(owner_html) =~ "lição"
       refute String.downcase(owner_html) =~ "tarefa secreta"
 
-      # Other player gets NO blocking sheet, sees Lia as Fora with locked score, gets turn and announcement
+      # Guest sees no sheet, sees Lia as "Fora desta palavra" WITHOUT lock, and gets turn
       refute has_element?(guest_lv, "#match-eliminated-stage")
       assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
-      assert has_element?(guest_lv, "#match-player-#{owner.id}", "Fora")
+      assert has_element?(guest_lv, "#match-player-#{owner.id}", "Fora desta palavra")
       assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "20 pts")
-      assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "pontos travados")
+      refute has_element?(guest_lv, "#match-player-score-#{owner.id}", "pontos travados")
       refute has_element?(guest_lv, "#match-player-rope-sm-#{owner.id}")
       assert has_element?(guest_lv, "#match-elimination-status", "lia")
       refute String.downcase(guest_html) =~ "lição"
 
-      # While Lia still has the eliminated sheet open, Bruno hits L (+10 pts)
-      # -> sheet stays open and standings update live
+      # While Lia's sheet is open, Bruno hits L (+10 pts) -> live standings update
       guest_lv |> element(~s|#match-keyboard button[data-letter="L"]|) |> render_click()
       _ = render(owner_lv)
       assert has_element?(owner_lv, "#match-eliminated-stage")
       assert has_element?(owner_lv, "#eliminated-standings", "10")
 
-      # Lia clicks "Assistir até o fim" -> sheet closes, watching board shows snapped rope,
-      # her locked card, and eliminated keyboard copy
+      # Dismissing sheet lands on watching board with unlocked score and menu still offering give up (D-06)
       owner_lv |> element("#eliminated-watch-button") |> render_click()
       refute has_element?(owner_lv, "#match-eliminated-stage")
 
@@ -1028,26 +1039,29 @@ defmodule ForkaWeb.MatchLiveTest do
 
       assert has_element?(owner_lv, "#match-viewer-rope", "rompida")
       assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
-      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "pontos travados")
-      assert has_element?(owner_lv, ~s|#match-back-to-rooms[href="/"]|)
-
+      refute has_element?(owner_lv, "#match-player-score-#{owner.id}", "pontos travados")
       assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="true"]|)
 
       assert has_element?(
                owner_lv,
                "#match-keyboard [data-keyboard-phone-wait]",
-               "Você está fora"
+               "Fora desta palavra"
              )
 
       assert has_element?(
                owner_lv,
                "#match-keyboard-wait-note",
-               "Você está fora. Você acompanha as letras de bruno ao vivo."
+               "Fora desta palavra. Você volta na próxima enquanto acompanha bruno ao vivo."
              )
 
       refute has_element?(owner_lv, "#match-keyboard-shortcuts-toggle")
 
-      # Reload lands directly on the watching board without replaying the eliminated sheet
+      # Menu still allows giving up while sitting out the word
+      owner_lv |> element("#match-menu-button") |> render_click()
+      assert has_element?(owner_lv, "#match-menu-give-up-button", "Desistir da partida")
+      render_hook(owner_lv, "close_match_menu", %{})
+
+      # Reload skips replaying the Fora desta palavra sheet
       {:ok, reloaded_lv, _} =
         build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
@@ -1059,11 +1073,71 @@ defmodule ForkaWeb.MatchLiveTest do
                "Você está assistindo · vez de bruno"
              )
 
-      assert has_element?(reloaded_lv, "#match-player-score-#{owner.id}", "pontos travados")
+      refute has_element?(reloaded_lv, "#match-player-score-#{owner.id}", "pontos travados")
       assert has_element?(reloaded_lv, ~s|#match-keyboard[data-disabled="true"]|)
     end
 
-    test "server refuses forged guesses from an eliminated player across words and dead-render fails safely",
+    test "sixth miss on last word uses last-word sit-out copy", %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} =
+        one_miss_from_elimination_fixture(last_word?: true)
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(owner_lv, "#match-word-progress", "Palavra 4 de 4")
+
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      owner_html = render(owner_lv)
+      guest_html = render(guest_lv)
+
+      assert has_element?(
+               owner_lv,
+               "#eliminated-subtitle",
+               "Você gastou as 6 tentativas, lia. Era a última palavra: assista ao fim da partida."
+             )
+
+      assert has_element?(owner_lv, "#eliminated-standings", "você, fora desta palavra")
+
+      assert has_element?(
+               owner_lv,
+               "#match-elimination-status",
+               "Fora desta palavra. Seus 200 pts continuam valendo. Era a última palavra."
+             )
+
+      assert has_element?(
+               guest_lv,
+               "#match-elimination-status",
+               "lia ficou fora da última palavra."
+             )
+
+      refute owner_html =~ "volta na próxima"
+      refute owner_html =~ "na próxima"
+      refute guest_html =~ "volta na próxima"
+      refute guest_html =~ "na próxima"
+
+      owner_lv |> element("#eliminated-watch-button") |> render_click()
+      watching_html = render(owner_lv)
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard-wait-note",
+               "Fora desta palavra. Acompanhe bruno ao vivo até o fim da partida."
+             )
+
+      assert has_element?(
+               owner_lv,
+               "#match-keyboard [data-keyboard-desktop-note]",
+               "Fora desta palavra. Acompanhe bruno ao vivo até o fim da partida."
+             )
+
+      refute watching_html =~ "volta na próxima"
+      refute watching_html =~ "na próxima"
+    end
+
+    test "forged guesses fail while sitting out then work next word",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest, guest_scope: guest_scope} =
         one_miss_from_elimination_fixture()
@@ -1077,7 +1151,7 @@ defmodule ForkaWeb.MatchLiveTest do
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
       _ = render(owner_lv)
 
-      # Forged guess while eliminated sheet is open is refused quietly
+      # Forged guess while sheet is open is refused quietly
       render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
       _ = render(owner_lv)
       _ = render(guest_lv)
@@ -1085,7 +1159,7 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(owner_lv, "#flash-error")
       assert has_element?(guest_lv, ~s|#match-keyboard button[data-letter="L"]:not([disabled])|)
 
-      # Dismiss sheet -> forged guesses on word 1 (valid and malformed) are refused quietly
+      # Dismiss sheet -> forged guesses on word 1 refused quietly
       owner_lv |> element("#eliminated-watch-button") |> render_click()
       render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
       render_hook(owner_lv, "guess_letter", %{"letter" => "I"})
@@ -1093,17 +1167,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
       refute has_element?(owner_lv, "#flash-error")
 
-      # Bruno completes word 1 ("lição") -> advances to word 2 ("vento"); Lia still cannot guess
-      for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
-      _ = render(owner_lv)
-      owner_lv |> element("#word-complete-continue-button") |> render_click()
-      render_hook(owner_lv, "guess_letter", %{"letter" => "V", "word" => "2"})
-      _ = render(owner_lv)
-      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
-      assert has_element?(owner_lv, ~s|#match-keyboard[data-disabled="true"]|)
-      assert Games.guess(Scope.for_player(owner), game.id, "v", 2) == {:error, :not_player_turn}
-
-      # Dead-render (JS-off) fails safely with disabled button type=button keys and plain leave link
+      # Dead-render (JS-off) while sitting out word 1 has disabled keys and plain back link
       dead_html =
         build_conn()
         |> log_in_player(owner)
@@ -1115,11 +1179,24 @@ defmodule ForkaWeb.MatchLiveTest do
       assert Enum.count(keys) == 26
       assert LazyHTML.attribute(keys, "disabled") == List.duplicate("", 26)
       assert Enum.empty?(LazyHTML.query(dead_doc, "#match-keyboard form"))
-
       assert LazyHTML.attribute(LazyHTML.query(dead_doc, "#match-back-to-rooms"), "href") == ["/"]
+
+      # Bruno completes word 1 ("lição") -> Lia returns on word 2 ("vento") with fresh 6/6 rope
+      for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
+      _ = render(owner_lv)
+      owner_lv |> element("#word-complete-continue-button") |> render_click()
+      assert has_element?(owner_lv, "#match-viewer-rope", "6 de 6")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
+
+      # Bruno misses on word 2 -> Lia takes her turn and adds to her unlocked score
+      :ok = Games.guess(guest_scope, game.id, "z")
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      owner_lv |> element(~s|#match-keyboard button[data-letter="V"]|) |> render_click()
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "30 pts")
     end
 
-    test "when the last survivor falls, everyone gets the Todo mundo caiu! sheet, closes it onto the board, and a reload keeps the board",
+    test "all ropes out clears sit-out sheet onto fresh next word",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
 
@@ -1129,72 +1206,33 @@ defmodule ForkaWeb.MatchLiveTest do
       {:ok, owner_lv, _} =
         build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
-      # Lia takes 6th miss -> Lia's sheet opens (keep it open to prove auto-clear on all-out)
+      # Lia takes 6th miss -> leave her sheet open to prove returning to :alive auto-clears it
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
       _ = render(owner_lv)
+      _ = render(guest_lv)
       assert has_element?(owner_lv, "#match-eliminated-stage")
+      assert has_element?(owner_lv, "#match-elimination-status", "Fora desta palavra")
+      assert has_element?(guest_lv, "#match-elimination-status", "lia")
 
-      # Bruno takes 6th miss ("P") -> everyone out (:game_over)
+      # Bruno takes 6th miss ("P") -> word 1 ends unsolved -> advances cleanly to word 2
       guest_lv |> element(~s|#match-keyboard button[data-letter="P"]|) |> render_click()
       _ = render(owner_lv)
       _ = render(guest_lv)
 
       for lv <- [owner_lv, guest_lv] do
+        # The sit-out announcement belongs to word 1, so the live region clears at word 2
+        assert elimination_status_text(lv) == ""
         refute has_element?(lv, "#match-eliminated-stage")
-        refute has_element?(lv, "#match-keyboard")
-        refute has_element?(lv, "#match-first-word")
-        refute has_element?(lv, "#match-viewer-rope")
-        assert has_element?(lv, "#results-standing-#{owner.id}", "pontos travados")
-        assert has_element?(lv, "#results-standing-#{guest.id}", "pontos travados")
-        assert has_element?(lv, "h1#match-results-heading", "Todo mundo caiu!")
-        assert has_element?(lv, "#match-all-out-stage h2#all-out-heading", "Todo mundo caiu!")
-
-        assert has_element?(
-                 lv,
-                 "#all-out-subtitle",
-                 "Ninguém sobrou para fechar a palavra. lia termina na frente com 20 pontos."
-               )
-
-        assert has_element?(lv, "#all-out-continue-button", "Ver placar final")
-        assert has_element?(lv, "#match-elimination-status", "Todo mundo caiu!")
+        refute has_element?(lv, "#match-all-out-stage")
+        assert has_element?(lv, "#match-word-progress", "Palavra 2 de 4")
+        assert has_element?(lv, "#match-viewer-rope", "6 de 6")
+        assert has_element?(lv, "#match-player-score-#{owner.id}", "20 pts")
       end
 
-      # The one action closes the sheet onto the board, which keeps the ending and the locked scores
-      guest_lv |> element("#all-out-continue-button") |> render_click()
-      refute has_element?(guest_lv, "#match-all-out-stage")
-      assert has_element?(guest_lv, "h1#match-results-heading", "Todo mundo caiu!")
-
-      assert has_element?(
-               guest_lv,
-               "#match-all-out-summary",
-               "Ninguém sobrou para fechar a palavra. lia termina na frente com 20 pontos."
-             )
-
-      assert has_element?(guest_lv, "#results-standing-#{owner.id}", "pontos travados")
-      assert has_element?(guest_lv, "#results-standing-#{guest.id}", "pontos travados")
-      assert has_element?(guest_lv, ~s|a#results-back-to-rooms[href="/"]|)
-      assert has_element?(owner_lv, "#match-all-out-stage")
-
-      # A reload lands on the board without reopening the sheet
-      {:ok, reloaded_lv, _} =
-        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
-
-      refute has_element?(reloaded_lv, "#match-all-out-stage")
-      assert has_element?(reloaded_lv, "h1#match-results-heading", "Todo mundo caiu!")
-
-      assert has_element?(
-               reloaded_lv,
-               "#match-all-out-summary",
-               "lia termina na frente com 20 pontos."
-             )
-
-      # Forged guess after :game_over is refused quietly
-      render_hook(owner_lv, "guess_letter", %{"letter" => "L", "word" => "1"})
-      _ = render(owner_lv)
-      refute has_element?(owner_lv, "#flash-error")
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
     end
 
-    test "eliminated player watching to the final word reaches the finished screen without stacked sheets",
+    test "sat-out player reaches final results without locked score",
          %{conn: conn} do
       %{game: game, owner: owner, guest_scope: guest_scope} =
         one_miss_from_elimination_fixture()
@@ -1202,7 +1240,7 @@ defmodule ForkaWeb.MatchLiveTest do
       {:ok, owner_lv, _} =
         conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
-      # Lia is eliminated; leave her eliminated sheet open when Bruno completes word 1
+      # Lia sits out word 1; leave sheet open when Bruno completes word 1
       owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
       _ = render(owner_lv)
       assert has_element?(owner_lv, "#match-eliminated-stage")
@@ -1222,7 +1260,8 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(owner_lv, "#match-word-complete-stage")
       assert has_element?(owner_lv, "h1#match-results-heading", "bruno venceu!")
       assert has_element?(owner_lv, "#results-standing-#{owner.id}", "20")
-      assert has_element?(owner_lv, "#results-standing-#{owner.id}", "pontos travados")
+      refute has_element?(owner_lv, "#results-standing-#{owner.id}", "pontos travados")
+      refute has_element?(owner_lv, "#results-standing-#{owner.id} .hero-lock-closed-micro")
       refute has_element?(owner_lv, "#match-all-out-stage")
       refute has_element?(owner_lv, "#match-keyboard")
     end

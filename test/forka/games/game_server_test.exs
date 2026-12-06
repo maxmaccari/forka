@@ -817,7 +817,7 @@ defmodule Forka.Games.GameServerTest do
       assert {:error, :not_player_turn} = GameServer.guess(game_state.id, inactive_player_id, "a")
     end
 
-    test "persists sixth-miss elimination with locked score and ends in game_over when all players fall" do
+    test "persists out_for_word and advances unsolved word" do
       category = insert(:category, name: "Deterministic", language: "en")
       for text <- ["cat", "act", "tac", "at"], do: insert(:word, text: text, category: category)
 
@@ -873,20 +873,20 @@ defmodule Forka.Games.GameServerTest do
       first_state =
         mid_summary.players |> Map.values() |> Enum.find(&(&1.player.id == first_id))
 
-      assert %{status: :dead, lives: 0, score: 10} = first_state
+      assert %{status: :out_for_word, lives: 0, score: 10} = first_state
       assert {:error, :not_player_turn} = GameServer.guess(dedicated_game.id, first_id, "c")
 
-      # Second player takes 6th miss -> all players out -> persisted :game_over with locked scores
+      # Second player takes 6th miss -> word 0 ends unsolved, advances to word 1 with fresh ropes
       assert :ok = GameServer.guess(dedicated_game.id, second_id, "s")
 
-      final_summary = GameServer.get_game(dedicated_game.id)
-      assert final_summary.game_status == :game_over
-      assert final_summary.current_player_id == nil
+      next_summary = GameServer.get_game(dedicated_game.id)
+      assert next_summary.game_status == :playing
+      assert next_summary.current_player_id == first_id
+      assert next_summary.remaining_words == 3
 
       {:ok, persisted} = Repository.get_game_state(dedicated_game.id)
-      assert persisted.status == :game_over
-      assert persisted.current_game_player_index == nil
-      assert persisted.current_game_word_index == nil
+      assert persisted.status == :playing
+      assert persisted.current_game_word_index == 1
 
       persisted_first =
         persisted.game_players |> Map.values() |> Enum.find(&(&1.player.id == first_id))
@@ -894,8 +894,8 @@ defmodule Forka.Games.GameServerTest do
       persisted_second =
         persisted.game_players |> Map.values() |> Enum.find(&(&1.player.id == second_id))
 
-      assert %{status: :dead, lives: 0, score: 10} = persisted_first
-      assert %{status: :dead, lives: 0, score: 0} = persisted_second
+      assert %{status: :alive, lives: 6, score: 10} = persisted_first
+      assert %{status: :alive, lives: 6, score: 0} = persisted_second
     end
   end
 

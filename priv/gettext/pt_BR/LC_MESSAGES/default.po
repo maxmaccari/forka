@@ -253,9 +253,6 @@ msgstr "Atalho de digitação: desligado. Ligar"
   msgid "Final word of the match!"
   msgstr "Última palavra da partida!"
 
-  msgid "All words have been completed."
-  msgstr "Todas as palavras foram concluídas."
-
   msgid "Next word"
   msgstr "Próxima palavra"
 
@@ -501,3 +498,54 @@ msgstr "Apenas quem comanda a sala pode reiniciar a partida."
 
 msgid "You are already in another room, so you did not return to this one."
 msgstr "Você já está em outra sala, por isso não voltou para esta."
+
+msgid "Out for this word"
+msgstr "Fora desta palavra"
+
+msgid "You used all 6 tries, %{name}. Watch the rest of the word: on the next one you return with a new rope."
+msgstr "Você gastou as 6 tentativas, %{name}. Assista ao fim da palavra: na próxima você volta com a corda nova."
+
+msgid "Your %{points} pts still count"
+msgstr "Seus %{points} pts continuam valendo"
+
+msgid "you, back on the next one"
+msgstr "você, volta na próxima"
+
+msgid "back on the next one"
+msgstr "volta na próxima"
+
+msgid "Watch this word"
+msgstr "Assistir a palavra"
+
+msgid "Out for this word. Your %{points} pts still count. You return on the next word with a new rope."
+msgstr "Fora desta palavra. Seus %{points} pts continuam valendo. Você volta na próxima com a corda nova."
+
+msgid "%{name} is out for this word and returns on the next word."
+msgstr "%{name} ficou fora desta palavra e volta na próxima."
+
+msgid "Out for this word. You return on the next word while watching %{name} live."
+msgstr "Fora desta palavra. Você volta na próxima enquanto acompanha %{name} ao vivo."
+
+msgid "Out for this word. You return on the next word with a new rope."
+msgstr "Fora desta palavra. Você volta na próxima com a corda nova."
+
+msgid "You used all 6 tries, %{name}. It was the last word: watch the end of the match."
+msgstr "Você gastou as 6 tentativas, %{name}. Era a última palavra: assista ao fim da partida."
+
+msgid "you, out for this word"
+msgstr "você, fora desta palavra"
+
+msgid "out for this word"
+msgstr "fora desta palavra"
+
+msgid "Out for this word. Your %{points} pts still count. It was the last word."
+msgstr "Fora desta palavra. Seus %{points} pts continuam valendo. Era a última palavra."
+
+msgid "%{name} is out for the last word."
+msgstr "%{name} ficou fora da última palavra."
+
+msgid "Out for this word. Watch %{name} live until the end of the match."
+msgstr "Fora desta palavra. Acompanhe %{name} ao vivo até o fim da partida."
+
+msgid "Out for this word. It was the last word."
+msgstr "Fora desta palavra. Era a última palavra."

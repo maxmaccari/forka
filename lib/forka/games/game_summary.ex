@@ -212,7 +212,7 @@ defmodule Forka.Games.GameSummary do
         is_integer(event.tick) and
         (is_nil(start_tick) or event.tick > start_tick)
     end)
-    |> Enum.sort_by(& &1.tick, :asc)
+    |> Enum.sort_by(fn event -> {event.tick, elimination_event_rank(event.type)} end, :asc)
     |> Enum.reduce({1, %{}}, fn event, {word_number, acc} ->
       case event.type do
         :moved_to_next_word ->
@@ -229,6 +229,9 @@ defmodule Forka.Games.GameSummary do
   end
 
   defp eliminations_from_events(_events, _status), do: %{}
+
+  defp elimination_event_rank(:moved_to_next_word), do: 1
+  defp elimination_event_rank(_type), do: 0
 
   defp put_elimination(acc, %{} = payload, reason, word_number) do
     case Map.get(payload, :player_id, Map.get(payload, "player_id")) do

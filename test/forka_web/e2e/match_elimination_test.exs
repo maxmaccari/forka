@@ -4,21 +4,30 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   use ForkaWeb.E2ECase, async: false
 
   import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import Forka.WorstCaseContent, only: [assert_pt_br: 1, long_username: 1]
+  import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
   alias Forka.Scope
 
   defp stage_elimination_match(opts) do
     word_1 = Keyword.get(opts, :word_1, "lição")
+    last_word? = Keyword.get(opts, :last_word?, false)
     room_name = Keyword.get(opts, :room_name, "Noite de palavras")
     misses = Keyword.get(opts, :misses, ~w(z x b d f g h j k m))
+    owner_username = Keyword.get(opts, :owner_username, "lia")
     guest_username = Keyword.get(opts, :guest_username, "bruno")
     guest_score_letters = Keyword.get(opts, :guest_score_letters, [])
-    owner = insert(:player, username: "lia")
+    owner = insert(:player, username: owner_username)
     guest = insert(:player, username: guest_username)
     cat = insert(:category, name: "Escola", language: "pt")
 
-    for text <- [word_1, "vento", "nuvem", "trovão"],
+    word_order =
+      if last_word?,
+        do: ["sol", "mar", "lua", word_1],
+        else: [word_1, "vento", "nuvem", "trovão"]
+
+    for text <- word_order,
         do: insert(:word, text: text, category: cat, hint: "Dica secreta")
 
     {:ok, game} =
@@ -35,10 +44,14 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     # Player 2 = lia (starts so after 5 alternating misses each, lia is on turn with 1 life), Player 1 = bruno
     fix_match_draw(
       player_order: [owner.id, guest.id],
-      word_order: [word_1, "vento", "nuvem", "trovão"]
+      word_order: word_order
     )
 
     :ok = Games.start_game(owner_scope, game.id)
+
+    if last_word? do
+      guess_letters(owner_scope, game.id, ~w(s o l m a r l u a))
+    end
 
     if Keyword.get(opts, :lia_scores?, true) do
       :ok = Games.guess(owner_scope, game.id, "c")
@@ -61,132 +74,213 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "eliminated player keeps locked score and watches on", %{conn: conn} = context do
-    # After 1 miss by p1 + 9 alternating misses (5 by p2, 4 by p1):
-    # p2 has 1 life (20 pts) and is on turn; p1 has 1 life!
-    %{game: game, p1: p1, p2: p2} =
+  test "player sits out word and returns next word with fresh rope",
+       %{conn: conn} = context do
+    # p2 = lia (first in drawn order, 1 life left, 20 pts, on turn); p1 = bruno (1 life left)
+    %{game: game, p1: p2_bruno, p2: p1_lia} =
       stage_elimination_match(misses: ~w(z x b d f g h j k m))
 
-    p1_session =
+    bruno_session =
       conn
-      |> log_in(p1)
+      |> log_in(p2_bruno)
       |> visit(~p"/rooms/#{game.id}/match")
       |> assert_has("[data-phx-main].phx-connected")
       |> assert_has("h1#match-turn-heading", text: "Vez de lia")
 
-    p2_session =
+    lia_session =
       context
       |> second_session(%{
         browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
       })
-      |> log_in(p2)
+      |> log_in(p1_lia)
       |> visit(~p"/rooms/#{game.id}/match")
       |> assert_has("[data-phx-main].phx-connected")
       |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
       |> assert_has("#match-viewer-rope", text: "1 de 6")
 
-    # Player 2 guesses wrong letter N -> eliminated screen opens, focus moves to primary CTA
-    p2_session =
-      p2_session
+    # Player 1 (Lia) takes 6th miss -> Fora desta palavra sheet opens, focus on CTA
+    lia_session =
+      lia_session
       |> click(~s|#match-keyboard button[data-letter="N"]|)
       |> assert_has("#match-eliminated-stage")
       |> assert_has("#eliminated-rope[data-tries='0']")
-      |> assert_has("#eliminated-heading", text: "Sua corda rompeu")
-      |> assert_has("#eliminated-locked-score", text: "20 pts travados")
+      |> assert_has("#eliminated-heading", text: "Fora desta palavra")
+      |> assert_has("#eliminated-score", text: "Seus 20 pts continuam valendo")
+      |> assert_has("#eliminated-next-rope[data-tries='6']")
       |> assert_has("#eliminated-standings", text: "Placar ao vivo")
-      |> assert_has("#eliminated-standings", text: "você, fora")
+      |> assert_has("#eliminated-standings", text: "você, volta na próxima")
       |> assert_has("#eliminated-watch-button:focus")
+      |> refute_has("#eliminated-leave-link")
 
-    # Player 1 sees Player 2 as eliminated with no reload and takes their turn
-    p1_session =
-      p1_session
+    # Player 2 (Bruno) sees Lia sitting out without lock and gets the turn
+    bruno_session =
+      bruno_session
       |> refute_has("#match-eliminated-stage")
-      |> assert_has("#match-player-#{p2.id}", text: "Fora")
-      |> assert_has("#match-player-score-#{p2.id}", text: "20 pts")
-      |> refute_has("#match-player-rope-md-#{p2.id}")
+      |> assert_has("#match-player-#{p1_lia.id}", text: "Fora desta palavra")
+      |> assert_has("#match-player-score-#{p1_lia.id}", text: "20 pts")
+      |> refute_has("#match-player-score-#{p1_lia.id} .hero-lock-closed-micro")
+      |> refute_has("#match-player-rope-md-#{p1_lia.id}")
       |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
 
-    # While Player 2 has the sheet open, Player 1 guesses L (+10 pts) -> live standings update inside sheet
-    p1_session =
-      p1_session
-      |> click(~s|#match-keyboard button[data-letter="L"]|)
-      |> assert_has("#match-player-score-#{p1.id}", text: "10 pts")
-
-    # Player 2 dismisses to watch -> focus returns to turn heading, keyboard disabled, typing does nothing
-    p2_session =
-      p2_session
-      |> assert_has("#eliminated-standings", text: "10")
-      |> click_button("#eliminated-watch-button", "Assistir até o fim")
+    # Lia dismisses to watch the rest of the word
+    lia_session =
+      lia_session
+      |> click_button("#eliminated-watch-button", "Assistir a palavra")
       |> refute_has("#match-eliminated-stage")
       |> assert_has("#match-turn-heading:focus")
       |> assert_has("h1#match-turn-heading", text: "Você está assistindo · vez de bruno")
       |> assert_has("#match-viewer-rope", text: "rompida")
-      |> assert_has("#match-player-score-#{p2.id} .hero-lock-closed-micro")
+      |> refute_has("#match-player-score-#{p1_lia.id} .hero-lock-closed-micro")
       |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
-      |> assert_has("#match-keyboard [data-keyboard-phone-wait]", text: "Você está fora")
-      |> press("body", "i")
-      |> assert_has("#match-player-score-#{p2.id}", text: "20 pts")
+      |> assert_has("#match-keyboard [data-keyboard-phone-wait]", text: "Fora desta palavra")
 
-    # Player 1 confirms I was not guessed by Player 2
-    _ = assert_has(p1_session, ~s|#match-keyboard button[data-letter="I"]:not([disabled])|)
+    # Bruno completes word 1 ("lição": C and A already found)
+    bruno_session =
+      bruno_session
+      |> click(~s|#match-keyboard button[data-letter="L"]|)
+      |> click(~s|#match-keyboard button[data-letter="I"]|)
+      |> click(~s|#match-keyboard button[data-letter="O"]|)
+      |> assert_has("#match-word-complete-stage")
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> refute_has("#match-word-complete-stage")
 
-    # Player 2 returns to the room list through the header's back link (phone)
-    p2_session
-    |> click("#match-back-to-rooms")
-    |> assert_path(~p"/")
-    |> assert_has("#rooms-live-status", text: "Ao vivo")
+    # Both browsers show Lia back in word 2 with a fresh 6/6 rope and the same 20 pts score
+    lia_session =
+      lia_session
+      |> assert_has("#match-word-complete-stage")
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("#match-viewer-rope", text: "6 de 6")
+      |> assert_has("#match-player-rope-sm-#{p1_lia.id}[data-tries='6']")
+      |> assert_has("#match-player-score-#{p1_lia.id}", text: "20 pts")
+      |> refute_has("#match-player-#{p1_lia.id}", text: "Fora desta palavra")
+
+    bruno_session =
+      bruno_session
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("#match-player-rope-md-#{p1_lia.id}[data-tries='6']")
+      |> assert_has("#match-player-score-#{p1_lia.id}", text: "20 pts")
+      |> refute_has("#match-player-#{p1_lia.id}", text: "Fora desta palavra")
+
+    # Bruno misses on word 2 ("vento") -> Lia plays and adds to her unlocked score
+    _ = click(bruno_session, ~s|#match-keyboard button[data-letter="Z"]|)
+
+    lia_session
+    |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+    |> click(~s|#match-keyboard button[data-letter="V"]|)
+    |> assert_has("#match-player-score-#{p1_lia.id}", text: "30 pts")
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "all-out ends match", %{conn: conn} = context do
-    %{game: game, p1: p1, p2: p2} =
-      stage_elimination_match(misses: ~w(z x b d f g h j k m))
+  test "sit out on last word shows last-word copy and results",
+       %{conn: conn} = context do
+    %{game: game, p1: bruno, p2: lia} =
+      stage_elimination_match(last_word?: true, misses: ~w(z x b d f g h j k m))
 
-    p1_session =
+    bruno_session =
       conn
-      |> log_in(p1)
+      |> log_in(bruno)
       |> visit(~p"/rooms/#{game.id}/match")
       |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 4 de 4")
 
-    p2_session =
+    lia_session =
       context
       |> second_session(%{
         browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
       })
-      |> log_in(p2)
+      |> log_in(lia)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 4 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+
+    lia_session =
+      lia_session
+      |> click(~s|#match-keyboard button[data-letter="N"]|)
+      |> assert_has("#match-eliminated-stage")
+      |> assert_has("#eliminated-heading", text: "Fora desta palavra")
+      |> assert_has("#eliminated-subtitle",
+        text: "Você gastou as 6 tentativas, lia. Era a última palavra: assista ao fim da partida."
+      )
+      |> assert_has("#eliminated-standings", text: "você, fora desta palavra")
+      |> refute_has("#match-eliminated-stage", text: "volta na próxima")
+      |> click_button("#eliminated-watch-button", "Assistir a palavra")
+      |> refute_has("#match-eliminated-stage")
+      |> assert_has("#match-keyboard-wait-note",
+        text: "Fora desta palavra. Acompanhe bruno ao vivo até o fim da partida."
+      )
+
+    bruno_session =
+      bruno_session
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> click(~s|#match-keyboard button[data-letter="L"]|)
+      |> click(~s|#match-keyboard button[data-letter="I"]|)
+      |> click(~s|#match-keyboard button[data-letter="O"]|)
+      |> assert_has("#match-word-complete-stage")
+      |> click_button("#word-complete-continue-button", "Ver placar final")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-results")
+
+    lia_session =
+      lia_session
+      |> assert_has("#match-word-complete-stage")
+      |> click_button("#word-complete-continue-button", "Ver placar final")
+      |> refute_has("#match-word-complete-stage")
+      |> assert_has("#match-results")
+
+    for session <- [bruno_session, lia_session] do
+      session
+      |> assert_has("#results-standing-#{lia.id}", text: "lia")
+      |> refute_has("#results-standing-#{lia.id} .hero-lock-closed-micro")
+      |> refute_has("#results-standing-#{lia.id}", text: "Desistiu")
+      |> refute_has("#results-standing-#{lia.id}", text: "Corda rompida")
+    end
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "all ropes out advances to next word unsolved in browsers",
+       %{conn: conn} = context do
+    %{game: game, p1: p2_bruno, p2: p1_lia} =
+      stage_elimination_match(misses: ~w(z x b d f g h j k m))
+
+    bruno_session =
+      conn
+      |> log_in(p2_bruno)
       |> visit(~p"/rooms/#{game.id}/match")
       |> assert_has("[data-phx-main].phx-connected")
 
-    # Player 2 eliminated -> Player 1 takes 6th miss -> both get the Todo mundo caiu! sheet
-    p2_session =
-      p2_session
+    lia_session =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(p1_lia)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    # Lia takes 6th miss -> Bruno takes 6th miss -> word 1 ends unsolved, both advance to word 2
+    lia_session =
+      lia_session
       |> click(~s|#match-keyboard button[data-letter="N"]|)
       |> assert_has("#match-eliminated-stage")
 
-    p1_session =
-      p1_session
+    bruno_session =
+      bruno_session
       |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
       |> click(~s|#match-keyboard button[data-letter="P"]|)
 
-    for session <- [p1_session, p2_session] do
+    for session <- [bruno_session, lia_session] do
       session
       |> refute_has("#match-eliminated-stage")
-      |> refute_has("#match-keyboard")
-      |> assert_has("#match-all-out-stage h2#all-out-heading", text: "Todo mundo caiu!")
-      |> assert_has("#all-out-subtitle", text: "lia termina na frente com 20 pontos.")
-      |> assert_has("#all-out-continue-button", text: "Ver placar final")
+      |> refute_has("#match-all-out-stage")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("#match-viewer-rope", text: "6 de 6")
+      |> assert_has("#match-player-score-#{p1_lia.id}", text: "20 pts")
     end
 
-    # Player 1 had no sheet open: focus lands on the one action, closing returns it to the heading
-    p1_session
-    |> assert_has("#all-out-continue-button:focus")
-    |> click_button("#all-out-continue-button", "Ver placar final")
-    |> refute_has("#match-all-out-stage")
-    |> assert_has("#match-results-heading:focus")
-    |> assert_has("h1#match-results-heading", text: "Todo mundo caiu!")
-    |> assert_has("#match-all-out-summary", text: "lia termina na frente com 20 pontos.")
-    |> click("a#results-back-to-rooms")
-    |> assert_path(~p"/")
+    assert_has(lia_session, "h1#match-turn-heading", text: "Sua vez, lia!")
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
@@ -233,29 +327,105 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "elimination sheet fits with tappable CTAs at 320px", %{conn: conn} do
-    assert_phone_elimination_layout(conn, 320)
+  test "Fora desta palavra sheet has no side scroll on phone at 320px", %{conn: conn} do
+    assert_phone_sit_out_layout(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "elimination sheet fits with tappable CTAs at 375px", %{conn: conn} do
-    assert_phone_elimination_layout(conn, 375)
+  test "Fora desta palavra sheet has no side scroll on phone at 375px", %{conn: conn} do
+    assert_phone_sit_out_layout(conn, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "all-out sheet and results fit unclipped at 320px", %{conn: conn} = context do
-    assert_phone_all_out_layout(conn, context, 320,
+  test "last-word sheet fits on phone at 320px", %{conn: conn} do
+    assert_phone_sit_out_layout(conn, 320, last_word?: true)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "last-word sheet fits on phone at 375px", %{conn: conn} do
+    assert_phone_sit_out_layout(conn, 375, last_word?: true)
+  end
+
+  defp assert_phone_sit_out_layout(conn, width, opts \\ []) do
+    last_word? = Keyword.get(opts, :last_word?, false)
+
+    %{game: game, p2: p2} =
+      stage_elimination_match(
+        word_1: "desenvolvimentista",
+        last_word?: last_word?,
+        room_name: "Supercalifragilisticoespialidosoincrivelsala",
+        owner_username: long_username(0),
+        guest_username: long_username(1),
+        misses: ~w(b c f g h j k p q r),
+        lia_scores?: false
+      )
+
+    session =
+      conn
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> click(~s|#match-keyboard button[data-letter="W"]|)
+      |> assert_has("#match-eliminated-stage")
+      |> assert_has("#eliminated-heading", text: "Fora desta palavra")
+
+    session =
+      if last_word? do
+        assert_has(session, "#eliminated-subtitle", text: "Era a última palavra")
+      else
+        session
+      end
+
+    session
+    |> assert_pt_br()
+    |> assert_no_side_scroll(screen: "Fora desta palavra sheet", widths: [width])
+    |> evaluate(
+      """
+      async () => {
+        const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+        await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+        const panel = document.querySelector('#match-eliminated-stage-container');
+        const content = document.querySelector('#match-eliminated-stage-content');
+        return {
+          innerWidth: window.innerWidth,
+          panelClientWidth: panel.clientWidth,
+          panelScrollWidth: panel.scrollWidth,
+          contentClientWidth: content.clientWidth,
+          contentScrollWidth: content.scrollWidth
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+
+        assert m["panelScrollWidth"] <= m["panelClientWidth"],
+               "Fora desta palavra sheet panel overflow at #{width}px: #{inspect(m)}"
+
+        assert m["contentScrollWidth"] <= m["contentClientWidth"],
+               "Fora desta palavra sheet content overflow at #{width}px: #{inspect(m)}"
+      end
+    )
+    |> click_button("#eliminated-watch-button", "Assistir a palavra")
+    |> refute_has("#match-eliminated-stage")
+    |> refute_has("#match-player-score-#{p2.id} .hero-lock-closed-micro")
+    |> assert_no_side_scroll(screen: "watching board while out for word", widths: [width])
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "all-out sheet and results fit unclipped at 320px", %{conn: conn} do
+    assert_phone_all_out_layout(conn, 320,
       guest_username: "WWWWWWWWWWWWWWWWWWWW",
       guest_score_letters: ~w(v)
     )
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "all-out sheet and results fit unclipped at 375px", %{conn: conn} = context do
-    assert_phone_all_out_layout(conn, context, 375)
+  test "all-out sheet and results fit unclipped at 375px", %{conn: conn} do
+    assert_phone_all_out_layout(conn, 375)
   end
 
-  defp assert_phone_all_out_layout(conn, context, width, opts \\ []) do
+  defp assert_phone_all_out_layout(conn, width, opts \\ []) do
     guest_username = Keyword.get(opts, :guest_username, "bruno")
     guest_score_letters = Keyword.get(opts, :guest_score_letters, [])
 
@@ -284,149 +454,20 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
       |> click(~s|#match-keyboard button[data-letter="W"]|)
       |> assert_has("#match-eliminated-stage")
 
-    _p1_session =
-      context
-      |> second_session(%{browser_context_opts: [viewport: %{width: 1280, height: 800}]})
-      |> log_in(p1)
-      |> visit(~p"/rooms/#{game.id}/match")
-      |> assert_has("[data-phx-main].phx-connected")
-      |> click(~s|#match-keyboard button[data-letter="U"]|)
-
-    p2_session =
-      p2_session
-      |> assert_has("#match-all-out-stage")
-      |> assert_has("#all-out-subtitle", text: expected_sentence)
-      |> refute_has("#match-eliminated-stage")
-      |> evaluate(
-        """
-        async () => {
-          const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
-          await Promise.all(finite.map((a) => a.finished.catch(() => {})));
-          const panel = document.querySelector('#match-all-out-stage-container');
-          const btn = document.querySelector('#all-out-continue-button');
-          return {
-            innerWidth: window.innerWidth,
-            docScrollWidth: document.documentElement.scrollWidth,
-            panelClientWidth: panel.clientWidth,
-            panelScrollWidth: panel.scrollWidth,
-            panelRight: Math.round(panel.getBoundingClientRect().right),
-            btnHeight: Math.round(btn.getBoundingClientRect().height),
-            btnRight: Math.round(btn.getBoundingClientRect().right)
-          };
-        }
-        """,
-        [is_function: true],
-        fn m ->
-          assert m["innerWidth"] == width
-
-          assert m["docScrollWidth"] <= width,
-                 "all-out sheet overflow at #{width}px: #{inspect(m)}"
-
-          assert m["panelScrollWidth"] <= m["panelClientWidth"],
-                 "all-out sheet container overflow at #{width}px: #{inspect(m)}"
-
-          assert m["panelRight"] <= width + 1, "panel clipped at #{width}px: #{inspect(m)}"
-          assert m["btnHeight"] >= 44, "CTA < 44px at #{width}px: #{inspect(m)}"
-          assert m["btnRight"] <= width + 1, "CTA clipped at #{width}px: #{inspect(m)}"
-        end
-      )
+    # Both players give up -> :game_over ("Todo mundo caiu!") auto-clears the sit-out sheet
+    :ok = Games.give_up_game(Scope.for_player(p2), game.id)
+    :ok = Games.give_up_game(Scope.for_player(p1), game.id)
 
     p2_session
+    |> assert_has("#match-all-out-stage")
+    |> assert_has("#all-out-subtitle", text: expected_sentence)
+    |> refute_has("#match-eliminated-stage")
+    |> assert_no_side_scroll(screen: "all-out sheet", widths: [width])
     |> click_button("#all-out-continue-button", "Ver placar final")
     |> refute_has("#match-all-out-stage")
     |> assert_has("h1#match-results-heading", text: "Todo mundo caiu!")
     |> assert_has("#match-all-out-summary", text: expected_sentence)
-    |> evaluate(
-      """
-      async () => {
-        const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
-        await Promise.all(finite.map((a) => a.finished.catch(() => {})));
-        const summary = document.querySelector('#match-all-out-summary');
-        return {
-          innerWidth: window.innerWidth,
-          docScrollWidth: document.documentElement.scrollWidth,
-          summaryClientWidth: summary.clientWidth,
-          summaryScrollWidth: summary.scrollWidth
-        };
-      }
-      """,
-      [is_function: true],
-      fn m ->
-        assert m["innerWidth"] == width
-        assert m["docScrollWidth"] <= width, "ended board overflow at #{width}px: #{inspect(m)}"
-
-        assert m["summaryScrollWidth"] <= m["summaryClientWidth"],
-               "ended board summary overflow at #{width}px: #{inspect(m)}"
-      end
-    )
-  end
-
-  defp assert_phone_elimination_layout(conn, width) do
-    # Letters not in "desenvolvimentista": b c f g h j k p q r u w x y z
-    %{game: game, p2: p2} =
-      stage_elimination_match(
-        word_1: "desenvolvimentista",
-        room_name: "Supercalifragilisticoespialidosoincrivelsala",
-        misses: ~w(b c f g h j k p q r),
-        lia_scores?: false
-      )
-
-    session =
-      conn
-      |> log_in(p2)
-      |> visit(~p"/rooms/#{game.id}/match")
-      |> assert_has("[data-phx-main].phx-connected")
-      |> click(~s|#match-keyboard button[data-letter="W"]|)
-      |> assert_has("#match-eliminated-stage")
-      |> evaluate(
-        """
-        async () => {
-          const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
-            await Promise.all(finite.map((a) => a.finished.catch(() => {})));
-          const panel = document.querySelector('#match-eliminated-stage-container');
-          const rope = document.querySelector('#eliminated-rope');
-          const btn = document.querySelector('#eliminated-watch-button');
-          const link = document.querySelector('#eliminated-leave-link');
-          return {
-            innerWidth: window.innerWidth,
-            docScrollWidth: document.documentElement.scrollWidth,
-            panelRight: Math.round(panel.getBoundingClientRect().right),
-            ropeRight: Math.round(rope.getBoundingClientRect().right),
-            btnHeight: Math.round(btn.getBoundingClientRect().height),
-            linkHeight: Math.round(link.getBoundingClientRect().height)
-          };
-        }
-        """,
-        [is_function: true],
-        fn m ->
-          assert m["innerWidth"] == width
-          assert m["docScrollWidth"] <= width, "sheet overflow at #{width}px: #{inspect(m)}"
-          assert m["panelRight"] <= width + 1, "panel clipped at #{width}px: #{inspect(m)}"
-          assert m["ropeRight"] <= width + 1, "rope clipped at #{width}px: #{inspect(m)}"
-          assert m["btnHeight"] >= 44, "CTA < 44px at #{width}px: #{inspect(m)}"
-          assert m["linkHeight"] >= 44, "leave link < 44px at #{width}px: #{inspect(m)}"
-        end
-      )
-
-    # After dismissing, the watching board (18-letter word, long room name, locked card)
-    # has no horizontal overflow
-    session
-    |> click_button("#eliminated-watch-button", "Assistir até o fim")
-    |> refute_has("#match-eliminated-stage")
-    |> assert_has("#match-player-score-#{p2.id} .hero-lock-closed-micro")
-    |> evaluate(
-      """
-      () => ({
-        innerWidth: window.innerWidth,
-        docScrollWidth: document.documentElement.scrollWidth
-      })
-      """,
-      [is_function: true],
-      fn m ->
-        assert m["innerWidth"] == width
-        assert m["docScrollWidth"] <= width, "watching overflow at #{width}px: #{inspect(m)}"
-      end
-    )
+    |> assert_no_side_scroll(screen: "ended board after all-out", widths: [width])
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}, reduced_motion: "reduce"]

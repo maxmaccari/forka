@@ -394,7 +394,7 @@ defmodule Forka.Games.MatchViewTest do
   end
 
   describe "elimination and standings" do
-    test "projects :player_died elimination across atom and DB string keys, locks score, and never leaks word" do
+    test "projects out_for_word elimination and hides word text" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -463,7 +463,7 @@ defmodule Forka.Games.MatchViewTest do
       assert owner_view.status == :playing
       assert owner_view.elimination == expected_elim
       assert guest_view.elimination == expected_elim
-      assert owner_view.viewer_status == :dead
+      assert owner_view.viewer_status == :out_for_word
       assert owner_view.viewer_lives == 0
       assert owner_view.your_turn? == false
       assert guest_view.your_turn? == true
@@ -471,7 +471,7 @@ defmodule Forka.Games.MatchViewTest do
       # Simulate PostgreSQL jsonb reload where event payload keys are strings
       stringified_events =
         Enum.map(after_elim.events, fn
-          %{type: :player_died, payload: %{player_id: id}} = ev ->
+          %{type: :player_out_for_word, payload: %{player_id: id}} = ev ->
             %{ev | payload: %{"player_id" => id}}
 
           ev ->
@@ -489,7 +489,7 @@ defmodule Forka.Games.MatchViewTest do
         MatchView.from_payload(scope_for(owner), MatchView.payload(after_next, ["Escola"]))
 
       assert next_view.elimination == nil
-      assert next_view.viewer_status == :dead
+      assert next_view.viewer_status == :out_for_word
     end
 
     test "clears elimination on :game_over and computes competition-ranked standings/1" do
@@ -514,31 +514,9 @@ defmodule Forka.Games.MatchViewTest do
       {:ok, s} = Core.guess(s, guest.id, "z")
       {:ok, s} = Core.guess(s, owner.id, "o")
 
-      misses = [
-        {owner.id, "x"},
-        {third.id, "b"},
-        {guest.id, "d"},
-        {owner.id, "f"},
-        {third.id, "g"},
-        {guest.id, "h"},
-        {owner.id, "j"},
-        {third.id, "k"},
-        {guest.id, "m"},
-        {owner.id, "n"},
-        {third.id, "p"},
-        {guest.id, "q"},
-        {owner.id, "r"},
-        {third.id, "t"},
-        {guest.id, "v"},
-        {owner.id, "w"},
-        {third.id, "y"}
-      ]
-
-      game_over_state =
-        Enum.reduce(misses, s, fn {pid, letter}, acc ->
-          {:ok, next} = Core.guess(acc, pid, letter)
-          next
-        end)
+      {:ok, s} = Core.give_up_game(s, guest.id)
+      {:ok, s} = Core.give_up_game(s, owner.id)
+      {:ok, game_over_state} = Core.give_up_game(s, third.id)
 
       assert game_over_state.status == :game_over
       assert Core.guess(game_over_state, guest.id, "l") == {:error, :game_not_playing}
@@ -561,7 +539,7 @@ defmodule Forka.Games.MatchViewTest do
                  lives: 0,
                  status: :dead,
                  completed_words_count: 0,
-                 elimination_reason: :rope_snapped,
+                 elimination_reason: :gave_up,
                  eliminated_on_word: 1
                },
                %{
@@ -573,7 +551,7 @@ defmodule Forka.Games.MatchViewTest do
                  lives: 0,
                  status: :dead,
                  completed_words_count: 0,
-                 elimination_reason: :rope_snapped,
+                 elimination_reason: :gave_up,
                  eliminated_on_word: 1
                },
                %{
@@ -585,10 +563,60 @@ defmodule Forka.Games.MatchViewTest do
                  lives: 0,
                  status: :dead,
                  completed_words_count: 0,
-                 elimination_reason: :rope_snapped,
+                 elimination_reason: :gave_up,
                  eliminated_on_word: 1
                }
              ]
+    end
+
+    test "clears elimination on unsolved-word tick" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      {:ok, state} = Core.new(owner, "Sem fechar", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("lição", "Escola", "Dica secreta", "pt"),
+        Word.new("sol", "Clima", nil, "pt"),
+        Word.new("mar", "Clima", nil, "pt"),
+        Word.new("lua", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      misses = [
+        {owner.id, "z"},
+        {guest.id, "x"},
+        {owner.id, "b"},
+        {guest.id, "d"},
+        {owner.id, "f"},
+        {guest.id, "g"},
+        {owner.id, "h"},
+        {guest.id, "j"},
+        {owner.id, "k"},
+        {guest.id, "m"},
+        {owner.id, "n"},
+        {guest.id, "p"}
+      ]
+
+      after_unsolved =
+        Enum.reduce(misses, playing, fn {pid, l}, acc ->
+          {:ok, next} = Core.guess(acc, pid, l)
+          next
+        end)
+
+      {:ok, view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(after_unsolved, ["Escola"]))
+
+      assert view.status == :playing
+      assert view.word_number == 2
+      assert view.viewer_status == :alive
+      assert view.viewer_lives == 6
+      assert view.elimination == nil
     end
   end
 
@@ -1138,6 +1166,28 @@ defmodule Forka.Games.MatchViewTest do
       assert new_owner_view.owner_id == guest.id
       assert new_owner_view.owner_username == "bruno"
       assert new_owner_view.is_owner? == true
+    end
+
+    test "last_word?/1 checks word_number against total_words" do
+      base = %MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :playing,
+        max_players: 4,
+        player_count: 2,
+        players: [],
+        category_names: [],
+        total_words: 4,
+        word_number: 4,
+        current_word_letters: [],
+        current_word_letter_count: 0,
+        your_turn?: false
+      }
+
+      assert MatchView.last_word?(base)
+      refute MatchView.last_word?(%{base | word_number: 3})
+      refute MatchView.last_word?(%{base | word_number: nil, status: :finished})
+      refute MatchView.last_word?(%{base | total_words: 0, word_number: 0})
     end
   end
 end
