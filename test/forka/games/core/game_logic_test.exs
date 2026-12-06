@@ -16,7 +16,7 @@ defmodule Forka.Games.Core.GameLogicTest do
     player1: first,
     player2: last
   } do
-    assert {:ok, game} = GameLogic.guess(game, first.id, "z")
+    assert {:ok, game} = GameLogic.guess(game, first.id, "z", ~U[2026-01-02 03:04:05Z])
     assert game.current_game_player_index == 1
     assert {:ok, game} = GameLogic.give_up_game(game, last.id)
     assert game.status == :playing
@@ -39,8 +39,11 @@ defmodule Forka.Games.Core.GameLogicTest do
     }
 
     assert GameLogic.get_current_player(game) == first
-    assert GameLogic.guess(game, last.id, "a") == {:error, :not_player_turn}
-    assert {:ok, game} = GameLogic.guess(game, first.id, "a")
+
+    assert GameLogic.guess(game, last.id, "a", ~U[2026-01-02 03:04:05Z]) ==
+             {:error, :not_player_turn}
+
+    assert {:ok, game} = GameLogic.guess(game, first.id, "a", ~U[2026-01-02 03:04:05Z])
     assert game.current_game_player_index == 0
     assert game.game_players[0].score == 10
   end
@@ -52,7 +55,7 @@ defmodule Forka.Games.Core.GameLogicTest do
         game_players: Map.update!(game.game_players, 1, &GamePlayer.give_up/1)
     }
 
-    assert {:ok, recovered} = GameLogic.guess(game, first.id, "a")
+    assert {:ok, recovered} = GameLogic.guess(game, first.id, "a", ~U[2026-01-02 03:04:05Z])
 
     assert Enum.map(Core.to_game_summary(recovered).last_events, & &1.type) ==
              [:player_scored, :player_guessed, :next_player_turn]
@@ -210,8 +213,8 @@ defmodule Forka.Games.Core.GameLogicTest do
     test "preserves score, leaves turn alone for non-current player, and refuses already-out player in playing and all-out",
          %{game_state: game, player1: player1, player2: player2} do
       # Player 1 scores 10 on "cat", then misses so turn passes to Player 2
-      {:ok, game} = GameLogic.guess(game, player1.id, "c")
-      {:ok, game} = GameLogic.guess(game, player1.id, "z")
+      {:ok, game} = GameLogic.guess(game, player1.id, "c", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, player1.id, "z", ~U[2026-01-02 03:04:05Z])
       assert GameLogic.get_current_player(game).id == player2.id
 
       # Non-current Player 1 gives up -> score locked at 10, turn stays on Player 2
@@ -247,7 +250,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       player2: p2
     } do
       # P1 scores 10 ('c'), then takes 6 misses -> :out_for_word
-      assert {:ok, game} = GameLogic.guess(game, p1.id, "c")
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "c", ~U[2026-01-02 03:04:05Z])
 
       game =
         Enum.reduce(
@@ -266,7 +269,7 @@ defmodule Forka.Games.Core.GameLogicTest do
           ],
           game,
           fn {pid, l}, s ->
-            {:ok, next} = GameLogic.guess(s, pid, l)
+            {:ok, next} = GameLogic.guess(s, pid, l, ~U[2026-01-02 03:04:05Z])
             next
           end
         )
@@ -302,7 +305,7 @@ defmodule Forka.Games.Core.GameLogicTest do
           ],
           game,
           fn {pid, l}, s ->
-            {:ok, next} = GameLogic.guess(s, pid, l)
+            {:ok, next} = GameLogic.guess(s, pid, l, ~U[2026-01-02 03:04:05Z])
             next
           end
         )
@@ -323,21 +326,27 @@ defmodule Forka.Games.Core.GameLogicTest do
   describe "guess/3" do
     test "returns error when not player's turn", %{game_state: game_state, player2: player2} do
       # Player 2 tries to guess but it's player 1's turn
-      assert {:error, :not_player_turn} = GameLogic.guess(game_state, player2.id, "a")
+      assert {:error, :not_player_turn} =
+               GameLogic.guess(game_state, player2.id, "a", ~U[2026-01-02 03:04:05Z])
     end
 
     test "returns {:error, :not_a_participant} when non-member tries to guess in playing or lobby",
          %{game_state: game_state} do
       outsider = build_games_player("Outsider")
-      assert {:error, :not_a_participant} = GameLogic.guess(game_state, outsider.id, "a")
+
+      assert {:error, :not_a_participant} =
+               GameLogic.guess(game_state, outsider.id, "a", ~U[2026-01-02 03:04:05Z])
 
       lobby_game = %{game_state | status: :lobby}
-      assert {:error, :not_a_participant} = GameLogic.guess(lobby_game, outsider.id, "a")
+
+      assert {:error, :not_a_participant} =
+               GameLogic.guess(lobby_game, outsider.id, "a", ~U[2026-01-02 03:04:05Z])
     end
 
     test "processes correct guess successfully", %{game_state: game_state, player1: player1} do
       # Player 1 guesses 'c' in 'cat'
-      assert {:ok, updated_game} = GameLogic.guess(game_state, player1.id, "c")
+      assert {:ok, updated_game} =
+               GameLogic.guess(game_state, player1.id, "c", ~U[2026-01-02 03:04:05Z])
 
       # Check that the guess was recorded
       current_word = get_current_game_word(updated_game)
@@ -365,7 +374,8 @@ defmodule Forka.Games.Core.GameLogicTest do
 
     test "processes incorrect guess successfully", %{game_state: game_state, player1: player1} do
       # Player 1 guesses 'z' which is not in 'cat'
-      assert {:ok, updated_game} = GameLogic.guess(game_state, player1.id, "z")
+      assert {:ok, updated_game} =
+               GameLogic.guess(game_state, player1.id, "z", ~U[2026-01-02 03:04:05Z])
 
       # Check that the guess was recorded
       current_word = get_current_game_word(updated_game)
@@ -392,10 +402,11 @@ defmodule Forka.Games.Core.GameLogicTest do
 
     test "returns error for already guessed letter", %{game_state: game_state, player1: player1} do
       # Player 1 guesses 'c'
-      {:ok, updated_game} = GameLogic.guess(game_state, player1.id, "c")
+      {:ok, updated_game} = GameLogic.guess(game_state, player1.id, "c", ~U[2026-01-02 03:04:05Z])
 
       # Player 1 tries to guess 'c' again
-      assert {:error, :letter_already_guessed} = GameLogic.guess(updated_game, player1.id, "c")
+      assert {:error, :letter_already_guessed} =
+               GameLogic.guess(updated_game, player1.id, "c", ~U[2026-01-02 03:04:05Z])
     end
 
     test "returns error when game is not in playing status", %{
@@ -404,11 +415,15 @@ defmodule Forka.Games.Core.GameLogicTest do
     } do
       # Set game status to finished
       game_state = %{game_state | status: :finished}
-      assert {:error, :game_not_playing} = GameLogic.guess(game_state, player1.id, "a")
+
+      assert {:error, :game_not_playing} =
+               GameLogic.guess(game_state, player1.id, "a", ~U[2026-01-02 03:04:05Z])
 
       # Set game status to game_over
       game_state = %{game_state | status: :game_over}
-      assert {:error, :game_not_playing} = GameLogic.guess(game_state, player1.id, "a")
+
+      assert {:error, :game_not_playing} =
+               GameLogic.guess(game_state, player1.id, "a", ~U[2026-01-02 03:04:05Z])
     end
 
     test "returns error when game is archived", %{game_state: game_state, player1: player1} do
@@ -416,7 +431,8 @@ defmodule Forka.Games.Core.GameLogicTest do
       archived_game = %{game_state | status: :archived}
 
       # Try to make a guess in an archived game
-      assert {:error, :game_archived} = GameLogic.guess(archived_game, player1.id, "a")
+      assert {:error, :game_archived} =
+               GameLogic.guess(archived_game, player1.id, "a", ~U[2026-01-02 03:04:05Z])
     end
   end
 
@@ -443,25 +459,29 @@ defmodule Forka.Games.Core.GameLogicTest do
         |> Core.start_game(owner.id)
 
       # Word 1 is current: naming it is accepted, naming another word is refused
-      {:ok, game} = GameLogic.guess(game, p1.id, "s", 1)
-      assert {:error, :word_changed} = GameLogic.guess(game, p1.id, "o", 2)
-      {:ok, game} = GameLogic.guess(game, p1.id, "o", 1)
+      {:ok, game} = GameLogic.guess(game, p1.id, "s", 1, ~U[2026-01-02 03:04:05Z])
+
+      assert {:error, :word_changed} =
+               GameLogic.guess(game, p1.id, "o", 2, ~U[2026-01-02 03:04:05Z])
+
+      {:ok, game} = GameLogic.guess(game, p1.id, "o", 1, ~U[2026-01-02 03:04:05Z])
 
       # p1 closes "sol" (10 + 10 + 10 + 30 bonus = 60); p2 opens word 2
-      {:ok, completed} = GameLogic.guess(game, p1.id, "l", 1)
+      {:ok, completed} = GameLogic.guess(game, p1.id, "l", 1, ~U[2026-01-02 03:04:05Z])
       assert completed.current_game_word_index == 1
       assert get_player_by_id(completed, p1.id).score == 60
       assert GameLogic.get_current_player(completed).id == p2.id
 
       # A letter sent for word 1 after it closed is refused, even though "m" is in word 2
-      assert {:error, :word_changed} = GameLogic.guess(completed, p1.id, "m", 1)
+      assert {:error, :word_changed} =
+               GameLogic.guess(completed, p1.id, "m", 1, ~U[2026-01-02 03:04:05Z])
 
       # The same letter for the current word counts normally for the new opener (p2)
-      {:ok, on_word_2} = GameLogic.guess(completed, p2.id, "m", 2)
+      {:ok, on_word_2} = GameLogic.guess(completed, p2.id, "m", 2, ~U[2026-01-02 03:04:05Z])
       assert get_player_by_id(on_word_2, p2.id).score == 10
 
-      # guess/3 (no word number) keeps working as before
-      {:ok, plain} = GameLogic.guess(completed, p2.id, "m")
+      # guess/4 (no word number) keeps working as before
+      {:ok, plain} = GameLogic.guess(completed, p2.id, "m", ~U[2026-01-02 03:04:05Z])
       assert get_player_by_id(plain, p2.id).score == 10
     end
 
@@ -487,16 +507,16 @@ defmodule Forka.Games.Core.GameLogicTest do
         |> Core.start_game(owner.id)
 
       # Wear p1's rope down to 4 lives (2 misses alternating with p2)
-      {:ok, game} = GameLogic.guess(game, p1.id, "z")
-      {:ok, game} = GameLogic.guess(game, p2.id, "x")
-      {:ok, game} = GameLogic.guess(game, p1.id, "w")
-      {:ok, game} = GameLogic.guess(game, p2.id, "y")
+      {:ok, game} = GameLogic.guess(game, p1.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p2.id, "x", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p1.id, "w", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p2.id, "y", ~U[2026-01-02 03:04:05Z])
       assert get_player_by_id(game, p1.id).lives == 4
 
       # Reveal all letters of "guarda-chuva" except "a" (which occurs 3 times)
       game =
         Enum.reduce(~w(g u r d c h v), game, fn letter, acc ->
-          {:ok, next} = GameLogic.guess(acc, p1.id, letter)
+          {:ok, next} = GameLogic.guess(acc, p1.id, letter, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
@@ -504,7 +524,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert score_before == 80
 
       # Closing guess "a": 3 occurrences (+30) + 11-letter bonus (+110) = +140 -> 220 total, rope renewed to 6
-      {:ok, completed} = GameLogic.guess(game, p1.id, "a")
+      {:ok, completed} = GameLogic.guess(game, p1.id, "a", ~U[2026-01-02 03:04:05Z])
 
       closer = get_player_by_id(completed, p1.id)
       assert closer.score == 220
@@ -568,11 +588,11 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       game =
         Enum.reduce(word_guesses, game, fn {pid, letter}, acc ->
-          {:ok, next} = GameLogic.guess(acc, pid, letter)
+          {:ok, next} = GameLogic.guess(acc, pid, letter, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
-      {:ok, finished} = GameLogic.guess(game, p2.id, "e")
+      {:ok, finished} = GameLogic.guess(game, p2.id, "e", ~U[2026-01-02 03:04:05Z])
 
       assert finished.status == :finished
       tick_events = Enum.filter(finished.events, &(&1.tick == finished.tick))
@@ -625,16 +645,16 @@ defmodule Forka.Games.Core.GameLogicTest do
           |> Core.start_game(owner.id)
 
         # One miss each so p1 is at 5 lives before closing
-        {:ok, game} = GameLogic.guess(game, p1.id, "z")
-        {:ok, game} = GameLogic.guess(game, p2.id, "x")
+        {:ok, game} = GameLogic.guess(game, p1.id, "z", ~U[2026-01-02 03:04:05Z])
+        {:ok, game} = GameLogic.guess(game, p2.id, "x", ~U[2026-01-02 03:04:05Z])
 
         game =
           Enum.reduce(prefix, game, fn letter, acc ->
-            {:ok, next} = GameLogic.guess(acc, p1.id, letter)
+            {:ok, next} = GameLogic.guess(acc, p1.id, letter, ~U[2026-01-02 03:04:05Z])
             next
           end)
 
-        {:ok, completed} = GameLogic.guess(game, p1.id, final_letter)
+        {:ok, completed} = GameLogic.guess(game, p1.id, final_letter, ~U[2026-01-02 03:04:05Z])
         tick_events = Enum.filter(completed.events, &(&1.tick == completed.tick))
         completed_event = Enum.find(tick_events, &(&1.type == :word_completed))
 
@@ -655,9 +675,13 @@ defmodule Forka.Games.Core.GameLogicTest do
       player2: player2
     } do
       # Player 1 guesses all letters in 'cat'
-      {:ok, game_after_c} = GameLogic.guess(game_state, player1.id, "c")
-      {:ok, game_after_a} = GameLogic.guess(game_after_c, player1.id, "a")
-      {:ok, game_after_t} = GameLogic.guess(game_after_a, player1.id, "t")
+      {:ok, game_after_c} = GameLogic.guess(game_state, player1.id, "c", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, game_after_a} =
+        GameLogic.guess(game_after_c, player1.id, "a", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, game_after_t} =
+        GameLogic.guess(game_after_a, player1.id, "t", ~U[2026-01-02 03:04:05Z])
 
       # Check that we moved to the next word and rotated opener to player 2
       assert game_after_t.current_game_word_index == 1
@@ -689,14 +713,23 @@ defmodule Forka.Games.Core.GameLogicTest do
       game_state = %{game_state | game_words: Map.take(game_state.game_words, [0, 1])}
 
       # Complete first word 'cat' (opened by player1)
-      {:ok, game_after_c} = GameLogic.guess(game_state, player1.id, "c")
-      {:ok, game_after_a} = GameLogic.guess(game_after_c, player1.id, "a")
-      {:ok, game_after_t} = GameLogic.guess(game_after_a, player1.id, "t")
+      {:ok, game_after_c} = GameLogic.guess(game_state, player1.id, "c", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, game_after_a} =
+        GameLogic.guess(game_after_c, player1.id, "a", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, game_after_t} =
+        GameLogic.guess(game_after_a, player1.id, "t", ~U[2026-01-02 03:04:05Z])
 
       # Complete second word 'dog' (opened by player2)
-      {:ok, game_after_d} = GameLogic.guess(game_after_t, player2.id, "d")
-      {:ok, game_after_o} = GameLogic.guess(game_after_d, player2.id, "o")
-      {:ok, game_after_g} = GameLogic.guess(game_after_o, player2.id, "g")
+      {:ok, game_after_d} =
+        GameLogic.guess(game_after_t, player2.id, "d", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, game_after_o} =
+        GameLogic.guess(game_after_d, player2.id, "o", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, game_after_g} =
+        GameLogic.guess(game_after_o, player2.id, "g", ~U[2026-01-02 03:04:05Z])
 
       # Game should be finished
       assert game_after_g.status == :finished
@@ -744,20 +777,22 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       game =
         Enum.reduce(guesses, game, fn {player_id, letter}, state ->
-          assert {:ok, updated} = GameLogic.guess(state, player_id, letter)
+          assert {:ok, updated} =
+                   GameLogic.guess(state, player_id, letter, ~U[2026-01-02 03:04:05Z])
+
           updated
         end)
 
       assert %{status: :alive, lives: 1} = game.game_players[1]
-      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "y")
+      assert {:ok, game} = GameLogic.guess(game, eliminated.id, "y", ~U[2026-01-02 03:04:05Z])
       assert %{status: :out_for_word, lives: 0} = game.game_players[1]
       assert game.status == :playing
       assert game.current_game_player_index == 0
       assert [%{type: :next_player_turn}, %{type: :player_out_for_word} | _] = game.events
 
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "d")
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "o")
-      assert {:ok, game} = GameLogic.guess(game, survivor.id, "g")
+      assert {:ok, game} = GameLogic.guess(game, survivor.id, "d", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, game} = GameLogic.guess(game, survivor.id, "o", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, game} = GameLogic.guess(game, survivor.id, "g", ~U[2026-01-02 03:04:05Z])
       assert game.status == :finished
       assert game.game_players[0].score == 120
       assert game.game_players[1].score == 0
@@ -772,8 +807,8 @@ defmodule Forka.Games.Core.GameLogicTest do
       game = %{game | game_players: Map.put(game.game_players, 2, GamePlayer.new(p3))}
 
       # P1 scores 20 on word 1 ("cat"), then P1 misses 6 times (P2 misses 5, P3 misses 5)
-      assert {:ok, game} = GameLogic.guess(game, p1.id, "c")
-      assert {:ok, game} = GameLogic.guess(game, p1.id, "a")
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "c", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "a", ~U[2026-01-02 03:04:05Z])
 
       misses = [
         {p1.id, "z"},
@@ -796,7 +831,7 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       game =
         Enum.reduce(misses, game, fn {pid, letter}, state ->
-          assert {:ok, updated} = GameLogic.guess(state, pid, letter)
+          assert {:ok, updated} = GameLogic.guess(state, pid, letter, ~U[2026-01-02 03:04:05Z])
           updated
         end)
 
@@ -804,12 +839,15 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert %{status: :alive, lives: 1, score: 0} = game.game_players[1]
       assert %{status: :alive, lives: 1, score: 0} = game.game_players[2]
       assert game.current_game_player_index == 1
-      assert GameLogic.guess(game, p1.id, "t") == {:error, :not_player_turn}
+
+      assert GameLogic.guess(game, p1.id, "t", ~U[2026-01-02 03:04:05Z]) ==
+               {:error, :not_player_turn}
+
       assert [%{type: :next_player_turn}, %{type: :player_out_for_word} | _] = game.events
 
       # P2 closes word 1 ("t") -> P2 heals to 6, P1 returns to :alive with 6 tries and 20 pts,
       # P3 (still :alive) keeps 1 life untouched (D-04)
-      assert {:ok, game} = GameLogic.guess(game, p2.id, "t")
+      assert {:ok, game} = GameLogic.guess(game, p2.id, "t", ~U[2026-01-02 03:04:05Z])
       assert game.status == :playing
       assert game.current_game_word_index == 1
       assert game.current_game_player_index == 1
@@ -818,11 +856,11 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert %{status: :alive, lives: 1, score: 0} = game.game_players[2]
 
       # P2 misses, P3 misses (out for word 2), turn returns to P1 who scores on word 2 ("dog")
-      assert {:ok, game} = GameLogic.guess(game, p2.id, "z")
-      assert {:ok, game} = GameLogic.guess(game, p3.id, "x")
+      assert {:ok, game} = GameLogic.guess(game, p2.id, "z", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, game} = GameLogic.guess(game, p3.id, "x", ~U[2026-01-02 03:04:05Z])
       assert %{status: :out_for_word, lives: 0} = game.game_players[2]
       assert game.current_game_player_index == 0
-      assert {:ok, game} = GameLogic.guess(game, p1.id, "d")
+      assert {:ok, game} = GameLogic.guess(game, p1.id, "d", ~U[2026-01-02 03:04:05Z])
       assert game.game_players[0].score == 30
     end
 
@@ -832,8 +870,8 @@ defmodule Forka.Games.Core.GameLogicTest do
       player2: second
     } do
       # First scores 20 ('c', 'a') on word 0 ("cat"), then both take 6 misses -> word 0 unsolved
-      assert {:ok, game} = GameLogic.guess(game, first.id, "c")
-      assert {:ok, game} = GameLogic.guess(game, first.id, "a")
+      assert {:ok, game} = GameLogic.guess(game, first.id, "c", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, game} = GameLogic.guess(game, first.id, "a", ~U[2026-01-02 03:04:05Z])
 
       guesses = [
         {first.id, "z"},
@@ -852,7 +890,9 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       game =
         Enum.reduce(guesses, game, fn {player_id, letter}, state ->
-          assert {:ok, updated} = GameLogic.guess(state, player_id, letter)
+          assert {:ok, updated} =
+                   GameLogic.guess(state, player_id, letter, ~U[2026-01-02 03:04:05Z])
+
           updated
         end)
 
@@ -882,7 +922,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert next_id == second.id
 
       # Both players can score on word 1 ("dog")
-      assert {:ok, game} = GameLogic.guess(game, second.id, "d")
+      assert {:ok, game} = GameLogic.guess(game, second.id, "d", ~U[2026-01-02 03:04:05Z])
       assert game.game_players[1].score == 10
     end
 
@@ -893,7 +933,7 @@ defmodule Forka.Games.Core.GameLogicTest do
     } do
       # Single-word match: cut to word 0 ("cat") after start_game
       game = %{game | game_words: Map.take(game.game_words, [0])}
-      assert {:ok, game} = GameLogic.guess(game, first.id, "c")
+      assert {:ok, game} = GameLogic.guess(game, first.id, "c", ~U[2026-01-02 03:04:05Z])
 
       guesses = [
         {first.id, "z"},
@@ -912,7 +952,9 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       game =
         Enum.reduce(guesses, game, fn {player_id, letter}, state ->
-          assert {:ok, updated} = GameLogic.guess(state, player_id, letter)
+          assert {:ok, updated} =
+                   GameLogic.guess(state, player_id, letter, ~U[2026-01-02 03:04:05Z])
+
           updated
         end)
 
@@ -960,7 +1002,7 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       game =
         Enum.reduce(guesses, game, fn {pid, letter}, state ->
-          assert {:ok, updated} = GameLogic.guess(state, pid, letter)
+          assert {:ok, updated} = GameLogic.guess(state, pid, letter, ~U[2026-01-02 03:04:05Z])
           updated
         end)
 
@@ -1006,14 +1048,14 @@ defmodule Forka.Games.Core.GameLogicTest do
                 actor = GameLogic.get_current_player(acc)
 
                 Enum.reduce(~w(c a t), acc, fn l, s ->
-                  {:ok, next} = GameLogic.guess(s, actor.id, l)
+                  {:ok, next} = GameLogic.guess(s, actor.id, l, ~U[2026-01-02 03:04:05Z])
                   next
                 end)
 
               :unsolved ->
                 Enum.reduce(~w(z x v b n m q w e r y u), acc, fn l, s ->
                   actor = GameLogic.get_current_player(s)
-                  {:ok, next} = GameLogic.guess(s, actor.id, l)
+                  {:ok, next} = GameLogic.guess(s, actor.id, l, ~U[2026-01-02 03:04:05Z])
                   next
                 end)
             end
@@ -1040,10 +1082,12 @@ defmodule Forka.Games.Core.GameLogicTest do
       }
 
       # Try to guess with player 1 (who is now dead)
-      {:error, :not_player_turn} = GameLogic.guess(game_with_dead_player, player1.id, "a")
+      {:error, :not_player_turn} =
+        GameLogic.guess(game_with_dead_player, player1.id, "a", ~U[2026-01-02 03:04:05Z])
 
       # Try to guess with player 2
-      assert {:ok, _game_} = GameLogic.guess(game_with_dead_player, player2.id, "a")
+      assert {:ok, _game_} =
+               GameLogic.guess(game_with_dead_player, player2.id, "a", ~U[2026-01-02 03:04:05Z])
     end
   end
 
@@ -1072,11 +1116,11 @@ defmodule Forka.Games.Core.GameLogicTest do
       # Word 1 opened by seat 0 (p1); p1 takes 1 miss then closes word 1
       assert GameLogic.get_current_player(game).id == p1.id
       assert game.current_word_opener_index == 0
-      {:ok, game} = GameLogic.guess(game, p1.id, "z")
-      {:ok, game} = GameLogic.guess(game, p2.id, "x")
-      {:ok, game} = GameLogic.guess(game, p1.id, "s")
-      {:ok, game} = GameLogic.guess(game, p1.id, "o")
-      {:ok, after_w1} = GameLogic.guess(game, p1.id, "l")
+      {:ok, game} = GameLogic.guess(game, p1.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p2.id, "x", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p1.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p1.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, after_w1} = GameLogic.guess(game, p1.id, "l", ~U[2026-01-02 03:04:05Z])
 
       # Closer p1 gets bonus (+60 total) and healed rope (6), while p2 opens word 2
       assert get_player_by_id(after_w1, p1.id).score == 60
@@ -1097,9 +1141,9 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert Enum.find(w1_events, &(&1.type == :next_player_turn)).payload == %{player_id: p2.id}
 
       # Word 2 closed by p2 -> wraps round so p1 opens word 3
-      {:ok, s} = GameLogic.guess(after_w1, p2.id, "m")
-      {:ok, s} = GameLogic.guess(s, p2.id, "a")
-      {:ok, after_w2} = GameLogic.guess(s, p2.id, "r")
+      {:ok, s} = GameLogic.guess(after_w1, p2.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, p2.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, after_w2} = GameLogic.guess(s, p2.id, "r", ~U[2026-01-02 03:04:05Z])
 
       assert after_w2.current_game_word_index == 2
       assert after_w2.current_game_player_index == 0
@@ -1114,19 +1158,51 @@ defmodule Forka.Games.Core.GameLogicTest do
              }
 
       # Word 3 closed by p1 -> p2 opens final word 4 -> final word finishes with next_player_id: nil
-      {:ok, s} = GameLogic.guess(after_w2, p1.id, "l")
-      {:ok, s} = GameLogic.guess(s, p1.id, "u")
-      {:ok, after_w3} = GameLogic.guess(s, p1.id, "a")
+      {:ok, s} = GameLogic.guess(after_w2, p1.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, p1.id, "u", ~U[2026-01-02 03:04:05Z])
+      {:ok, after_w3} = GameLogic.guess(s, p1.id, "a", ~U[2026-01-02 03:04:05Z])
       assert GameLogic.get_current_player(after_w3).id == p2.id
 
-      {:ok, s} = GameLogic.guess(after_w3, p2.id, "c")
-      {:ok, s} = GameLogic.guess(s, p2.id, "e")
-      {:ok, finished} = GameLogic.guess(s, p2.id, "u")
+      {:ok, s} = GameLogic.guess(after_w3, p2.id, "c", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = GameLogic.guess(s, p2.id, "e", ~U[2026-01-02 03:04:05Z])
+      {:ok, finished} = GameLogic.guess(s, p2.id, "u", ~U[2026-01-02 03:04:05Z])
       assert finished.status == :finished
 
       w4_events = Enum.filter(finished.events, &(&1.tick == finished.tick))
       assert Enum.find(w4_events, &(&1.type == :word_completed)).payload.next_player_id == nil
       refute Enum.any?(w4_events, &(&1.type == :moved_to_next_word))
+    end
+
+    test "same winning guess and timestamp give identical turn event" do
+      owner = build_games_player("lia")
+      p1 = build_games_player("bruno")
+      p2 = build_games_player("caio")
+
+      words = for text <- ~w(sol mar lua céu), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Core.new(owner, "Sala", 4) |> Core.join_game(p1)
+      {:ok, game} = Core.join_game(game, p2)
+
+      {:ok, game} =
+        game
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p1.id, p2.id])
+        |> Core.start_game(owner.id)
+
+      {:ok, game} = GameLogic.guess(game, p1.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, before_solve} = GameLogic.guess(game, p1.id, "o", ~U[2026-01-02 03:04:05Z])
+
+      given_at = ~U[2026-01-02 03:04:10Z]
+      {:ok, first} = GameLogic.guess(before_solve, p1.id, "l", nil, given_at)
+      {:ok, second} = GameLogic.guess(before_solve, p1.id, "l", nil, given_at)
+
+      turn1 = Enum.find(first.events, &(&1.tick == first.tick and &1.type == :next_player_turn))
+
+      turn2 =
+        Enum.find(second.events, &(&1.tick == second.tick and &1.type == :next_player_turn))
+
+      assert turn1.at == given_at
+      assert turn1 == turn2
     end
 
     test "opener skips gave-up player and alternates remaining seats" do
@@ -1149,25 +1225,25 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       # p2 gives up on word 1 (opened by p1); p1 closes word 1 -> p3 opens word 2 (skipping p2)
       {:ok, game} = GameLogic.give_up_game(game, p2.id)
-      {:ok, game} = GameLogic.guess(game, p1.id, "s")
-      {:ok, game} = GameLogic.guess(game, p1.id, "o")
-      {:ok, w2} = GameLogic.guess(game, p1.id, "l")
+      {:ok, game} = GameLogic.guess(game, p1.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p1.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = GameLogic.guess(game, p1.id, "l", ~U[2026-01-02 03:04:05Z])
       assert w2.current_game_player_index == 2
       assert w2.current_word_opener_index == 2
       assert GameLogic.get_current_player(w2).id == p3.id
 
       # p3 closes word 2 -> wraps past seat 2 to p1 (seat 0), NOT p3 again
-      {:ok, game} = GameLogic.guess(w2, p3.id, "m")
-      {:ok, game} = GameLogic.guess(game, p3.id, "a")
-      {:ok, w3} = GameLogic.guess(game, p3.id, "r")
+      {:ok, game} = GameLogic.guess(w2, p3.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p3.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = GameLogic.guess(game, p3.id, "r", ~U[2026-01-02 03:04:05Z])
       assert w3.current_game_player_index == 0
       assert w3.current_word_opener_index == 0
       assert GameLogic.get_current_player(w3).id == p1.id
 
       # p1 closes word 3 -> skips :dead p2 again -> p3 opens word 4
-      {:ok, game} = GameLogic.guess(w3, p1.id, "l")
-      {:ok, game} = GameLogic.guess(game, p1.id, "u")
-      {:ok, w4} = GameLogic.guess(game, p1.id, "a")
+      {:ok, game} = GameLogic.guess(w3, p1.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p1.id, "u", ~U[2026-01-02 03:04:05Z])
+      {:ok, w4} = GameLogic.guess(game, p1.id, "a", ~U[2026-01-02 03:04:05Z])
       assert w4.current_game_player_index == 2
       assert GameLogic.get_current_player(w4).id == p3.id
     end
@@ -1213,24 +1289,24 @@ defmodule Forka.Games.Core.GameLogicTest do
 
       game =
         Enum.reduce(w1_misses, game, fn {pid, l}, acc ->
-          {:ok, next} = GameLogic.guess(acc, pid, l)
+          {:ok, next} = GameLogic.guess(acc, pid, l, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
-      {:ok, game} = GameLogic.guess(game, p2.id, "s")
-      {:ok, game} = GameLogic.guess(game, p2.id, "o")
-      {:ok, w2} = GameLogic.guess(game, p2.id, "l")
+      {:ok, game} = GameLogic.guess(game, p2.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p2.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = GameLogic.guess(game, p2.id, "l", ~U[2026-01-02 03:04:05Z])
       assert GameLogic.get_current_player(w2).id == p2.id
       assert %{status: :alive, lives: 1} = w2.game_players[2]
 
       # Word 2 ("mar", opener p2): p2 misses, p3 takes 6th miss (:out_for_word), p1 closes word 2
-      {:ok, game} = GameLogic.guess(w2, p2.id, "z")
-      {:ok, game} = GameLogic.guess(game, p3.id, "x")
+      {:ok, game} = GameLogic.guess(w2, p2.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p3.id, "x", ~U[2026-01-02 03:04:05Z])
       assert %{status: :out_for_word, lives: 0} = game.game_players[2]
 
-      {:ok, game} = GameLogic.guess(game, p1.id, "m")
-      {:ok, game} = GameLogic.guess(game, p1.id, "a")
-      {:ok, w3} = GameLogic.guess(game, p1.id, "r")
+      {:ok, game} = GameLogic.guess(game, p1.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, game} = GameLogic.guess(game, p1.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = GameLogic.guess(game, p1.id, "r", ~U[2026-01-02 03:04:05Z])
 
       # Word 3 opens with p3 (restored to :alive with 6 lives), not closer p1
       assert w3.current_game_word_index == 2
@@ -1264,7 +1340,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       w2 =
         Enum.reduce(misses_3, game, fn letter, acc ->
           actor = GameLogic.get_current_player(acc)
-          {:ok, next} = GameLogic.guess(acc, actor.id, letter)
+          {:ok, next} = GameLogic.guess(acc, actor.id, letter, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
@@ -1280,7 +1356,7 @@ defmodule Forka.Games.Core.GameLogicTest do
       before_give_up =
         Enum.reduce(misses_w2, w2, fn letter, acc ->
           actor = GameLogic.get_current_player(acc)
-          {:ok, next} = GameLogic.guess(acc, actor.id, letter)
+          {:ok, next} = GameLogic.guess(acc, actor.id, letter, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
@@ -1351,7 +1427,7 @@ defmodule Forka.Games.Core.GameLogicTest do
                 actor = GameLogic.get_current_player(acc)
 
                 Enum.reduce(~w(c a t), acc, fn l, s ->
-                  {:ok, next} = GameLogic.guess(s, actor.id, l)
+                  {:ok, next} = GameLogic.guess(s, actor.id, l, ~U[2026-01-02 03:04:05Z])
                   next
                 end)
 
@@ -1363,7 +1439,7 @@ defmodule Forka.Games.Core.GameLogicTest do
                     {:halt, s}
                   else
                     actor = GameLogic.get_current_player(s)
-                    {:ok, next} = GameLogic.guess(s, actor.id, l)
+                    {:ok, next} = GameLogic.guess(s, actor.id, l, ~U[2026-01-02 03:04:05Z])
                     {:cont, next}
                   end
                 end)

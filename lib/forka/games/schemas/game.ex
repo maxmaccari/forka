@@ -25,7 +25,6 @@ defmodule Forka.Games.Schemas.Game do
   import Ecto.Changeset
 
   alias Forka.Games.Core.GameState
-  alias Forka.Games.Core.Helpers
   alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
@@ -312,7 +311,7 @@ defmodule Forka.Games.Schemas.Game do
   end
 
   defp resolve_word_opener_index(%__MODULE__{status: :playing} = game, [_ | _] = sorted_players) do
-    case Helpers.latest_word_opener_event(game.events) do
+    case latest_word_opener_event(game.events) do
       %{payload: %{} = payload} ->
         resolve_opener_from_payload(payload, sorted_players, game.current_game_word_index)
 
@@ -324,13 +323,48 @@ defmodule Forka.Games.Schemas.Game do
   defp resolve_word_opener_index(_game, _sorted_players), do: nil
 
   defp resolve_opener_from_payload(payload, sorted_players, word_index) do
-    opener_id = Helpers.event_field(payload, :opener_id, "opener_id")
-    opener_index = Helpers.event_field(payload, :opener_index, "opener_index")
+    opener_id = event_field(payload, :opener_id, "opener_id")
+    opener_index = event_field(payload, :opener_index, "opener_index")
 
     find_player_index_by_id(sorted_players, opener_id) ||
       resolve_opener_by_position(opener_index, sorted_players) ||
       Integer.mod(word_index || 0, length(sorted_players))
   end
+
+  defp latest_word_opener_event(events) when is_list(events) do
+    start_tick =
+      events
+      |> Enum.filter(&(&1.type == :game_started and is_integer(&1.tick)))
+      |> Enum.map(& &1.tick)
+      |> Enum.max(fn -> nil end)
+
+    events
+    |> Enum.filter(&word_opener_event?(&1, start_tick))
+    |> Enum.max_by(
+      fn event -> {event.tick, opener_event_rank(event.type)} end,
+      fn -> nil end
+    )
+  end
+
+  defp latest_word_opener_event(_events), do: nil
+
+  defp word_opener_event?(event, start_tick) do
+    is_integer(event.tick) and
+      (is_nil(start_tick) or event.tick >= start_tick) and
+      (event.type in [:game_started, :moved_to_next_word] or
+         (event.type == :player_left and
+            is_integer(event_field(event.payload, :opener_index, "opener_index"))))
+  end
+
+  defp opener_event_rank(:moved_to_next_word), do: 2
+  defp opener_event_rank(:player_left), do: 1
+  defp opener_event_rank(_type), do: 0
+
+  defp event_field(%{} = payload, atom_key, string_key) do
+    Map.get(payload, atom_key, Map.get(payload, string_key))
+  end
+
+  defp event_field(_payload, _atom_key, _string_key), do: nil
 
   defp find_player_index_by_id(sorted_players, opener_id) when is_binary(opener_id) do
     Enum.find_index(sorted_players, fn gp ->

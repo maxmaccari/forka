@@ -221,8 +221,8 @@ defmodule Forka.Games.GameSummaryTest do
 
       assert GameSummary.from_game_state(playing).match_events == []
 
-      {:ok, after_hit} = Core.guess(playing, owner.id, "s")
-      {:ok, after_miss} = Core.guess(after_hit, owner.id, "z")
+      {:ok, after_hit} = Core.guess(playing, owner.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, after_miss} = Core.guess(after_hit, owner.id, "z", ~U[2026-01-02 03:04:05Z])
 
       summary = GameSummary.from_game_state(after_miss)
       types = Enum.map(summary.match_events, & &1.type)
@@ -245,7 +245,7 @@ defmodule Forka.Games.GameSummaryTest do
 
       assert GameSummary.from_game_state(second_match).match_events == []
 
-      {:ok, second_guess} = Core.guess(second_match, guest.id, "s")
+      {:ok, second_guess} = Core.guess(second_match, guest.id, "s", ~U[2026-01-02 03:04:05Z])
       second_summary = GameSummary.from_game_state(second_guess)
       assert Enum.all?(second_summary.match_events, &(&1.tick == second_guess.tick))
       assert length(second_summary.match_events) == 2
@@ -279,19 +279,19 @@ defmodule Forka.Games.GameSummaryTest do
 
       # Lia completes "sol", Bruno opens and completes "mar", Lia misses 'z' on "lua",
       # Bruno completes "lua" and opens & completes "céu"
-      {:ok, s} = Core.guess(playing, owner.id, "s")
-      {:ok, s} = Core.guess(s, owner.id, "o")
-      {:ok, s} = Core.guess(s, owner.id, "l")
+      {:ok, s} = Core.guess(playing, owner.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "l", ~U[2026-01-02 03:04:05Z])
       assert GameSummary.from_game_state(s).completed_words == []
 
-      {:ok, s} = Core.guess(s, guest.id, "m")
-      {:ok, s} = Core.guess(s, guest.id, "a")
-      {:ok, s} = Core.guess(s, guest.id, "r")
-      {:ok, s} = Core.guess(s, owner.id, "z")
+      {:ok, s} = Core.guess(s, guest.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, guest.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, guest.id, "r", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "z", ~U[2026-01-02 03:04:05Z])
 
       finished =
         Enum.reduce(~w(l u a c e u), s, fn letter, acc ->
-          {:ok, next} = Core.guess(acc, guest.id, letter)
+          {:ok, next} = Core.guess(acc, guest.id, letter, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
@@ -341,9 +341,9 @@ defmodule Forka.Games.GameSummaryTest do
 
       # Match 2: Lia completes word 1 ("sol"), then on word 2 ("trovão", opened by Bruno)
       # Bruno misses 6 times and Lia gives up
-      {:ok, s} = Core.guess(playing2, owner.id, "s")
-      {:ok, s} = Core.guess(s, owner.id, "o")
-      {:ok, s} = Core.guess(s, owner.id, "l")
+      {:ok, s} = Core.guess(playing2, owner.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "l", ~U[2026-01-02 03:04:05Z])
 
       misses = [
         {guest.id, "b"},
@@ -361,7 +361,7 @@ defmodule Forka.Games.GameSummaryTest do
 
       after_bruno_sat_out =
         Enum.reduce(misses, s, fn {pid, l}, acc ->
-          {:ok, next} = Core.guess(acc, pid, l)
+          {:ok, next} = Core.guess(acc, pid, l, ~U[2026-01-02 03:04:05Z])
           next
         end)
 
@@ -444,7 +444,7 @@ defmodule Forka.Games.GameSummaryTest do
       assert GameSummary.from_game_state(playing2).correct_letters == %{}
 
       # Word 1 ("sol"): Lia hits 's', then sits out (6 misses); Bruno finishes 'o', 'l'
-      {:ok, s} = Core.guess(playing2, owner.id, "s")
+      {:ok, s} = Core.guess(playing2, owner.id, "s", ~U[2026-01-02 03:04:05Z])
 
       s =
         Enum.reduce(
@@ -463,19 +463,19 @@ defmodule Forka.Games.GameSummaryTest do
           ],
           s,
           fn {pid, l}, acc ->
-            {:ok, next} = Core.guess(acc, pid, l)
+            {:ok, next} = Core.guess(acc, pid, l, ~U[2026-01-02 03:04:05Z])
             next
           end
         )
 
-      {:ok, s} = Core.guess(s, guest.id, "o")
-      {:ok, s} = Core.guess(s, guest.id, "l")
+      {:ok, s} = Core.guess(s, guest.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, guest.id, "l", ~U[2026-01-02 03:04:05Z])
 
       # Word 2 ("mar"): Bruno hits 'm', misses 'z'; Lia returns and hits 'a', 'r' -> :finished
-      {:ok, s} = Core.guess(s, guest.id, "m")
-      {:ok, s} = Core.guess(s, guest.id, "z")
-      {:ok, s} = Core.guess(s, owner.id, "a")
-      {:ok, finished} = Core.guess(s, owner.id, "r")
+      {:ok, s} = Core.guess(s, guest.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, guest.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, finished} = Core.guess(s, owner.id, "r", ~U[2026-01-02 03:04:05Z])
       assert finished.status == :finished
 
       summary = GameSummary.from_game_state(finished)

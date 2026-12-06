@@ -5,7 +5,6 @@ defmodule Forka.Games.Core do
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameSummary
   alias Forka.Games.RoomSettings
-  alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
   alias Forka.Games.Schemas.{Player, Word, WordOptions}
@@ -17,7 +16,8 @@ defmodule Forka.Games.Core do
       increment_tick: 1,
       participant?: 2,
       push_event: 2,
-      push_event: 3
+      push_event: 3,
+      push_event_at: 4
     ]
 
   @min_players_allowed 2
@@ -477,6 +477,7 @@ defmodule Forka.Games.Core do
     - player_id: The ID of the player making the guess (not the Player struct)
     - letter: A single character string representing the letter being guessed
     - word_number: The 1-based number of the word the guess was made on; `nil` skips the check
+    - now: The explicit `DateTime` timestamp supplied by the caller
 
   ## Returns
     - `{:ok, updated_game}`: If the guess is processed successfully
@@ -488,7 +489,7 @@ defmodule Forka.Games.Core do
       - `:word_changed`: The guess names a word that is no longer the current one
       - `:game_archived`: The game is archived and cannot be modified
   """
-  @spec guess(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil) ::
+  @spec guess(GameState.t(), Ecto.UUID.t(), String.t(), DateTime.t()) ::
           {:ok, GameState.t()}
           | {:error,
              :not_a_participant
@@ -497,7 +498,16 @@ defmodule Forka.Games.Core do
              | :game_not_playing
              | :word_changed
              | :letter_already_guessed}
-  defdelegate guess(game_state, player_id, letter, word_number \\ nil), to: GameLogic
+  @spec guess(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil, DateTime.t()) ::
+          {:ok, GameState.t()}
+          | {:error,
+             :not_a_participant
+             | :not_player_turn
+             | :game_archived
+             | :game_not_playing
+             | :word_changed
+             | :letter_already_guessed}
+  defdelegate guess(game_state, player_id, letter, word_number \\ nil, now), to: GameLogic
 
   @doc """
   Makes a player give up in the game state, updating their status to :dead and setting lives to 0.
@@ -915,15 +925,22 @@ defmodule Forka.Games.Core do
     |> reconcile_owner_and_status(owner_missing?, previous_owner_id, turn_ctx)
   end
 
-  defp remapped_word_opener(%GameState{status: :playing} = game_state, [_ | _] = kept_entries) do
-    old_opener_idx = GameLogic.current_word_opener_index(game_state)
+  defp remapped_word_opener(%GameState{status: :playing}, []), do: nil
+
+  defp remapped_word_opener(
+         %GameState{status: :playing, current_word_opener_index: old_opener_idx},
+         [_ | _] = kept_entries
+       )
+       when is_integer(old_opener_idx) do
     count = Enum.count(kept_entries, fn {pos, _gp} -> pos <= old_opener_idx end)
     new_idx = Integer.mod(count - 1, length(kept_entries))
     {_old_pos, gp} = Enum.at(kept_entries, new_idx)
     %{opener_id: gp.player.id, opener_index: new_idx}
   end
 
-  defp remapped_word_opener(_game_state, _kept_entries), do: nil
+  defp remapped_word_opener(%GameState{status: status}, _kept_entries)
+       when status != :playing,
+       do: nil
 
   defp removed_finisher_ids(removed_ids, true, previous_owner_id)
        when is_binary(previous_owner_id),
@@ -984,9 +1001,6 @@ defmodule Forka.Games.Core do
       &push_event_at(&2, :player_left, elem(&1, 1).player, now)
     )
   end
-
-  defp push_event_at(%GameState{tick: tick, events: events} = game, type, data, now),
-    do: %{game | events: [Event.new(type, tick, data, now) | events]}
 
   defp push_removed_player_events(game_state, removed_entries, nil) do
     Enum.reduce(removed_entries, game_state, fn {_pos, gp}, acc ->

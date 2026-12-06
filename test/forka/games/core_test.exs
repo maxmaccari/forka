@@ -923,7 +923,10 @@ defmodule Forka.Games.CoreTest do
       assert archived_game == Core.set_words(archived_game, [word])
       assert archived_game == Core.shuffle_players(archived_game, [archived_game.owner.id])
       assert {:error, :game_archived} = Core.start_game(archived_game, archived_game.owner.id)
-      assert {:error, :game_archived} = Core.guess(archived_game, "any_player_id", "a")
+
+      assert {:error, :game_archived} =
+               Core.guess(archived_game, "any_player_id", "a", ~U[2026-01-02 03:04:05Z])
+
       assert {:error, :game_archived} = Core.give_up_game(archived_game, "any_player_id")
     end
   end
@@ -1652,7 +1655,8 @@ defmodule Forka.Games.CoreTest do
           | status: status,
             owner: if(owner_nil?, do: nil, else: owner),
             current_game_player_index: if(status == :playing, do: 0, else: nil),
-            current_game_word_index: if(status == :playing, do: 0, else: nil)
+            current_game_word_index: if(status == :playing, do: 0, else: nil),
+            current_word_opener_index: if(status == :playing, do: 0, else: nil)
         }
 
         existing_ids =
@@ -1862,9 +1866,9 @@ defmodule Forka.Games.CoreTest do
         |> Core.start_game(p_a.id)
 
       # Complete word 1 ("sol") -> word 2 ("mar") opens with B (seat 1)
-      {:ok, s} = Core.guess(playing, p_a.id, "s")
-      {:ok, s} = Core.guess(s, p_a.id, "o")
-      {:ok, w2} = Core.guess(s, p_a.id, "l")
+      {:ok, s} = Core.guess(playing, p_a.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_a.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p_a.id, "l", ~U[2026-01-02 03:04:05Z])
       assert Core.get_current_player(w2).id == p_b.id
 
       # Remove B mid-word 2 -> compacted [A(0), C(1)]; cursor points at A(0) in :player_left,
@@ -1886,9 +1890,9 @@ defmodule Forka.Games.CoreTest do
 
       # Complete word 2 ("mar") -> word 3 ("lua") opens with C (first eligible after B's old seat 1)
       actor = Core.get_current_player(after_remove)
-      {:ok, s} = Core.guess(after_remove, actor.id, "m")
-      {:ok, s} = Core.guess(s, actor.id, "a")
-      {:ok, w3} = Core.guess(s, actor.id, "r")
+      {:ok, s} = Core.guess(after_remove, actor.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, actor.id, "r", ~U[2026-01-02 03:04:05Z])
       assert w3.current_game_word_index == 2
       assert Core.get_current_player(w3).id == p_c.id
 
@@ -1909,9 +1913,9 @@ defmodule Forka.Games.CoreTest do
              )
 
       actor_b = Core.get_current_player(after_a_removed)
-      {:ok, s} = Core.guess(after_a_removed, actor_b.id, "s")
-      {:ok, s} = Core.guess(s, actor_b.id, "o")
-      {:ok, w2_after_a} = Core.guess(s, actor_b.id, "l")
+      {:ok, s} = Core.guess(after_a_removed, actor_b.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor_b.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2_after_a} = Core.guess(s, actor_b.id, "l", ~U[2026-01-02 03:04:05Z])
       assert Core.get_current_player(w2_after_a).id == p_b.id
     end
 
@@ -1934,9 +1938,9 @@ defmodule Forka.Games.CoreTest do
         |> Core.start_game(p_a.id)
 
       # Complete word 1 ("sol") -> word 2 ("mar") opens with B (seat 1)
-      {:ok, s} = Core.guess(playing, p_a.id, "s")
-      {:ok, s} = Core.guess(s, p_a.id, "o")
-      {:ok, w2} = Core.guess(s, p_a.id, "l")
+      {:ok, s} = Core.guess(playing, p_a.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_a.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p_a.id, "l", ~U[2026-01-02 03:04:05Z])
 
       # Remove A (seat 0, before opener B) -> compacted [B(0), C(1)]; B's opener index shifts to 0
       assert {:changed, after_remove} = Core.remove_player(w2, p_a.id)
@@ -1950,9 +1954,9 @@ defmodule Forka.Games.CoreTest do
              )
 
       # Complete word 2 ("mar") -> word 3 ("lua") opens with C (seat 1), NOT B again
-      {:ok, s} = Core.guess(after_remove, p_b.id, "m")
-      {:ok, s} = Core.guess(s, p_b.id, "a")
-      {:ok, w3} = Core.guess(s, p_b.id, "r")
+      {:ok, s} = Core.guess(after_remove, p_b.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_b.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, p_b.id, "r", ~U[2026-01-02 03:04:05Z])
       assert Core.get_current_player(w3).id == p_c.id
     end
 
@@ -1995,7 +1999,8 @@ defmodule Forka.Games.CoreTest do
           state
           | status: status,
             current_game_player_index: if(status == :playing, do: 0, else: nil),
-            current_game_word_index: if(status == :playing, do: 0, else: nil)
+            current_game_word_index: if(status == :playing, do: 0, else: nil),
+            current_word_opener_index: if(status == :playing, do: 0, else: nil)
         }
 
         assert {:changed, final} = Core.remove_player(state, target.id)

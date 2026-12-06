@@ -364,12 +364,12 @@ defmodule Forka.Games.RepositoryTest do
       {:ok, game_state} = Core.start_game(game_state, owner.id)
 
       # Make some guesses
-      {:ok, game_state} = Core.guess(game_state, player1.id, "a")
-      {:ok, game_state} = Core.guess(game_state, player1.id, "p")
-      {:ok, game_state} = Core.guess(game_state, player1.id, "z")
+      {:ok, game_state} = Core.guess(game_state, player1.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, game_state} = Core.guess(game_state, player1.id, "p", ~U[2026-01-02 03:04:05Z])
+      {:ok, game_state} = Core.guess(game_state, player1.id, "z", ~U[2026-01-02 03:04:05Z])
 
-      {:ok, game_state} = Core.guess(game_state, player2.id, "l")
-      {:ok, game_state} = Core.guess(game_state, player2.id, "e")
+      {:ok, game_state} = Core.guess(game_state, player2.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, game_state} = Core.guess(game_state, player2.id, "e", ~U[2026-01-02 03:04:05Z])
 
       # Save the complete game state
       assert {:ok, saved_game_state} = Repository.save_game_state(game_state)
@@ -738,9 +738,9 @@ defmodule Forka.Games.RepositoryTest do
 
       # p2 gives up on word 1; owner closes word 1 -> word 2 opens with p3 (seat 2)
       {:ok, s} = Core.give_up_game(playing, p2.id)
-      {:ok, s} = Core.guess(s, owner.id, "s")
-      {:ok, s} = Core.guess(s, owner.id, "o")
-      {:ok, w2} = Core.guess(s, owner.id, "l")
+      {:ok, s} = Core.guess(s, owner.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, owner.id, "l", ~U[2026-01-02 03:04:05Z])
       assert {:ok, _saved} = Repository.save_game_state(w2)
 
       {:ok, reloaded} = Repository.get_game_state(game.id)
@@ -751,9 +751,9 @@ defmodule Forka.Games.RepositoryTest do
       assert Enum.map(0..2, &reloaded.game_players[&1].player_id) == [owner.id, p2.id, p3.id]
 
       # After reload, completing word 2 wraps to owner (seat 0), skipping :dead p2
-      {:ok, s} = Core.guess(reloaded, p3.id, "m")
-      {:ok, s} = Core.guess(s, p3.id, "a")
-      {:ok, w3} = Core.guess(s, p3.id, "r")
+      {:ok, s} = Core.guess(reloaded, p3.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p3.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, p3.id, "r", ~U[2026-01-02 03:04:05Z])
       assert w3.current_game_player_index == 0
       assert Core.get_current_player(w3).id == owner.id
     end
@@ -777,9 +777,9 @@ defmodule Forka.Games.RepositoryTest do
         |> Core.start_game(owner.id)
 
       # Complete word 1 ("sol") -> word 2 ("mar") opens with p2 (seat 1)
-      {:ok, s} = Core.guess(playing, owner.id, "s")
-      {:ok, s} = Core.guess(s, owner.id, "o")
-      {:ok, w2} = Core.guess(s, owner.id, "l")
+      {:ok, s} = Core.guess(playing, owner.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, owner.id, "l", ~U[2026-01-02 03:04:05Z])
       assert {:ok, saved_w2} = Repository.save_game_state(w2)
 
       # Remove opener p2 mid-word 2, save, and reload from Postgres
@@ -791,9 +791,9 @@ defmodule Forka.Games.RepositoryTest do
 
       # Completing word 2 after reload opens word 3 with p3 (first eligible after p2's old seat 1)
       actor = Core.get_current_player(reloaded)
-      {:ok, s} = Core.guess(reloaded, actor.id, "m")
-      {:ok, s} = Core.guess(s, actor.id, "a")
-      {:ok, w3} = Core.guess(s, actor.id, "r")
+      {:ok, s} = Core.guess(reloaded, actor.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, actor.id, "r", ~U[2026-01-02 03:04:05Z])
       assert Core.get_current_player(w3).id == p3.id
     end
 
@@ -825,9 +825,9 @@ defmodule Forka.Games.RepositoryTest do
       assert Core.get_current_player(reloaded).id == p2.id
 
       # Completing word 1 wraps past seat 1 (p3) to seat 0 (p2, first eligible after owner's old seat 0)
-      {:ok, s} = Core.guess(reloaded, p2.id, "s")
-      {:ok, s} = Core.guess(s, p2.id, "o")
-      {:ok, w2} = Core.guess(s, p2.id, "l")
+      {:ok, s} = Core.guess(reloaded, p2.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p2.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p2.id, "l", ~U[2026-01-02 03:04:05Z])
       assert Core.get_current_player(w2).id == p2.id
     end
   end
