@@ -11,44 +11,44 @@
 msgid ""
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1275
+#: lib/forka_web/components/core_components.ex:1276
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:393
+#: lib/forka_web/components/core_components.ex:394
 #, elixir-autogen, elixir-format
 msgid "Attempting to reconnect"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:382
+#: lib/forka_web/components/core_components.ex:383
 #, elixir-autogen, elixir-format
 msgid "Error!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:407
+#: lib/forka_web/components/core_components.ex:408
 #, elixir-autogen, elixir-format
 msgid "Hang in there while we get back on track"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:400
+#: lib/forka_web/components/core_components.ex:401
 #, elixir-autogen, elixir-format
 msgid "Something went wrong!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:381
+#: lib/forka_web/components/core_components.ex:382
 #, elixir-autogen, elixir-format
 msgid "Success!"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:386
+#: lib/forka_web/components/core_components.ex:387
 #, elixir-autogen, elixir-format
 msgid "We can't find the internet"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:71
-#: lib/forka_web/components/core_components.ex:222
-#: lib/forka_web/components/core_components.ex:349
+#: lib/forka_web/components/core_components.ex:72
+#: lib/forka_web/components/core_components.ex:223
+#: lib/forka_web/components/core_components.ex:350
 #, elixir-autogen, elixir-format
 msgid "close"
 msgstr ""
@@ -200,7 +200,7 @@ msgstr ""
 msgid "Back to the room"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:209
+#: lib/forka_web/components/seat_components.ex:216
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr ""
@@ -211,17 +211,17 @@ msgstr ""
 msgid "Leave the room"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:186
+#: lib/forka_web/components/seat_components.ex:193
 #, elixir-autogen, elixir-format
 msgid "Leave the room?"
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:218
+#: lib/forka_web/components/seat_components.ex:225
 #, elixir-autogen, elixir-format
 msgid "Leaving..."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:190
+#: lib/forka_web/components/seat_components.ex:197
 #, elixir-autogen, elixir-format
 msgid "Ownership passes to"
 msgstr ""
@@ -231,12 +231,12 @@ msgstr ""
 msgid "You are already in a room. Leave it before creating another."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:197
+#: lib/forka_web/components/seat_components.ex:204
 #, elixir-autogen, elixir-format
 msgid "You are the last person in the room. When you leave, it will be archived."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:205
+#: lib/forka_web/components/seat_components.ex:212
 #, elixir-autogen, elixir-format
 msgid "You can come back through the invite link."
 msgstr ""
@@ -246,7 +246,7 @@ msgstr ""
 msgid "You left the room."
 msgstr ""
 
-#: lib/forka_web/components/seat_components.ex:188
+#: lib/forka_web/components/seat_components.ex:195
 #, elixir-autogen, elixir-format
 msgid "You will leave"
 msgstr ""

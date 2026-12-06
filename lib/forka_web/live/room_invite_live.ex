@@ -432,6 +432,7 @@ defmodule ForkaWeb.RoomInviteLive do
         confirm_event="confirm_switch_seat"
         cancel_event="cancel_switch_seat"
         confirm_label={gettext("Leave and join")}
+        focus_on_close="#seat-notice-switch"
       />
     </div>
     """
