@@ -168,9 +168,10 @@ defmodule Forka.GamesTest do
     assert :ok = Games.guess(scopes[current], game_id, l2)
 
     for idx <- 1..3 do
+      word_opener = Games.get_game_summary(game_id).current_player_id
       [w1, w2] = String.graphemes(persisted.game_words[idx].word.text)
-      assert :ok = Games.guess(scopes[current], game_id, w1)
-      assert :ok = Games.guess(scopes[current], game_id, w2)
+      assert :ok = Games.guess(scopes[word_opener], game_id, w1)
+      assert :ok = Games.guess(scopes[word_opener], game_id, w2)
     end
 
     assert_receive {:game_list_updated, %{id: ^game_id, status: :finished, action: :updated}}
@@ -1206,15 +1207,15 @@ defmodule Forka.GamesTest do
       player2: player2
     } do
       {:ok, persisted} = Repository.get_game_state(game.id)
-      game_summary = Games.get_game_summary(game.id)
-
-      current_player =
-        Enum.find([owner, player1, player2], &(&1.id == game_summary.current_player_id))
+      players_by_id = Map.new([owner, player1, player2], &{&1.id, &1})
 
       :ok = Games.subscribe_to_match(Scope.for_player(owner), game.id)
       flush_messages()
 
       for idx <- 0..5 do
+        opener_id = Games.get_game_summary(game.id).current_player_id
+        opener_scope = Scope.for_player(Map.fetch!(players_by_id, opener_id))
+
         unique_letters =
           persisted.game_words[idx].word.text
           |> String.downcase()
@@ -1222,7 +1223,7 @@ defmodule Forka.GamesTest do
           |> Enum.uniq()
 
         for letter <- unique_letters do
-          assert :ok = Games.guess(Scope.for_player(current_player), game.id, letter)
+          assert :ok = Games.guess(opener_scope, game.id, letter)
         end
       end
 
@@ -3314,12 +3315,22 @@ defmodule Forka.GamesTest do
                closer_position: 1,
                closer_score: 100,
                rope_renewed?: true,
+               next_player_id: next_id,
+               next_player_username: "lia",
+               next_player_position: 2,
+               next_order: [
+                 %{id: owner_id, username: "lia", position: 2},
+                 %{id: guest_id, username: "bruno", position: 1}
+               ],
                next_word_number: 2,
                total_words: 4,
                final_word?: false
              } = payload.word_completion
 
       assert closer_id == guest.id
+      assert next_id == owner.id
+      assert owner_id == owner.id
+      assert guest_id == guest.id
       assert {:ok, view} = Games.match_view_from_payload(owner_scope, payload)
       assert view.word_completion == payload.word_completion
       assert Enum.find(view.players, &(&1.id == guest.id)).lives == 6
@@ -3360,17 +3371,17 @@ defmodule Forka.GamesTest do
       assert {:error, :word_changed} = Games.guess(guest_scope, game.id, "v", 1)
       refute_receive {:match_updated, _payload}
 
-      assert {:ok, view} = Games.get_match_view(guest_scope, game.id)
+      assert {:ok, view} = Games.get_match_view(owner_scope, game.id)
       assert view.word_number == 2
       assert view.your_turn? == true
       assert view.guesses == %{}
       assert Enum.find(view.players, &(&1.id == guest.id)).score == 100
 
-      # The same letter named for word 2 counts
-      :ok = Games.guess(guest_scope, game.id, "v", 2)
+      # The same letter named for word 2 counts for the new opener (owner)
+      :ok = Games.guess(owner_scope, game.id, "v", 2)
       assert_receive {:match_updated, payload}
       assert {:ok, after_view} = Games.match_view_from_payload(owner_scope, payload)
-      assert Enum.find(after_view.players, &(&1.id == guest.id)).score == 110
+      assert Enum.find(after_view.players, &(&1.id == owner.id)).score == 10
     end
   end
 

@@ -25,6 +25,7 @@ defmodule Forka.Games.Schemas.Game do
   import Ecto.Changeset
 
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.Helpers
   alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
@@ -232,6 +233,7 @@ defmodule Forka.Games.Schemas.Game do
       current_game_word_index: game.current_game_word_index,
       current_game_player_index:
         resolve_current_player_index(game.current_game_player_index, sorted_players),
+      current_word_opener_index: resolve_word_opener_index(game, sorted_players),
       word_options: game.word_options,
       owner: game.owner,
       game_words: list_to_map(game.game_words),
@@ -308,6 +310,51 @@ defmodule Forka.Games.Schemas.Game do
     positions = Enum.map(sorted_players, & &1.position)
     Enum.all?(positions, &is_integer/1) and length(Enum.uniq(positions)) == length(positions)
   end
+
+  defp resolve_word_opener_index(%__MODULE__{status: :playing} = game, [_ | _] = sorted_players) do
+    case Helpers.latest_word_opener_event(game.events) do
+      %{payload: %{} = payload} ->
+        resolve_opener_from_payload(payload, sorted_players, game.current_game_word_index)
+
+      _other ->
+        Integer.mod(game.current_game_word_index || 0, length(sorted_players))
+    end
+  end
+
+  defp resolve_word_opener_index(_game, _sorted_players), do: nil
+
+  defp resolve_opener_from_payload(payload, sorted_players, word_index) do
+    opener_id = Helpers.event_field(payload, :opener_id, "opener_id")
+    opener_index = Helpers.event_field(payload, :opener_index, "opener_index")
+
+    find_player_index_by_id(sorted_players, opener_id) ||
+      resolve_opener_by_position(opener_index, sorted_players) ||
+      Integer.mod(word_index || 0, length(sorted_players))
+  end
+
+  defp find_player_index_by_id(sorted_players, opener_id) when is_binary(opener_id) do
+    Enum.find_index(sorted_players, fn gp ->
+      (gp.player_id || (gp.player && gp.player.id)) == opener_id
+    end)
+  end
+
+  defp find_player_index_by_id(_sorted_players, _opener_id), do: nil
+
+  defp resolve_opener_by_position(opener_index, sorted_players)
+       when is_integer(opener_index) and sorted_players != [] do
+    if distinct_positions?(sorted_players) do
+      count =
+        Enum.count(sorted_players, fn gp ->
+          is_integer(gp.position) and gp.position <= opener_index
+        end)
+
+      Integer.mod(count - 1, length(sorted_players))
+    else
+      if opener_index >= 0 and opener_index < length(sorted_players), do: opener_index
+    end
+  end
+
+  defp resolve_opener_by_position(_opener_index, _sorted_players), do: nil
 
   @doc """
   Converts a Game schema struct to a plain map.

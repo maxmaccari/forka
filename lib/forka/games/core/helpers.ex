@@ -44,4 +44,43 @@ defmodule Forka.Games.Core.Helpers do
 
     %{game | events: [event | events]}
   end
+
+  @doc false
+  @spec latest_word_opener_event([Event.t()] | term()) :: Event.t() | nil
+  def latest_word_opener_event(events) when is_list(events) do
+    start_tick =
+      events
+      |> Enum.filter(&(&1.type == :game_started and is_integer(&1.tick)))
+      |> Enum.map(& &1.tick)
+      |> Enum.max(fn -> nil end)
+
+    events
+    |> Enum.filter(&word_opener_event?(&1, start_tick))
+    |> Enum.max_by(
+      fn event -> {event.tick, opener_event_rank(event.type)} end,
+      fn -> nil end
+    )
+  end
+
+  def latest_word_opener_event(_events), do: nil
+
+  defp word_opener_event?(event, start_tick) do
+    is_integer(event.tick) and
+      (is_nil(start_tick) or event.tick >= start_tick) and
+      (event.type in [:game_started, :moved_to_next_word] or
+         (event.type == :player_left and
+            is_integer(event_field(event.payload, :opener_index, "opener_index"))))
+  end
+
+  defp opener_event_rank(:moved_to_next_word), do: 2
+  defp opener_event_rank(:player_left), do: 1
+  defp opener_event_rank(_type), do: 0
+
+  @doc false
+  @spec event_field(map() | nil, atom(), String.t()) :: term()
+  def event_field(%{} = payload, atom_key, string_key) do
+    Map.get(payload, atom_key, Map.get(payload, string_key))
+  end
+
+  def event_field(_payload, _atom_key, _string_key), do: nil
 end

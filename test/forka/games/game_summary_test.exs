@@ -277,16 +277,20 @@ defmodule Forka.Games.GameSummaryTest do
       assert GameSummary.from_game_state(playing).completed_words == []
       assert GameSummary.from_game_state(playing).eliminations == %{}
 
-      # Lia completes "sol", misses 'z', Bruno completes "mar", "lua", "céu"
+      # Lia completes "sol", Bruno opens and completes "mar", Lia misses 'z' on "lua",
+      # Bruno completes "lua" and opens & completes "céu"
       {:ok, s} = Core.guess(playing, owner.id, "s")
       {:ok, s} = Core.guess(s, owner.id, "o")
       {:ok, s} = Core.guess(s, owner.id, "l")
       assert GameSummary.from_game_state(s).completed_words == []
 
+      {:ok, s} = Core.guess(s, guest.id, "m")
+      {:ok, s} = Core.guess(s, guest.id, "a")
+      {:ok, s} = Core.guess(s, guest.id, "r")
       {:ok, s} = Core.guess(s, owner.id, "z")
 
       finished =
-        Enum.reduce(~w(m a r l u a c e u), s, fn letter, acc ->
+        Enum.reduce(~w(l u a c e u), s, fn letter, acc ->
           {:ok, next} = Core.guess(acc, guest.id, letter)
           next
         end)
@@ -335,38 +339,39 @@ defmodule Forka.Games.GameSummaryTest do
         |> Core.shuffle_players([owner.id, guest.id])
         |> Core.start_game(owner.id)
 
-      # Match 2: Lia completes word 1 ("sol"), then on word 2 ("trovão") Lia misses 6 times and Bruno gives up
+      # Match 2: Lia completes word 1 ("sol"), then on word 2 ("trovão", opened by Bruno)
+      # Bruno misses 6 times and Lia gives up
       {:ok, s} = Core.guess(playing2, owner.id, "s")
       {:ok, s} = Core.guess(s, owner.id, "o")
       {:ok, s} = Core.guess(s, owner.id, "l")
 
       misses = [
-        {owner.id, "b"},
-        {guest.id, "c"},
-        {owner.id, "d"},
-        {guest.id, "f"},
-        {owner.id, "g"},
-        {guest.id, "h"},
-        {owner.id, "j"},
-        {guest.id, "k"},
-        {owner.id, "m"},
-        {guest.id, "p"},
-        {owner.id, "q"}
+        {guest.id, "b"},
+        {owner.id, "c"},
+        {guest.id, "d"},
+        {owner.id, "f"},
+        {guest.id, "g"},
+        {owner.id, "h"},
+        {guest.id, "j"},
+        {owner.id, "k"},
+        {guest.id, "m"},
+        {owner.id, "p"},
+        {guest.id, "q"}
       ]
 
-      after_lia_died =
+      after_bruno_sat_out =
         Enum.reduce(misses, s, fn {pid, l}, acc ->
           {:ok, next} = Core.guess(acc, pid, l)
           next
         end)
 
-      # Bruno gives up on word 2 while Lia sits out -> word 2 ends unsolved and moves to word 3
-      {:ok, on_word_3} = Core.give_up_game(after_lia_died, guest.id)
+      # Lia gives up on word 2 while Bruno sits out -> word 2 ends unsolved and moves to word 3
+      {:ok, on_word_3} = Core.give_up_game(after_bruno_sat_out, owner.id)
       assert on_word_3.status == :playing
       assert on_word_3.current_game_word_index == 2
 
-      # Lia gives up on word 3 -> nobody left -> :game_over
-      {:ok, game_over} = Core.give_up_game(on_word_3, owner.id)
+      # Bruno gives up on word 3 -> nobody left -> :game_over
+      {:ok, game_over} = Core.give_up_game(on_word_3, guest.id)
       assert game_over.status == :game_over
 
       summary = GameSummary.from_game_state(game_over)
@@ -381,8 +386,8 @@ defmodule Forka.Games.GameSummaryTest do
       refute inspect(summary.completed_words) =~ "vento"
 
       assert summary.eliminations == %{
-               guest.id => %{reason: :gave_up, word_number: 2},
-               owner.id => %{reason: :gave_up, word_number: 3}
+               owner.id => %{reason: :gave_up, word_number: 2},
+               guest.id => %{reason: :gave_up, word_number: 3}
              }
 
       # Simulate PostgreSQL JSONB reload with string keys and reversed event order

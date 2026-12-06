@@ -717,6 +717,119 @@ defmodule Forka.Games.RepositoryTest do
       assert reloaded.current_game_player_index == 0
       assert Core.get_current_player(reloaded).id == owner.id
     end
+
+    test "reload preserves order and next opener across words" do
+      owner = insert(:player, username: "lia")
+      p2 = insert(:player, username: "bruno")
+      p3 = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(owner.id, %{name: "Reload Ordem", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(p2.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(p3.id))
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, p2.id, p3.id])
+        |> Core.start_game(owner.id)
+
+      # p2 gives up on word 1; owner closes word 1 -> word 2 opens with p3 (seat 2)
+      {:ok, s} = Core.give_up_game(playing, p2.id)
+      {:ok, s} = Core.guess(s, owner.id, "s")
+      {:ok, s} = Core.guess(s, owner.id, "o")
+      {:ok, w2} = Core.guess(s, owner.id, "l")
+      assert {:ok, _saved} = Repository.save_game_state(w2)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_game_word_index == 1
+      assert reloaded.current_game_player_index == 2
+      assert reloaded.current_word_opener_index == 2
+      assert Core.get_current_player(reloaded).id == p3.id
+      assert Enum.map(0..2, &reloaded.game_players[&1].player_id) == [owner.id, p2.id, p3.id]
+
+      # After reload, completing word 2 wraps to owner (seat 0), skipping :dead p2
+      {:ok, s} = Core.guess(reloaded, p3.id, "m")
+      {:ok, s} = Core.guess(s, p3.id, "a")
+      {:ok, w3} = Core.guess(s, p3.id, "r")
+      assert w3.current_game_player_index == 0
+      assert Core.get_current_player(w3).id == owner.id
+    end
+
+    test "reload preserves opener cursor after removing opener" do
+      owner = insert(:player, username: "lia")
+      p2 = insert(:player, username: "bruno")
+      p3 = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(owner.id, %{name: "Reload Remove", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(p2.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(p3.id))
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, p2.id, p3.id])
+        |> Core.start_game(owner.id)
+
+      # Complete word 1 ("sol") -> word 2 ("mar") opens with p2 (seat 1)
+      {:ok, s} = Core.guess(playing, owner.id, "s")
+      {:ok, s} = Core.guess(s, owner.id, "o")
+      {:ok, w2} = Core.guess(s, owner.id, "l")
+      assert {:ok, saved_w2} = Repository.save_game_state(w2)
+
+      # Remove opener p2 mid-word 2, save, and reload from Postgres
+      assert {:changed, after_remove} = Core.remove_player(saved_w2, p2.id)
+      assert {:ok, _saved_after_remove} = Repository.save_game_state(after_remove)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_word_opener_index == 0
+
+      # Completing word 2 after reload opens word 3 with p3 (first eligible after p2's old seat 1)
+      actor = Core.get_current_player(reloaded)
+      {:ok, s} = Core.guess(reloaded, actor.id, "m")
+      {:ok, s} = Core.guess(s, actor.id, "a")
+      {:ok, w3} = Core.guess(s, actor.id, "r")
+      assert Core.get_current_player(w3).id == p3.id
+    end
+
+    test "reload after cascade delete of seat zero opener" do
+      owner = insert(:player, username: "lia")
+      p2 = insert(:player, username: "bruno")
+      p3 = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(owner.id, %{name: "Cascade Seat0", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(p2.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(p3.id))
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, p2.id, p3.id])
+        |> Core.start_game(owner.id)
+
+      assert {:ok, _saved} = Repository.save_game_state(playing)
+
+      # Cascade-delete seat 0 opener directly in Postgres (no running GameServer / no :player_left)
+      Repo.delete!(owner)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_word_opener_index == 1
+      assert Core.get_current_player(reloaded).id == p2.id
+
+      # Completing word 1 wraps past seat 1 (p3) to seat 0 (p2, first eligible after owner's old seat 0)
+      {:ok, s} = Core.guess(reloaded, p2.id, "s")
+      {:ok, s} = Core.guess(s, p2.id, "o")
+      {:ok, w2} = Core.guess(s, p2.id, "l")
+      assert Core.get_current_player(w2).id == p2.id
+    end
   end
 
   describe "seated_game_ids_for_players/2" do

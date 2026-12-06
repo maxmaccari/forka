@@ -324,6 +324,13 @@ defmodule Forka.Games.MatchViewTest do
         closer_position: 1,
         closer_score: 180,
         rope_renewed?: true,
+        next_player_id: owner.id,
+        next_player_username: "lia",
+        next_player_position: 2,
+        next_order: [
+          %{id: owner.id, username: "lia", position: 2},
+          %{id: guest.id, username: "bruno", position: 1}
+        ],
         next_word_number: 2,
         total_words: 4,
         final_word?: false
@@ -332,7 +339,8 @@ defmodule Forka.Games.MatchViewTest do
       assert guest_view.word_completion == expected_completion
       assert owner_view.word_completion == expected_completion
       assert guest_view.word_number == 2
-      assert guest_view.your_turn? == true
+      assert guest_view.your_turn? == false
+      assert owner_view.your_turn? == true
       assert guest_view.viewer_lives == 6
 
       # Summary projection matches payload projection identically
@@ -361,13 +369,18 @@ defmodule Forka.Games.MatchViewTest do
       assert stringified_payload.word_completion == expected_completion
 
       # Next guess on word 2 clears word_completion to nil
-      {:ok, on_w2} = Core.guess(completed_w1, guest.id, "v")
+      {:ok, on_w2} = Core.guess(completed_w1, owner.id, "v")
       assert MatchView.payload(on_w2, ["Música"]).word_completion == nil
 
-      # Complete remaining words -> final word ("céu") sets final_word?: true and status: :finished
+      # Complete remaining words (owner closes "vento", guest closes "nuvem", owner closes "céu")
+      remaining_guesses =
+        Enum.map(~w(e n t o), &{owner.id, &1}) ++
+          Enum.map(~w(n u v e m), &{guest.id, &1}) ++
+          Enum.map(~w(c e u), &{owner.id, &1})
+
       final_state =
-        Enum.reduce(~w(e n t o n u v e m c e u), on_w2, fn l, acc ->
-          {:ok, next} = Core.guess(acc, guest.id, l)
+        Enum.reduce(remaining_guesses, on_w2, fn {pid, l}, acc ->
+          {:ok, next} = Core.guess(acc, pid, l)
           next
         end)
 
@@ -382,6 +395,10 @@ defmodule Forka.Games.MatchViewTest do
       assert final_view.word_completion.bonus_points == 30
       assert final_view.word_completion.total_points == 40
       assert final_view.word_completion.final_word? == true
+      assert final_view.word_completion.next_player_id == nil
+      assert final_view.word_completion.next_player_username == nil
+      assert final_view.word_completion.next_player_position == nil
+      assert final_view.word_completion.next_order == []
       assert final_view.word_completion.next_word_number == nil
       assert final_view.word_completion.total_words == 4
 
@@ -390,6 +407,55 @@ defmodule Forka.Games.MatchViewTest do
 
       assert {:error, :not_a_participant} =
                MatchView.from_payload(scope_for(outsider), final_payload)
+    end
+
+    test "word_completion projects next opener and rotated order" do
+      owner = build_games_player("lia")
+      p2 = build_games_player("bruno")
+      p3 = build_games_player("caio")
+
+      {:ok, state} = Core.new(owner, "Ordem", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, p2)
+      {:ok, state} = Core.join_game(state, p3)
+      words = for w <- ~w(sol mar lua céu paz luz), do: Word.new(w, "Clima", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, p2.id, p3.id])
+        |> Core.start_game(owner.id)
+
+      # bruno gives up (:dead) on word 1; lia closes "sol" -> caio opens word 2, bruno omitted from next_order
+      {:ok, s} = Core.give_up_game(playing, p2.id)
+      {:ok, s} = Core.guess(s, owner.id, "s")
+      {:ok, s} = Core.guess(s, owner.id, "o")
+      {:ok, w2} = Core.guess(s, owner.id, "l")
+
+      payload = MatchView.payload(w2, ["Clima"])
+      assert {:ok, view} = MatchView.from_payload(scope_for(owner), payload)
+
+      assert view.word_completion.closer_id == owner.id
+      assert view.word_completion.next_player_id == p3.id
+      assert view.word_completion.next_player_username == "caio"
+      assert view.word_completion.next_player_position == 3
+
+      assert view.word_completion.next_order == [
+               %{id: p3.id, username: "caio", position: 3},
+               %{id: owner.id, username: "lia", position: 1}
+             ]
+
+      # String-keyed JSONB reload projects identically
+      stringified_events =
+        Enum.map(w2.events, fn
+          %{payload: %{} = map} = ev ->
+            %{ev | payload: Map.new(map, fn {k, v} -> {to_string(k), v} end)}
+
+          ev ->
+            ev
+        end)
+
+      reloaded_payload = MatchView.payload(%{w2 | events: stringified_events}, ["Clima"])
+      assert reloaded_payload.word_completion == payload.word_completion
     end
   end
 
@@ -639,9 +705,9 @@ defmodule Forka.Games.MatchViewTest do
                  {:found, "o"}
                ],
                category: "Escola",
-               next_player_id: owner.id,
-               next_player_username: "lia",
-               next_player_position: 1,
+               next_player_id: guest.id,
+               next_player_username: "bruno",
+               next_player_position: 2,
                next_word_number: 2,
                total_words: 2,
                final_word?: false
@@ -668,8 +734,23 @@ defmodule Forka.Games.MatchViewTest do
       assert from_db == view
 
       # Both miss 6 times on final word 2 ("sol") -> :finished + final_word?: true
+      w2_misses = [
+        {guest.id, "z"},
+        {owner.id, "x"},
+        {guest.id, "b"},
+        {owner.id, "d"},
+        {guest.id, "f"},
+        {owner.id, "g"},
+        {guest.id, "h"},
+        {owner.id, "j"},
+        {guest.id, "k"},
+        {owner.id, "m"},
+        {guest.id, "n"},
+        {owner.id, "p"}
+      ]
+
       final_state =
-        Enum.reduce(misses, after_unsolved, fn {pid, l}, acc ->
+        Enum.reduce(w2_misses, after_unsolved, fn {pid, l}, acc ->
           {:ok, next} = Core.guess(acc, pid, l)
           next
         end)
@@ -711,38 +792,44 @@ defmodule Forka.Games.MatchViewTest do
         |> Core.shuffle_players([owner.id, guest.id])
         |> Core.start_game(owner.id)
 
+      w1_to_w3 =
+        Enum.map(~w(s o l), &{owner.id, &1}) ++
+          Enum.map(~w(m a r), &{guest.id, &1}) ++
+          Enum.map(~w(c e u), &{owner.id, &1})
+
       s =
-        Enum.reduce(~w(s o l m a r c e u), playing, fn l, acc ->
-          elem(Core.guess(acc, owner.id, l), 1)
+        Enum.reduce(w1_to_w3, playing, fn {pid, l}, acc ->
+          elem(Core.guess(acc, pid, l), 1)
         end)
 
+      # Word 4 ("lua") opens with guest; guest sits out, then owner gives up
       s =
         Enum.reduce(
           [
-            {owner.id, "z"},
-            {guest.id, "x"},
-            {owner.id, "b"},
-            {guest.id, "d"},
-            {owner.id, "f"},
-            {guest.id, "g"},
-            {owner.id, "h"},
-            {guest.id, "j"},
-            {owner.id, "k"},
-            {guest.id, "m"},
-            {owner.id, "n"}
+            {guest.id, "z"},
+            {owner.id, "x"},
+            {guest.id, "b"},
+            {owner.id, "d"},
+            {guest.id, "f"},
+            {owner.id, "g"},
+            {guest.id, "h"},
+            {owner.id, "j"},
+            {guest.id, "k"},
+            {owner.id, "m"},
+            {guest.id, "n"}
           ],
           s,
           fn {pid, l}, acc -> elem(Core.guess(acc, pid, l), 1) end
         )
 
-      {:ok, ended} = Core.give_up_game(s, guest.id)
+      {:ok, ended} = Core.give_up_game(s, owner.id)
 
       {:ok, view} =
         MatchView.from_payload(scope_for(owner), MatchView.payload(ended, ["Clima"]))
 
       assert view.status == :finished
       assert view.word_unsolved.final_word? == true
-      assert view.give_up == %{tick: ended.tick, player_id: guest.id, username: "bruno", score: 0}
+      assert view.give_up == %{tick: ended.tick, player_id: owner.id, username: "lia", score: 120}
     end
   end
 
@@ -905,8 +992,8 @@ defmodule Forka.Games.MatchViewTest do
       {:ok, s5} = Core.guess(s4, guest.id, "l")
       {:ok, s6} = Core.guess(s5, guest.id, "i")
       {:ok, s7} = Core.guess(s6, guest.id, "o")
-      # Word 2 ("vento"): bruno misses Q (errou)
-      {:ok, s8} = Core.guess(s7, guest.id, "q")
+      # Word 2 ("vento"): lia opens and misses Q (errou)
+      {:ok, s8} = Core.guess(s7, owner.id, "q")
 
       payload = MatchView.payload(s8, ["Escola"])
       refute inspect(payload) =~ "vento"
@@ -920,9 +1007,9 @@ defmodule Forka.Games.MatchViewTest do
         %{
           tick: s8.tick,
           kind: :wrong,
-          player_id: guest.id,
-          username: "bruno",
-          player_index: 1,
+          player_id: owner.id,
+          username: "lia",
+          player_index: 2,
           letter: "Q",
           points: 0
         },
@@ -1030,7 +1117,7 @@ defmodule Forka.Games.MatchViewTest do
         MatchView.from_payload(scope_for(owner), MatchView.payload(after_remove, ["Escola"]))
 
       assert Enum.map(remaining_view.moves, &{&1.username, &1.player_index, &1.letter, &1.kind}) ==
-               [{"lia", 1, "X", :wrong}, {"lia", 1, "A", :correct}]
+               [{"lia", 1, "Q", :wrong}, {"lia", 1, "X", :wrong}, {"lia", 1, "A", :correct}]
     end
 
     property "moves are always strictly descending by tick and match total guesses made in the match" do
@@ -1169,21 +1256,25 @@ defmodule Forka.Games.MatchViewTest do
         |> Core.shuffle_players([guest.id, owner.id, third.id])
         |> Core.start_game(owner.id)
 
-      # Bruno completes "sol" (60 pts), misses 'z'; Lia completes "mar" (60 pts), misses 'x'; Caio gives up on word 3
+      # Bruno closes "sol" (60), Lia opens and closes "mar" (60), Caio opens "lua" and gives up
       {:ok, s} = Core.guess(playing, guest.id, "s")
       {:ok, s} = Core.guess(s, guest.id, "o")
       {:ok, s} = Core.guess(s, guest.id, "l")
-      {:ok, s} = Core.guess(s, guest.id, "z")
       {:ok, s} = Core.guess(s, owner.id, "m")
       {:ok, s} = Core.guess(s, owner.id, "a")
       {:ok, s} = Core.guess(s, owner.id, "r")
-      {:ok, s} = Core.guess(s, owner.id, "x")
       {:ok, s} = Core.give_up_game(s, third.id)
 
       # Bruno completes remaining 4 words ("lua", "céu", "paz", "luz") -> :finished
+      remaining =
+        Enum.map(~w(l u a), &{guest.id, &1}) ++
+          Enum.map(~w(c e u), &{guest.id, &1}) ++
+          [{owner.id, "x"} | Enum.map(~w(p a z), &{guest.id, &1})] ++
+          Enum.map(~w(l u z), &{guest.id, &1})
+
       finished =
-        Enum.reduce(~w(l u a c e u p a z l u z), s, fn letter, acc ->
-          {:ok, next} = Core.guess(acc, guest.id, letter)
+        Enum.reduce(remaining, s, fn {pid, letter}, acc ->
+          {:ok, next} = Core.guess(acc, pid, letter)
           next
         end)
 

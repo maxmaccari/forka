@@ -153,6 +153,7 @@ defmodule Forka.Games.Core.GameLogic do
       game_state
       | current_game_word_index: nil,
         current_game_player_index: nil,
+        current_word_opener_index: nil,
         status: :game_over
     }
     |> push_event(:game_over)
@@ -195,23 +196,64 @@ defmodule Forka.Games.Core.GameLogic do
 
   defp maybe_handle_word_completion(game_state, game_word, %Guess{letter: letter}, breakdown) do
     if GameWord.finished?(game_word) do
-      payload = %{
-        player_id: game_word.finished_by_id,
-        word: game_word.word.text,
-        category: game_word.word.category,
-        letter: letter,
-        letter_count: breakdown.letter_count,
-        letter_points: breakdown.letter_points,
-        bonus_points: breakdown.bonus_points,
-        total_points: breakdown.total_points
-      }
-
-      game_state
-      |> push_event(:word_completed, payload)
-      |> handle_word_completion()
+      complete_word(game_state, game_word, letter, breakdown)
     else
       game_state
     end
+  end
+
+  defp complete_word(game_state, game_word, letter, breakdown) do
+    if all_words_completed?(game_state) do
+      payload = word_completed_payload(game_word, letter, breakdown, nil)
+
+      game_state
+      |> push_event(:word_completed, payload)
+      |> finish_game()
+    else
+      advance_after_word_completed(game_state, game_word, letter, breakdown)
+    end
+  end
+
+  defp advance_after_word_completed(game_state, game_word, letter, breakdown) do
+    restored = restore_out_for_word_players(game_state)
+
+    case find_next_word_opener_index(restored) do
+      nil ->
+        payload = word_completed_payload(game_word, letter, breakdown, nil)
+
+        restored
+        |> push_event(:word_completed, payload)
+        |> game_over()
+
+      next_index ->
+        next_player = restored.game_players[next_index].player
+        payload = word_completed_payload(game_word, letter, breakdown, next_player.id)
+
+        restored
+        |> push_event(:word_completed, payload)
+        |> Map.put(:current_game_word_index, game_state.current_game_word_index + 1)
+        |> Map.put(:current_game_player_index, next_index)
+        |> Map.put(:current_word_opener_index, next_index)
+        |> push_event(:moved_to_next_word, %{
+          opener_id: next_player.id,
+          opener_index: next_index
+        })
+        |> push_event(:next_player_turn, next_player)
+    end
+  end
+
+  defp word_completed_payload(game_word, letter, breakdown, next_player_id) do
+    %{
+      player_id: game_word.finished_by_id,
+      word: game_word.word.text,
+      category: game_word.word.category,
+      letter: letter,
+      letter_count: breakdown.letter_count,
+      letter_points: breakdown.letter_points,
+      bonus_points: breakdown.bonus_points,
+      total_points: breakdown.total_points,
+      next_player_id: next_player_id
+    }
   end
 
   defp handle_player_score(
@@ -277,18 +319,10 @@ defmodule Forka.Games.Core.GameLogic do
     push_event(game_state, :player_lost_life, player)
   end
 
-  defp handle_word_completion(game_state) do
-    if all_words_completed?(game_state) do
-      finish_game(game_state)
-    else
-      assign_next_word(game_state)
-    end
-  end
-
   defp handle_next_player(%GameState{} = game_state) do
     case find_next_alive_game_player_index(game_state, game_state.current_game_player_index) do
       nil ->
-        resolve_no_alive_players(game_state, game_state.current_game_player_index)
+        resolve_no_alive_players(game_state)
 
       index ->
         %{game_state | current_game_player_index: index}
@@ -297,9 +331,9 @@ defmodule Forka.Games.Core.GameLogic do
   end
 
   @doc false
-  @spec resolve_no_alive_players(GameState.t(), integer() | nil) :: GameState.t()
-  def resolve_no_alive_players(%GameState{} = game_state, start_after_index \\ nil) do
-    case find_next_in_match_game_player_index(game_state, start_after_index) do
+  @spec resolve_no_alive_players(GameState.t()) :: GameState.t()
+  def resolve_no_alive_players(%GameState{} = game_state) do
+    case find_next_word_opener_index(game_state) do
       nil ->
         game_over(game_state)
 
@@ -333,7 +367,11 @@ defmodule Forka.Games.Core.GameLogic do
       })
       |> Map.put(:current_game_word_index, game_state.current_game_word_index + 1)
       |> Map.put(:current_game_player_index, next_index)
-      |> push_event(:moved_to_next_word)
+      |> Map.put(:current_word_opener_index, next_index)
+      |> push_event(:moved_to_next_word, %{
+        opener_id: next_player.id,
+        opener_index: next_index
+      })
       |> push_event(:next_player_turn, next_player)
     end
   end
@@ -345,6 +383,51 @@ defmodule Forka.Games.Core.GameLogic do
       end)
 
     %{game_state | game_players: restored}
+  end
+
+  @doc false
+  @spec current_word_opener_index(GameState.t()) :: non_neg_integer() | nil
+  def current_word_opener_index(%GameState{current_word_opener_index: idx})
+      when is_integer(idx) and idx >= 0,
+      do: idx
+
+  def current_word_opener_index(%GameState{game_players: players})
+      when map_size(players) == 0,
+      do: nil
+
+  def current_word_opener_index(%GameState{events: events, game_players: players} = game_state) do
+    case latest_word_opener_event(events) do
+      %{payload: %{} = payload} ->
+        opener_index_from_payload(payload, players)
+
+      _other ->
+        Integer.mod(game_state.current_game_word_index || 0, map_size(players))
+    end
+  end
+
+  defp opener_index_from_payload(payload, players) do
+    opener_id = event_field(payload, :opener_id, "opener_id")
+    opener_index = event_field(payload, :opener_index, "opener_index")
+
+    find_opener_seat_by_id(players, opener_id) ||
+      normalized_opener_index(opener_index, map_size(players))
+  end
+
+  defp find_opener_seat_by_id(players, opener_id) when is_binary(opener_id) do
+    Enum.find_value(players, fn {idx, gp} ->
+      if gp.player.id == opener_id, do: idx
+    end)
+  end
+
+  defp find_opener_seat_by_id(_players, _opener_id), do: nil
+
+  defp normalized_opener_index(opener_index, count) when is_integer(opener_index),
+    do: Integer.mod(opener_index, count)
+
+  defp normalized_opener_index(_opener_index, _count), do: 0
+
+  defp find_next_word_opener_index(%GameState{} = game_state) do
+    find_next_in_match_game_player_index(game_state, current_word_opener_index(game_state))
   end
 
   defp find_next_in_match_game_player_index(%GameState{game_players: players}, nil)
@@ -405,17 +488,6 @@ defmodule Forka.Games.Core.GameLogic do
   defp finish_game(game_state) do
     %{game_state | status: :finished}
     |> push_event(:game_finished)
-  end
-
-  defp assign_next_word(game_state) do
-    if all_words_completed?(game_state) do
-      finish_game(game_state)
-    else
-      game_state
-      |> restore_out_for_word_players()
-      |> Map.put(:current_game_word_index, game_state.current_game_word_index + 1)
-      |> push_event(:moved_to_next_word)
-    end
   end
 
   defp restore_out_for_word_players(%GameState{game_players: players} = game_state) do

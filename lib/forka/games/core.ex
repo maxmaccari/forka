@@ -410,15 +410,22 @@ defmodule Forka.Games.Core do
     with :ok <- authorize_start(game_state, actor_id),
          :ok <- validate_start_roster(game_state),
          :ok <- validate_start_words(game_state) do
+      first_opener_id =
+        case Map.get(game_state.game_players, 0) do
+          %{player: %{id: id}} -> id
+          _ -> nil
+        end
+
       new_game_state =
         %{
           game_state
           | current_game_word_index: 0,
             current_game_player_index: 0,
+            current_word_opener_index: 0,
             status: :playing
         }
         |> increment_tick()
-        |> push_event(:game_started)
+        |> push_event(:game_started, %{opener_id: first_opener_id, opener_index: 0})
 
       {:ok, new_game_state}
     end
@@ -656,6 +663,7 @@ defmodule Forka.Games.Core do
           game_players: updated_players,
           current_game_player_index: nil,
           current_game_word_index: nil,
+          current_word_opener_index: nil,
           game_words: %{}
       }
       |> increment_tick()
@@ -888,27 +896,34 @@ defmodule Forka.Games.Core do
   defp apply_reconciliation(game_state, kept_entries, removed_entries, owner_missing?) do
     removed_ids = Enum.map(removed_entries, fn {_pos, gp} -> gp.player.id end)
     previous_owner_id = game_state.owner && game_state.owner.id
-
-    turn_ctx = %{
-      player_id: current_turn_player_id(game_state),
-      start_after_index: removed_turn_start_after_index(game_state, kept_entries)
-    }
-
+    turn_ctx = %{player_id: current_turn_player_id(game_state)}
     finisher_ids = removed_finisher_ids(removed_ids, owner_missing?, previous_owner_id)
+    opener_cursor = remapped_word_opener(game_state, kept_entries)
 
-    %{game_state | game_players: kept_entries |> Enum.map(&elem(&1, 1)) |> indexed_map()}
+    %{
+      game_state
+      | game_players: kept_entries |> Enum.map(&elem(&1, 1)) |> indexed_map(),
+        current_word_opener_index:
+          if(opener_cursor,
+            do: opener_cursor.opener_index,
+            else: game_state.current_word_opener_index
+          )
+    }
     |> clear_removed_word_finishers(finisher_ids)
     |> increment_tick()
-    |> push_removed_player_events(removed_entries)
+    |> push_removed_player_events(removed_entries, opener_cursor)
     |> reconcile_owner_and_status(owner_missing?, previous_owner_id, turn_ctx)
   end
 
-  defp removed_turn_start_after_index(%GameState{current_game_player_index: idx}, kept_entries)
-       when is_integer(idx) do
-    Enum.count(kept_entries, fn {pos, _gp} -> pos < idx end) - 1
+  defp remapped_word_opener(%GameState{status: :playing} = game_state, [_ | _] = kept_entries) do
+    old_opener_idx = GameLogic.current_word_opener_index(game_state)
+    count = Enum.count(kept_entries, fn {pos, _gp} -> pos <= old_opener_idx end)
+    new_idx = Integer.mod(count - 1, length(kept_entries))
+    {_old_pos, gp} = Enum.at(kept_entries, new_idx)
+    %{opener_id: gp.player.id, opener_index: new_idx}
   end
 
-  defp removed_turn_start_after_index(_game_state, _kept_entries), do: nil
+  defp remapped_word_opener(_game_state, _kept_entries), do: nil
 
   defp removed_finisher_ids(removed_ids, true, previous_owner_id)
        when is_binary(previous_owner_id),
@@ -973,9 +988,23 @@ defmodule Forka.Games.Core do
   defp push_event_at(%GameState{tick: tick, events: events} = game, type, data, now),
     do: %{game | events: [Event.new(type, tick, data, now) | events]}
 
-  defp push_removed_player_events(game_state, removed_entries) do
+  defp push_removed_player_events(game_state, removed_entries, nil) do
     Enum.reduce(removed_entries, game_state, fn {_pos, gp}, acc ->
       push_event(acc, :player_left, gp.player)
+    end)
+  end
+
+  defp push_removed_player_events(
+         game_state,
+         removed_entries,
+         %{opener_id: opener_id, opener_index: opener_index}
+       ) do
+    Enum.reduce(removed_entries, game_state, fn {_pos, gp}, acc ->
+      push_event(acc, :player_left, %{
+        player_id: gp.player.id,
+        opener_id: opener_id,
+        opener_index: opener_index
+      })
     end)
   end
 
@@ -990,7 +1019,8 @@ defmodule Forka.Games.Core do
       game_state
       | owner: if(owner_missing?, do: nil, else: game_state.owner),
         current_game_word_index: nil,
-        current_game_player_index: nil
+        current_game_player_index: nil,
+        current_word_opener_index: nil
     }
     |> do_archive()
   end
@@ -1036,7 +1066,7 @@ defmodule Forka.Games.Core do
 
   defp realign_playing_turn(
          %GameState{status: :playing} = game_state,
-         %{player_id: previous_turn_player_id, start_after_index: start_after_index}
+         %{player_id: previous_turn_player_id}
        ) do
     preserved_index =
       if is_binary(previous_turn_player_id) do
@@ -1057,7 +1087,7 @@ defmodule Forka.Games.Core do
 
     case next_alive_index do
       nil ->
-        GameLogic.resolve_no_alive_players(game_state, start_after_index)
+        GameLogic.resolve_no_alive_players(game_state)
 
       idx ->
         %{game_state | current_game_player_index: idx}
