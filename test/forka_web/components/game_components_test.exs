@@ -440,6 +440,21 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.empty?(LazyHTML.query(doc, "#wt [data-word-continuation]"))
     end
 
+    test "8-letter board word keeps one row with no mark" do
+      letters = "abacates" |> String.graphemes() |> Enum.map(&{:found, &1})
+      html = render_component(&word_tiles/1, %{id: "wt", letters: letters, wrap: true})
+      doc = LazyHTML.from_fragment(html)
+      rows = LazyHTML.query(doc, "#wt [data-word-group] [data-word-row]")
+      row_sizes = Enum.map(rows, fn row -> row |> LazyHTML.query("span") |> Enum.count() end)
+
+      assert row_sizes == [8]
+
+      refute hd(LazyHTML.attribute(LazyHTML.query(doc, "#wt [data-word-group]"), "class")) =~
+               "@word-8"
+
+      assert Enum.empty?(LazyHTML.query(doc, "#wt [data-word-continuation]"))
+    end
+
     test "two-word answer keeps its gap and has no mark between words" do
       letters =
         List.duplicate({:found, "a"}, 4) ++ [{:found, " "}] ++ List.duplicate({:found, "b"}, 4)

@@ -250,6 +250,7 @@ defmodule ForkaWeb.GameComponents do
   attr :size, :atom, default: :auto, values: [:auto, :lg, :md, :sm, :xs]
   attr :wrap, :boolean, default: false
   attr :on_dark, :boolean, default: false
+  attr :split_eight, :boolean, default: false
   attr :class, :string, default: nil
 
   def word_tiles(assigns) do
@@ -277,16 +278,21 @@ defmodule ForkaWeb.GameComponents do
         <div
           :for={word <- @words}
           data-word-group=""
-          class={word_group_classes(@wrap, bp_len(word, @resolved_size), @on_dark)}
+          class={word_group_classes(@wrap, bp_len(word, @resolved_size, @split_eight), @on_dark)}
         >
           <div
-            :for={{row, row_idx} <- Enum.with_index(chunk_word_rows(word, @wrap, @resolved_size))}
+            :for={
+              {row, row_idx} <-
+                Enum.with_index(
+                  chunk_word_rows(word, @wrap, bp_len(word, @resolved_size, @split_eight))
+                )
+            }
             data-word-row=""
-            class={word_row_classes(@wrap, bp_len(word, @resolved_size))}
+            class={word_row_classes(@wrap, bp_len(word, @resolved_size, @split_eight))}
           >
             <.word_continuation_mark
               :if={@wrap and row_idx > 0}
-              len={bp_len(word, @resolved_size)}
+              len={bp_len(word, @resolved_size, @split_eight)}
               on_dark={@on_dark}
             />
             <span
@@ -402,22 +408,19 @@ defmodule ForkaWeb.GameComponents do
     |> Enum.reject(&match?([{:found, " "} | _], &1))
   end
 
-  # At :xs, 9–11 fit at 320 px; at :sm, 8 fits in the 280 px dialog (260 px).
-  defp bp_len(word, :xs) when length(word) <= 11, do: 1
-  defp bp_len(word, :sm) when length(word) <= 8, do: 1
-  defp bp_len(word, _size), do: length(word)
+  # At :xs, 9–11 fit at 320 px; at :sm or without split_eight, 8 stays one row.
+  defp bp_len(word, :xs, _split_eight) when length(word) <= 11, do: 1
+  defp bp_len(word, :sm, _split_eight) when length(word) <= 8, do: 1
+  defp bp_len(word, _size, false) when length(word) == 8, do: 1
+  defp bp_len(word, _size, _split_eight), do: length(word)
 
-  defp chunk_word_rows(word, false, _size), do: [word]
+  defp chunk_word_rows(word, false, _len), do: [word]
+  defp chunk_word_rows(word, true, len) when len <= 7, do: [word]
 
-  # Below their container token, 8 (:md) and 9–10 (:sm) split evenly.
-  defp chunk_word_rows(word, true, size) when length(word) <= 11 do
-    if bp_len(word, size) <= 7,
-      do: [word],
-      else: Enum.chunk_every(word, div(length(word) + 1, 2))
-  end
+  defp chunk_word_rows(word, true, len) when len <= 11,
+    do: Enum.chunk_every(word, div(len + 1, 2))
 
-  defp chunk_word_rows(word, true, _size) do
-    len = length(word)
+  defp chunk_word_rows(word, true, len) do
     row_count = div(len + 9, 10)
     chunk_size = div(len + row_count - 1, row_count)
     Enum.chunk_every(word, chunk_size)
@@ -886,6 +889,7 @@ defmodule ForkaWeb.GameComponents do
           completed
           wrap
           on_dark
+          split_eight
           class="w-full min-w-0"
         />
 
