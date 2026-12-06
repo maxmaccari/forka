@@ -315,6 +315,38 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-card-waiting")
     end
 
+    test "waiting pin disappears when idle finished room times out", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+
+      room =
+        insert(:game,
+          owner: lia,
+          name: "Sala da Lia",
+          status: :finished,
+          game_player: [
+            %Forka.Games.Schemas.GamePlayer{player_id: lia.id, position: 0},
+            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 1}
+          ]
+        )
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card #seat-card-room", "Sala da Lia")
+      assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+
+      pid = GameServer.whereis(room.id)
+      assert is_pid(pid)
+      ref = Process.monitor(pid)
+      send(pid, :timeout)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+      _ = render_async(lv)
+
+      assert Repository.get_game_status(room.id) == {:ok, :archived}
+      refute has_element?(lv, "#seat-card")
+      refute has_element?(lv, "#seat-card-waiting")
+    end
+
     test "waiting pin updates when pinned room owner is removed", %{conn: conn} do
       lia = insert(:player, username: "lia")
       caio = insert(:player, username: "caio")
