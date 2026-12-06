@@ -71,7 +71,7 @@ defmodule ForkaWeb.RoomComponents do
         {@categories_text}
       </p>
 
-      <:actions>
+      <:actions :if={@joinable? or not is_nil(@closed_note)}>
         <%= if @joinable? do %>
           <%= if @current_player do %>
             <.button
@@ -241,7 +241,7 @@ defmodule ForkaWeb.RoomComponents do
 
   defp closed_note(:full), do: "Cheia"
   defp closed_note(:playing), do: "Em andamento"
-  defp closed_note(:ended), do: "Acabou"
+  defp closed_note(:ended), do: nil
   defp closed_note(:open), do: nil
 
   @doc "Returns the badge tone for a room status."

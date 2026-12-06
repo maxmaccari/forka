@@ -171,8 +171,19 @@ defmodule ForkaWeb.RoomComponentsTest do
         })
 
       assert ended_html =~ "Terminada"
-      assert ended_html =~ "Acabou"
+      refute ended_html =~ "Acabou"
       refute ended_html =~ ~s|phx-click="join_room"|
+
+      game_over_html =
+        render_component(&room_card/1, %{
+          id: "r-over",
+          room: %{base | status: :game_over},
+          current_player: %{id: "p1"}
+        })
+
+      assert game_over_html =~ "Terminada"
+      refute game_over_html =~ "Acabou"
+      refute game_over_html =~ ~s|phx-click="join_room"|
     end
   end
 
