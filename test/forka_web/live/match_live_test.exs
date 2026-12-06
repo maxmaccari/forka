@@ -1137,6 +1137,86 @@ defmodule ForkaWeb.MatchLiveTest do
       refute watching_html =~ "na próxima"
     end
 
+    defp sit_out_and_give_up(owner_lv, guest_lv, owner, expected_points) do
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      owner_lv |> element("#eliminated-watch-button") |> render_click()
+      owner_lv |> element("#match-menu-button") |> render_click()
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+      owner_lv |> element("#give-up-confirm-button") |> render_click()
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      for lv <- [owner_lv, guest_lv] do
+        assert has_element?(lv, "#match-player-#{owner.id}", "Fora")
+        refute has_element?(lv, "#match-player-#{owner.id}", "Fora desta palavra")
+        assert has_element?(lv, "#match-player-score-#{owner.id}", "#{expected_points} pts")
+        assert has_element?(lv, "#match-player-score-#{owner.id}", "pontos travados")
+        assert has_element?(lv, "#match-player-score-#{owner.id} .hero-lock-closed-micro")
+      end
+    end
+
+    defp assert_gave_up_results_standing(lv, owner, word_number, closed_label) do
+      assert has_element?(lv, "#match-results")
+      assert has_element?(lv, "#results-standing-#{owner.id}", closed_label)
+
+      assert has_element?(
+               lv,
+               "#results-standing-#{owner.id}",
+               "Desistiu na palavra #{word_number} · pontos travados"
+             )
+
+      assert has_element?(lv, "#results-standing-#{owner.id} .hero-lock-closed-micro")
+      refute has_element?(lv, "#results-standing-#{owner.id}", "ficou fora de")
+    end
+
+    test "sitting out then giving up locks score through results", %{conn: conn} do
+      %{game: game, owner: owner, guest: guest, guest_scope: guest_scope} =
+        one_miss_from_elimination_fixture()
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      sit_out_and_give_up(owner_lv, guest_lv, owner, 20)
+
+      for l <- ~w(l i o v e n t o n u v e m t r o v a) do
+        :ok = Games.guess(guest_scope, game.id, l)
+      end
+
+      for lv <- [owner_lv, guest_lv] do
+        _ = render(lv)
+        assert has_element?(lv, "#match-word-complete-stage")
+        lv |> element("#word-complete-continue-button") |> render_click()
+        assert_gave_up_results_standing(lv, owner, 1, "Nenhuma palavra fechada")
+      end
+    end
+
+    test "sitting out then giving up on last word shows gave-up line", %{conn: conn} do
+      %{game: game, owner: owner, guest: guest, guest_scope: guest_scope} =
+        one_miss_from_elimination_fixture(last_word?: true)
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(owner_lv, "#match-word-progress", "Palavra 4 de 4")
+
+      sit_out_and_give_up(owner_lv, guest_lv, owner, 200)
+
+      for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
+
+      for lv <- [owner_lv, guest_lv] do
+        _ = render(lv)
+        assert has_element?(lv, "#match-word-complete-stage")
+        lv |> element("#word-complete-continue-button") |> render_click()
+        assert_gave_up_results_standing(lv, owner, 4, "3 palavras fechadas")
+      end
+    end
+
     test "forged guesses fail while sitting out then work next word",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest, guest_scope: guest_scope} =
