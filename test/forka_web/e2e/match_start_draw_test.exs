@@ -316,6 +316,47 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     assert_word_fits_panel(conn, "computação", 320)
   end
 
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "10-letter word shows a continuation mark at 320px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "computação", 320)
+    assert m["rowTileCounts"] == [5, 5]
+    assert m["visibleMarks"] == 1
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 347, height: 740}, is_mobile: true]
+  test "10-letter word shows a continuation mark at 347px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "computação", 347)
+    assert m["rowTileCounts"] == [5, 5]
+    assert m["visibleMarks"] == 1
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "10-letter word stays on one row with no mark at 375px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "computação", 375)
+    assert m["rowTileCounts"] == [10]
+    assert m["visibleMarks"] == 0
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "seeded phrase keeps artificial in one row at 320px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "inteligência artificial", 320)
+    assert [first, second] = m["groupMetrics"]
+    assert first["rowTileCounts"] == [6, 6]
+    assert first["visibleMarks"] == 1
+    assert second["rowTileCounts"] == [10]
+    assert second["visibleMarks"] == 0
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 347, height: 740}, is_mobile: true]
+  test "seeded phrase keeps artificial in one row at 347px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "inteligência artificial", 347)
+    assert [first, second] = m["groupMetrics"]
+    assert first["rowTileCounts"] == [6, 6]
+    assert first["visibleMarks"] == 1
+    assert second["rowTileCounts"] == [10]
+    assert second["visibleMarks"] == 0
+  end
+
   @tag browser_context_opts: [viewport: %{width: 1440, height: 900}]
   test "18-letter word fits one row at 1440px", %{conn: conn} do
     m = assert_word_fits_panel(conn, "desenvolvimentista", 1440)
@@ -330,6 +371,63 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     assert m["rowCount"] == 2
     assert m["rowTileCounts"] == [9, 9]
     assert m["visibleMarks"] == 1
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "8-letter word stays one row with no mark at 320px", %{conn: conn} do
+    m = assert_word_fits_panel(conn, "abacates", 320)
+    assert m["rowCount"] == 1
+    assert m["visibleMarks"] == 0
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "8-letter board keeps one row with no mark below 292px", %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Frutas", language: "pt")
+    for text <- ~w(abacates vento nuvem trovão), do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: ["abacates"])
+    :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+    parent = self()
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-word-tiles")
+    |> evaluate(
+      """
+      () => {
+        const tilesRoot = document.querySelector('#match-word-tiles');
+        tilesRoot.style.width = '281px';
+        tilesRoot.getBoundingClientRect();
+        const rows = Array.from(tilesRoot.querySelectorAll('[data-word-row]'));
+        const marks = Array.from(tilesRoot.querySelectorAll('[data-word-continuation]'));
+        return {
+          width: Math.round(tilesRoot.getBoundingClientRect().width),
+          domRowCounts: rows.map((r) => r.querySelectorAll('span').length),
+          visibleMarks: marks.filter((el) => getComputedStyle(el).display !== 'none').length
+        };
+      }
+      """,
+      [is_function: true],
+      fn m -> send(parent, {:narrow_board, m}) end
+    )
+
+    assert_receive {:narrow_board, m}
+    assert m["width"] == 281
+    assert m["domRowCounts"] == [8]
+    assert m["visibleMarks"] == 0
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
@@ -424,7 +522,7 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     fix_match_draw(player_order: [guest.id, owner.id], word_order: [word_text])
     :ok = Games.start_game(Scope.for_player(owner), game.id)
 
-    expected_count = String.length(word_text)
+    expected_count = word_text |> String.replace(" ", "") |> String.length()
     parent = self()
 
     conn
@@ -473,7 +571,20 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
           visibleMarks,
           outsidePanel,
           outsideGroup,
-          overflowingGroups: groups.filter((g) => g.scrollWidth > g.clientWidth).length
+          overflowingGroups: groups.filter((g) => g.scrollWidth > g.clientWidth).length,
+          groupMetrics: groups.map((g) => {
+            const gSpans = Array.from(g.querySelectorAll('span'));
+            const gRows = new Map();
+            for (const s of gSpans) {
+              const top = Math.round(s.getBoundingClientRect().top);
+              gRows.set(top, (gRows.get(top) || 0) + 1);
+            }
+            const gMarks = Array.from(g.querySelectorAll('[data-word-continuation]'));
+            return {
+              rowTileCounts: Array.from(gRows.entries()).sort((a, b) => a[0] - b[0]).map((e) => e[1]),
+              visibleMarks: gMarks.filter((el) => getComputedStyle(el).display !== 'none').length
+            };
+          })
         };
       }
       """,
