@@ -33,7 +33,40 @@ defmodule ForkaWeb.RoomComponentsTest do
     end
   end
 
+  describe "room_status_label/1" do
+    test "room_status_label/1 shows Terminada for ended states" do
+      Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+      assert room_status_label(:finished) == "Terminada"
+      assert room_status_label(:game_over) == "Terminada"
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      assert room_status_label(:finished) == "Finished"
+      assert room_status_label(:game_over) == "Finished"
+    end
+  end
+
   describe "room_card/1" do
+    test "room card badge shows Terminada for a finished match" do
+      room = %RoomListItem{
+        id: "room-finished",
+        name: "Sala Final",
+        status: :finished,
+        player_count: 2,
+        max_players: 4,
+        owner_username: "Lia",
+        language: "pt",
+        category_names: []
+      }
+
+      Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+      pt_html = render_component(&room_card/1, %{id: "r-pt", room: room, current_player: nil})
+      assert pt_html =~ "Terminada"
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      en_html = render_component(&room_card/1, %{id: "r-en", room: room, current_player: nil})
+      assert en_html =~ "Finished"
+    end
+
     test "renders open room with name, badge, owner, language, categories, capacity, and signed-in join button" do
       room = %RoomListItem{
         id: "room-1",

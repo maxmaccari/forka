@@ -127,6 +127,20 @@ defmodule ForkaWeb.RoomInviteLiveTest do
                conn |> log_in_player(outsider) |> live(~p"/rooms/#{archived.id}/join")
     end
 
+    test "invite page shows Terminada and Partida terminada", %{conn: conn} do
+      finished = insert(:game, status: :finished)
+      {:ok, lv_finished, html_finished} = live(conn, ~p"/rooms/#{finished.id}/join")
+      assert visible_text(html_finished) =~ "Terminada"
+      assert has_element?(lv_finished, "#room-invite-card h2", "Partida terminada")
+      assert visible_text(html_finished) =~ "Esta partida já terminou."
+
+      game_over = insert(:game, status: :game_over)
+      {:ok, lv_over, html_over} = live(conn, ~p"/rooms/#{game_over.id}/join")
+      assert visible_text(html_over) =~ "Terminada"
+      assert has_element?(lv_over, "#room-invite-card h2", "Partida terminada")
+      assert visible_text(html_over) =~ "Esta partida já terminou."
+    end
+
     test "guest viewing full or playing room keeps sign-in link with return_to for returning participants",
          %{conn: conn} do
       owner = insert(:player)

@@ -63,12 +63,12 @@ msgstr ""
 msgid "Only the room owner can start the match."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:513
+#: lib/forka_web/components/room_components.ex:517
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:509
+#: lib/forka_web/components/room_components.ex:513
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr ""
@@ -78,7 +78,7 @@ msgstr ""
 msgid "The match has already started."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:516
+#: lib/forka_web/components/room_components.ex:520
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr ""
@@ -289,6 +289,7 @@ msgid "Match"
 msgstr ""
 
 #: lib/forka_web/components/game_components.ex:1101
+#: lib/forka_web/live/room_invite_live.ex:446
 #, elixir-autogen, elixir-format
 msgid "Match finished"
 msgstr ""
@@ -973,4 +974,14 @@ msgstr ""
 #: lib/forka_web/components/game_components.ex:1237
 #, elixir-autogen, elixir-format
 msgid "This word went unsolved. Everyone still in the match gets a new rope for the next one."
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:261
+#, elixir-autogen, elixir-format
+msgid "Finished"
+msgstr ""
+
+#: lib/forka_web/live/room_invite_live.ex:456
+#, elixir-autogen, elixir-format
+msgid "This match has already finished."
 msgstr ""
