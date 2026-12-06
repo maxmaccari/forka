@@ -2,6 +2,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.Player
 
@@ -21,11 +22,13 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
   end
 
   describe "decrement_lives/1" do
-    test "takes exactly six misses to eliminate a player and never leaves alive at zero" do
-      gp = build_game_player()
+    test "sixth miss sets out_for_word and keeps score unlocked" do
+      gp = build_game_player() |> GamePlayer.add_score(40)
       assert gp.lives == 6
       assert gp.status == :alive
       assert GamePlayer.alive?(gp)
+      assert GamePlayer.in_match?(gp)
+      refute GamePlayer.out_for_word?(gp)
       refute GamePlayer.died?(gp)
 
       {trace, after_five} =
@@ -38,54 +41,52 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
       assert after_five.lives == 1
       assert after_five.status == :alive
 
-      eliminated = GamePlayer.decrement_lives(after_five)
-      assert eliminated.lives == 0
-      assert eliminated.status == :dead
-      assert GamePlayer.died?(eliminated)
-      refute GamePlayer.alive?(eliminated)
+      sat_out = GamePlayer.decrement_lives(after_five)
+      assert sat_out.lives == 0
+      assert sat_out.status == :out_for_word
+      assert sat_out.score == 40
+      assert GamePlayer.out_for_word?(sat_out)
+      assert GamePlayer.in_match?(sat_out)
+      refute GamePlayer.died?(sat_out)
+      refute GamePlayer.alive?(sat_out)
 
-      # Further misses while dead are a no-op
-      assert GamePlayer.decrement_lives(eliminated) == eliminated
+      # Further misses while sitting out are a no-op
+      assert GamePlayer.decrement_lives(sat_out) == sat_out
+
+      # Returning on the next word restores 6 tries and score keeps counting
+      returned = GamePlayer.reset_lives(sat_out)
+      assert %{status: :alive, lives: 6, score: 40} = returned
+      assert GamePlayer.add_score(returned, 30).score == 70
     end
 
-    test "eliminates an alive player with non-positive lives instead of leaving alive" do
+    test "non-positive alive lives transition to out_for_word" do
       at_zero = build_game_player(%{status: :alive, lives: 0})
-      assert %{status: :dead, lives: 0} = GamePlayer.decrement_lives(at_zero)
+      assert %{status: :out_for_word, lives: 0} = GamePlayer.decrement_lives(at_zero)
 
       negative = build_game_player(%{status: :alive, lives: -1})
-      assert %{status: :dead, lives: 0} = GamePlayer.decrement_lives(negative)
+      assert %{status: :out_for_word, lives: 0} = GamePlayer.decrement_lives(negative)
     end
   end
 
   describe "add_score/2, give_up/1, and reset_lives/1" do
-    test "locks score once eliminated and restores 6 alive tries on reset_lives/1" do
-      gp =
-        build_game_player()
-        |> GamePlayer.add_score(40)
+    test "give_up locks score from alive or out_for_word" do
+      given_up_alive = build_game_player(%{score: 30}) |> GamePlayer.give_up()
+      assert %{status: :dead, lives: 0, score: 30} = given_up_alive
+      assert GamePlayer.died?(given_up_alive)
+      refute GamePlayer.in_match?(given_up_alive)
+      assert GamePlayer.add_score(given_up_alive, 50).score == 30
 
-      assert gp.score == 40
-
-      eliminated = Enum.reduce(1..6, gp, fn _, acc -> GamePlayer.decrement_lives(acc) end)
-      assert eliminated.status == :dead
-      assert eliminated.lives == 0
-      assert eliminated.score == 40
-
-      assert GamePlayer.add_score(eliminated, 100).score == 40
-
-      given_up = build_game_player(%{score: 30}) |> GamePlayer.give_up()
-      assert given_up.status == :dead
-      assert given_up.lives == 0
-      assert GamePlayer.add_score(given_up, 50).score == 30
-
-      healed = GamePlayer.reset_lives(eliminated)
-      assert healed.status == :alive
-      assert healed.lives == 6
-      assert healed.score == 40
+      sat_out = build_game_player(%{status: :out_for_word, lives: 0, score: 40})
+      given_up_sat_out = GamePlayer.give_up(sat_out)
+      assert %{status: :dead, lives: 0, score: 40} = given_up_sat_out
+      assert GamePlayer.died?(given_up_sat_out)
+      refute GamePlayer.in_match?(given_up_sat_out)
+      assert GamePlayer.add_score(given_up_sat_out, 50).score == 40
     end
   end
 
   describe "changeset/2" do
-    test "accepts valid alive (1..6) and eliminated (0) rope states" do
+    test "changeset validates out_for_word rope state" do
       player_id = UUID.uuid4()
 
       for lives <- 1..6 do
@@ -97,26 +98,35 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
             score: 20
           })
 
-        assert changeset.valid?, "expected alive with #{lives} lives to be valid"
+        assert changeset.valid?
         assert get_field(changeset, :lives) == lives
         assert get_field(changeset, :status) == :alive
       end
 
-      dead_changeset =
-        GamePlayer.changeset(%GamePlayer{}, %{
-          player_id: player_id,
-          status: :dead,
-          lives: 0,
-          score: 40
-        })
+      for status <- [:out_for_word, :dead] do
+        valid_cs =
+          GamePlayer.changeset(%GamePlayer{}, %{
+            player_id: player_id,
+            status: status,
+            lives: 0,
+            score: 40
+          })
 
-      assert dead_changeset.valid?
-      assert get_field(dead_changeset, :lives) == 0
-      assert get_field(dead_changeset, :status) == :dead
-    end
+        assert valid_cs.valid?
+        assert get_field(valid_cs, :lives) == 0
+        assert get_field(valid_cs, :status) == status
 
-    test "rejects alive at 0 lives, dead with positive lives, out-of-range lives, and negative score" do
-      player_id = UUID.uuid4()
+        invalid_cs =
+          GamePlayer.changeset(%GamePlayer{}, %{
+            player_id: player_id,
+            status: status,
+            lives: 2,
+            score: 0
+          })
+
+        refute invalid_cs.valid?
+        assert errors_on(invalid_cs) == %{lives: ["must be 0 when player is eliminated"]}
+      end
 
       alive_zero =
         GamePlayer.changeset(%GamePlayer{}, %{
@@ -128,17 +138,6 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
 
       refute alive_zero.valid?
       assert errors_on(alive_zero) == %{lives: ["must be greater than 0 while player is alive"]}
-
-      dead_positive =
-        GamePlayer.changeset(%GamePlayer{}, %{
-          player_id: player_id,
-          status: :dead,
-          lives: 2,
-          score: 0
-        })
-
-      refute dead_positive.valid?
-      assert errors_on(dead_positive) == %{lives: ["must be 0 when player is eliminated"]}
 
       too_many_lives =
         GamePlayer.changeset(%GamePlayer{}, %{
@@ -173,10 +172,24 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
       refute negative_score.valid?
       assert errors_on(negative_score) == %{score: ["must be greater than or equal to 0"]}
     end
+
+    test "event accepts player_out_for_word and word_unsolved" do
+      for type <- [:player_out_for_word, :word_unsolved] do
+        cs =
+          Event.changeset(%Event{}, %{
+            type: type,
+            tick: 5,
+            at: DateTime.utc_now(),
+            payload: %{}
+          })
+
+        assert cs.valid?, "expected event type #{inspect(type)} to be valid"
+      end
+    end
   end
 
   describe "rope state invariants (property)" do
-    property "any sequence of misses, scores, give_up, and reset keeps valid rope states and locked dead score" do
+    property "rope invariants hold for alive, out_for_word, and dead" do
       op_gen =
         StreamData.one_of([
           StreamData.constant(:miss),
@@ -199,7 +212,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
               end
 
             assert (next.status == :alive and next.lives in 1..6) or
-                     (next.status == :dead and next.lives == 0)
+                     (next.status in [:out_for_word, :dead] and next.lives == 0)
 
             if gp.status == :dead and match?({:score, _}, op) do
               assert next.score == gp.score
