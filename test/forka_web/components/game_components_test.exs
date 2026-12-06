@@ -1262,6 +1262,77 @@ defmodule ForkaWeb.GameComponentsTest do
     end
   end
 
+  describe "word_unsolved_stage/1" do
+    test "word_unsolved_stage reveals word and next starter" do
+      unsolved = %{
+        tick: 14,
+        word: "lição",
+        letters: [{:found, "l"}, {:found, "i"}, {:found, "ç"}, {:found, "ã"}, {:found, "o"}],
+        category: "Escola",
+        next_player_id: "p1",
+        next_player_username: "lia",
+        next_player_position: 1,
+        next_word_number: 2,
+        total_words: 4,
+        final_word?: false
+      }
+
+      doc =
+        LazyHTML.from_fragment(render_component(&word_unsolved_stage/1, %{unsolved: unsolved}))
+
+      root = LazyHTML.query(doc, "#match-word-unsolved-stage")
+      panel = LazyHTML.query(doc, "#match-word-unsolved-stage-container")
+
+      assert Enum.count(root) == 1
+      assert hd(LazyHTML.attribute(root, "phx-mounted")) =~ "#word-unsolved-continue-button"
+      assert hd(LazyHTML.attribute(root, "phx-remove")) =~ "#match-turn-heading"
+      refute hd(LazyHTML.attribute(panel, "class")) =~ "bg-linear-to-b"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-unsolved-heading")) =~
+               "Ninguém fechou a palavra"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-unsolved-word-tiles")) =~
+               "Palavra: L, I, Ç, Ã, O"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-unsolved-next-word")) =~
+               "lia começa a próxima"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-unsolved-next-word")) =~ "Palavra 2 de 4."
+
+      btn = LazyHTML.query(doc, "#word-unsolved-continue-button")
+      assert LazyHTML.text(btn) =~ "Próxima palavra"
+      assert LazyHTML.attribute(btn, "phx-click") == ["dismiss_word_unsolved"]
+
+      final_doc =
+        LazyHTML.from_fragment(
+          render_component(&word_unsolved_stage/1, %{
+            unsolved: %{
+              unsolved
+              | next_player_id: nil,
+                next_player_username: nil,
+                next_player_position: nil,
+                next_word_number: nil,
+                final_word?: true
+            }
+          })
+        )
+
+      assert hd(
+               LazyHTML.attribute(
+                 LazyHTML.query(final_doc, "#match-word-unsolved-stage"),
+                 "phx-remove"
+               )
+             ) =~
+               "#match-results-heading"
+
+      assert LazyHTML.text(LazyHTML.query(final_doc, "#word-unsolved-final-note")) =~
+               "Última palavra da partida!"
+
+      assert LazyHTML.text(LazyHTML.query(final_doc, "#word-unsolved-continue-button")) =~
+               "Ver placar final"
+    end
+  end
+
   describe "all_out_stage/1 and all_out_summary/1" do
     test "all-out ending is a moment sheet with Todo mundo caiu!, the leader sentence and one primary action" do
       base = %Forka.Games.MatchView{
@@ -1642,7 +1713,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(rows) == 3
       assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "1º"
       assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "lia"
-      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "Fechou 3 palavras"
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "3 palavras fechadas"
       assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~ "340"
 
       assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p3")) =~
@@ -1844,7 +1915,7 @@ defmodule ForkaWeb.GameComponentsTest do
         )
 
       bruno_text = LazyHTML.text(LazyHTML.query(doc, "#results-standing-p2"))
-      assert bruno_text =~ "Fechou 2 palavras"
+      assert bruno_text =~ "2 palavras fechadas"
       assert bruno_text =~ "Corda rompeu na palavra 4 · pontos travados"
       assert Enum.count(LazyHTML.query(doc, "#results-standing-p2 .hero-lock-closed-micro")) == 1
     end
@@ -1888,6 +1959,101 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.text(LazyHTML.query(blank_doc, "#results-waiting-status")) =~
                "Esperando quem comanda reiniciar a sala"
+    end
+
+    test "results show sit-outs and right letters without lock" do
+      match =
+        ended_match_view(%{
+          players: [
+            %{id: "p1", username: "lia", score: 340, lives: 6, status: :alive},
+            %{id: "p2", username: "duda", score: 90, lives: 6, status: :alive},
+            %{id: "p3", username: "caio", score: 50, lives: 4, status: :alive},
+            %{id: "p4", username: "eva", score: 20, lives: 0, status: :dead}
+          ],
+          standings: [
+            %{
+              rank: 1,
+              player_index: 1,
+              id: "p1",
+              username: "lia",
+              score: 340,
+              lives: 6,
+              status: :alive,
+              completed_words_count: 3,
+              correct_letters_count: 18,
+              words_sat_out_count: 0,
+              elimination_reason: nil,
+              eliminated_on_word: nil
+            },
+            %{
+              rank: 2,
+              player_index: 2,
+              id: "p2",
+              username: "duda",
+              score: 90,
+              lives: 6,
+              status: :alive,
+              completed_words_count: 1,
+              correct_letters_count: 5,
+              words_sat_out_count: 2,
+              elimination_reason: nil,
+              eliminated_on_word: nil
+            },
+            %{
+              rank: 3,
+              player_index: 3,
+              id: "p3",
+              username: "caio",
+              score: 50,
+              lives: 4,
+              status: :alive,
+              completed_words_count: 0,
+              correct_letters_count: 1,
+              words_sat_out_count: 1,
+              elimination_reason: nil,
+              eliminated_on_word: nil
+            },
+            %{
+              rank: 4,
+              player_index: 4,
+              id: "p4",
+              username: "eva",
+              score: 20,
+              lives: 0,
+              status: :dead,
+              completed_words_count: 0,
+              correct_letters_count: 2,
+              words_sat_out_count: 0,
+              elimination_reason: :gave_up,
+              eliminated_on_word: 2
+            }
+          ]
+        })
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{match: match, viewer_id: "p1", current_player: nil})
+        )
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p1")) =~
+               "3 palavras fechadas · 18 letras certas"
+
+      assert Enum.empty?(LazyHTML.query(doc, "#results-standing-p1 .hero-lock-closed-micro"))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p2")) =~
+               "1 palavra fechada · ficou fora de 2 palavras"
+
+      assert Enum.empty?(LazyHTML.query(doc, "#results-standing-p2 .hero-lock-closed-micro"))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p3")) =~
+               "Nenhuma palavra fechada · ficou fora de 1 palavra"
+
+      assert Enum.empty?(LazyHTML.query(doc, "#results-standing-p3 .hero-lock-closed-micro"))
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#results-standing-p4")) =~
+               "Desistiu na palavra 2 · pontos travados"
+
+      assert Enum.count(LazyHTML.query(doc, "#results-standing-p4 .hero-lock-closed-micro")) == 1
     end
   end
 end

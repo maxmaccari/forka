@@ -1201,6 +1201,120 @@ defmodule ForkaWeb.GameComponents do
       )
 
   @doc """
+  Renders the unsolved-word moment on the shared `bottom_sheet/1` (`variant="moment"`,
+  solid `bg-hero`) when every non-gave-up player runs out on the same word.
+  """
+  attr :unsolved, :map, required: true
+
+  def word_unsolved_stage(assigns) do
+    ~H"""
+    <.bottom_sheet
+      id="match-word-unsolved-stage"
+      show
+      variant="moment"
+      on_cancel={JS.push("dismiss_word_unsolved")}
+      aria_labelledby="word-unsolved-heading"
+      aria_describedby="word-unsolved-subtitle"
+      focus_on_open="#word-unsolved-continue-button"
+      focus_on_close={
+        if(@unsolved.final_word?, do: "#match-results-heading", else: "#match-turn-heading")
+      }
+    >
+      <div class="flex flex-col items-center gap-6">
+        <.rope id="word-unsolved-rope" tries={0} size={:md} label={false} on_dark />
+
+        <div class="flex flex-col items-center gap-2 text-center">
+          <h2
+            id="word-unsolved-heading"
+            class="font-display text-3xl font-bold leading-tight text-accent sm:text-4xl"
+          >
+            {gettext("Nobody got this word")}
+          </h2>
+          <p id="word-unsolved-subtitle" class="max-w-prose text-base text-hero-muted">
+            <%= if @unsolved.final_word? do %>
+              {gettext("Everyone ran out of tries on the last word.")}
+            <% else %>
+              {gettext(
+                "Everyone ran out of tries. Nobody scored, and everyone starts the next one with a new rope."
+              )}
+            <% end %>
+          </p>
+        </div>
+
+        <.word_tiles
+          id="word-unsolved-word-tiles"
+          letters={@unsolved.letters}
+          wrap
+          on_dark
+          split_eight
+          class="w-full min-w-0"
+        />
+
+        <section
+          :if={not @unsolved.final_word? and is_binary(@unsolved.next_player_username)}
+          id="word-unsolved-next-word"
+          aria-labelledby="word-unsolved-next-heading"
+          class="flex w-full items-center gap-3 rounded-lg p-4 text-left ring-2 ring-inset ring-hero-muted/40"
+        >
+          <.avatar
+            name={@unsolved.next_player_username}
+            player_index={@unsolved.next_player_position || 1}
+            size="md"
+            class="ring-3 ring-brand"
+          />
+          <div class="min-w-0 flex-1">
+            <h3
+              id="word-unsolved-next-heading"
+              class="wrap-anywhere font-display text-lg font-bold leading-tight text-hero-ink"
+            >
+              {gettext("%{name} starts the next word", name: @unsolved.next_player_username)}
+            </h3>
+            <p class="text-sm text-hero-muted">
+              {gettext("Word %{current} of %{total}.",
+                current: @unsolved.next_word_number,
+                total: @unsolved.total_words
+              )}
+            </p>
+          </div>
+        </section>
+
+        <section
+          :if={@unsolved.final_word?}
+          id="word-unsolved-final-note"
+          aria-labelledby="word-unsolved-final-heading"
+          class="flex w-full flex-col gap-1 rounded-lg p-4 ring-2 ring-inset ring-hero-muted/40"
+        >
+          <h3
+            id="word-unsolved-final-heading"
+            class="font-display text-lg font-bold leading-tight text-hero-ink"
+          >
+            {gettext("Final word of the match!")}
+          </h3>
+          <p class="text-sm text-hero-muted">
+            {gettext("No words left. Check the final score.")}
+          </p>
+        </section>
+      </div>
+
+      <:actions>
+        <.button
+          id="word-unsolved-continue-button"
+          type="button"
+          variant="primary"
+          size="lg"
+          full
+          phx-click="dismiss_word_unsolved"
+        >
+          {if @unsolved.final_word?,
+            do: gettext("View final score"),
+            else: gettext("Next word")}
+        </.button>
+      </:actions>
+    </.bottom_sheet>
+    """
+  end
+
+  @doc """
   Renders the all-out ending (`Partida.dc.html` end sheet, "Todo mundo caiu!") on the
   shared `bottom_sheet/1` (`variant="moment"`, solid `bg-hero`) with one primary action.
 
@@ -1306,7 +1420,7 @@ defmodule ForkaWeb.GameComponents do
             > · {standing_tag(entry, @viewer_id, @show_details?, @last_word?)}</span>
           </span>
           <span :if={@show_details?} class="wrap-anywhere text-sm text-ink-subtle">
-            {standing_word_count(entry)}
+            {standing_detail(entry)}
           </span>
           <span
             :if={@show_details? and entry.status == :dead}
@@ -1381,13 +1495,35 @@ defmodule ForkaWeb.GameComponents do
   defp standing_tag(%{status: :dead}, _viewer_id, false), do: gettext("out")
   defp standing_tag(_entry, _viewer_id, false), do: nil
 
-  defp standing_word_count(%{completed_words_count: count}) when count > 0 do
-    ngettext("Closed %{count} word", "Closed %{count} words", count)
+  defp standing_detail(%{status: :dead} = entry), do: standing_words_part(entry)
+
+  defp standing_detail(entry) do
+    sat_out = Map.get(entry, :words_sat_out_count, 0)
+    words = standing_words_part(entry)
+
+    suffix =
+      if sat_out > 0 do
+        ngettext("sat out %{count} word", "sat out %{count} words", sat_out)
+      else
+        standing_right_letters_part(Map.get(entry, :correct_letters_count, 0))
+      end
+
+    "#{words} · #{suffix}"
   end
 
-  defp standing_word_count(_entry) do
-    gettext("No words closed")
+  defp standing_words_part(%{completed_words_count: count}) when count > 0 do
+    ngettext("%{count} word closed", "%{count} words closed", count)
   end
+
+  defp standing_words_part(_entry), do: gettext("No words closed")
+
+  defp standing_right_letters_part(0), do: gettext("0 right letters")
+
+  defp standing_right_letters_part(count) when is_integer(count) and count > 0 do
+    ngettext("%{count} right letter", "%{count} right letters", count)
+  end
+
+  defp standing_right_letters_part(_other), do: gettext("0 right letters")
 
   defp standing_elimination_detail(%{
          elimination_reason: :rope_snapped,

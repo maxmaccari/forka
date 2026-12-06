@@ -260,7 +260,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
       |> visit(~p"/rooms/#{game.id}/match")
       |> assert_has("[data-phx-main].phx-connected")
 
-    # Lia takes 6th miss -> Bruno takes 6th miss -> word 1 ends unsolved, both advance to word 2
+    # Lia takes 6th miss -> Bruno takes 6th miss -> word 1 ends unsolved on both browsers
     lia_session =
       lia_session
       |> click(~s|#match-keyboard button[data-letter="N"]|)
@@ -275,12 +275,88 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
       session
       |> refute_has("#match-eliminated-stage")
       |> refute_has("#match-all-out-stage")
-      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
-      |> assert_has("#match-viewer-rope", text: "6 de 6")
-      |> assert_has("#match-player-score-#{p1_lia.id}", text: "20 pts")
+      |> assert_has("#match-word-unsolved-stage")
+      |> assert_has("#word-unsolved-heading", text: "Ninguém fechou a palavra")
+      |> assert_has("#word-unsolved-word-tiles", text: "Palavra: L, I, Ç, Ã, O")
+      |> assert_has("#word-unsolved-next-word", text: "lia começa a próxima")
+      |> assert_has("#word-unsolved-continue-button", text: "Próxima palavra")
     end
 
-    assert_has(lia_session, "h1#match-turn-heading", text: "Sua vez, lia!")
+    # Dismissing lands on Word 2 with fresh ropes and preserved scores
+    bruno_session
+    |> assert_has("#word-unsolved-continue-button:focus")
+    |> click_button("#word-unsolved-continue-button", "Próxima palavra")
+    |> refute_has("#match-word-unsolved-stage")
+    |> assert_has("#match-turn-heading:focus")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+    |> assert_has("#match-viewer-rope", text: "6 de 6")
+    |> assert_has("#match-player-rope-md-#{p1_lia.id}[data-tries='6']")
+    |> assert_has("#match-player-score-#{p1_lia.id}", text: "20 pts")
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "word unsolved sheet has no side scroll on phone at 320px", %{conn: conn} do
+    assert_phone_unsolved_layout(conn, 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "word unsolved sheet has no side scroll on phone at 375px", %{conn: conn} do
+    assert_phone_unsolved_layout(conn, 375)
+  end
+
+  defp assert_phone_unsolved_layout(conn, width) do
+    %{game: game, p1: p1_guest, p2: p2_owner} =
+      stage_elimination_match(
+        word_1: "desenvolvimentista",
+        room_name: "Supercalifragilisticoespialidosoincrivelsala",
+        owner_username: long_username(0),
+        guest_username: long_username(1),
+        misses: ~w(b c f g h j k p q r),
+        lia_scores?: false
+      )
+
+    session =
+      conn
+      |> log_in(p2_owner)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> click(~s|#match-keyboard button[data-letter="W"]|)
+      |> assert_has("#match-eliminated-stage")
+
+    :ok = Games.guess(Scope.for_player(p1_guest), game.id, "u")
+
+    session
+    |> assert_has("#match-word-unsolved-stage")
+    |> assert_has("#word-unsolved-next-word", text: p2_owner.username)
+    |> assert_pt_br()
+    |> assert_no_side_scroll(screen: "word unsolved sheet", widths: [width])
+    |> evaluate(
+      """
+      async () => {
+        const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+        await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+        const panel = document.querySelector('#match-word-unsolved-stage-container');
+        const content = document.querySelector('#match-word-unsolved-stage-content');
+        return {
+          innerWidth: window.innerWidth,
+          panelClientWidth: panel.clientWidth,
+          panelScrollWidth: panel.scrollWidth,
+          contentClientWidth: content.clientWidth,
+          contentScrollWidth: content.scrollWidth
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+
+        assert m["panelScrollWidth"] <= m["panelClientWidth"],
+               "word unsolved sheet panel overflow at #{width}px: #{inspect(m)}"
+
+        assert m["contentScrollWidth"] <= m["contentClientWidth"],
+               "word unsolved sheet content overflow at #{width}px: #{inspect(m)}"
+      end
+    )
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
