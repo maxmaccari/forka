@@ -586,25 +586,17 @@ defmodule ForkaWeb.MatchLive do
   end
 
   defp next_elimination_announcement(
-         %MatchView{word_unsolved: %{word: word, final_word?: true}},
-         _viewer_id,
-         _prev
+         %MatchView{word_unsolved: %{} = unsolved, give_up: give_up},
+         viewer_id,
+         prev
        ) do
-    gettext("Nobody completed the word %{word}. Final word of the match!",
-      word: String.upcase(word)
-    )
-  end
+    unsolved_text = unsolved_announcement(unsolved)
 
-  defp next_elimination_announcement(
-         %MatchView{word_unsolved: %{word: word, next_player_username: name}},
-         _viewer_id,
-         _prev
-       )
-       when is_binary(name) do
-    gettext("Nobody completed the word %{word}. %{name} starts the next one.",
-      word: String.upcase(word),
-      name: name
-    )
+    case give_up_announcement(give_up, viewer_id) do
+      nil -> unsolved_text || prev
+      give_up_text when is_binary(unsolved_text) -> "#{give_up_text} #{unsolved_text}"
+      give_up_text -> give_up_text
+    end
   end
 
   defp next_elimination_announcement(
@@ -626,11 +618,26 @@ defmodule ForkaWeb.MatchLive do
     gettext("%{name} is out for this word and returns on the next word.", name: name)
   end
 
-  defp next_elimination_announcement(
-         %MatchView{give_up: %{player_id: actor_id, username: name, score: score}},
-         viewer_id,
-         _prev
-       )
+  defp next_elimination_announcement(%MatchView{give_up: give_up}, viewer_id, prev) do
+    give_up_announcement(give_up, viewer_id) || prev
+  end
+
+  defp unsolved_announcement(%{word: word, final_word?: true}) do
+    gettext("Nobody completed the word %{word}. Final word of the match!",
+      word: String.upcase(word)
+    )
+  end
+
+  defp unsolved_announcement(%{word: word, next_player_username: name}) when is_binary(name) do
+    gettext("Nobody completed the word %{word}. %{name} starts the next one.",
+      word: String.upcase(word),
+      name: name
+    )
+  end
+
+  defp unsolved_announcement(_unsolved), do: nil
+
+  defp give_up_announcement(%{player_id: actor_id, username: name, score: score}, viewer_id)
        when actor_id != viewer_id do
     gettext("%{name} gave up the match with %{points} pts locked.",
       name: name,
@@ -638,7 +645,7 @@ defmodule ForkaWeb.MatchLive do
     )
   end
 
-  defp next_elimination_announcement(_match, _viewer_id, prev), do: prev
+  defp give_up_announcement(_give_up, _viewer_id), do: nil
 
   # An announcement lasts for its word: a new word or the end of the Match clears it.
   defp carried_announcement(%MatchView{word_number: word}, %MatchView{word_number: word}, prev),

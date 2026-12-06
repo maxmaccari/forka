@@ -696,6 +696,54 @@ defmodule Forka.Games.MatchViewTest do
                final_word?: true
              }
     end
+
+    test "projects give_up with word_unsolved on final word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} = Core.new(owner, "Final", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      words = for w <- ~w(sol mar ceu lua), do: Word.new(w, "Clima", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      s =
+        Enum.reduce(~w(s o l m a r c e u), playing, fn l, acc ->
+          elem(Core.guess(acc, owner.id, l), 1)
+        end)
+
+      s =
+        Enum.reduce(
+          [
+            {owner.id, "z"},
+            {guest.id, "x"},
+            {owner.id, "b"},
+            {guest.id, "d"},
+            {owner.id, "f"},
+            {guest.id, "g"},
+            {owner.id, "h"},
+            {guest.id, "j"},
+            {owner.id, "k"},
+            {guest.id, "m"},
+            {owner.id, "n"}
+          ],
+          s,
+          fn {pid, l}, acc -> elem(Core.guess(acc, pid, l), 1) end
+        )
+
+      {:ok, ended} = Core.give_up_game(s, guest.id)
+
+      {:ok, view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(ended, ["Clima"]))
+
+      assert view.status == :finished
+      assert view.word_unsolved.final_word? == true
+      assert view.give_up == %{tick: ended.tick, player_id: guest.id, username: "bruno", score: 0}
+    end
   end
 
   describe "leaders" do

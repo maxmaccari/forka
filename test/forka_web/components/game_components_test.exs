@@ -1331,6 +1331,49 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(LazyHTML.query(final_doc, "#word-unsolved-continue-button")) =~
                "Ver placar final"
     end
+
+    test "renders neutral subtitles for mid-match and last word" do
+      unsolved = %{
+        tick: 14,
+        word: "lição",
+        letters: [{:found, "l"}, {:found, "i"}, {:found, "ç"}, {:found, "ã"}, {:found, "o"}],
+        category: "Escola",
+        next_player_id: "p1",
+        next_player_username: "lia",
+        next_player_position: 1,
+        next_word_number: 2,
+        total_words: 4,
+        final_word?: false
+      }
+
+      mid_html = render_component(&word_unsolved_stage/1, %{unsolved: unsolved})
+      mid_doc = LazyHTML.from_fragment(mid_html)
+
+      assert LazyHTML.text(LazyHTML.query(mid_doc, "#word-unsolved-subtitle")) =~
+               "A palavra ficou sem solução. Quem continua na partida volta com a corda nova."
+
+      refute mid_html =~ "Ninguém pontuou"
+      refute mid_html =~ "Todo mundo gastou"
+
+      last_html =
+        render_component(&word_unsolved_stage/1, %{
+          unsolved: %{
+            unsolved
+            | next_player_id: nil,
+              next_player_username: nil,
+              next_player_position: nil,
+              next_word_number: nil,
+              final_word?: true
+          }
+        })
+
+      last_doc = LazyHTML.from_fragment(last_html)
+
+      assert LazyHTML.text(LazyHTML.query(last_doc, "#word-unsolved-subtitle")) =~
+               "A última palavra ficou sem solução."
+
+      refute last_html =~ "Todo mundo gastou"
+    end
   end
 
   describe "all_out_stage/1 and all_out_summary/1" do

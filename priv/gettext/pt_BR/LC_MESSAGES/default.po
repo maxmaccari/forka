@@ -532,11 +532,11 @@ msgstr "Fora desta palavra. Você volta na próxima com a corda nova."
 msgid "Nobody got this word"
 msgstr "Ninguém fechou a palavra"
 
-msgid "Everyone ran out of tries. Nobody scored, and everyone starts the next one with a new rope."
-msgstr "Todo mundo gastou as 6 tentativas. Ninguém pontuou, e todo mundo volta com a corda nova."
+msgid "This word went unsolved. Everyone still in the match gets a new rope for the next one."
+msgstr "A palavra ficou sem solução. Quem continua na partida volta com a corda nova."
 
-msgid "Everyone ran out of tries on the last word."
-msgstr "Todo mundo gastou as 6 tentativas na última palavra."
+msgid "The last word went unsolved."
+msgstr "A última palavra ficou sem solução."
 
 msgid "Word %{current} of %{total}."
 msgstr "Palavra %{current} de %{total}."

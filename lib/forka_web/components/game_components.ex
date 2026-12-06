@@ -1232,10 +1232,10 @@ defmodule ForkaWeb.GameComponents do
           </h2>
           <p id="word-unsolved-subtitle" class="max-w-prose text-base text-hero-muted">
             <%= if @unsolved.final_word? do %>
-              {gettext("Everyone ran out of tries on the last word.")}
+              {gettext("The last word went unsolved.")}
             <% else %>
               {gettext(
-                "Everyone ran out of tries. Nobody scored, and everyone starts the next one with a new rope."
+                "This word went unsolved. Everyone still in the match gets a new rope for the next one."
               )}
             <% end %>
           </p>

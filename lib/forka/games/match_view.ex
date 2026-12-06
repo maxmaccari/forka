@@ -364,11 +364,11 @@ defmodule Forka.Games.MatchView do
   def last_word?(%__MODULE__{}), do: false
 
   defp player_event_from_summary(
-         %GameSummary{game_status: :playing, last_events: events},
+         %GameSummary{game_status: status, last_events: events},
          players,
          event_type
        )
-       when is_list(events) do
+       when status in [:playing, :finished] and is_list(events) do
     with %{tick: tick, payload: %{} = payload} <- Enum.find(events, &(&1.type == event_type)),
          player_id when is_binary(player_id) <- event_field(payload, :player_id, "player_id"),
          {player, _pos} <- find_player_with_position(players, player_id) do

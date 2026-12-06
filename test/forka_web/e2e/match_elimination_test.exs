@@ -277,6 +277,10 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
       |> refute_has("#match-all-out-stage")
       |> assert_has("#match-word-unsolved-stage")
       |> assert_has("#word-unsolved-heading", text: "Ninguém fechou a palavra")
+      |> assert_has("#word-unsolved-subtitle",
+        text: "A palavra ficou sem solução. Quem continua na partida volta com a corda nova."
+      )
+      |> refute_has("#word-unsolved-subtitle", text: "Ninguém pontuou")
       |> assert_has("#word-unsolved-word-tiles", text: "Palavra: L, I, Ç, Ã, O")
       |> assert_has("#word-unsolved-next-word", text: "lia começa a próxima")
       |> assert_has("#word-unsolved-continue-button", text: "Próxima palavra")
@@ -292,6 +296,7 @@ defmodule ForkaWeb.E2E.MatchEliminationTest do
     |> assert_has("#match-viewer-rope", text: "6 de 6")
     |> assert_has("#match-player-rope-md-#{p1_lia.id}[data-tries='6']")
     |> assert_has("#match-player-score-#{p1_lia.id}", text: "20 pts")
+    |> assert_has("#match-player-score-#{p2_bruno.id}", text: "0 pts")
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]

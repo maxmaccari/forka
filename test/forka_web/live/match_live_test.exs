@@ -1274,8 +1274,11 @@ defmodule ForkaWeb.MatchLiveTest do
         assert has_element?(
                  lv,
                  "#word-unsolved-subtitle",
-                 "Todo mundo gastou as 6 tentativas na última palavra."
+                 "A última palavra ficou sem solução."
                )
+
+        refute html =~ "Todo mundo gastou"
+        refute html =~ "Ninguém pontuou"
 
         assert has_element?(lv, "#word-unsolved-final-note", "Última palavra da partida!")
         assert has_element?(lv, "#word-unsolved-continue-button", "Ver placar final")
@@ -1335,6 +1338,114 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(owner_lv, "#results-standing-#{owner.id} .hero-lock-closed-micro")
       refute has_element?(owner_lv, "#match-all-out-stage")
       refute has_element?(owner_lv, "#match-keyboard")
+    end
+
+    test "partial score stays unchanged when all ropes run out",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      _ = render(owner_lv)
+      guest_lv |> element(~s|#match-keyboard button[data-letter="L"]|) |> render_click()
+      guest_lv |> element(~s|#match-keyboard button[data-letter="P"]|) |> render_click()
+
+      owner_html = render(owner_lv)
+      guest_html = render(guest_lv)
+
+      for {lv, html} <- [{owner_lv, owner_html}, {guest_lv, guest_html}] do
+        assert has_element?(
+                 lv,
+                 "#word-unsolved-subtitle",
+                 "A palavra ficou sem solução. Quem continua na partida volta com a corda nova."
+               )
+
+        refute html =~ "Ninguém pontuou"
+        assert has_element?(lv, "#match-player-score-#{owner.id}", "20 pts")
+        assert has_element?(lv, "#match-player-score-#{guest.id}", "10 pts")
+      end
+    end
+
+    test "last active give-up announces both and shows unsolved",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = one_miss_from_elimination_fixture()
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      # Lia sits out word 1; Bruno still has tries left and gives up
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      _ = render(owner_lv)
+      assert has_element?(owner_lv, "#match-eliminated-stage")
+
+      guest_lv |> element("#match-menu-button") |> render_click()
+      guest_lv |> element("#match-menu-give-up-button") |> render_click()
+      guest_lv |> element("#give-up-confirm-button") |> render_click()
+
+      owner_html = render(owner_lv)
+      guest_html = render(guest_lv)
+
+      for {lv, html} <- [{owner_lv, owner_html}, {guest_lv, guest_html}] do
+        assert has_element?(lv, "#match-word-unsolved-stage")
+
+        assert has_element?(
+                 lv,
+                 "#word-unsolved-subtitle",
+                 "A palavra ficou sem solução. Quem continua na partida volta com a corda nova."
+               )
+
+        refute html =~ "Todo mundo gastou"
+        refute html =~ "Ninguém pontuou"
+      end
+
+      assert elimination_status_text(owner_lv) ==
+               "bruno desistiu da partida com 0 pts travados. Ninguém fechou a palavra LIÇÃO. lia começa a próxima."
+    end
+
+    test "last-word give-up announces both and shows final copy",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} =
+        one_miss_from_elimination_fixture(last_word?: true)
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      owner_lv |> element(~s|#match-keyboard button[data-letter="N"]|) |> render_click()
+      _ = render(owner_lv)
+
+      guest_lv |> element("#match-menu-button") |> render_click()
+      guest_lv |> element("#match-menu-give-up-button") |> render_click()
+      guest_lv |> element("#give-up-confirm-button") |> render_click()
+
+      owner_html = render(owner_lv)
+      guest_html = render(guest_lv)
+
+      for {lv, html} <- [{owner_lv, owner_html}, {guest_lv, guest_html}] do
+        assert has_element?(lv, "#match-word-unsolved-stage")
+
+        assert has_element?(
+                 lv,
+                 "#word-unsolved-subtitle",
+                 "A última palavra ficou sem solução."
+               )
+
+        refute html =~ "Todo mundo gastou"
+        refute html =~ "Ninguém pontuou"
+      end
+
+      assert elimination_status_text(owner_lv) ==
+               "bruno desistiu da partida com 0 pts travados. Ninguém fechou a palavra LIÇÃO. Última palavra da partida!"
     end
   end
 
