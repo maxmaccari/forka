@@ -463,6 +463,26 @@ defmodule ForkaWeb.CoreComponentsTest do
              ]
 
       assert LazyHTML.text(m_doc) =~ "Desistir?"
+      [default_remove] = LazyHTML.attribute(LazyHTML.query(m_doc, "#m1"), "phx-remove")
+      assert default_remove =~ "pop_focus"
+
+      focused_modal_html =
+        render_component(&modal/1, %{
+          id: "m2",
+          show: true,
+          focus_on_close: "#trigger-btn",
+          inner_block: [%{__slot__: :inner_block, inner_block: fn _, _ -> "Conteúdo" end}]
+        })
+
+      [custom_remove] =
+        focused_modal_html
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#m2")
+        |> LazyHTML.attribute("phx-remove")
+
+      assert custom_remove =~ "focus"
+      assert custom_remove =~ "#trigger-btn"
+      refute custom_remove =~ "pop_focus"
 
       for tone <- ~w(hero light) do
         sheet_html =

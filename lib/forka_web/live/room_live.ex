@@ -565,6 +565,7 @@ defmodule ForkaWeb.RoomLive do
       id="leave-room-confirm"
       show
       role="alertdialog"
+      focus_on_close="#leave-room-button"
       on_cancel={JS.push("cancel_leave_room")}
     >
       <:title>Sair da sala?</:title>

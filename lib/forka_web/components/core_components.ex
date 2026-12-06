@@ -29,6 +29,7 @@ defmodule ForkaWeb.CoreComponents do
   attr :show, :boolean, default: false
   attr :role, :string, default: "dialog", values: ~w(dialog alertdialog)
   attr :on_cancel, JS, default: %JS{}
+  attr :focus_on_close, :string, default: nil
   slot :title
   slot :description
   slot :inner_block, required: true
@@ -39,7 +40,7 @@ defmodule ForkaWeb.CoreComponents do
     <div
       id={@id}
       phx-mounted={@show && show_modal(@id)}
-      phx-remove={hide_modal(@id)}
+      phx-remove={hide_modal(@id, @focus_on_close)}
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
       class="relative z-50 hidden"
     >
@@ -1419,10 +1420,22 @@ defmodule ForkaWeb.CoreComponents do
     |> JS.focus_first(to: "##{id}-content")
   end
 
-  def hide_modal(js \\ %JS{}, id) do
+  def hide_modal(id) when is_binary(id), do: hide_modal(%JS{}, id, nil)
+  def hide_modal(%JS{} = js, id) when is_binary(id), do: hide_modal(js, id, nil)
+
+  def hide_modal(id, focus_on_close) when is_binary(id),
+    do: hide_modal(%JS{}, id, focus_on_close)
+
+  def hide_modal(%JS{} = js, id, nil) when is_binary(id) do
     js
     |> hide_modal_shell(id)
     |> JS.pop_focus()
+  end
+
+  def hide_modal(%JS{} = js, id, target) when is_binary(id) and is_binary(target) do
+    js
+    |> hide_modal_shell(id)
+    |> JS.focus(to: target)
   end
 
   # A sheet is shown as a flex column so its content, not the box, scrolls.

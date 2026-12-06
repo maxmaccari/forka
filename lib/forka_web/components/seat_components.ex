@@ -177,12 +177,19 @@ defmodule ForkaWeb.SeatComponents do
   attr :confirm_event, :string, required: true
   attr :cancel_event, :string, required: true
   attr :confirm_label, :string, required: true
+  attr :focus_on_close, :string, default: nil
 
   def seat_leave_modal(assigns) do
     assigns = assign(assigns, :next_owner, RoomLobby.next_owner(assigns.seat, assigns.viewer_id))
 
     ~H"""
-    <.modal id={@id} show role="alertdialog" on_cancel={JS.push(@cancel_event)}>
+    <.modal
+      id={@id}
+      show
+      role="alertdialog"
+      focus_on_close={@focus_on_close}
+      on_cancel={JS.push(@cancel_event)}
+    >
       <:title>{gettext("Leave the room?")}</:title>
       <:description>
         {gettext("You will leave")} <strong class="wrap-anywhere text-ink">{@seat.name}</strong>.
