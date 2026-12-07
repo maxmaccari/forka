@@ -135,8 +135,9 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
       |> click_button("#match-menu-give-up-button", "Desistir da partida")
       |> click_button("#give-up-confirm-button", "Desistir")
       |> assert_has("h1#match-turn-heading", text: "Você está assistindo · vez de lia")
+      |> evaluate("window.__noReload = true")
 
-    # The watcher is never visited again: each move below must arrive over the live socket.
+    # A reload would drop the marker: each move below must arrive over the live socket.
     log = ["bruno chutou C +10"]
 
     lia_session =
@@ -156,15 +157,19 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     watcher = assert_live_log(watcher, log)
 
     # Caio solves "lição" (C, L already open) and the next word starts.
+    caio_session = click(caio_session, ~s|#match-keyboard button[data-letter="I"]|)
+    log = ["caio chutou I +10" | log]
+    watcher = assert_live_log(watcher, log)
+
+    caio_session = click(caio_session, ~s|#match-keyboard button[data-letter="A"]|)
+    log = ["caio chutou A +10" | log]
+    watcher = assert_live_log(watcher, log)
+
     caio_session
-    |> click(~s|#match-keyboard button[data-letter="I"]|)
-    |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou I")
-    |> click(~s|#match-keyboard button[data-letter="A"]|)
-    |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou A")
     |> click(~s|#match-keyboard button[data-letter="O"]|)
     |> click_button("#word-complete-continue-button", "Próxima palavra")
 
-    log = ["caio chutou O +60", "caio chutou A +10", "caio chutou I +10" | log]
+    log = ["caio chutou O +60" | log]
 
     watcher =
       watcher
@@ -327,6 +332,13 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     session
     |> assert_has("#match-move-log li[data-move-tick]", text: "#{username} chutou #{letter}")
     |> assert_log_order(expected_lines)
+    |> assert_not_reloaded()
+  end
+
+  defp assert_not_reloaded(session) do
+    evaluate(session, "window.__noReload === true", fn kept? ->
+      assert kept?, "the page reloaded: the log was not updated live"
+    end)
   end
 
   defp assert_log_order(session, expected_lines) do
