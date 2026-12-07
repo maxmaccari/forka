@@ -80,7 +80,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert text =~ "2/6 jogadores"
       assert text =~ "Música"
       assert text =~ "Turma do RPG"
-      assert text =~ "Em andamento"
+      assert text =~ "Jogando"
+      refute text =~ "Em andamento"
     end
 
     test "handle_async failure exposes recoverable error state and retry_load restarts loading" do
@@ -242,7 +243,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
       playing_html = render(lv)
       assert playing_html =~ "Jogando"
-      assert playing_html =~ "Em andamento"
+      refute playing_html =~ "Em andamento"
     end
 
     test "removes archived rooms live and restores empty state when last room disappears",

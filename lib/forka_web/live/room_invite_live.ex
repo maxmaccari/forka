@@ -441,7 +441,7 @@ defmodule ForkaWeb.RoomInviteLive do
   defp error_heading(state) when state in [:maximum_players, :full], do: "Sala cheia"
 
   defp error_heading(state) when state in [:game_already_started, :playing],
-    do: "Partida em andamento"
+    do: gettext("Already playing")
 
   defp error_heading(state) when state in [:game_ended, :ended], do: gettext("Match finished")
   defp error_heading(_), do: "Sala não encontrada"
@@ -450,7 +450,7 @@ defmodule ForkaWeb.RoomInviteLive do
     do: "Esta sala já atingiu o limite de jogadores."
 
   defp error_description(state) when state in [:game_already_started, :playing],
-    do: "Esta partida já começou e não aceita novos jogadores."
+    do: gettext("This match has already started and is not accepting new players.")
 
   defp error_description(state) when state in [:game_ended, :ended],
     do: gettext("This match has already finished.")

@@ -109,7 +109,9 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       {:ok, lv_playing, html_playing} =
         conn |> log_in_player(outsider) |> live(~p"/rooms/#{full_game.id}/join")
 
-      assert visible_text(html_playing) =~ "Partida em andamento"
+      assert visible_text(html_playing) =~ "Já estão jogando"
+      assert visible_text(html_playing) =~ "Esta partida já começou e não aceita novos jogadores."
+      refute visible_text(html_playing) =~ "Partida em andamento"
       assert has_element?(lv_playing, ~s|#invite-directory-link[href="/"]|)
 
       {:ok, lv_missing, html_missing} = live(conn, ~p"/rooms/#{Ecto.UUID.generate()}/join")
@@ -139,6 +141,26 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert visible_text(html_over) =~ "Terminada"
       assert has_element?(lv_over, "#room-invite-card h2", "Partida terminada")
       assert visible_text(html_over) =~ "Esta partida já terminou."
+    end
+
+    test "invite badge shows Na sala and Jogando", %{conn: conn} do
+      owner = insert(:player)
+      p2 = insert(:player)
+      insert_list(4, :word)
+
+      {:ok, game} =
+        Games.create_room(Forka.Scope.for_player(owner), %{name: "Sala Convite", max_players: 4})
+
+      {:ok, lv_lobby, _html} = live(conn, ~p"/rooms/#{game.id}/join")
+      assert has_element?(lv_lobby, "#room-invite-card span", "Na sala")
+      refute has_element?(lv_lobby, "#room-invite-card span", "Aguardando jogadores")
+
+      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(p2), game.id)
+      :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
+
+      {:ok, lv_playing, _html} = live(conn, ~p"/rooms/#{game.id}/join")
+      assert has_element?(lv_playing, "#room-invite-card span", "Jogando")
+      refute has_element?(lv_playing, "#room-invite-card span", "Em andamento")
     end
 
     test "guest viewing full or playing room keeps sign-in link with return_to for returning participants",

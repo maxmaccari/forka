@@ -163,7 +163,7 @@ defmodule ForkaWeb.SeatComponents do
   end
 
   defp seat_notice_hint(:playing),
-    do: gettext("Your match is in progress. You can join another room when it ends.")
+    do: gettext("You're already playing a match. You can join another room when it ends.")
 
   defp seat_notice_hint(_status), do: gettext("To join this room, leave yours first.")
 

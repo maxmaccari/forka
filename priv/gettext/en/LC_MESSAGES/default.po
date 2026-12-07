@@ -63,12 +63,12 @@ msgstr ""
 msgid "Only the room owner can start the match."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:517
+#: lib/forka_web/components/room_components.ex:519
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:513
+#: lib/forka_web/components/room_components.ex:515
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr ""
@@ -78,7 +78,7 @@ msgstr ""
 msgid "The match has already started."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:520
+#: lib/forka_web/components/room_components.ex:522
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr ""
@@ -196,7 +196,7 @@ msgid "Cancel"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:453
+#: lib/forka_web/live/room_directory_live.ex:465
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr ""
@@ -231,7 +231,7 @@ msgstr ""
 msgid "You can come back through the invite link."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:375
+#: lib/forka_web/live/room_directory_live.ex:387
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr ""
@@ -260,11 +260,6 @@ msgstr ""
 #: lib/forka_web/components/seat_components.ex:130
 #, elixir-autogen, elixir-format
 msgid "You are already in the room"
-msgstr ""
-
-#: lib/forka_web/components/seat_components.ex:166
-#, elixir-autogen, elixir-format
-msgid "Your match is in progress. You can join another room when it ends."
 msgstr ""
 
 #: lib/forka_web/components/game_components.ex:827
@@ -583,8 +578,8 @@ msgstr ""
 #: lib/forka_web/live/match_live.ex:314
 #: lib/forka_web/live/match_live.ex:351
 #: lib/forka_web/live/room_directory_live.ex:172
-#: lib/forka_web/live/room_directory_live.ex:322
-#: lib/forka_web/live/room_directory_live.ex:386
+#: lib/forka_web/live/room_directory_live.ex:334
+#: lib/forka_web/live/room_directory_live.ex:398
 #: lib/forka_web/live/room_form_live.ex:308
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
@@ -989,7 +984,7 @@ msgstr ""
 msgid "Next word, new order"
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:261
+#: lib/forka_web/components/room_components.ex:263
 #, elixir-autogen, elixir-format
 msgid "Finished"
 msgstr ""
@@ -997,4 +992,29 @@ msgstr ""
 #: lib/forka_web/live/room_invite_live.ex:456
 #, elixir-autogen, elixir-format
 msgid "This match has already finished."
+msgstr ""
+
+#: lib/forka_web/live/room_invite_live.ex:444
+#, elixir-autogen, elixir-format
+msgid "Already playing"
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:261
+#, elixir-autogen, elixir-format
+msgid "In the room"
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:262
+#, elixir-autogen, elixir-format
+msgid "Playing"
+msgstr ""
+
+#: lib/forka_web/live/room_invite_live.ex:453
+#, elixir-autogen, elixir-format
+msgid "This match has already started and is not accepting new players."
+msgstr ""
+
+#: lib/forka_web/components/seat_components.ex:166
+#, elixir-autogen, elixir-format
+msgid "You're already playing a match. You can join another room when it ends."
 msgstr ""

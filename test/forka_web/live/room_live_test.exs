@@ -301,7 +301,8 @@ defmodule ForkaWeb.RoomLiveTest do
       {:ok, lv, html} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
       text = visible_text(html)
 
-      assert text =~ "Aguardando jogadores"
+      assert text =~ "Na sala"
+      refute text =~ "Aguardando jogadores"
       assert text =~ "2 de 4 · 4 palavras (2 por jogador)"
       assert has_element?(lv, "#room-word-availability-alert")
       assert text =~ "Poucas palavras para começar"

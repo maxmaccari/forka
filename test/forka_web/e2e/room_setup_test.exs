@@ -129,7 +129,7 @@ defmodule ForkaWeb.E2E.RoomSetupTest do
     |> assert_path(lobby_path)
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("h1", text: "Noite de Foguetes")
-    |> assert_has("main", text: "Aguardando jogadores")
+    |> assert_has("main", text: "Na sala")
     |> assert_has("#room-lobby-categories", text: "Rare")
     |> assert_has("#room-lobby-occupancy", text: "2/3 jogadores")
     |> assert_has("#room-lobby-language", text: "Inglês")
