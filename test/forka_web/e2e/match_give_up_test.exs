@@ -7,6 +7,8 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
 
   alias Forka.Games
   alias Forka.Scope
+  alias PhoenixTest.Playwright.Config
+  alias PlaywrightEx.BrowserContext
 
   defp stage_match(opts \\ []) do
     word_1 = Keyword.get(opts, :word_1, "lição")
@@ -194,43 +196,64 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   # "Desistir da partida" opens the confirm sheet. A tap on "Desistir" in that
   # window is a click outside the closing menu, so LiveView runs the menu's
   # phx-click-away (close_match_menu) before the button's confirm_give_up.
+  #
+  # The page runs on Playwright's fake clock, paused across the hand-over, so the
+  # tap lands after the confirm sheet's two show frames and before the menu's
+  # 200ms hide timer on every run, whatever the machine's speed.
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
   test "a Desistir tap while the menu sheet is still closing gives up", %{conn: conn} do
     %{game: game, p1: p1} = stage_match()
 
     conn
     |> log_in(p1)
+    |> install_clock()
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
     |> click_button("#match-menu-button", "Menu da partida")
     |> assert_has("#match-menu-give-up-button")
-    # Taps "Desistir" the moment the confirm sheet becomes visible: a DOM change
-    # cannot interleave with the menu's 200ms close timer, so the tap always
-    # lands while the menu sheet is still closing, as a quick tap does.
+    # Lets the menu's 300ms open transition end, then stops every page timer and frame.
+    |> pause_clock(1_000)
+    |> click_button("#match-menu-give-up-button", "Desistir da partida")
+    # The patch that swaps the sheets has landed: the confirm sheet is in the DOM,
+    # waiting for its show frames, and the menu's hide timer is pending.
+    |> evaluate(
+      """
+      () => new Promise((resolve) => {
+        const ready = () => document.querySelector('#give-up-confirm-button');
+        if (ready()) return resolve(true);
+        const observer = new MutationObserver(() => {
+          if (!ready()) return;
+          observer.disconnect();
+          resolve(true);
+        });
+        observer.observe(document.body, {subtree: true, childList: true});
+      })
+      """,
+      is_function: true
+    )
+    # Two show frames (16ms each) run; the menu's 200ms hide timer does not.
+    |> run_clock_for(100)
     |> evaluate(
       """
       () => {
         const visible = (el) => !!el && el.getClientRects().length > 0;
-        window.__giveUpTap = new Promise((resolve) => {
-          const observer = new MutationObserver(() => {
-            const confirm = document.querySelector('#give-up-confirm-button');
-            if (!visible(confirm)) return;
-            observer.disconnect();
-            const menuClosing = visible(document.querySelector('#match-menu-sheet-container'));
-            confirm.click();
-            resolve(menuClosing);
-          });
-          observer.observe(document.body, {subtree: true, childList: true, attributes: true});
-        });
+        const confirm = document.querySelector('#give-up-confirm-button');
+        const state = {
+          confirmVisible: visible(confirm),
+          menuClosing: visible(document.querySelector('#match-menu-sheet-container'))
+        };
+        confirm.click();
+        return state;
       }
       """,
-      is_function: true
+      [is_function: true],
+      fn state ->
+        assert state == %{"confirmVisible" => true, "menuClosing" => true},
+               "the tap must land on the visible confirm button while the menu sheet is still closing: #{inspect(state)}"
+      end
     )
-    |> click_button("#match-menu-give-up-button", "Desistir da partida")
-    |> evaluate("() => window.__giveUpTap", [is_function: true], fn menu_closing? ->
-      assert menu_closing?, "the tap must land while the menu sheet is still closing"
-    end)
+    |> resume_clock()
     |> assert_has("#match-give-up-notice", text: "Você desistiu. Seus pontos ficaram travados.")
     |> assert_has("h1#match-turn-heading", text: "Você está assistindo · vez de bruno")
     |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
@@ -351,6 +374,36 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
   test "give-up menu and board fit without overflow at 375px", %{conn: conn} do
     assert_phone_layout(conn, 375)
+  end
+
+  # Playwright's fake clock drives the page's timers, animation frames and Date.
+  # It runs at real speed until paused.
+  defp install_clock(conn) do
+    unwrap(conn, fn %{context_id: context_id} ->
+      assert {:ok, _} = BrowserContext.clock_install(context_id, timeout: Config.global(:timeout))
+    end)
+  end
+
+  defp pause_clock(conn, after_ms) do
+    evaluate(conn, "() => Date.now()", [is_function: true], fn now ->
+      clock_command(conn, :clock_pause_at, %{time_number: now + after_ms})
+    end)
+  end
+
+  defp run_clock_for(conn, ms), do: clock_command(conn, :clock_run_for, %{ticks_number: ms})
+
+  defp resume_clock(conn), do: clock_command(conn, :clock_resume, %{})
+
+  defp clock_command(conn, method, params) do
+    unwrap(conn, fn %{context_id: context_id} ->
+      # Void protocol methods reply `%{id: _}` with no `:result`; failures carry `:error`.
+      response =
+        PlaywrightEx.send(%{guid: context_id, method: method, params: params},
+          timeout: Config.global(:timeout)
+        )
+
+      refute Map.has_key?(response, :error), "#{method} failed: #{inspect(response)}"
+    end)
   end
 
   defp assert_phone_layout(conn, width) do
