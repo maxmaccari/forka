@@ -47,8 +47,12 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
       |> Enum.filter(&(&1 =~ ~r/^[a-z]$/))
       |> Enum.uniq()
 
-    for l <- word_1_letters ++ ~w(v e n t o n u v e m c e),
-        do: :ok = Games.guess(guest_scope, game.id, l)
+    for {scope, l} <-
+          Enum.map(word_1_letters, &{guest_scope, &1}) ++
+            [{owner_scope, "z"} | Enum.map(~w(v e n t o), &{guest_scope, &1})] ++
+            Enum.map(~w(n u v e m), &{guest_scope, &1}) ++
+            [{owner_scope, "z"} | Enum.map(~w(c e), &{guest_scope, &1})],
+        do: :ok = Games.guess(scope, game.id, l)
 
     %{game: game, p1: guest, p2: owner, p1_scope: guest_scope, p2_scope: owner_scope}
   end
@@ -243,8 +247,10 @@ defmodule ForkaWeb.E2E.MatchResultsTest do
         ],
         do: :ok = Games.guess(scope, game.id, l)
 
-    for l <- ~w(s o l m a r l u a c e u),
-        do: :ok = Games.guess(guest_scope, game.id, l)
+    for {scope, l} <-
+          Enum.map(~w(s o l m a r), &{guest_scope, &1}) ++
+            [{owner_scope, "z"} | Enum.map(~w(l u a c e u), &{guest_scope, &1})],
+        do: :ok = Games.guess(scope, game.id, l)
 
     conn
     |> log_in(owner)

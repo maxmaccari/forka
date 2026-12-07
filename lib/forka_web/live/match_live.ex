@@ -736,8 +736,8 @@ defmodule ForkaWeb.MatchLive do
               playing?={@match.status == :playing}
             />
           </ol>
-          <p class="mt-auto hidden text-sm text-ink-subtle lg:block">
-            {gettext("Order drawn at the start. Whoever completes a word starts the next one.")}
+          <p id="match-players-order-rule" class="mt-auto hidden text-sm text-ink-subtle lg:block">
+            {gettext("The order rotates each word: whoever comes next in order opens the next one.")}
           </p>
         </aside>
 

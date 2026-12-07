@@ -415,7 +415,7 @@ defmodule Forka.Games.GameServer do
   end
 
   defp handle_reconciled_call({:guess, letter, player_id, word_number}, _from, game) do
-    case Core.guess(game, player_id, letter, word_number) do
+    case Core.guess(game, player_id, letter, word_number, DateTime.utc_now()) do
       {:ok, new_game} ->
         saved_game = save_and_publish!(game, new_game)
 

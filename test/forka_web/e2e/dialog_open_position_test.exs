@@ -41,6 +41,7 @@ defmodule ForkaWeb.E2E.DialogOpenPositionTest do
       |> assert_has("[data-phx-main].phx-connected")
       |> click(~s|#match-keyboard button[data-letter="A"]|)
       |> assert_has("#match-word-complete-stage")
+      |> assert_has("#match-word-complete-stage-container")
       |> evaluate(
         @open_state,
         [

@@ -109,6 +109,12 @@ defmodule ForkaWeb.MatchLiveTest do
 
       assert has_element?(
                guest_lv,
+               "#match-players-order-rule",
+               "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
+             )
+
+      assert has_element?(
+               guest_lv,
                ~s|section#match-keyboard[phx-hook="GameKeyboard"][data-disabled="false"]|
              )
 
@@ -783,8 +789,24 @@ defmodule ForkaWeb.MatchLiveTest do
         assert has_element?(lv, "#word-complete-bonus-points", "+50")
         assert has_element?(lv, "#word-complete-bonus-points", "bônus, 5 letras")
         assert has_element?(lv, "#word-complete-closer-total", "100")
-        assert has_element?(lv, "#word-complete-next-word", "bruno começa a próxima")
+        assert has_element?(lv, "#word-complete-next-heading", "Próxima palavra, nova ordem")
+        assert has_element?(lv, "#word-complete-next-opener", "lia começa a próxima")
         assert has_element?(lv, "#word-complete-next-word", "Palavra 2 de 4.")
+        refute html =~ "Quem fecha a palavra abre a seguinte."
+        refute html =~ "Fase 2"
+
+        assert has_element?(
+                 lv,
+                 ~s|#word-complete-order-#{owner.id}[data-order-position="1"][data-next-opener="true"]|,
+                 "lia"
+               )
+
+        assert has_element?(
+                 lv,
+                 ~s|#word-complete-order-#{guest.id}[data-order-position="2"][data-next-opener="false"]|,
+                 "bruno"
+               )
+
         assert has_element?(lv, "#word-complete-continue-button", "Próxima palavra")
 
         assert has_element?(
@@ -798,18 +820,18 @@ defmodule ForkaWeb.MatchLiveTest do
       end
 
       # A guess for the current word (2) while the completion overlay is open is quietly ignored
-      render_hook(guest_lv, "guess_letter", %{"letter" => "V", "word" => "2"})
-      assert has_element?(guest_lv, "#match-word-complete-stage")
-      assert has_element?(guest_lv, "#match-player-score-#{guest.id}", "100 pts")
+      render_hook(owner_lv, "guess_letter", %{"letter" => "V", "word" => "2"})
+      assert has_element?(owner_lv, "#match-word-complete-stage")
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "0 pts")
 
-      # Reloading /rooms/:id/match skips the transition and lands on Word 2 with closer on turn and renewed rope
+      # Reloading /rooms/:id/match skips the transition and lands on Word 2 with Lia on turn and Bruno's rope healed
       {:ok, reloaded_lv, reloaded_html} =
         build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
 
       refute has_element?(reloaded_lv, "#match-word-complete-stage")
       assert has_element?(reloaded_lv, "#match-word-progress", "Palavra 2 de 4")
-      assert has_element?(reloaded_lv, "h1#match-turn-heading", "Vez de bruno")
-      assert has_element?(reloaded_lv, ~s|#match-player-#{guest.id}[aria-current="true"]|)
+      assert has_element?(reloaded_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(reloaded_lv, ~s|#match-player-#{owner.id}[aria-current="true"]|)
       assert has_element?(reloaded_lv, ~s|#match-player-rope-md-#{guest.id}[data-tries="6"]|)
       refute String.downcase(reloaded_html) =~ "vento"
 
@@ -823,45 +845,48 @@ defmodule ForkaWeb.MatchLiveTest do
       refute dead_html =~ "match-word-complete-stage"
       assert dead_html =~ "Palavra 2 de 4"
 
-      # Bruno dismisses Cura -> sees Word 2 with renewed 6 de 6 rope while Lia still sees Cura
-      guest_lv |> element("#word-complete-continue-button") |> render_click()
-      refute has_element?(guest_lv, "#match-word-complete-stage")
-      assert has_element?(guest_lv, "#match-word-progress", "Palavra 2 de 4")
-      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
-      assert has_element?(guest_lv, "#match-viewer-rope", "6 de 6")
-      assert has_element?(owner_lv, "#match-word-complete-stage")
-      refute has_element?(guest_lv, "#match-word-complete-status", "Palavra completa!")
+      # Lia dismisses Cura -> sees Word 2 on her turn while Bruno still sees Cura
+      owner_lv |> element("#word-complete-continue-button") |> render_click()
+      refute has_element?(owner_lv, "#match-word-complete-stage")
+      assert has_element?(owner_lv, "#match-word-progress", "Palavra 2 de 4")
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(guest_lv, "#match-word-complete-stage")
+      refute has_element?(owner_lv, "#match-word-complete-status", "Palavra completa!")
 
       assert has_element?(
-               guest_lv,
+               owner_lv,
                ~s|#match-keyboard button[data-letter="V"][phx-value-word="2"]|
              )
 
-      # DR-01: a letter typed on word 1 that reaches the server after the word closed
-      # (it was queued ahead of the broadcast) is refused and changes nothing
-      render_hook(guest_lv, "guess_letter", %{"letter" => "V", "word" => "1"})
-      assert has_element?(guest_lv, "#match-player-score-#{guest.id}", "100 pts")
-      assert has_element?(guest_lv, ~s|#match-keyboard button[data-letter="V"]:not([disabled])|)
-      assert has_element?(guest_lv, "#match-viewer-rope", "6 de 6")
-      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
-      refute has_element?(guest_lv, "#flash-error")
+      # DR-01: a letter typed on word 1 that reaches the server after the word closed is refused
+      render_hook(owner_lv, "guess_letter", %{"letter" => "V", "word" => "1"})
+      assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "0 pts")
+      assert has_element?(owner_lv, ~s|#match-keyboard button[data-letter="V"]:not([disabled])|)
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      refute has_element?(owner_lv, "#flash-error")
 
-      # When Bruno guesses "V" on Word 2, Lia's lingering overlay auto-clears to live Word 2
-      guest_lv |> element(~s|#match-keyboard button[data-letter="V"]|) |> render_click()
-      _ = render(owner_lv)
-      refute has_element?(owner_lv, "#match-word-complete-stage")
-      assert has_element?(owner_lv, "#match-word-tiles", "V")
-      assert has_element?(owner_lv, "#match-player-score-#{guest.id}", "110 pts")
+      # When Lia guesses "V" on Word 2, Bruno's lingering overlay auto-clears to live Word 2 with renewed 6 de 6 rope
+      owner_lv |> element(~s|#match-keyboard button[data-letter="V"]|) |> render_click()
+      _ = render(guest_lv)
+      refute has_element?(guest_lv, "#match-word-complete-stage")
+      assert has_element?(guest_lv, "#match-word-tiles", "V")
+      assert has_element?(guest_lv, "#match-viewer-rope", "6 de 6")
+      assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "10 pts")
     end
 
     test "completing the final word shows Ver placar final and dismissing or reloading lands on finished match state",
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = completion_match_fixture()
       guest_scope = Scope.for_player(guest)
+      owner_scope = Scope.for_player(owner)
 
       # Finish words 1..3 and leave word 4 ("céu") one letter ("u") from complete
-      for l <- ~w(l i c a o v e n t o n u v e m c e),
-          do: :ok = Games.guess(guest_scope, game.id, l)
+      for {scope, l} <-
+            Enum.map(~w(l i c a o), &{guest_scope, &1}) ++
+              [{owner_scope, "z"} | Enum.map(~w(v e n t o), &{guest_scope, &1})] ++
+              Enum.map(~w(n u v e m), &{guest_scope, &1}) ++
+              [{owner_scope, "z"} | Enum.map(~w(c e), &{guest_scope, &1})],
+          do: :ok = Games.guess(scope, game.id, l)
 
       {:ok, guest_lv, _} =
         conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
@@ -924,7 +949,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       word_order =
         if last_word?,
-          do: ["sol", "mar", "lua", "lição"],
+          do: ["sol", "abacate", "lua", "lição"],
           else: ["lição", "vento", "nuvem", "trovão"]
 
       for text <- word_order,
@@ -941,15 +966,21 @@ defmodule ForkaWeb.MatchLiveTest do
       guest_scope = Scope.for_player(guest)
       {:ok, :joined} = Games.join_room(guest_scope, game.id)
 
+      player_order = if last_word?, do: [guest.id, owner.id], else: [owner.id, guest.id]
+
       fix_match_draw(
-        player_order: [owner.id, guest.id],
+        player_order: player_order,
         word_order: word_order
       )
 
       :ok = Games.start_game(owner_scope, game.id)
 
       if last_word? do
-        for l <- ~w(s o l m a r l u a), do: :ok = Games.guess(owner_scope, game.id, l)
+        for {scope, l} <-
+              Enum.map(~w(s o l), &{guest_scope, &1}) ++
+                Enum.map(~w(a b c t e), &{owner_scope, &1}) ++
+                Enum.map(~w(l u a), &{guest_scope, &1}),
+            do: :ok = Games.guess(scope, game.id, l)
       end
 
       # Lia scores 20 pts ('c', 'a'), then both take 5 misses -> both at 1 life, Lia's turn
@@ -1104,7 +1135,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(
                owner_lv,
                "#match-elimination-status",
-               "Fora desta palavra. Seus 200 pts continuam valendo. Era a última palavra."
+               "Fora desta palavra. Seus 160 pts continuam valendo. Era a última palavra."
              )
 
       assert has_element?(
@@ -1205,7 +1236,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       assert has_element?(owner_lv, "#match-word-progress", "Palavra 4 de 4")
 
-      sit_out_and_give_up(owner_lv, guest_lv, owner, 200)
+      sit_out_and_give_up(owner_lv, guest_lv, owner, 160)
 
       for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
 
@@ -1213,7 +1244,7 @@ defmodule ForkaWeb.MatchLiveTest do
         _ = render(lv)
         assert has_element?(lv, "#match-word-complete-stage")
         lv |> element("#word-complete-continue-button") |> render_click()
-        assert_gave_up_results_standing(lv, owner, 4, "3 palavras fechadas")
+        assert_gave_up_results_standing(lv, owner, 4, "1 palavra fechada")
       end
     end
 
@@ -1305,16 +1336,16 @@ defmodule ForkaWeb.MatchLiveTest do
         assert has_element?(lv, "#match-word-unsolved-stage")
         assert has_element?(lv, "#word-unsolved-heading", "Ninguém fechou a palavra")
         assert has_element?(lv, "#word-unsolved-word-tiles", "Palavra: L, I, Ç, Ã, O")
-        assert has_element?(lv, "#word-unsolved-next-word", "lia começa a próxima")
+        assert has_element?(lv, "#word-unsolved-next-word", "bruno começa a próxima")
         assert has_element?(lv, "#word-unsolved-continue-button", "Próxima palavra")
         assert has_element?(lv, "#match-elimination-status", "LIÇÃO")
       end
 
-      # Dismissing lands on Word 2 ("vento") with fresh 6/6 ropes and Lia on turn
+      # Dismissing lands on Word 2 ("vento") with fresh 6/6 ropes and Bruno on turn
       owner_lv |> element("#word-unsolved-continue-button") |> render_click()
       refute has_element?(owner_lv, "#match-word-unsolved-stage")
       assert has_element?(owner_lv, "#match-word-progress", "Palavra 2 de 4")
-      assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
+      assert has_element?(owner_lv, "h1#match-turn-heading", "Vez de bruno")
       assert has_element?(owner_lv, "#match-viewer-rope", "6 de 6")
       assert has_element?(owner_lv, "#match-player-score-#{owner.id}", "20 pts")
       assert has_element?(guest_lv, "#match-word-unsolved-stage")
@@ -1399,7 +1430,14 @@ defmodule ForkaWeb.MatchLiveTest do
       owner_lv |> element("#word-complete-continue-button") |> render_click()
 
       # Bruno completes remaining 3 words ("vento", "nuvem", "trovão")
-      for l <- ~w(v e n t o n u v e m t r o v a), do: :ok = Games.guess(guest_scope, game.id, l)
+      owner_scope = Scope.for_player(owner)
+
+      for {scope, l} <-
+            Enum.map(~w(v e n t o), &{guest_scope, &1}) ++
+              [{owner_scope, "z"} | Enum.map(~w(n u v e m), &{guest_scope, &1})] ++
+              Enum.map(~w(t r o v a), &{guest_scope, &1}),
+          do: :ok = Games.guess(scope, game.id, l)
+
       _ = render(owner_lv)
       assert has_element?(owner_lv, "#match-word-complete-stage")
 
@@ -1525,7 +1563,7 @@ defmodule ForkaWeb.MatchLiveTest do
       end
 
       assert elimination_status_text(owner_lv) ==
-               "bruno desistiu da partida com 0 pts travados. Ninguém fechou a palavra LIÇÃO. Última palavra da partida!"
+               "bruno desistiu da partida com 120 pts travados. Ninguém fechou a palavra LIÇÃO. Última palavra da partida!"
     end
   end
 
@@ -1604,7 +1642,13 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(
                owner_lv,
                "#match-menu-rules",
-               "bônus de 10 por letra, corda nova e você começa a próxima."
+               "bônus de 10 por letra e corda nova."
+             )
+
+      assert has_element?(
+               owner_lv,
+               "#match-menu-rules",
+               "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
              )
 
       assert has_element?(owner_lv, "#match-menu-give-up-button", "Desistir da partida")
@@ -1996,10 +2040,15 @@ defmodule ForkaWeb.MatchLiveTest do
          %{conn: conn} do
       %{game: game, owner: owner, guest: guest} = completion_match_fixture()
       guest_scope = Scope.for_player(guest)
+      owner_scope = Scope.for_player(owner)
 
       # Finish words 1..3 and leave word 4 ("céu") one letter ("u") from complete
-      for l <- ~w(l i c a o v e n t o n u v e m c e),
-          do: :ok = Games.guess(guest_scope, game.id, l)
+      for {scope, l} <-
+            Enum.map(~w(l i c a o), &{guest_scope, &1}) ++
+              [{owner_scope, "z"} | Enum.map(~w(v e n t o), &{guest_scope, &1})] ++
+              Enum.map(~w(n u v e m), &{guest_scope, &1}) ++
+              [{owner_scope, "z"} | Enum.map(~w(c e), &{guest_scope, &1})],
+          do: :ok = Games.guess(scope, game.id, l)
 
       {:ok, guest_lv, _} =
         conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
@@ -2071,7 +2120,7 @@ defmodule ForkaWeb.MatchLiveTest do
       owner_scope = Scope.for_player(owner)
       third_scope = Scope.for_player(third)
 
-      for l <- ~w(s o l z), do: :ok = Games.guess(guest_scope, game.id, l)
+      for l <- ~w(s o l), do: :ok = Games.guess(guest_scope, game.id, l)
       for l <- ~w(m a r), do: :ok = Games.guess(owner_scope, game.id, l)
       :ok = Games.give_up_game(guest_scope, game.id)
       :ok = Games.give_up_game(owner_scope, game.id)
@@ -2123,9 +2172,14 @@ defmodule ForkaWeb.MatchLiveTest do
     defp finished_results_fixture do
       %{game: game, owner: owner, guest: guest} = completion_match_fixture()
       guest_scope = Scope.for_player(guest)
+      owner_scope = Scope.for_player(owner)
 
-      for l <- ~w(l i c a o v e n t o n u v e m c e u),
-          do: :ok = Games.guess(guest_scope, game.id, l)
+      for {scope, l} <-
+            Enum.map(~w(l i c a o), &{guest_scope, &1}) ++
+              [{owner_scope, "z"} | Enum.map(~w(v e n t o), &{guest_scope, &1})] ++
+              Enum.map(~w(n u v e m), &{guest_scope, &1}) ++
+              [{owner_scope, "z"} | Enum.map(~w(c e u), &{guest_scope, &1})],
+          do: :ok = Games.guess(scope, game.id, l)
 
       %{game: game, owner: owner, guest: guest}
     end
