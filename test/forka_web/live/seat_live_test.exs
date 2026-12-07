@@ -620,8 +620,18 @@ defmodule ForkaWeb.SeatLiveTest do
       end
 
       _ = :sys.get_state(pid)
-      lv |> element("#seat-retry") |> render_click()
-      assert has_element?(lv, "#seat-loading")
+      # Hold the room again, with a long timeout, so the retry cannot finish before the
+      # skeleton is checked.
+      override_game_server_timeouts(call_timeout_ms: 5_000, ready_timeout_ms: 5_000)
+      :ok = :sys.suspend(pid)
+
+      try do
+        lv |> element("#seat-retry") |> render_click()
+        assert has_element?(lv, "#seat-loading")
+      after
+        :sys.resume(pid)
+      end
+
       render_async(lv)
       assert has_element?(lv, "#seat-card-room", "Sala")
       refute has_element?(lv, "#seat-read-failed")
