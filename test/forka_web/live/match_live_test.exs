@@ -8,6 +8,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
   alias Forka.Games
   alias Forka.Games.GameServer
+  alias Forka.Race
   alias Forka.Scope
 
   defp started_room_fixture(opts \\ []) do
@@ -31,7 +32,8 @@ defmodule ForkaWeb.MatchLiveTest do
       word_order: ["guarda-chuva", "vento", "nuvem", "trovão"]
     )
 
-    :ok = Games.start_game(Scope.for_player(owner), game.id)
+    if Keyword.get(opts, :start, true),
+      do: :ok = Games.start_game(Scope.for_player(owner), game.id)
 
     %{game: game, owner: owner, guest: guest, category: cat}
   end
@@ -182,6 +184,8 @@ defmodule ForkaWeb.MatchLiveTest do
         )
 
       for lv <- [owner_match, guest_match] do
+        # The match loads after the connected mount: wait for it, as `live_loaded/2` does.
+        _ = render_async(lv, 1_000)
         assert has_element?(lv, "#match-draw-stage")
         assert has_element?(lv, "#match-draw-slot-1", "bruno")
         assert has_element?(lv, "#match-draw-slot-2", "lia")
@@ -648,6 +652,10 @@ defmodule ForkaWeb.MatchLiveTest do
                  to: "/",
                  flash: %{"error" => "A sala demorou demais para responder. Tente novamente."}
                }}} = result
+
+      # The room still answers the timed-out read and queries the database: let it finish
+      # while this test still owns the sandbox connection.
+      _ = :sys.get_state(game_pid)
     end
   end
 
@@ -670,6 +678,36 @@ defmodule ForkaWeb.MatchLiveTest do
       render_async(lv)
       assert has_element?(lv, "#match-stage-card")
       refute has_element?(lv, "#match-loading")
+    end
+
+    test "a live start shows the draw once a slow load lands", %{conn: conn} do
+      %{game: game, owner: owner} = started_room_fixture(start: false)
+      owner_conn = log_in_player(conn, owner)
+      {:ok, owner_lobby, _} = live(owner_conn, ~p"/rooms/#{game.id}")
+
+      redirect = owner_lobby |> element("#start-match-button") |> render_click()
+      pid = GameServer.whereis(game.id)
+      # The static render reads the room, then its categories. Hold the room right after,
+      # so only the connected mount's load is still waiting for it.
+      Race.after_query(self(), &(&1.source == "categories"), fn -> :sys.suspend(pid) end)
+
+      owner_match =
+        try do
+          {:ok, owner_match, _} =
+            follow_redirect(redirect, owner_conn, ~p"/rooms/#{game.id}/match")
+
+          assert has_element?(owner_match, "#match-loading")
+          refute has_element?(owner_match, "#match-draw-stage")
+          owner_match
+        after
+          :sys.resume(pid)
+        end
+
+      _ = render_async(owner_match, 1_000)
+      assert has_element?(owner_match, "#match-draw-stage")
+      assert has_element?(owner_match, "#match-draw-slot-1", "bruno")
+      assert has_element?(owner_match, "#match-draw-slot-2", "lia")
+      refute has_element?(owner_match, "#match-stage-card")
     end
 
     test "a timeout shows the message in place and retry loads the match", %{conn: conn} do
@@ -695,8 +733,9 @@ defmodule ForkaWeb.MatchLiveTest do
       end
 
       _ = :sys.get_state(pid)
-      lv |> element("#match-retry") |> render_click()
-      assert has_element?(lv, "#match-loading")
+      # The click's own render comes before the retried load can land, so it shows the skeleton.
+      retry_html = lv |> element("#match-retry") |> render_click() |> LazyHTML.from_fragment()
+      assert Enum.count(LazyHTML.query(retry_html, "#match-loading")) == 1
       render_async(lv)
       assert has_element?(lv, "#match-stage-card")
       refute has_element?(lv, "#match-load-failed")
