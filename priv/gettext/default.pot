@@ -196,7 +196,7 @@ msgid "Cancel"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:465
+#: lib/forka_web/live/room_directory_live.ex:417
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr ""
@@ -216,7 +216,7 @@ msgstr ""
 msgid "Ownership passes to"
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:239
+#: lib/forka_web/live/room_form_live.ex:204
 #, elixir-autogen, elixir-format
 msgid "You are already in a room. Leave it before creating another."
 msgstr ""
@@ -231,7 +231,7 @@ msgstr ""
 msgid "You can come back through the invite link."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:387
+#: lib/forka_web/live/room_directory_live.ex:339
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr ""
@@ -247,7 +247,7 @@ msgid "Your room"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:157
-#: lib/forka_web/live/room_invite_live.ex:434
+#: lib/forka_web/live/room_invite_live.ex:396
 #, elixir-autogen, elixir-format
 msgid "Leave and join"
 msgstr ""
@@ -274,7 +274,7 @@ msgid "Match"
 msgstr ""
 
 #: lib/forka_web/components/game_components.ex:1162
-#: lib/forka_web/live/room_invite_live.ex:446
+#: lib/forka_web/live/room_invite_live.ex:408
 #, elixir-autogen, elixir-format
 msgid "Match finished"
 msgstr ""
@@ -296,7 +296,7 @@ msgstr ""
 
 #: lib/forka_web/live/match_live.ex:880
 #: lib/forka_web/live/match_live.ex:899
-#: lib/forka_web/live/room_invite_live.ex:395
+#: lib/forka_web/live/room_invite_live.ex:357
 #, elixir-autogen, elixir-format
 msgid "Back to rooms"
 msgstr ""
@@ -577,12 +577,12 @@ msgstr ""
 #: lib/forka_web/live/match_live.ex:311
 #: lib/forka_web/live/match_live.ex:326
 #: lib/forka_web/live/match_live.ex:363
-#: lib/forka_web/live/room_directory_live.ex:172
-#: lib/forka_web/live/room_directory_live.ex:334
-#: lib/forka_web/live/room_directory_live.ex:398
-#: lib/forka_web/live/room_form_live.ex:308
+#: lib/forka_web/live/room_directory_live.ex:288
+#: lib/forka_web/live/room_directory_live.ex:350
+#: lib/forka_web/live/room_form_live.ex:273
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
+#: lib/forka_web/seat_loader.ex:77
 #, elixir-autogen, elixir-format
 msgid "The room took too long to respond. Try again."
 msgstr ""
@@ -797,7 +797,7 @@ msgstr ""
 msgid "You are already in another room. Leave it before playing again."
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:362
+#: lib/forka_web/live/room_form_live.ex:327
 #, elixir-autogen, elixir-format
 msgid "You can create another room once you are out of this one."
 msgstr ""
@@ -989,12 +989,12 @@ msgstr ""
 msgid "Finished"
 msgstr ""
 
-#: lib/forka_web/live/room_invite_live.ex:456
+#: lib/forka_web/live/room_invite_live.ex:418
 #, elixir-autogen, elixir-format
 msgid "This match has already finished."
 msgstr ""
 
-#: lib/forka_web/live/room_invite_live.ex:444
+#: lib/forka_web/live/room_invite_live.ex:406
 #, elixir-autogen, elixir-format
 msgid "Already playing"
 msgstr ""
@@ -1009,7 +1009,7 @@ msgstr ""
 msgid "Playing"
 msgstr ""
 
-#: lib/forka_web/live/room_invite_live.ex:453
+#: lib/forka_web/live/room_invite_live.ex:415
 #, elixir-autogen, elixir-format
 msgid "This match has already started and is not accepting new players."
 msgstr ""

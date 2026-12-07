@@ -6,6 +6,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
   alias Forka.Games.RoomLobby
   alias Forka.Scope
   alias ForkaWeb.SeatComponents
+  alias ForkaWeb.SeatLoader
 
   @impl true
   def mount(_params, _session, socket) do
@@ -22,24 +23,9 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> assign(:pending_events, [])
       |> stream(:rooms, [])
       |> assign(:confirm_leave_seat?, false)
-      |> assign(:seat, nil)
-      |> assign(:seat_state, :loaded)
       |> assign(:seat_topic_id, nil)
 
-    {:ok, mount_seat(socket)}
-  end
-
-  # The static render reads the seat once. The connected mount returns before any call to a
-  # room process, so a slow room can never outlast the socket join: the rooms and the seat
-  # load from `handle_async/3`.
-  defp mount_seat(%{assigns: %{current_scope: nil}} = socket), do: maybe_load_rooms(socket)
-
-  defp mount_seat(socket) do
-    if connected?(socket) do
-      socket |> start_seat_load() |> maybe_load_rooms()
-    else
-      assign_current_seat(socket)
-    end
+    {:ok, socket |> SeatLoader.mount(&read_seat/1) |> maybe_load_rooms()}
   end
 
   defp maybe_load_rooms(socket) do
@@ -49,14 +35,6 @@ defmodule ForkaWeb.RoomDirectoryLive do
     else
       socket
     end
-  end
-
-  defp start_seat_load(socket) do
-    scope = socket.assigns.current_scope
-
-    socket
-    |> assign(:seat_state, :loading)
-    |> start_async(:load_seat, fn -> read_seat(scope) end)
   end
 
   @impl true
@@ -69,20 +47,16 @@ defmodule ForkaWeb.RoomDirectoryLive do
     finish_load_rooms(socket, page_rooms, extra != [])
   end
 
-  def handle_async(:load_seat, {:ok, result}, socket) do
-    {:noreply, socket |> apply_seat_result(result) |> maybe_subscribe_seat()}
-  end
+  def handle_async(:load_seat, result, socket),
+    do: {:noreply, socket |> SeatLoader.apply_load(result) |> maybe_subscribe_seat()}
 
   def handle_async(:refresh_seat, {:ok, {:error, :timeout}}, socket), do: {:noreply, socket}
 
   def handle_async(:refresh_seat, {:ok, result}, socket) do
-    {:noreply, socket |> apply_seat_result(result) |> maybe_subscribe_seat()}
+    {:noreply, socket |> SeatLoader.apply_result(result) |> maybe_subscribe_seat()}
   end
 
   def handle_async(:refresh_seat, _exit, socket), do: {:noreply, socket}
-
-  def handle_async(:load_seat, {:exit, _reason}, socket),
-    do: {:noreply, apply_seat_result(socket, {:error, :timeout})}
 
   def handle_async(:load_rooms, {:exit, _reason}, socket) do
     {:noreply,
@@ -156,28 +130,8 @@ defmodule ForkaWeb.RoomDirectoryLive do
     end
   end
 
-  defp assign_current_seat(%{assigns: %{current_scope: nil}} = socket),
-    do: assign(socket, :seat, nil)
-
   defp assign_current_seat(socket),
-    do: apply_seat_result(socket, read_seat(socket.assigns.current_scope))
-
-  # A silent room is not an empty seat: a seat already on screen stays, and a seat never
-  # loaded becomes its own failed state, with a retry.
-  defp apply_seat_result(socket, {:ok, seat}),
-    do: socket |> assign(:seat, seat) |> assign(:seat_state, :loaded)
-
-  defp apply_seat_result(socket, {:error, :timeout}) do
-    socket
-    |> put_flash(:error, gettext("The room took too long to respond. Try again."))
-    |> assign(:seat_state, failed_state(socket.assigns.seat_state))
-  end
-
-  defp apply_seat_result(socket, {:error, _reason}),
-    do: socket |> assign(:seat, nil) |> assign(:seat_state, :loaded)
-
-  defp failed_state(:loaded), do: :loaded
-  defp failed_state(_unknown), do: :failed
+    do: SeatLoader.apply_result(socket, read_seat(socket.assigns.current_scope))
 
   defp maybe_subscribe_seat(
          %{assigns: %{seat: %RoomLobby{id: id, status: status} = seat, seat_topic_id: topic_id}} =
@@ -354,10 +308,8 @@ defmodule ForkaWeb.RoomDirectoryLive do
       ),
       do: {:noreply, assign(socket, :confirm_leave_seat?, true)}
 
-  def handle_event("retry_seat", _params, %{assigns: %{seat_state: :failed}} = socket),
-    do: {:noreply, start_seat_load(socket)}
-
-  def handle_event("retry_seat", _params, socket), do: {:noreply, socket}
+  def handle_event("retry_seat", _params, socket),
+    do: {:noreply, SeatLoader.retry(socket, &read_seat/1)}
 
   def handle_event("ask_leave_seat", _params, socket), do: {:noreply, socket}
 
