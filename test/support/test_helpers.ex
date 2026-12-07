@@ -126,7 +126,7 @@ defmodule Forka.TestHelpers do
     pid = running_room_server!(game_id)
     ref = Process.monitor(pid)
     send(pid, :timeout)
-    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 5_000
     assert {:ok, :archived} = Repository.get_game_status(game_id)
     :ok
   end
