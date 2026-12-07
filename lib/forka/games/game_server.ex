@@ -380,50 +380,27 @@ defmodule Forka.Games.GameServer do
   end
 
   defp handle_reconciled_call({:update_settings, actor_id, settings}, _from, game) do
-    with :ok <- Core.authorize_settings_update(game, actor_id),
-         {:ok, validated} <- validate_room_settings(game, settings),
-         {:ok, new_game} <- Core.update_settings(game, actor_id, validated) do
-      saved_game = save_and_publish!(game, new_game)
-      {:reply, :ok, saved_game, @timeout_ms}
-    else
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    result =
+      with :ok <- Core.authorize_settings_update(game, actor_id),
+           {:ok, validated} <- validate_room_settings(game, settings) do
+        Core.update_settings(game, actor_id, validated)
+      end
+
+    save_and_reply(result, game)
   end
 
   defp handle_reconciled_call({:start_game, actor_id}, _from, game) do
-    case do_start_game(game, actor_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game |> do_start_game(actor_id) |> save_and_reply(game)
   end
 
   defp handle_reconciled_call({:give_up, player_id}, _from, game) do
-    case Core.give_up_game(game, player_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game |> Core.give_up_game(player_id) |> save_and_reply(game)
   end
 
   defp handle_reconciled_call({:guess, letter, player_id, word_number}, _from, game) do
-    case Core.guess(game, player_id, letter, word_number, DateTime.utc_now()) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game
+    |> Core.guess(player_id, letter, word_number, DateTime.utc_now())
+    |> save_and_reply(game)
   end
 
   defp handle_reconciled_call(
@@ -431,37 +408,29 @@ defmodule Forka.Games.GameServer do
          _from,
          game
        ) do
-    case Core.transfer_ownership_to_player(game, actor_id, target_player_id, opts) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game
+    |> Core.transfer_ownership_to_player(actor_id, target_player_id, opts)
+    |> save_and_reply(game)
   end
 
   defp handle_reconciled_call({:restart_game, actor_id}, _from, game) do
-    case do_restart_game(game, actor_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game |> do_restart_game(actor_id) |> save_and_reply(game)
   end
 
   defp handle_reconciled_call({:archive_game, actor_id}, _from, game) do
-    case Core.archive_game(game, actor_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:stop, :normal, :ok, saved_game}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game |> Core.archive_game(actor_id) |> save_and_reply(game)
   end
+
+  # Answers a command from what it decided: a change is saved and published, and an
+  # archived room then stops its server. A refusal leaves the game as it was.
+  defp save_and_reply({:ok, %GameState{status: :archived} = new_game}, game),
+    do: {:stop, :normal, :ok, save_and_publish!(game, new_game)}
+
+  defp save_and_reply({:ok, new_game}, game),
+    do: {:reply, :ok, save_and_publish!(game, new_game), @timeout_ms}
+
+  defp save_and_reply({:error, error}, game),
+    do: {:reply, {:error, error}, game, @timeout_ms}
 
   @impl true
   def handle_info(:timeout, game) do
