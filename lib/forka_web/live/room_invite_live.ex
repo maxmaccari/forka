@@ -6,14 +6,14 @@ defmodule ForkaWeb.RoomInviteLive do
   alias Forka.Games.RoomLobby
   alias ForkaWeb.Layouts
   alias ForkaWeb.SeatComponents
+  alias ForkaWeb.SeatLoader
 
   @impl true
   def mount(%{"id" => game_id}, _session, socket) do
     socket =
       socket
-      |> assign(:seat, nil)
+      |> SeatLoader.init()
       |> assign(:confirm_switch?, false)
-      |> assign(:seat_state, :loaded)
 
     case socket.assigns.current_scope do
       nil ->
@@ -30,7 +30,7 @@ defmodule ForkaWeb.RoomInviteLive do
         if Games.room_participant?(scope, invite.id) do
           {:ok, push_navigate(socket, to: ~p"/rooms/#{invite.id}")}
         else
-          {:ok, socket |> assign_invite_state(invite) |> mount_seat(scope)}
+          {:ok, socket |> assign_invite_state(invite) |> SeatLoader.mount(&Games.current_seat/1)}
         end
 
       {:error, :game_archived} ->
@@ -92,45 +92,11 @@ defmodule ForkaWeb.RoomInviteLive do
     |> assign(:error_state, reason)
   end
 
-  # The static render reads the seat once. The connected mount returns before the read, so a
-  # slow room can never outlast the socket join: the seat loads from `handle_async/3`, and
-  # until it is known the page offers neither Join nor a seat notice.
-  defp mount_seat(socket, scope) do
-    if connected?(socket) do
-      start_seat_load(socket, scope)
-    else
-      socket |> assign(:seat_state, :loading) |> assign_seat(scope)
-    end
-  end
-
-  defp start_seat_load(socket, scope) do
-    socket
-    |> assign(:seat_state, :loading)
-    |> start_async(:load_seat, fn -> Games.current_seat(scope) end)
-  end
-
-  defp assign_seat(socket, scope), do: apply_seat_result(socket, Games.current_seat(scope))
-
-  # A silent room is not an empty seat: a seat already on screen stays, and a seat never
-  # loaded becomes its own failed state, with a retry instead of Join.
-  defp apply_seat_result(socket, {:ok, seat}),
-    do: socket |> assign(:seat, seat) |> assign(:seat_state, :loaded)
-
-  defp apply_seat_result(socket, {:error, :timeout}) do
-    socket
-    |> put_flash(:error, timeout_message())
-    |> assign(:seat_state, failed_state(socket.assigns.seat_state))
-  end
-
-  defp apply_seat_result(socket, {:error, _reason}),
-    do: socket |> assign(:seat, nil) |> assign(:seat_state, :loaded)
-
-  defp failed_state(:loaded), do: :loaded
-  defp failed_state(_unknown), do: :failed
+  defp assign_seat(socket, scope), do: SeatLoader.apply_result(socket, Games.current_seat(scope))
 
   @impl true
-  def handle_async(:load_seat, {:ok, result}, socket) do
-    socket = apply_seat_result(socket, result)
+  def handle_async(:load_seat, result, socket) do
+    socket = SeatLoader.apply_load(socket, result)
 
     case socket.assigns.seat do
       %RoomLobby{} = seat -> :ok = Games.subscribe_to_seat(socket.assigns.current_scope, seat)
@@ -140,18 +106,13 @@ defmodule ForkaWeb.RoomInviteLive do
     {:noreply, socket}
   end
 
-  def handle_async(:load_seat, {:exit, _reason}, socket),
-    do: {:noreply, apply_seat_result(socket, {:error, :timeout})}
-
   defp availability_to_error(:full), do: :maximum_players
   defp availability_to_error(:playing), do: :game_already_started
   defp availability_to_error(:ended), do: :game_ended
 
   @impl true
-  def handle_event("retry_seat", _params, %{assigns: %{seat_state: :failed}} = socket),
-    do: {:noreply, start_seat_load(socket, socket.assigns.current_scope)}
-
-  def handle_event("retry_seat", _params, socket), do: {:noreply, socket}
+  def handle_event("retry_seat", _params, socket),
+    do: {:noreply, SeatLoader.retry(socket, &Games.current_seat/1)}
 
   def handle_event(
         "join_room",
@@ -371,6 +332,7 @@ defmodule ForkaWeb.RoomInviteLive do
                 </div>
 
                 <.seat_notice :if={@seat} seat={@seat} switchable?={false} />
+                <.seat_read_state :if={is_nil(@seat) and @seat_state == :failed} state={:failed} />
 
                 <div class="flex flex-wrap items-center gap-3">
                   <.button

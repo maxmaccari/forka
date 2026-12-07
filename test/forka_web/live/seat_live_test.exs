@@ -689,6 +689,36 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-notice", "Sala A")
       refute has_element?(lv, "#seat-read-failed")
     end
+
+    test "a full invite shows a failed seat with retry", %{conn: conn} do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      caio = insert(:player, username: "caio")
+      {:ok, mine} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, full} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 2})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), full.id)
+      conn = conn |> log_in_player(lia) |> get(~p"/rooms/#{full.id}/join")
+      pid = suspended(mine.id)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        render_async(lv, 1_000)
+        assert has_element?(lv, "#flash-error", "A sala demorou demais")
+        assert has_element?(lv, "#seat-read-failed #seat-retry")
+        assert has_element?(lv, "#invite-directory-link")
+        refute has_element?(lv, "#invite-join-button")
+      after
+        :sys.resume(pid)
+      end
+
+      _ = :sys.get_state(pid)
+      lv |> element("#seat-retry") |> render_click()
+      render_async(lv)
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#seat-read-failed")
+    end
   end
 
   describe "room form while seated" do
