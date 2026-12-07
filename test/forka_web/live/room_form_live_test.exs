@@ -316,7 +316,8 @@ defmodule ForkaWeb.RoomFormLiveTest do
         |> follow_redirect(conn, ~p"/rooms/#{game.id}")
 
       assert lobby_lv.module == ForkaWeb.RoomLive
-      assert visible_text(lobby_html) =~ "Aguardando jogadores"
+      assert visible_text(lobby_html) =~ "Na sala"
+      refute visible_text(lobby_html) =~ "Aguardando jogadores"
 
       # Other settings are preserved
       assert has_element?(lobby_lv, "h1", "Noite da Turma")

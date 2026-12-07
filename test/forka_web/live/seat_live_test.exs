@@ -289,6 +289,30 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-card-room", "Sala B")
     end
 
+    test "pin badge shows Na sala for a lobby match", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+
+      {:ok, _room} =
+        Games.create_room(Scope.for_player(lia), %{name: "Sala Espera", max_players: 4})
+
+      {:ok, lv, _} = conn |> log_in_player(lia) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card-room", "Na sala")
+      refute has_element?(lv, "#seat-card-room", "Aguardando jogadores")
+    end
+
+    test "pin badge shows Jogando for a match in play", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      insert_list(4, :word)
+      {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala Jogo", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room.id)
+      :ok = Games.start_game(Scope.for_player(lia), room.id)
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card-room", "Jogando")
+      refute has_element?(lv, "#seat-card-room", "Em andamento")
+    end
+
     test "pin badge shows Terminada for a finished match", %{conn: conn} do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
@@ -739,6 +763,14 @@ defmodule ForkaWeb.SeatLiveTest do
       {:ok, b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
 
       {:ok, lv, _html} = conn |> log_in_player(lia) |> live_loaded(~p"/rooms/#{b.id}/join")
+
+      assert has_element?(
+               lv,
+               "#seat-notice",
+               "Você já está jogando uma partida. Pode entrar em outra sala quando ela terminar."
+             )
+
+      refute has_element?(lv, "#seat-notice", "Sua partida está em andamento")
       assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}/match"]|)
       refute has_element?(lv, "#seat-notice-switch")
 
@@ -749,6 +781,34 @@ defmodule ForkaWeb.SeatLiveTest do
 
       assert Enum.map(Games.get_game_summary(b.id).players, fn {_pos, gp} -> gp.player.id end) ==
                [caio.id]
+    end
+
+    test "seat notice says already playing in English" do
+      seat = %Forka.Games.RoomLobby{
+        id: "room-1",
+        name: "Partida",
+        status: :playing,
+        players: []
+      }
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+
+      html =
+        try do
+          render_component(&ForkaWeb.SeatComponents.seat_notice/1, %{
+            seat: seat,
+            switchable?: false
+          })
+        after
+          Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+        end
+
+      text = visible_text(html)
+
+      assert text =~
+               "You're already playing a match. You can join another room when it ends."
+
+      refute text =~ "Your match is in progress"
     end
 
     test "a confirm outside an open dialog moves nobody", %{conn: conn} do
@@ -837,7 +897,7 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-switch-confirm")
       refute has_element?(lv, "#seat-notice")
       # The error state is the first branch of the invite's `cond`, so the join button only
-      # renders when no error state (such as "Partida em andamento") was set.
+      # renders when no error state (such as "Já estão jogando") was set.
       assert has_element?(lv, "#invite-join-button")
     end
 
@@ -890,7 +950,8 @@ defmodule ForkaWeb.SeatLiveTest do
       lv |> element("#seat-notice-switch") |> render_click()
       lv |> element("#seat-switch-confirm-confirm") |> render_click()
 
-      assert has_element?(lv, "#room-invite-card h2", "Partida em andamento")
+      assert has_element?(lv, "#room-invite-card h2", "Já estão jogando")
+      refute has_element?(lv, "#room-invite-card h2", "Partida em andamento")
       assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
       refute has_element?(lv, "#seat-notice-switch")
       refute has_element?(lv, "#seat-switch-confirm")
@@ -936,7 +997,8 @@ defmodule ForkaWeb.SeatLiveTest do
 
       {:ok, lv, _html} = live_loaded(conn, ~p"/rooms/#{b.id}/join")
 
-      assert has_element?(lv, "#room-invite-card h2", "Partida em andamento")
+      assert has_element?(lv, "#room-invite-card h2", "Já estão jogando")
+      refute has_element?(lv, "#room-invite-card h2", "Partida em andamento")
       assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
       refute has_element?(lv, "#seat-notice-switch")
     end

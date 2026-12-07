@@ -30,8 +30,8 @@ defmodule ForkaWeb.RoomComponents do
   defp status_tone(:playing), do: "warning"
   defp status_tone(_), do: "neutral"
 
-  defp status_label(:lobby), do: "Na sala"
-  defp status_label(:playing), do: "Jogando"
+  defp status_label(:lobby), do: lobby_status_label()
+  defp status_label(:playing), do: playing_status_label()
   defp status_label(_), do: finished_status_label()
 
   @doc "Renders a responsive room card for the live room directory."
@@ -240,7 +240,7 @@ defmodule ForkaWeb.RoomComponents do
   end
 
   defp closed_note(:full), do: "Cheia"
-  defp closed_note(:playing), do: "Em andamento"
+  defp closed_note(:playing), do: nil
   defp closed_note(:ended), do: nil
   defp closed_note(:open), do: nil
 
@@ -250,14 +250,16 @@ defmodule ForkaWeb.RoomComponents do
   def room_status_tone(_status), do: "neutral"
 
   @doc "Returns the human-readable label for a room status."
-  def room_status_label(:lobby), do: "Aguardando jogadores"
-  def room_status_label(:playing), do: "Em andamento"
+  def room_status_label(:lobby), do: lobby_status_label()
+  def room_status_label(:playing), do: playing_status_label()
 
   def room_status_label(status) when status in [:finished, :game_over],
     do: finished_status_label()
 
   def room_status_label(_status), do: "Arquivada"
 
+  defp lobby_status_label, do: gettext("In the room")
+  defp playing_status_label, do: gettext("Playing")
   defp finished_status_label, do: gettext("Finished")
 
   @doc "Returns the human-readable Portuguese label for a room language code."

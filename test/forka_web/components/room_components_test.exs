@@ -30,10 +30,23 @@ defmodule ForkaWeb.RoomComponentsTest do
       game_over = render_component(&room_status_badge/1, %{status: :game_over})
       assert game_over =~ "Terminada"
       assert game_over =~ "bg-sunken"
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      assert render_component(&room_status_badge/1, %{status: :lobby}) =~ "In the room"
+      assert render_component(&room_status_badge/1, %{status: :playing}) =~ "Playing"
     end
   end
 
   describe "room_status_label/1" do
+    test "room_status_label/1 shows Na sala and Jogando" do
+      Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+      assert room_status_label(:lobby) == "Na sala"
+      assert room_status_label(:playing) == "Jogando"
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      assert room_status_label(:lobby) == "In the room"
+      assert room_status_label(:playing) == "Playing"
+    end
+
     test "room_status_label/1 shows Terminada for ended states" do
       Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
       assert room_status_label(:finished) == "Terminada"
@@ -46,6 +59,50 @@ defmodule ForkaWeb.RoomComponentsTest do
   end
 
   describe "room_card/1" do
+    test "room card badge shows Na sala for a lobby match" do
+      room = %RoomListItem{
+        id: "room-lobby",
+        name: "Sala Aberta",
+        status: :lobby,
+        player_count: 1,
+        max_players: 4,
+        owner_username: "Lia",
+        language: "pt",
+        category_names: []
+      }
+
+      Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+      pt_html = render_component(&room_card/1, %{id: "r-pt", room: room, current_player: nil})
+      assert pt_html =~ "Na sala"
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      en_html = render_component(&room_card/1, %{id: "r-en", room: room, current_player: nil})
+      assert en_html =~ "In the room"
+    end
+
+    test "room card badge shows Jogando for a match in play" do
+      room = %RoomListItem{
+        id: "room-playing",
+        name: "Sala Ativa",
+        status: :playing,
+        player_count: 2,
+        max_players: 4,
+        owner_username: "Lia",
+        language: "pt",
+        category_names: []
+      }
+
+      Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+      pt_html = render_component(&room_card/1, %{id: "r-pt", room: room, current_player: nil})
+      assert pt_html =~ "Jogando"
+      refute pt_html =~ "Em andamento"
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      en_html = render_component(&room_card/1, %{id: "r-en", room: room, current_player: nil})
+      assert en_html =~ "Playing"
+      refute en_html =~ "Em andamento"
+    end
+
     test "room card badge shows Terminada for a finished match" do
       room = %RoomListItem{
         id: "room-finished",
@@ -160,7 +217,7 @@ defmodule ForkaWeb.RoomComponentsTest do
         })
 
       assert playing_html =~ "Jogando"
-      assert playing_html =~ "Em andamento"
+      refute playing_html =~ "Em andamento"
       refute playing_html =~ ~s|phx-click="join_room"|
 
       ended_html =

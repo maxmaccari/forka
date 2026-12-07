@@ -54,12 +54,12 @@ msgstr "Poucas palavras para começar (%{available} disponíveis, %{required} ne
 msgid "Only the room owner can start the match."
 msgstr "Apenas quem comanda a sala pode começar a partida."
 
-#: lib/forka_web/components/room_components.ex:517
+#: lib/forka_web/components/room_components.ex:519
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr "Começar partida"
 
-#: lib/forka_web/components/room_components.ex:513
+#: lib/forka_web/components/room_components.ex:515
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr "Começando..."
@@ -69,7 +69,7 @@ msgstr "Começando..."
 msgid "The match has already started."
 msgstr "A partida já começou."
 
-#: lib/forka_web/components/room_components.ex:520
+#: lib/forka_web/components/room_components.ex:522
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr "A ordem é sorteada quando você começar."
@@ -187,7 +187,7 @@ msgid "Cancel"
 msgstr "Cancelar"
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:453
+#: lib/forka_web/live/room_directory_live.ex:465
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr "Sair da sala"
@@ -222,7 +222,7 @@ msgstr "Você é a última pessoa na sala. Ao sair, ela será arquivada."
 msgid "You can come back through the invite link."
 msgstr "Você pode voltar pelo link de convite."
 
-#: lib/forka_web/live/room_directory_live.ex:375
+#: lib/forka_web/live/room_directory_live.ex:387
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr "Você saiu da sala."
@@ -252,11 +252,6 @@ msgstr "Para entrar nesta sala, saia da sua primeiro."
 #, elixir-autogen, elixir-format
 msgid "You are already in the room"
 msgstr "Você já está na sala"
-
-#: lib/forka_web/components/seat_components.ex:166
-#, elixir-autogen, elixir-format
-msgid "Your match is in progress. You can join another room when it ends."
-msgstr "Sua partida está em andamento. Você pode entrar em outra sala quando ela terminar."
 
 #: lib/forka_web/components/game_components.ex:827
 #, elixir-autogen, elixir-format
@@ -574,8 +569,8 @@ msgstr "a corda desgasta e a vez passa."
 #: lib/forka_web/live/match_live.ex:314
 #: lib/forka_web/live/match_live.ex:351
 #: lib/forka_web/live/room_directory_live.ex:172
-#: lib/forka_web/live/room_directory_live.ex:322
-#: lib/forka_web/live/room_directory_live.ex:386
+#: lib/forka_web/live/room_directory_live.ex:334
+#: lib/forka_web/live/room_directory_live.ex:398
 #: lib/forka_web/live/room_form_live.ex:308
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
@@ -980,7 +975,7 @@ msgstr "Ordem da próxima palavra"
 msgid "Next word, new order"
 msgstr "Próxima palavra, nova ordem"
 
-#: lib/forka_web/components/room_components.ex:261
+#: lib/forka_web/components/room_components.ex:263
 #, elixir-autogen, elixir-format
 msgid "Finished"
 msgstr "Terminada"
@@ -989,3 +984,28 @@ msgstr "Terminada"
 #, elixir-autogen, elixir-format
 msgid "This match has already finished."
 msgstr "Esta partida já terminou."
+
+#: lib/forka_web/live/room_invite_live.ex:444
+#, elixir-autogen, elixir-format
+msgid "Already playing"
+msgstr "Já estão jogando"
+
+#: lib/forka_web/components/room_components.ex:261
+#, elixir-autogen, elixir-format
+msgid "In the room"
+msgstr "Na sala"
+
+#: lib/forka_web/components/room_components.ex:262
+#, elixir-autogen, elixir-format
+msgid "Playing"
+msgstr "Jogando"
+
+#: lib/forka_web/live/room_invite_live.ex:453
+#, elixir-autogen, elixir-format
+msgid "This match has already started and is not accepting new players."
+msgstr "Esta partida já começou e não aceita novos jogadores."
+
+#: lib/forka_web/components/seat_components.ex:166
+#, elixir-autogen, elixir-format
+msgid "You're already playing a match. You can join another room when it ends."
+msgstr "Você já está jogando uma partida. Pode entrar em outra sala quando ela terminar."
