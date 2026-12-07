@@ -18,14 +18,6 @@ defmodule Forka.Games.GameListNotifier do
   end
 
   @doc """
-  Unsubscribe from game list updates.
-  """
-  @spec unsubscribe() :: :ok
-  def unsubscribe do
-    PubSub.unsubscribe(@pubsub, @topic)
-  end
-
-  @doc """
   Broadcast an update to the game list with a specific action.
   """
   @spec broadcast_update(GameState.t(), atom(), keyword()) :: :ok
