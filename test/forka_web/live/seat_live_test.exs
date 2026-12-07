@@ -497,6 +497,19 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#flash-error", "A sala demorou demais")
     end
 
+    test "the room list static render shows the failed seat", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
+      suspend_room(room.id)
+
+      html = conn |> log_in_player(lia) |> get(~p"/") |> html_response(200)
+      doc = LazyHTML.from_fragment(html)
+
+      assert LazyHTML.query(doc, "#seat-read-failed #seat-retry") |> Enum.count() == 1
+      assert LazyHTML.query(doc, "#seat-card") |> Enum.empty?()
+      assert LazyHTML.query(doc, "#flash-error") |> LazyHTML.text() =~ "A sala demorou demais"
+    end
+
     test "an invite page keeps the seat when the leave and the re-read both time out",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
@@ -607,8 +620,18 @@ defmodule ForkaWeb.SeatLiveTest do
       end
 
       _ = :sys.get_state(pid)
-      lv |> element("#seat-retry") |> render_click()
-      assert has_element?(lv, "#seat-loading")
+      # Hold the room again, with a long timeout, so the retry cannot finish before the
+      # skeleton is checked.
+      override_game_server_timeouts(call_timeout_ms: 5_000, ready_timeout_ms: 5_000)
+      :ok = :sys.suspend(pid)
+
+      try do
+        lv |> element("#seat-retry") |> render_click()
+        assert has_element?(lv, "#seat-loading")
+      after
+        :sys.resume(pid)
+      end
+
       render_async(lv)
       assert has_element?(lv, "#seat-card-room", "Sala")
       refute has_element?(lv, "#seat-read-failed")
@@ -675,6 +698,83 @@ defmodule ForkaWeb.SeatLiveTest do
       render_async(lv)
       assert has_element?(lv, "#seat-notice", "Sala A")
       refute has_element?(lv, "#seat-read-failed")
+    end
+
+    test "a full invite shows a failed seat with retry", %{conn: conn} do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      caio = insert(:player, username: "caio")
+      {:ok, mine} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      {:ok, full} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 2})
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), full.id)
+      conn = conn |> log_in_player(lia) |> get(~p"/rooms/#{full.id}/join")
+      pid = suspended(mine.id)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        render_async(lv, 1_000)
+        assert has_element?(lv, "#flash-error", "A sala demorou demais")
+        assert has_element?(lv, "#seat-read-failed #seat-retry")
+        assert has_element?(lv, "#invite-directory-link")
+        refute has_element?(lv, "#invite-join-button")
+      after
+        :sys.resume(pid)
+      end
+
+      _ = :sys.get_state(pid)
+      lv |> element("#seat-retry") |> render_click()
+      render_async(lv)
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#seat-read-failed")
+    end
+
+    test "the form stays without a skeleton while the seat loads", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      {:ok, mine} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      conn = conn |> log_in_player(lia) |> get(~p"/rooms/new")
+      pid = suspended(mine.id)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        assert has_element?(lv, "#room-form")
+        refute has_element?(lv, "#seat-loading")
+        refute has_element?(lv, "#seat-read-failed")
+      after
+        :sys.resume(pid)
+      end
+
+      render_async(lv)
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#room-form")
+    end
+
+    test "the form shows a failed seat with retry and no fields", %{conn: conn} do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      lia = insert(:player, username: "lia")
+      {:ok, mine} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      conn = conn |> log_in_player(lia) |> get(~p"/rooms/new")
+      pid = suspended(mine.id)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        render_async(lv, 1_000)
+        assert has_element?(lv, "#flash-error", "A sala demorou demais")
+        assert has_element?(lv, "#seat-read-failed #seat-retry")
+        refute has_element?(lv, "#room-form")
+      after
+        :sys.resume(pid)
+      end
+
+      _ = :sys.get_state(pid)
+      lv |> element("#seat-retry") |> render_click()
+      render_async(lv)
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#seat-read-failed")
+      refute has_element?(lv, "#room-form")
     end
   end
 
