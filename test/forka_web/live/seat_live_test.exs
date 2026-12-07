@@ -497,6 +497,19 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#flash-error", "A sala demorou demais")
     end
 
+    test "the room list static render shows the failed seat", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      {:ok, room} = Games.create_room(Scope.for_player(lia), %{name: "Sala", max_players: 4})
+      suspend_room(room.id)
+
+      html = conn |> log_in_player(lia) |> get(~p"/") |> html_response(200)
+      doc = LazyHTML.from_fragment(html)
+
+      assert LazyHTML.query(doc, "#seat-read-failed #seat-retry") |> Enum.count() == 1
+      assert LazyHTML.query(doc, "#seat-card") |> Enum.empty?()
+      assert html =~ "A sala demorou demais"
+    end
+
     test "an invite page keeps the seat when the leave and the re-read both time out",
          %{conn: conn} do
       lia = insert(:player, username: "lia")
