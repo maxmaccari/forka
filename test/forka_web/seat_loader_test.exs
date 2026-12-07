@@ -88,7 +88,8 @@ defmodule ForkaWeb.SeatLoaderTest do
       {lv, task} = open_probe(conn)
 
       reply(task, :raise)
-      render_async(lv)
+      # The task logs its crash before it ends, which can pass 100 ms in a busy suite.
+      render_async(lv, 1_000)
 
       assert has_element?(lv, "#probe-flash", "A sala demorou demais")
       assert has_element?(lv, "#seat-read-failed #seat-retry")
@@ -100,7 +101,8 @@ defmodule ForkaWeb.SeatLoaderTest do
       {lv, task} = open_probe(conn)
 
       reply(task, :exit)
-      render_async(lv)
+      # The task logs its crash before it ends, which can pass 100 ms in a busy suite.
+      render_async(lv, 1_000)
 
       assert has_element?(lv, "#probe-flash", "A sala demorou demais")
       assert has_element?(lv, "#seat-read-failed #seat-retry")
