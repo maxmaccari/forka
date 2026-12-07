@@ -582,7 +582,7 @@ msgstr ""
 #: lib/forka_web/live/room_form_live.ex:273
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
-#: lib/forka_web/seat_loader.ex:84
+#: lib/forka_web/seat_loader.ex:77
 #, elixir-autogen, elixir-format
 msgid "The room took too long to respond. Try again."
 msgstr ""

@@ -507,7 +507,7 @@ defmodule ForkaWeb.SeatLiveTest do
 
       assert LazyHTML.query(doc, "#seat-read-failed #seat-retry") |> Enum.count() == 1
       assert LazyHTML.query(doc, "#seat-card") |> Enum.empty?()
-      assert html =~ "A sala demorou demais"
+      assert LazyHTML.query(doc, "#flash-error") |> LazyHTML.text() =~ "A sala demorou demais"
     end
 
     test "an invite page keeps the seat when the leave and the re-read both time out",

@@ -16,16 +16,9 @@ defmodule ForkaWeb.SeatLoader do
   `:failed`. The static render reads once; the connected mount reads in the `:load_seat`
   task, so a slow room never outlasts the socket join.
 
-  In the page:
-
-      def mount(_params, _session, socket),
-        do: {:ok, SeatLoader.mount(socket, &Games.current_seat/1)}
-
-      def handle_async(:load_seat, result, socket),
-        do: {:noreply, SeatLoader.apply_load(socket, result)}
-
-      def handle_event("retry_seat", _params, socket),
-        do: {:noreply, SeatLoader.retry(socket, &Games.current_seat/1)}
+  In the page, call `mount/2` from the LiveView's `mount/3` with the reader (such as
+  `Forka.Games.current_seat/1`), pass the `:load_seat` result in `handle_async/3` to
+  `apply_load/2`, and use `retry/2` for the `"retry_seat"` event.
   """
   use Gettext, backend: ForkaWeb.Gettext
 
