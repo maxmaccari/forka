@@ -71,8 +71,9 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
       |> assert_has("#match-menu-sheet-container")
       |> assert_has("#match-menu-rules", text: "10 pontos por letra e você joga de novo.")
       |> assert_has("#match-menu-rules", text: "a corda desgasta e a vez passa.")
+      |> assert_has("#match-menu-rules", text: "bônus de 10 por letra e corda nova.")
       |> assert_has("#match-menu-rules",
-        text: "bônus de 10 por letra, corda nova e você começa a próxima."
+        text: "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
       )
       |> click_button("#match-menu-give-up-button", "Desistir da partida")
       |> refute_has("#match-menu-sheet-container")

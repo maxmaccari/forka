@@ -698,8 +698,8 @@ defmodule ForkaWeb.GameComponents do
         >
           {gettext("Drawing turn order")}
         </h1>
-        <p class="max-w-prose text-base text-hero-muted">
-          {gettext("Drawn once for the whole match. Whoever completes a word starts the next one.")}
+        <p id="match-draw-subtitle" class="max-w-prose text-base text-hero-muted">
+          {gettext("The order rotates each word: whoever comes next in order opens the next one.")}
         </p>
       </div>
 
@@ -710,7 +710,7 @@ defmodule ForkaWeb.GameComponents do
           id={"match-draw-slot-#{idx}"}
           data-draw-position={idx}
           class={[
-            "forka-draw-rise flex items-center gap-4 rounded-lg border-b-4 border-hero bg-hero-2 px-4 py-3",
+            "forka-draw-rise flex items-center gap-3 rounded-lg border-b-4 border-hero bg-hero-2 px-4 py-3 sm:gap-4",
             draw_stagger_class(idx)
           ]}
         >
@@ -718,10 +718,19 @@ defmodule ForkaWeb.GameComponents do
             <span class="sr-only">{gettext("Position")} </span>{idx}º
           </span>
           <.avatar name={player.username} player_index={idx} size="md" />
-          <span class="min-w-0 flex-1 truncate font-display text-xl font-bold text-hero-ink">
-            {player.username}
-          </span>
-          <span :if={player.id == @viewer_id} class="text-sm font-bold text-hero-muted">
+          <div class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate font-display text-xl font-bold leading-tight text-hero-ink">
+              {player.username}
+            </span>
+            <span
+              :if={idx == 1}
+              id="match-draw-first-opener"
+              class="text-xs font-extrabold leading-tight text-accent"
+            >
+              {gettext("opens word 1")}
+            </span>
+          </div>
+          <span :if={player.id == @viewer_id} class="shrink-0 text-sm font-bold text-hero-muted">
             {gettext("you")}
           </span>
         </li>
@@ -868,7 +877,7 @@ defmodule ForkaWeb.GameComponents do
         if(@completion.final_word?, do: "#match-results-heading", else: "#match-turn-heading")
       }
     >
-      <div class="flex flex-col items-center gap-6">
+      <div class="flex w-full min-w-0 flex-col items-center gap-6">
         <div class="flex flex-col items-center gap-3">
           <span
             id="word-complete-gain"
@@ -882,7 +891,10 @@ defmodule ForkaWeb.GameComponents do
           >
             {gettext("Word complete!")}
           </h2>
-          <p id="word-complete-subtitle" class="max-w-prose text-base text-hero-muted">
+          <p
+            id="word-complete-subtitle"
+            class="w-full max-w-prose wrap-anywhere text-base text-hero-muted"
+          >
             {gettext("%{name} guessed %{letter} and completed the word.",
               name: @completion.closer_username,
               letter: @completion.letter
@@ -903,9 +915,9 @@ defmodule ForkaWeb.GameComponents do
         <section
           id="word-complete-heal-card"
           aria-labelledby="word-complete-heal-heading"
-          class="forka-rise flex w-full flex-col items-center gap-4 rounded-xl border-b-4 border-hero bg-hero-2 p-4 sm:p-6"
+          class="forka-rise flex w-full min-w-0 flex-col items-center gap-4 rounded-xl border-b-4 border-hero bg-hero-2 p-4 sm:p-6"
         >
-          <div class="flex w-full items-center justify-center gap-3">
+          <div class="flex w-full min-w-0 items-center justify-center gap-3">
             <.avatar
               name={@completion.closer_username}
               player_index={@completion.closer_position}
@@ -918,7 +930,7 @@ defmodule ForkaWeb.GameComponents do
               >
                 {gettext("Heal!")}
               </h3>
-              <p class="wrap-break-word text-sm text-hero-muted">
+              <p class="wrap-anywhere text-sm text-hero-muted">
                 {gettext("%{name} earned a new rope", name: @completion.closer_username)}
               </p>
             </div>
@@ -931,12 +943,12 @@ defmodule ForkaWeb.GameComponents do
             <.rope id="word-complete-rope-lg" tries={6} size={:lg} on_dark />
           </span>
 
-          <dl id="word-complete-scores" class="grid w-full grid-cols-3 gap-2 pt-2 text-center">
+          <dl id="word-complete-scores" class="grid w-full min-w-0 grid-cols-3 gap-2 pt-2 text-center">
             <div
               id="word-complete-letter-points"
               class="flex min-w-0 flex-col-reverse items-center gap-1"
             >
-              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+              <dt class="w-full wrap-anywhere text-xs leading-tight text-hero-muted">
                 {gettext("letter %{letter}", letter: @completion.letter)}
               </dt>
               <dd class="font-display text-xl font-bold text-hero-ink tabular-nums sm:text-2xl">
@@ -947,7 +959,7 @@ defmodule ForkaWeb.GameComponents do
               id="word-complete-bonus-points"
               class="flex min-w-0 flex-col-reverse items-center gap-1"
             >
-              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+              <dt class="w-full wrap-anywhere text-xs leading-tight text-hero-muted">
                 {ngettext(
                   "bonus, 1 letter",
                   "bonus, %{count} letters",
@@ -962,7 +974,7 @@ defmodule ForkaWeb.GameComponents do
               id="word-complete-closer-total"
               class="flex min-w-0 flex-col-reverse items-center gap-1"
             >
-              <dt class="wrap-break-word text-xs leading-tight text-hero-muted">
+              <dt class="w-full wrap-anywhere text-xs leading-tight text-hero-muted">
                 {gettext("%{name}'s total", name: @completion.closer_username)}
               </dt>
               <dd class="font-display text-xl font-bold text-accent tabular-nums sm:text-2xl">
@@ -972,34 +984,10 @@ defmodule ForkaWeb.GameComponents do
           </dl>
         </section>
 
-        <section
-          :if={not @completion.final_word?}
-          id="word-complete-next-word"
-          aria-labelledby="word-complete-next-heading"
-          class="flex w-full items-center gap-3 rounded-lg p-4 text-left ring-2 ring-inset ring-hero-muted/40"
-        >
-          <.avatar
-            name={@completion.closer_username}
-            player_index={@completion.closer_position}
-            size="md"
-            class="ring-3 ring-brand"
-          />
-          <div class="min-w-0 flex-1">
-            <h3
-              id="word-complete-next-heading"
-              class="wrap-break-word font-display text-lg font-bold leading-tight text-hero-ink"
-            >
-              {gettext("%{name} starts the next word", name: @completion.closer_username)}
-            </h3>
-            <p class="text-sm text-hero-muted">
-              {gettext(
-                "Whoever completes a word opens the next one. Word %{current} of %{total}.",
-                current: @completion.next_word_number,
-                total: @completion.total_words
-              )}
-            </p>
-          </div>
-        </section>
+        <.word_complete_next_order
+          :if={not @completion.final_word? and is_binary(@completion.next_player_username)}
+          completion={@completion}
+        />
 
         <section
           :if={@completion.final_word?}
@@ -1031,6 +1019,79 @@ defmodule ForkaWeb.GameComponents do
         </.button>
       </:actions>
     </.bottom_sheet>
+    """
+  end
+
+  attr :completion, :map, required: true
+
+  defp word_complete_next_order(assigns) do
+    ~H"""
+    <section
+      id="word-complete-next-word"
+      aria-labelledby="word-complete-next-heading"
+      class="flex w-full min-w-0 flex-col items-center gap-3 rounded-lg p-4 text-center ring-2 ring-inset ring-hero-muted/40"
+    >
+      <h3
+        id="word-complete-next-heading"
+        class="font-display text-lg font-bold leading-tight text-hero-muted"
+      >
+        {gettext("Next word, new order")}
+      </h3>
+      <ol
+        :if={@completion.next_order != []}
+        id="word-complete-next-order"
+        aria-label={gettext("Next word turn order")}
+        class="flex w-full flex-wrap items-center justify-center gap-x-2 gap-y-3 pt-1"
+      >
+        <li
+          :for={{entry, idx} <- Enum.with_index(@completion.next_order)}
+          :key={entry.id}
+          id={"word-complete-order-#{entry.id}"}
+          data-order-position={idx + 1}
+          data-next-opener={if(idx == 0, do: "true", else: "false")}
+          class="flex max-w-full items-center gap-2"
+        >
+          <span
+            :if={idx > 0}
+            aria-hidden="true"
+            class="select-none text-base font-bold text-hero-muted"
+          >
+            ›
+          </span>
+          <div class="flex min-w-0 max-w-24 flex-col items-center gap-1">
+            <.avatar
+              name={entry.username}
+              player_index={entry.position}
+              size={if(idx == 0, do: "md", else: "sm")}
+              class={if(idx == 0, do: "ring-3 ring-brand", else: nil)}
+            />
+            <span class={[
+              "max-w-full truncate text-xs leading-tight",
+              if(idx == 0,
+                do: "font-extrabold text-hero-ink",
+                else: "font-bold text-hero-muted"
+              )
+            ]}>
+              {entry.username}
+            </span>
+          </div>
+        </li>
+      </ol>
+      <div class="flex w-full min-w-0 flex-col items-center gap-1">
+        <p
+          id="word-complete-next-opener"
+          class="w-full wrap-anywhere font-display text-base font-bold leading-tight text-hero-ink"
+        >
+          {gettext("%{name} starts the next word", name: @completion.next_player_username)}
+        </p>
+        <p class="text-sm text-hero-muted">
+          {gettext("Word %{current} of %{total}.",
+            current: @completion.next_word_number,
+            total: @completion.total_words
+          )}
+        </p>
+      </div>
+    </section>
     """
   end
 
@@ -1130,7 +1191,7 @@ defmodule ForkaWeb.GameComponents do
       focus_on_open="#eliminated-watch-button"
       focus_on_close="#match-turn-heading"
     >
-      <div class="flex flex-col items-center gap-6">
+      <div class="flex w-full min-w-0 flex-col items-center gap-6">
         <.rope id="eliminated-rope" tries={0} size={:lg} label={false} on_dark />
 
         <div class="flex flex-col items-center gap-2 text-center">
@@ -1220,7 +1281,7 @@ defmodule ForkaWeb.GameComponents do
         if(@unsolved.final_word?, do: "#match-results-heading", else: "#match-turn-heading")
       }
     >
-      <div class="flex flex-col items-center gap-6">
+      <div class="flex w-full min-w-0 flex-col items-center gap-6">
         <.rope id="word-unsolved-rope" tries={0} size={:md} label={false} on_dark />
 
         <div class="flex flex-col items-center gap-2 text-center">
@@ -1588,7 +1649,12 @@ defmodule ForkaWeb.GameComponents do
         <p>
           <strong class="font-extrabold text-ink">{gettext("Completed the word:")}</strong>
           {" "}
-          {gettext("10-point bonus per letter, a new rope, and you start the next one.")}
+          {gettext("10-point bonus per letter and a new rope.")}
+        </p>
+        <p>
+          <strong class="font-extrabold text-ink">{gettext("New word:")}</strong>
+          {" "}
+          {gettext("The order rotates each word: whoever comes next in order opens the next one.")}
         </p>
       </div>
       <div :if={@can_give_up?} class="mt-4">

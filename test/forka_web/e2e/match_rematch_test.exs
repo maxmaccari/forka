@@ -37,8 +37,12 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
     :ok = Games.guess(guest_scope, game.id, "z")
     :ok = Games.guess(owner_scope, game.id, "x")
 
-    for l <- ~w(l i c a o v e n t o n u v e m c e u),
-        do: :ok = Games.guess(guest_scope, game.id, l)
+    for {scope, l} <-
+          Enum.map(~w(l i c a o), &{guest_scope, &1}) ++
+            [{owner_scope, "z"} | Enum.map(~w(v e n t o), &{guest_scope, &1})] ++
+            Enum.map(~w(n u v e m), &{guest_scope, &1}) ++
+            [{owner_scope, "z"} | Enum.map(~w(c e u), &{guest_scope, &1})],
+        do: :ok = Games.guess(scope, game.id, l)
 
     %{game: game, owner: owner, guest: guest, owner_scope: owner_scope, guest_scope: guest_scope}
   end

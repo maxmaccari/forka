@@ -923,7 +923,10 @@ defmodule Forka.Games.CoreTest do
       assert archived_game == Core.set_words(archived_game, [word])
       assert archived_game == Core.shuffle_players(archived_game, [archived_game.owner.id])
       assert {:error, :game_archived} = Core.start_game(archived_game, archived_game.owner.id)
-      assert {:error, :game_archived} = Core.guess(archived_game, "any_player_id", "a")
+
+      assert {:error, :game_archived} =
+               Core.guess(archived_game, "any_player_id", "a", ~U[2026-01-02 03:04:05Z])
+
       assert {:error, :game_archived} = Core.give_up_game(archived_game, "any_player_id")
     end
   end
@@ -1652,7 +1655,8 @@ defmodule Forka.Games.CoreTest do
           | status: status,
             owner: if(owner_nil?, do: nil, else: owner),
             current_game_player_index: if(status == :playing, do: 0, else: nil),
-            current_game_word_index: if(status == :playing, do: 0, else: nil)
+            current_game_word_index: if(status == :playing, do: 0, else: nil),
+            current_word_opener_index: if(status == :playing, do: 0, else: nil)
         }
 
         existing_ids =
@@ -1843,6 +1847,119 @@ defmodule Forka.Games.CoreTest do
       assert %{status: :alive, lives: 6} = next_word.game_players[1]
     end
 
+    test "removing opener passes next word to next eligible seat" do
+      p_a = build_games_player("ana")
+      p_b = build_games_player("bruno")
+      p_c = build_games_player("caio")
+
+      words =
+        for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, g1} = Core.new(p_a, "Partida", 4) |> Core.join_game(p_a)
+      {:ok, g2} = Core.join_game(g1, p_b)
+      {:ok, g3} = Core.join_game(g2, p_c)
+
+      {:ok, playing} =
+        g3
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p_a.id, p_b.id, p_c.id])
+        |> Core.start_game(p_a.id)
+
+      # Complete word 1 ("sol") -> word 2 ("mar") opens with B (seat 1)
+      {:ok, s} = Core.guess(playing, p_a.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_a.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p_a.id, "l", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w2).id == p_b.id
+
+      # Remove B mid-word 2 -> compacted [A(0), C(1)]; cursor points at A(0) in :player_left,
+      # leaving earlier :moved_to_next_word untouched (append-only history)
+      assert {:changed, after_remove} = Core.remove_player(w2, p_b.id)
+      assert after_remove.current_word_opener_index == 0
+
+      assert Enum.any?(
+               after_remove.events,
+               &(&1.tick == after_remove.tick and &1.type == :player_left and
+                   &1.payload == %{player_id: p_b.id, opener_id: p_a.id, opener_index: 0})
+             )
+
+      assert Enum.any?(
+               after_remove.events,
+               &(&1.type == :moved_to_next_word and
+                   &1.payload == %{opener_id: p_b.id, opener_index: 1})
+             )
+
+      # Complete word 2 ("mar") -> word 3 ("lua") opens with C (first eligible after B's old seat 1)
+      actor = Core.get_current_player(after_remove)
+      {:ok, s} = Core.guess(after_remove, actor.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, actor.id, "r", ~U[2026-01-02 03:04:05Z])
+      assert w3.current_game_word_index == 2
+      assert Core.get_current_player(w3).id == p_c.id
+
+      # Removing seat 0 opener (A) on word 1 wraps cursor to last kept seat C(1) with no -1 or nil
+      assert {:changed, after_a_removed} = Core.remove_player(playing, p_a.id)
+      assert after_a_removed.current_word_opener_index == 1
+
+      assert Enum.any?(
+               after_a_removed.events,
+               &(&1.tick == after_a_removed.tick and &1.type == :player_left and
+                   &1.payload == %{player_id: p_a.id, opener_id: p_c.id, opener_index: 1})
+             )
+
+      assert Enum.any?(
+               after_a_removed.events,
+               &(&1.type == :game_started and
+                   &1.payload == %{opener_id: p_a.id, opener_index: 0})
+             )
+
+      actor_b = Core.get_current_player(after_a_removed)
+      {:ok, s} = Core.guess(after_a_removed, actor_b.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor_b.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2_after_a} = Core.guess(s, actor_b.id, "l", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w2_after_a).id == p_b.id
+    end
+
+    test "removing earlier seat keeps saved opener for next word" do
+      p_a = build_games_player("ana")
+      p_b = build_games_player("bruno")
+      p_c = build_games_player("caio")
+
+      words =
+        for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, g1} = Core.new(p_a, "Partida", 4) |> Core.join_game(p_a)
+      {:ok, g2} = Core.join_game(g1, p_b)
+      {:ok, g3} = Core.join_game(g2, p_c)
+
+      {:ok, playing} =
+        g3
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p_a.id, p_b.id, p_c.id])
+        |> Core.start_game(p_a.id)
+
+      # Complete word 1 ("sol") -> word 2 ("mar") opens with B (seat 1)
+      {:ok, s} = Core.guess(playing, p_a.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_a.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p_a.id, "l", ~U[2026-01-02 03:04:05Z])
+
+      # Remove A (seat 0, before opener B) -> compacted [B(0), C(1)]; B's opener index shifts to 0
+      assert {:changed, after_remove} = Core.remove_player(w2, p_a.id)
+      assert after_remove.current_word_opener_index == 0
+      assert Core.get_current_player(after_remove).id == p_b.id
+
+      assert Enum.any?(
+               after_remove.events,
+               &(&1.tick == after_remove.tick and &1.type == :player_left and
+                   &1.payload == %{player_id: p_a.id, opener_id: p_b.id, opener_index: 0})
+             )
+
+      # Complete word 2 ("mar") -> word 3 ("lua") opens with C (seat 1), NOT B again
+      {:ok, s} = Core.guess(after_remove, p_b.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_b.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, p_b.id, "r", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w3).id == p_c.id
+    end
+
     test "archives a room when removing or reconciling the last seated player leaves zero seated players even with a surviving unseated owner" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
@@ -1882,7 +1999,8 @@ defmodule Forka.Games.CoreTest do
           state
           | status: status,
             current_game_player_index: if(status == :playing, do: 0, else: nil),
-            current_game_word_index: if(status == :playing, do: 0, else: nil)
+            current_game_word_index: if(status == :playing, do: 0, else: nil),
+            current_word_opener_index: if(status == :playing, do: 0, else: nil)
         }
 
         assert {:changed, final} = Core.remove_player(state, target.id)

@@ -711,13 +711,17 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.empty?(LazyHTML.query(doc, "script"))
       assert LazyHTML.text(LazyHTML.query(doc, "#match-draw-heading")) =~ "Sorteando a ordem"
 
-      assert html =~
-               "Sorteada uma vez, vale para a partida toda. Quem fechar uma palavra começa a próxima."
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-draw-subtitle")) =~
+               "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
+
+      refute html =~ "Fase 2"
+      refute html =~ "Quem fechar uma palavra começa a próxima"
 
       slot1 = LazyHTML.query(doc, "#match-draw-slot-1")
       slot2 = LazyHTML.query(doc, "#match-draw-slot-2")
       assert LazyHTML.text(slot1) =~ "1º"
       assert LazyHTML.text(slot1) =~ "bruno"
+      assert LazyHTML.text(slot1) =~ "começa a 1ª palavra"
       refute LazyHTML.text(slot1) =~ "você"
       assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-draw-rise"
       assert LazyHTML.attribute(slot1, "class") |> hd() =~ "forka-rise-1"
@@ -727,6 +731,7 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(slot2) =~ "2º"
       assert LazyHTML.text(slot2) =~ "lia"
       assert LazyHTML.text(slot2) =~ "você"
+      refute LazyHTML.text(slot2) =~ "começa a 1ª palavra"
       assert LazyHTML.attribute(slot2, "class") |> hd() =~ "forka-rise-2"
 
       assert LazyHTML.text(LazyHTML.query(doc, "#draw-continue-button")) =~ "Bora jogar!"
@@ -1033,6 +1038,15 @@ defmodule ForkaWeb.GameComponentsTest do
           closer_position: 1,
           closer_score: 150,
           rope_renewed?: true,
+          next_player_id: "p2",
+          next_player_username: "caio",
+          next_player_position: 2,
+          next_order: [
+            %{id: "p2", username: "caio", position: 2},
+            %{id: "p3", username: "bruno", position: 3},
+            %{id: "p4", username: "duda", position: 4},
+            %{id: "p1", username: "lia", position: 1}
+          ],
           next_word_number: 2,
           total_words: 8,
           final_word?: false
@@ -1103,8 +1117,42 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-closer-total")) =~ "total de lia"
 
       next_box = LazyHTML.query(doc, "#word-complete-next-word")
-      assert LazyHTML.text(next_box) =~ "lia começa a próxima"
-      assert LazyHTML.text(next_box) =~ "Quem fecha a palavra abre a seguinte. Palavra 2 de 8."
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-next-heading")) =~
+               "Próxima palavra, nova ordem"
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#word-complete-next-opener")) =~
+               "caio começa a próxima"
+
+      assert LazyHTML.text(next_box) =~ "Palavra 2 de 8."
+      refute LazyHTML.text(next_box) =~ "Quem fecha a palavra abre a seguinte."
+      refute LazyHTML.text(next_box) =~ "Fase 2"
+
+      order_items = LazyHTML.query(doc, "#word-complete-next-order > li")
+      assert Enum.count(order_items) == 4
+
+      assert LazyHTML.attribute(order_items, "id") == [
+               "word-complete-order-p2",
+               "word-complete-order-p3",
+               "word-complete-order-p4",
+               "word-complete-order-p1"
+             ]
+
+      assert LazyHTML.attribute(order_items, "data-next-opener") == [
+               "true",
+               "false",
+               "false",
+               "false"
+             ]
+
+      assert hd(
+               LazyHTML.attribute(
+                 LazyHTML.query(doc, "#word-complete-order-p2 span.rounded-full"),
+                 "class"
+               )
+             ) =~
+               "ring-brand"
+
       assert Enum.empty?(LazyHTML.query(doc, "#word-complete-final-note"))
 
       btn = LazyHTML.query(doc, "#word-complete-continue-button")
@@ -1116,11 +1164,20 @@ defmodule ForkaWeb.GameComponentsTest do
     test "renders final-word variant with Ver placar final CTA and no closer-starts-next box" do
       html =
         render_component(&word_complete_stage/1, %{
-          completion: sample_completion(%{final_word?: true, next_word_number: nil})
+          completion:
+            sample_completion(%{
+              final_word?: true,
+              next_word_number: nil,
+              next_player_id: nil,
+              next_player_username: nil,
+              next_player_position: nil,
+              next_order: []
+            })
         })
 
       doc = LazyHTML.from_fragment(html)
       assert Enum.empty?(LazyHTML.query(doc, "#word-complete-next-word"))
+      assert Enum.empty?(LazyHTML.query(doc, "#word-complete-next-order"))
 
       final_note = LazyHTML.text(LazyHTML.query(doc, "#word-complete-final-note"))
       assert final_note =~ "Última palavra da partida!"
@@ -1513,7 +1570,13 @@ defmodule ForkaWeb.GameComponentsTest do
       assert rules_text =~ "Errou:"
       assert rules_text =~ "a corda desgasta e a vez passa."
       assert rules_text =~ "Fechou a palavra:"
-      assert rules_text =~ "bônus de 10 por letra, corda nova e você começa a próxima."
+      assert rules_text =~ "bônus de 10 por letra e corda nova."
+      assert rules_text =~ "Nova palavra:"
+
+      assert rules_text =~
+               "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
+
+      refute rules_text =~ "você começa a próxima"
 
       give_up_btn = LazyHTML.query(doc, "#match-menu-give-up-button")
       assert LazyHTML.text(give_up_btn) =~ "Desistir da partida"

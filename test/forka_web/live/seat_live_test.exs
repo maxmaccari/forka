@@ -309,7 +309,12 @@ defmodule ForkaWeb.SeatLiveTest do
       fix_match_draw(player_order: [lia.id, bruno.id], word_order: words)
       :ok = Games.start_game(lia_scope, room.id)
 
-      for letter <- ~w(s o l m a r l u a c e u), do: :ok = Games.guess(lia_scope, room.id, letter)
+      for {scope, letter} <-
+            Enum.map(~w(s o l), &{lia_scope, &1}) ++
+              Enum.map(~w(m a r), &{bruno_scope, &1}) ++
+              Enum.map(~w(l u a), &{lia_scope, &1}) ++
+              Enum.map(~w(c e u), &{bruno_scope, &1}),
+          do: :ok = Games.guess(scope, room.id, letter)
 
       {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
       assert has_element?(lv, "#seat-card-room", "Terminada")

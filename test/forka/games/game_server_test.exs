@@ -431,10 +431,8 @@ defmodule Forka.Games.GameServerTest do
       assert map_size(persisted.game_words) == 4
       assert Enum.all?(Map.values(persisted.game_words), &(&1.word.language == "pt"))
 
-      # Get the current player
-      current_player_id = game_summary.current_player_id
-
       for idx <- 0..3 do
+        current_player_id = GameServer.get_game(game_state.id).current_player_id
         letters = persisted.game_words[idx].word.text |> String.graphemes() |> Enum.uniq()
 
         Enum.each(letters, fn letter ->
@@ -488,10 +486,8 @@ defmodule Forka.Games.GameServerTest do
                &(&1.word.category in [category_1.name, category_2.name])
              )
 
-      # Get the current player
-      current_player_id = game_summary.current_player_id
-
       for idx <- 0..3 do
+        current_player_id = GameServer.get_game(game_state.id).current_player_id
         letters = persisted.game_words[idx].word.text |> String.graphemes() |> Enum.uniq()
 
         Enum.each(letters, fn letter ->
@@ -881,7 +877,7 @@ defmodule Forka.Games.GameServerTest do
 
       next_summary = GameServer.get_game(dedicated_game.id)
       assert next_summary.game_status == :playing
-      assert next_summary.current_player_id == first_id
+      assert next_summary.current_player_id == second_id
       assert next_summary.remaining_words == 3
 
       {:ok, persisted} = Repository.get_game_state(dedicated_game.id)
