@@ -218,6 +218,14 @@ defmodule ForkaWeb.MatchLive do
     end
   end
 
+  # Each sheet names itself when it closes. The menu sheet stays on screen for its
+  # close transition after `ask_give_up` opens the confirmation, so a tap on
+  # "Desistir" there also clicks away from the menu, and that close arrives before
+  # `confirm_give_up`: a close only applies to the sheet that is open.
+  def handle_event("close_match_menu", %{"sheet" => sheet}, socket) do
+    {:noreply, assign(socket, :match_menu, close_sheet(socket.assigns.match_menu, sheet))}
+  end
+
   def handle_event("close_match_menu", _params, socket) do
     {:noreply, assign(socket, :match_menu, nil)}
   end
@@ -275,6 +283,10 @@ defmodule ForkaWeb.MatchLive do
        do: true
 
   defp can_give_up?(_match), do: false
+
+  defp close_sheet(:list, "list"), do: nil
+  defp close_sheet(:confirm, "confirm"), do: nil
+  defp close_sheet(match_menu, _closed_sheet), do: match_menu
 
   defp blocking_overlay_open?(%{
          show_draw?: show_draw?,

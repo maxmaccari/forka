@@ -112,7 +112,7 @@ msgstr[1] ""
 msgid "%{name}'s turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:766
+#: lib/forka_web/live/match_live.ex:778
 #, elixir-autogen, elixir-format
 msgid "1 letter"
 msgid_plural "%{count} letters"
@@ -140,12 +140,12 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:759
+#: lib/forka_web/live/match_live.ex:771
 #, elixir-autogen, elixir-format
 msgid "Word"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:918
+#: lib/forka_web/live/match_live.ex:930
 #, elixir-autogen, elixir-format
 msgid "Word %{current} of %{total}"
 msgstr ""
@@ -294,20 +294,20 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:868
-#: lib/forka_web/live/match_live.ex:887
+#: lib/forka_web/live/match_live.ex:880
+#: lib/forka_web/live/match_live.ex:899
 #: lib/forka_web/live/room_invite_live.ex:395
 #, elixir-autogen, elixir-format
 msgid "Back to rooms"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:716
-#: lib/forka_web/live/match_live.ex:720
+#: lib/forka_web/live/match_live.ex:728
+#: lib/forka_web/live/match_live.ex:732
 #, elixir-autogen, elixir-format
 msgid "Players"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:791
+#: lib/forka_web/live/match_live.ex:803
 #, elixir-autogen, elixir-format
 msgid "Your rope"
 msgstr ""
@@ -334,18 +334,18 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:586
 #: lib/forka_web/components/game_components.ex:587
-#: lib/forka_web/live/match_live.ex:968
-#: lib/forka_web/live/match_live.ex:1010
+#: lib/forka_web/live/match_live.ex:980
+#: lib/forka_web/live/match_live.ex:1022
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1014
+#: lib/forka_web/live/match_live.ex:1026
 #, elixir-autogen, elixir-format
 msgid "Click a letter or type on your keyboard. Accents and Ç count as the base letter."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1007
+#: lib/forka_web/live/match_live.ex:1019
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn. %{name}'s letters appear here live."
 msgstr ""
@@ -427,8 +427,8 @@ msgstr[1] ""
 msgid "letter %{letter}"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:672
-#: lib/forka_web/live/match_live.ex:697
+#: lib/forka_web/live/match_live.ex:684
+#: lib/forka_web/live/match_live.ex:709
 #, elixir-autogen, elixir-format
 msgid "Word complete! %{name} guessed %{letter} and scored %{points} points."
 msgstr ""
@@ -438,7 +438,7 @@ msgstr ""
 msgid "Live standings"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:966
+#: lib/forka_web/live/match_live.ex:978
 #, elixir-autogen, elixir-format
 msgid "You are out"
 msgstr ""
@@ -465,12 +465,12 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:1163
 #: lib/forka_web/components/game_components.ex:1404
-#: lib/forka_web/components/game_components.ex:2138
+#: lib/forka_web/components/game_components.ex:2139
 #, elixir-autogen, elixir-format
 msgid "Everyone is out!"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:585
+#: lib/forka_web/live/match_live.ex:597
 #, elixir-autogen, elixir-format
 msgid "Everyone is out! Nobody was left to complete the word."
 msgstr ""
@@ -485,7 +485,7 @@ msgstr ""
 msgid "Nobody was left to complete the word. %{name} finishes ahead with %{points} points."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:642
+#: lib/forka_web/live/match_live.ex:654
 #, elixir-autogen, elixir-format
 msgid "%{name} gave up the match with %{points} pts locked."
 msgstr ""
@@ -530,14 +530,14 @@ msgstr ""
 msgid "Giving up..."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1730
+#: lib/forka_web/components/game_components.ex:1731
 #, elixir-autogen, elixir-format
 msgid "Keep playing"
 msgstr ""
 
 #: lib/forka_web/components/game_components.ex:1637
-#: lib/forka_web/live/match_live.ex:932
-#: lib/forka_web/live/match_live.ex:937
+#: lib/forka_web/live/match_live.ex:944
+#: lib/forka_web/live/match_live.ex:949
 #, elixir-autogen, elixir-format
 msgid "Match menu"
 msgstr ""
@@ -547,17 +547,17 @@ msgstr ""
 msgid "Wrong guess:"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1002
+#: lib/forka_web/live/match_live.ex:1014
 #, elixir-autogen, elixir-format
 msgid "You are out for the rest of the match."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:998
+#: lib/forka_web/live/match_live.ex:1010
 #, elixir-autogen, elixir-format
 msgid "You are out. You are watching %{name}'s letters live."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:515
+#: lib/forka_web/live/match_live.ex:527
 #, elixir-autogen, elixir-format
 msgid "You gave up. Your points are locked."
 msgstr ""
@@ -574,9 +574,9 @@ msgstr ""
 
 #: lib/forka_web/live/match_live.ex:114
 #: lib/forka_web/live/match_live.ex:144
-#: lib/forka_web/live/match_live.ex:299
-#: lib/forka_web/live/match_live.ex:314
-#: lib/forka_web/live/match_live.ex:351
+#: lib/forka_web/live/match_live.ex:311
+#: lib/forka_web/live/match_live.ex:326
+#: lib/forka_web/live/match_live.ex:363
 #: lib/forka_web/live/room_directory_live.ex:172
 #: lib/forka_web/live/room_directory_live.ex:334
 #: lib/forka_web/live/room_directory_live.ex:398
@@ -587,22 +587,22 @@ msgstr ""
 msgid "The room took too long to respond. Try again."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1759
+#: lib/forka_web/components/game_components.ex:1760
 #, elixir-autogen, elixir-format
 msgid "Moves"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1774
+#: lib/forka_web/components/game_components.ex:1775
 #, elixir-autogen, elixir-format
 msgid "No moves yet."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1796
+#: lib/forka_web/components/game_components.ex:1797
 #, elixir-autogen, elixir-format
 msgid "guessed %{letter}"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1812
+#: lib/forka_web/components/game_components.ex:1813
 #, elixir-autogen, elixir-format
 msgid "missed"
 msgstr ""
@@ -612,18 +612,18 @@ msgstr ""
 msgid "Checking your room…"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:849
+#: lib/forka_web/live/match_live.ex:861
 #, elixir-autogen, elixir-format
 msgid "Loading the match…"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:860
+#: lib/forka_web/live/match_live.ex:872
 #, elixir-autogen, elixir-format
 msgid "The room is not answering"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:105
-#: lib/forka_web/live/match_live.ex:865
+#: lib/forka_web/live/match_live.ex:877
 #, elixir-autogen, elixir-format
 msgid "Try again"
 msgstr ""
@@ -638,67 +638,67 @@ msgstr ""
 msgid "Your room did not answer"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:861
+#: lib/forka_web/live/match_live.ex:873
 #, elixir-autogen, elixir-format
 msgid "Your seat is safe. Try again in a moment."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2179
-#: lib/forka_web/components/game_components.ex:2183
+#: lib/forka_web/components/game_components.ex:2180
+#: lib/forka_web/components/game_components.ex:2184
 #, elixir-autogen, elixir-format
 msgid "%{a} and %{b}"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2130
+#: lib/forka_web/components/game_components.ex:2131
 #, elixir-autogen, elixir-format
 msgid "%{completed} of %{total} words"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2175
+#: lib/forka_web/components/game_components.ex:2176
 #, elixir-autogen, elixir-format
 msgid "%{names} tied with %{points} points."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2146
+#: lib/forka_web/components/game_components.ex:2147
 #, elixir-autogen, elixir-format
 msgid "%{name} won!"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1893
+#: lib/forka_web/components/game_components.ex:1894
 #, elixir-autogen, elixir-format
 msgid "1st place!"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2158
+#: lib/forka_web/components/game_components.ex:2159
 #, elixir-autogen, elixir-format
 msgid "Closed 1 word and finished with an intact rope."
 msgid_plural "Closed %{count} words and finished with an intact rope."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:2166
+#: lib/forka_web/components/game_components.ex:2167
 #, elixir-autogen, elixir-format
 msgid "Closed 1 word."
 msgid_plural "Closed %{count} words."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/components/game_components.ex:2037
+#: lib/forka_web/components/game_components.ex:2038
 #, elixir-autogen, elixir-format
 msgid "Closed by %{name}"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2017
+#: lib/forka_web/components/game_components.ex:2018
 #, elixir-autogen, elixir-format
 msgid "Completed words"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:1995
+#: lib/forka_web/components/game_components.ex:1996
 #, elixir-autogen, elixir-format
 msgid "Final standings"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2170
+#: lib/forka_web/components/game_components.ex:2171
 #, elixir-autogen, elixir-format
 msgid "Finished with %{points} points."
 msgstr ""
@@ -713,7 +713,7 @@ msgstr ""
 msgid "No words closed"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2022
+#: lib/forka_web/components/game_components.ex:2023
 #, elixir-autogen, elixir-format
 msgid "No words were completed."
 msgstr ""
@@ -723,7 +723,7 @@ msgstr ""
 msgid "Out · locked score"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2154
+#: lib/forka_web/components/game_components.ex:2155
 #: lib/forka_web/live/match_live.ex:72
 #, elixir-autogen, elixir-format
 msgid "Results"
@@ -734,18 +734,18 @@ msgstr ""
 msgid "Rope snapped on word %{number} · locked score"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2150
+#: lib/forka_web/components/game_components.ex:2151
 #, elixir-autogen, elixir-format
 msgid "Tie for 1st place!"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2080
-#: lib/forka_web/components/game_components.ex:2116
+#: lib/forka_web/components/game_components.ex:2081
+#: lib/forka_web/components/game_components.ex:2117
 #, elixir-autogen, elixir-format
 msgid "View other rooms"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2142
+#: lib/forka_web/components/game_components.ex:2143
 #, elixir-autogen, elixir-format
 msgid "You won, %{name}!"
 msgstr ""
@@ -755,44 +755,44 @@ msgstr ""
 msgid "points"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2096
+#: lib/forka_web/components/game_components.ex:2097
 #, elixir-autogen, elixir-format
 msgid "\"Play again\" takes everyone back to the room, with scores and ropes reset."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2092
+#: lib/forka_web/components/game_components.ex:2093
 #, elixir-autogen, elixir-format
 msgid "Play again"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2089
+#: lib/forka_web/components/game_components.ex:2090
 #, elixir-autogen, elixir-format
 msgid "Restarting..."
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2122
+#: lib/forka_web/components/game_components.ex:2123
 #: lib/forka_web/components/seat_components.ex:73
 #, elixir-autogen, elixir-format
 msgid "Waiting for %{name} to restart the room"
 msgstr ""
 
-#: lib/forka_web/components/game_components.ex:2126
+#: lib/forka_web/components/game_components.ex:2127
 #: lib/forka_web/components/seat_components.ex:75
 #, elixir-autogen, elixir-format
 msgid "Waiting for the host to restart the room"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:343
+#: lib/forka_web/live/match_live.ex:355
 #, elixir-autogen, elixir-format
 msgid "Only the room owner can restart the room."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:391
+#: lib/forka_web/live/match_live.ex:403
 #, elixir-autogen, elixir-format
 msgid "You are already in another room, so you did not return to this one."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:338
+#: lib/forka_web/live/match_live.ex:350
 #, elixir-autogen, elixir-format
 msgid "You are already in another room. Leave it before playing again."
 msgstr ""
@@ -804,7 +804,7 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:841
 #: lib/forka_web/components/game_components.ex:1202
-#: lib/forka_web/live/match_live.ex:963
+#: lib/forka_web/live/match_live.ex:975
 #, elixir-autogen, elixir-format
 msgid "Out for this word"
 msgstr ""
@@ -834,22 +834,22 @@ msgstr ""
 msgid "you, back on the next one"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:618
+#: lib/forka_web/live/match_live.ex:630
 #, elixir-autogen, elixir-format
 msgid "%{name} is out for this word and returns on the next word."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:987
+#: lib/forka_web/live/match_live.ex:999
 #, elixir-autogen, elixir-format
 msgid "Out for this word. You return on the next word while watching %{name} live."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:993
+#: lib/forka_web/live/match_live.ex:1005
 #, elixir-autogen, elixir-format
 msgid "Out for this word. You return on the next word with a new rope."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:607
+#: lib/forka_web/live/match_live.ex:619
 #, elixir-autogen, elixir-format
 msgid "Out for this word. Your %{points} pts still count. You return on the next word with a new rope."
 msgstr ""
@@ -879,12 +879,12 @@ msgstr ""
 msgid "No words left. Check the final score."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:632
+#: lib/forka_web/live/match_live.ex:644
 #, elixir-autogen, elixir-format
 msgid "Nobody completed the word %{word}. %{name} starts the next one."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:626
+#: lib/forka_web/live/match_live.ex:638
 #, elixir-autogen, elixir-format
 msgid "Nobody completed the word %{word}. Final word of the match!"
 msgstr ""
@@ -907,22 +907,22 @@ msgid_plural "sat out %{count} words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/forka_web/live/match_live.ex:577
+#: lib/forka_web/live/match_live.ex:589
 #, elixir-autogen, elixir-format
 msgid "%{name} is out for the last word."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:977
+#: lib/forka_web/live/match_live.ex:989
 #, elixir-autogen, elixir-format
 msgid "Out for this word. It was the last word."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:976
+#: lib/forka_web/live/match_live.ex:988
 #, elixir-autogen, elixir-format
 msgid "Out for this word. Watch %{name} live until the end of the match."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:572
+#: lib/forka_web/live/match_live.ex:584
 #, elixir-autogen, elixir-format
 msgid "Out for this word. Your %{points} pts still count. It was the last word."
 msgstr ""
@@ -964,7 +964,7 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:702
 #: lib/forka_web/components/game_components.ex:1657
-#: lib/forka_web/live/match_live.ex:740
+#: lib/forka_web/live/match_live.ex:752
 #, elixir-autogen, elixir-format
 msgid "The order rotates each word: whoever comes next in order opens the next one."
 msgstr ""

@@ -190,6 +190,52 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
     end
   end
 
+  # MAX-84: the menu sheet stays on screen for its 200ms close transition after
+  # "Desistir da partida" opens the confirm sheet. A tap on "Desistir" in that
+  # window is a click outside the closing menu, so LiveView runs the menu's
+  # phx-click-away (close_match_menu) before the button's confirm_give_up.
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "a Desistir tap while the menu sheet is still closing gives up", %{conn: conn} do
+    %{game: game, p1: p1} = stage_match()
+
+    conn
+    |> log_in(p1)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+    |> click_button("#match-menu-button", "Menu da partida")
+    |> assert_has("#match-menu-give-up-button")
+    # Taps "Desistir" the moment the confirm sheet becomes visible: a DOM change
+    # cannot interleave with the menu's 200ms close timer, so the tap always
+    # lands while the menu sheet is still closing, as a quick tap does.
+    |> evaluate(
+      """
+      () => {
+        const visible = (el) => !!el && el.getClientRects().length > 0;
+        window.__giveUpTap = new Promise((resolve) => {
+          const observer = new MutationObserver(() => {
+            const confirm = document.querySelector('#give-up-confirm-button');
+            if (!visible(confirm)) return;
+            observer.disconnect();
+            const menuClosing = visible(document.querySelector('#match-menu-sheet-container'));
+            confirm.click();
+            resolve(menuClosing);
+          });
+          observer.observe(document.body, {subtree: true, childList: true, attributes: true});
+        });
+      }
+      """,
+      is_function: true
+    )
+    |> click_button("#match-menu-give-up-button", "Desistir da partida")
+    |> evaluate("() => window.__giveUpTap", [is_function: true], fn menu_closing? ->
+      assert menu_closing?, "the tap must land while the menu sheet is still closing"
+    end)
+    |> assert_has("#match-give-up-notice", text: "Você desistiu. Seus pontos ficaram travados.")
+    |> assert_has("h1#match-turn-heading", text: "Você está assistindo · vez de bruno")
+    |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
+  end
+
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}, reduced_motion: "reduce"]
   test "menu Esc, X, reduced motion", %{conn: conn} do
     %{game: game, p1: p1} = stage_match()

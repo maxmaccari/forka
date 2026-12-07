@@ -1632,7 +1632,7 @@ defmodule ForkaWeb.GameComponents do
       aria_describedby="match-menu-rules"
       focus_on_open="#match-menu-sheet-close"
       focus_on_close="#match-menu-button"
-      on_cancel={JS.push("close_match_menu")}
+      on_cancel={JS.push("close_match_menu", value: %{sheet: "list"})}
     >
       <:title>{gettext("Match menu")}</:title>
       <div id="match-menu-rules" class="flex flex-col gap-2 text-base text-ink-muted">
@@ -1693,7 +1693,7 @@ defmodule ForkaWeb.GameComponents do
       aria_describedby="give-up-description"
       focus_on_open="#give-up-cancel-button"
       focus_on_close="#match-menu-button"
-      on_cancel={JS.push("close_match_menu")}
+      on_cancel={JS.push("close_match_menu", value: %{sheet: "confirm"})}
     >
       <div class="flex flex-col gap-3">
         <h2 id="give-up-heading" class="font-display text-2xl font-bold leading-tight text-ink">
@@ -1726,6 +1726,7 @@ defmodule ForkaWeb.GameComponents do
           size="lg"
           full
           phx-click="close_match_menu"
+          phx-value-sheet="confirm"
         >
           {gettext("Keep playing")}
         </.button>
