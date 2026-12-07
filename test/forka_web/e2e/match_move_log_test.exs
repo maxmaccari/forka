@@ -156,14 +156,13 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     watcher = assert_live_log(watcher, log)
 
     # Caio solves "lição" (C, L already open) and the next word starts.
-    caio_session =
-      caio_session
-      |> click(~s|#match-keyboard button[data-letter="I"]|)
-      |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou I")
-      |> click(~s|#match-keyboard button[data-letter="A"]|)
-      |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou A")
-      |> click(~s|#match-keyboard button[data-letter="O"]|)
-      |> click_button("#word-complete-continue-button", "Próxima palavra")
+    caio_session
+    |> click(~s|#match-keyboard button[data-letter="I"]|)
+    |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou I")
+    |> click(~s|#match-keyboard button[data-letter="A"]|)
+    |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou A")
+    |> click(~s|#match-keyboard button[data-letter="O"]|)
+    |> click_button("#word-complete-continue-button", "Próxima palavra")
 
     log = ["caio chutou O +60", "caio chutou A +10", "caio chutou I +10" | log]
 
@@ -181,7 +180,6 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
       |> click(~s|#match-keyboard button[data-letter="V"]|)
 
     assert_live_log(watcher, ["lia chutou V +10" | log])
-    _ = caio_session
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
@@ -327,9 +325,7 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     [username, _, letter | _] = String.split(newest)
 
     session
-    |> assert_has("#match-move-log li:first-of-type[data-move-tick]",
-      text: "#{username} chutou #{letter}"
-    )
+    |> assert_has("#match-move-log li[data-move-tick]", text: "#{username} chutou #{letter}")
     |> assert_log_order(expected_lines)
   end
 
