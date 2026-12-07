@@ -197,7 +197,8 @@ defmodule Forka.Games.OneSeatTest do
       assert {:ok, :joined} =
                Games.leave_and_join_room(lia_scope, a.id, b.id, confirm: {:handoff, bruno.id})
 
-      assert Games.get_game_summary(a.id).owner.id == bruno.id
+      bruno_id = bruno.id
+      assert {:ok, %RoomLobby{owner_id: ^bruno_id}} = Games.get_room_lobby(lia_scope, a.id)
       assert seated_ids(b.id) == [caio.id, lia.id]
       b_id = b.id
       assert {:ok, %RoomLobby{id: ^b_id}} = Games.current_seat(lia_scope)
@@ -331,8 +332,7 @@ defmodule Forka.Games.OneSeatTest do
       {:ok, :joined} = Games.join_room(Scope.for_player(guest), room.id)
       :ok = Games.start_game(Scope.for_player(owner), room.id)
 
-      summary = Games.get_game_summary(room.id)
-      first_id = summary.current_player_id
+      {:ok, %{current_player_id: first_id}} = Games.get_match_view(Scope.for_player(owner), room.id)
       second_id = Enum.find([owner.id, guest.id], &(&1 != first_id))
       first_scope = Scope.for_player(if(first_id == owner.id, do: owner, else: guest))
       second_scope = Scope.for_player(if(second_id == owner.id, do: owner, else: guest))
@@ -353,13 +353,13 @@ defmodule Forka.Games.OneSeatTest do
       lia_scope = Scope.for_player(lia)
 
       {:ok, room_b} = Games.create_room(lia_scope, %{name: "Sala B", max_players: 4})
-      :ok = Games.subscribe_to_game(room_a.id)
+      :ok = Games.subscribe_to_room_lobby(lia_scope, room_a.id)
 
       room_b_id = room_b.id
       assert {:error, {:already_seated, ^room_b_id}} = Games.restart_game(lia_scope, room_a.id)
-      refute_receive {:game_updated, _}, 50
+      refute_receive {:room_lobby_updated, _}, 50
 
-      assert Games.get_game_summary(room_a.id).game_status == :game_over
+      assert {:ok, %RoomLobby{status: :game_over}} = Games.get_room_lobby(lia_scope, room_a.id)
       assert {:ok, %RoomLobby{id: ^room_b_id}} = Games.current_seat(lia_scope)
 
       # Non-owner still gets :unauthorized (does not leak owner's other room)
@@ -397,21 +397,22 @@ defmodule Forka.Games.OneSeatTest do
 
       assert :ok = Games.restart_game(Scope.for_player(lia), room_a.id)
 
-      summary = Games.get_game_summary(room_a.id)
-      assert summary.game_status == :lobby
+      assert {:ok, %RoomLobby{status: :lobby}} =
+               Games.get_room_lobby(Scope.for_player(lia), room_a.id)
+
       assert seated_ids(room_a.id) == [lia.id, caio.id]
 
-      Enum.each(summary.players, fn {_pos, gp} ->
-        assert gp.score == 0
-        assert gp.lives == 6
-        assert gp.status == :alive
-      end)
-
-      # Persisted DB state matches
+      # Persisted DB state has scores and ropes reset
       {:ok, persisted} = Repository.get_game_state(room_a.id)
       assert persisted.status == :lobby
       assert map_size(persisted.game_players) == 2
       assert persisted.game_words == %{}
+
+      Enum.each(persisted.game_players, fn {_pos, gp} ->
+        assert gp.score == 0
+        assert gp.lives == 6
+        assert gp.status == :alive
+      end)
 
       # One-seat invariant holds for all three players
       assert {:ok, %RoomLobby{id: ^room_a_id, status: :lobby}} =
@@ -435,19 +436,19 @@ defmodule Forka.Games.OneSeatTest do
 
       # Start Match 2
       assert :ok = Games.start_game(lia_scope, room.id)
-      summary2 = Games.get_game_summary(room.id)
-      assert summary2.game_status == :playing
-      assert summary2.match_events == []
-      assert summary2.total_words == 4
+      {:ok, view2} = Games.get_match_view(lia_scope, room.id)
+      assert view2.status == :playing
+      assert view2.moves == []
+      assert view2.total_words == 4
 
-      Enum.each(summary2.players, fn {_pos, gp} ->
-        assert gp.score == 0
-        assert gp.lives == 6
-        assert gp.status == :alive
+      Enum.each(view2.players, fn player ->
+        assert player.score == 0
+        assert player.lives == 6
+        assert player.status == :alive
       end)
 
       # Play a guess in Match 2, then finish via give-up
-      current_id = summary2.current_player_id
+      current_id = view2.current_player_id
       current_scope = if current_id == lia.id, do: lia_scope, else: bruno_scope
       other_scope = if current_id == lia.id, do: bruno_scope, else: lia_scope
 
@@ -455,24 +456,25 @@ defmodule Forka.Games.OneSeatTest do
       assert :ok = Games.give_up_game(current_scope, room.id)
       assert :ok = Games.give_up_game(other_scope, room.id)
 
-      ended2 = Games.get_game_summary(room.id)
-      assert ended2.game_status == :game_over
-      assert ended2.match_events != []
+      {:ok, ended2} = Games.get_match_view(lia_scope, room.id)
+      assert ended2.status == :game_over
+      assert ended2.moves != []
     end
   end
 
   defp assert_seat_kept(owner, room_id, player_ids) do
     assert seated_ids(room_id) == player_ids
-    assert Games.get_game_summary(room_id).owner.id == owner.id
+    owner_id = owner.id
+    assert {:ok, %RoomLobby{owner_id: ^owner_id}} = Games.get_room_lobby(Scope.for_player(owner), room_id)
     assert Repository.get_game_status(room_id) == {:ok, :lobby}
     assert {:ok, %RoomLobby{id: ^room_id}} = Games.current_seat(Scope.for_player(owner))
   end
 
+  # Seats in position order, as any signed-in visitor of the room sees them.
   defp seated_ids(game_id) do
-    game_id
-    |> Games.get_game_summary()
-    |> Map.fetch!(:players)
-    |> Enum.sort_by(fn {pos, _gp} -> pos end)
-    |> Enum.map(fn {_pos, gp} -> gp.player.id end)
+    {:ok, %RoomLobby{players: players}} =
+      Games.get_room_lobby(Scope.for_player(insert(:player)), game_id)
+
+    Enum.map(players, & &1.id)
   end
 end
