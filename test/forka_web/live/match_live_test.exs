@@ -1900,6 +1900,59 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(guest_lv, "#match-player-#{guest.id}", "Fora")
       assert has_element?(guest_lv, "#match-word-complete-stage")
     end
+
+    # MAX-84: the menu sheet is still closing when the confirmation opens, and a tap on
+    # Desistir there makes its click-away send the menu's close before confirm_give_up.
+    test "a close from the menu sheet once the confirmation is open keeps the give-up",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = menu_match_fixture()
+
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, guest_lv, _} =
+        build_conn() |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      owner_lv |> element("#match-menu-button") |> render_click()
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+
+      render_hook(owner_lv, "close_match_menu", %{"sheet" => "list"})
+      assert has_element?(owner_lv, "#match-give-up-sheet")
+
+      owner_lv |> element("#give-up-confirm-button") |> render_click()
+      _ = render(owner_lv)
+      _ = render(guest_lv)
+
+      assert has_element?(owner_lv, "#match-player-#{owner.id}", "Fora")
+
+      assert has_element?(
+               owner_lv,
+               "h1#match-turn-heading",
+               "Você está assistindo · vez de bruno"
+             )
+
+      assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
+    end
+
+    test "each sheet's close only closes that sheet", %{conn: conn} do
+      %{game: game, owner: owner} = menu_match_fixture()
+
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      owner_lv |> element("#match-menu-button") |> render_click()
+      render_hook(owner_lv, "close_match_menu", %{"sheet" => "confirm"})
+      assert has_element?(owner_lv, "#match-menu-sheet")
+
+      render_hook(owner_lv, "close_match_menu", %{"sheet" => "list"})
+      refute has_element?(owner_lv, "#match-menu-sheet")
+
+      owner_lv |> element("#match-menu-button") |> render_click()
+      owner_lv |> element("#match-menu-give-up-button") |> render_click()
+      render_hook(owner_lv, "close_match_menu", %{"sheet" => "confirm"})
+      refute has_element?(owner_lv, "#match-give-up-sheet")
+      refute has_element?(owner_lv, "#match-menu-sheet")
+    end
   end
 
   describe "desktop move log" do
