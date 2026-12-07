@@ -2,7 +2,7 @@ defmodule ForkaWeb.RoomLiveTest do
   use ForkaWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
+  import Forka.TestHelpers, only: [archive_idle_room!: 1, override_game_server_timeouts: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -109,10 +109,7 @@ defmodule ForkaWeb.RoomLiveTest do
       owner = insert(:player)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Arquivada", max_players: 4})
 
-      pid = GameServer.whereis(game.id)
-      ref = Process.monitor(pid)
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      :ok = archive_idle_room!(game.id)
 
       assert {:error,
               {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =
@@ -616,7 +613,7 @@ defmodule ForkaWeb.RoomLiveTest do
 
       {:ok, guest_lv, _html} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}")
 
-      assert :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
+      assert :ok = archive_idle_room!(game.id)
       assert_redirect(guest_lv, ~p"/")
     end
 
@@ -1219,11 +1216,11 @@ defmodule ForkaWeb.RoomLiveTest do
       assert lobby.owner_id == owner.id
       assert Enum.map(lobby.players, & &1.id) == [owner.id, third.id]
 
-      summary = Games.get_game_summary(game.id, load_all_events: true)
+      summary = GameServer.get_game(game.id, load_all_events: true)
       refute Enum.any?(summary.last_events, &(&1.type == :ownership_transferred_to))
     end
 
-    test "confirm raced behind start_game does not transfer during match and redirects to match; confirm raced behind archive redirects to directory",
+    test "confirm raced behind start_game does not transfer during match and redirects to match; confirm raced behind the idle archive redirects to directory",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       target = insert(:player, username: "bruno")
@@ -1275,9 +1272,9 @@ defmodule ForkaWeb.RoomLiveTest do
       assert :ok = Task.await(start_task, 5_000)
       assert {:error, {:live_redirect, %{to: redirect_to}}} = Task.await(confirm_task, 5_000)
       assert redirect_to == ~p"/rooms/#{game.id}/match"
-      assert Games.get_game_summary(game.id).owner.id == owner.id
+      assert {:ok, %{owner_id: ^owner_id}} = Games.get_room_lobby(owner_scope, game.id)
 
-      # Second room: confirm raced behind archive_game redirects to directory with unified flash
+      # Second room: confirm raced behind the idle archive redirects to directory with unified flash
       {:ok, archived_game} =
         Games.create_game(owner.id, %{name: "Sala Corrida Arch", max_players: 4})
 
@@ -1291,17 +1288,12 @@ defmodule ForkaWeb.RoomLiveTest do
       arch_ref = Process.monitor(arch_pid)
       :ok = :sys.suspend(arch_pid)
 
-      {arch_task, confirm_arch_task} =
+      confirm_arch_task =
         try do
           :erlang.trace(arch_pid, true, [:receive])
 
-          arch_task =
-            Task.Supervisor.async_nolink(task_supervisor, fn ->
-              Games.archive_game(owner_scope, archived_game.id)
-            end)
-
-          assert_receive {:trace, ^arch_pid, :receive, {:"$gen_call", _, msg}}, 1_000
-          assert elem(msg, 0) == :archive_game
+          send(arch_pid, :timeout)
+          assert_receive {:trace, ^arch_pid, :receive, :timeout}, 1_000
 
           confirm_arch_task =
             Task.Supervisor.async_nolink(task_supervisor, fn ->
@@ -1311,13 +1303,12 @@ defmodule ForkaWeb.RoomLiveTest do
           assert_receive {:trace, ^arch_pid, :receive, {:"$gen_call", _, tmsg}}, 1_000
           assert elem(tmsg, 0) == :transfer_ownership
 
-          {arch_task, confirm_arch_task}
+          confirm_arch_task
         after
           :erlang.trace(arch_pid, false, [:receive])
           :sys.resume(arch_pid)
         end
 
-      assert :ok = Task.await(arch_task, 5_000)
       assert_receive {:DOWN, ^arch_ref, :process, ^arch_pid, :normal}
 
       {:ok, _dir_lv, dir_html} =

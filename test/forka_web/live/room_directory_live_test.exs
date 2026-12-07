@@ -3,6 +3,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
 
   import Phoenix.LiveViewTest
 
+  import Forka.TestHelpers, only: [archive_idle_room!: 1]
+
   alias Forka.Games
   alias Forka.Race
   alias ForkaWeb.RoomDirectoryLive
@@ -259,7 +261,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert has_element?(lv, "#rooms-#{game.id}")
       assert render(lv) =~ "Ao vivo · 1 sala"
 
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
+      :ok = archive_idle_room!(game.id)
 
       html = render(lv)
       refute has_element?(lv, "#rooms-#{game.id}")
@@ -356,7 +358,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert after_create_text =~ "Ao vivo · #{limit} salas · mostrando as #{limit} mais recentes"
 
       # Archiving a visible room keeps the capped notice because older rooms remain hidden
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), created_game.id)
+      :ok = archive_idle_room!(created_game.id)
       after_archive_text = lv |> render() |> visible_text()
       refute has_element?(lv, "#rooms-#{created_game.id}")
 
@@ -622,8 +624,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
 
       assert redirect_to == ~p"/rooms/#{game.id}"
 
-      summary = Games.get_game_summary(game.id)
-      player_ids = summary.players |> Map.values() |> Enum.map(& &1.player.id)
+      {:ok, lobby} = Games.get_room_lobby(Forka.Scope.for_player(owner), game.id)
+      player_ids = Enum.map(lobby.players, & &1.id)
       assert actor.id in player_ids
       refute victim.id in player_ids
     end
@@ -638,7 +640,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       _ = render_async(lv)
       assert has_element?(lv, "#rooms-#{game.id}")
 
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
+      :ok = archive_idle_room!(game.id)
       html = render_hook(lv, "join_room", %{"id" => game.id})
 
       assert html =~ "Esta sala foi arquivada."

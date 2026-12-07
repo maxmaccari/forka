@@ -3,7 +3,8 @@ defmodule ForkaWeb.SeatLiveTest do
 
   import Phoenix.LiveViewTest
 
-  import Forka.TestHelpers, only: [fix_match_draw: 1, override_game_server_timeouts: 1]
+  import Forka.TestHelpers,
+    only: [archive_idle_room!: 1, fix_match_draw: 1, override_game_server_timeouts: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -100,7 +101,10 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-leave-confirm-handoff", "bruno")
       lv |> element("#seat-leave-confirm-confirm") |> render_click()
       refute has_element?(lv, "#seat-card")
-      assert Games.get_game_summary(room.id).owner.id == bruno.id
+      bruno_id = bruno.id
+
+      assert {:ok, %{owner_id: ^bruno_id}} =
+               Games.get_room_lobby(Scope.for_player(bruno), room.id)
 
       solo = insert(:player)
       {:ok, solo_room} = Games.create_room(Scope.for_player(solo), %{name: "Só", max_players: 4})
@@ -387,7 +391,7 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-card #seat-card-room", "Sala da Lia")
       assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
 
-      :ok = Games.archive_game(Scope.for_player(lia), room.id)
+      :ok = archive_idle_room!(room.id)
       _ = render_async(lv)
 
       refute has_element?(lv, "#seat-card")
@@ -565,7 +569,7 @@ defmodule ForkaWeb.SeatLiveTest do
 
       suspend_room(room_a.id)
 
-      :ok = Games.archive_game(Scope.for_player(caio), room_b.id)
+      :ok = archive_idle_room!(room_b.id)
       _ = render_async(lv)
 
       assert has_element?(lv, "#seat-card #seat-card-room", "Sala A")
@@ -849,7 +853,8 @@ defmodule ForkaWeb.SeatLiveTest do
       assert to == "/rooms/#{b.id}"
       b_id = b.id
       assert {:ok, %{id: ^b_id}} = Games.current_seat(Scope.for_player(lia))
-      assert Games.get_game_summary(a.id).owner.id == bruno.id
+      bruno_id = bruno.id
+      assert {:ok, %{owner_id: ^bruno_id}} = Games.get_room_lobby(Scope.for_player(bruno), a.id)
     end
 
     test "a Match seat links back to the Match without Leave and join", %{conn: conn} do
@@ -879,8 +884,8 @@ defmodule ForkaWeb.SeatLiveTest do
       a_id = a.id
       assert {:ok, %{id: ^a_id}} = Games.current_seat(Scope.for_player(lia))
 
-      assert Enum.map(Games.get_game_summary(b.id).players, fn {_pos, gp} -> gp.player.id end) ==
-               [caio.id]
+      {:ok, lobby_b} = Games.get_room_lobby(Scope.for_player(caio), b.id)
+      assert Enum.map(lobby_b.players, & &1.id) == [caio.id]
     end
 
     test "seat notice says already playing in English" do

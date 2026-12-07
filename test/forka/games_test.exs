@@ -12,7 +12,8 @@ defmodule Forka.GamesTest do
   import Forka.TestHelpers
 
   test "concurrent calls reopen one idle playing game" do
-    {game, _owner, _other} = start_list_audit_game()
+    {game, owner, _other} = start_list_audit_game()
+    owner_scope = Scope.for_player(owner)
     game_pid = GameServer.whereis(game.id)
     game_ref = Process.monitor(game_pid)
     send(game_pid, :timeout)
@@ -28,7 +29,7 @@ defmodule Forka.GamesTest do
           task =
             Task.Supervisor.async_nolink(task_supervisor, fn ->
               receive do
-                :reopen -> Games.get_game_summary(game.id)
+                :reopen -> Games.get_room_lobby(owner_scope, game.id)
               end
             end)
 
@@ -47,7 +48,7 @@ defmodule Forka.GamesTest do
       end
 
     for caller <- callers do
-      assert %{game_status: :playing} = Task.await(caller)
+      assert {:ok, %{status: :playing}} = Task.await(caller)
     end
   end
 
@@ -68,13 +69,14 @@ defmodule Forka.GamesTest do
       end
     end)
 
-    assert %{last_events: []} = Games.get_game_summary(game.id)
+    assert {:ok, _lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+    assert %{last_events: []} = GameServer.get_game(game.id)
 
     assert %{last_events: [%{type: :game_started}, %{type: :player_guessed}]} =
-             Games.get_game_summary(game.id, load_all_events: true)
+             GameServer.get_game(game.id, load_all_events: true)
 
     assert {:ok, :joined} = Games.join_room(Scope.for_player(owner), game.id)
-    assert %{last_events: [%{type: :player_joined, tick: 4}]} = Games.get_game_summary(game.id)
+    assert %{last_events: [%{type: :player_joined, tick: 4}]} = GameServer.get_game(game.id)
   end
 
   test "retrying a lobby leave does not republish the previous event" do
@@ -90,11 +92,12 @@ defmodule Forka.GamesTest do
     end)
 
     assert {:ok, :joined} = Games.join_room(guest_scope, game.id)
-    assert :ok = Games.subscribe_to_game(game.id)
+    owner_id = owner.id
+    assert :ok = Games.subscribe_to_room_lobby(Scope.for_player(owner), game.id)
     assert :ok = Games.leave_game(guest_scope, game.id)
-    assert_receive {:game_updated, %{last_events: [%{type: :player_left, tick: 2}]}}
+    assert_receive {:room_lobby_updated, %{players: [%{id: ^owner_id}]}}
     assert {:error, :not_a_participant} = Games.leave_game(guest_scope, game.id)
-    refute_received {:game_updated, _}
+    refute_received {:room_lobby_updated, _}
   end
 
   @tag audit_f04: true
@@ -110,14 +113,14 @@ defmodule Forka.GamesTest do
     end)
 
     assert {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
-    assert [%{tick: 1, type: :player_joined}] = Games.get_game_summary(game.id).last_events
+    assert [%{tick: 1, type: :player_joined}] = GameServer.get_game(game.id).last_events
 
     assert :ok =
              Games.update_room_settings(Scope.for_player(owner), game.id, %{
                name: "Updated counter"
              })
 
-    assert [%{tick: 2, type: :settings_updated}] = Games.get_game_summary(game.id).last_events
+    assert [%{tick: 2, type: :settings_updated}] = GameServer.get_game(game.id).last_events
 
     assert {:ok, %{tick: 2, events: events}} = Repository.get_game_state(game.id)
     assert Enum.map(events, &{&1.tick, &1.type}) == [{2, :settings_updated}, {1, :player_joined}]
@@ -142,7 +145,7 @@ defmodule Forka.GamesTest do
     end)
 
     assert {:ok, :joined} = Games.join_room(Scope.for_player(owner), game.id)
-    assert [%{tick: 5, type: :player_joined}] = Games.get_game_summary(game.id).last_events
+    assert [%{tick: 5, type: :player_joined}] = GameServer.get_game(game.id).last_events
     assert {:ok, %{tick: 5, events: events}} = Repository.get_game_state(game.id)
     assert Enum.map(events, &{&1.tick, &1.type}) == [{5, :player_joined}, {4, :settings_updated}]
   end
@@ -152,23 +155,23 @@ defmodule Forka.GamesTest do
     {game, owner, other} = start_list_audit_game()
     scopes = %{owner.id => Scope.for_player(owner), other.id => Scope.for_player(other)}
     assert :ok = Games.subscribe_to_game_list()
-    assert :ok = Games.subscribe_to_game(game.id)
+    assert :ok = subscribe_as_match_view(scopes[owner.id], game.id)
     game_id = game.id
-    current = Games.get_game_summary(game_id).current_player_id
+    {:ok, %{current_player_id: current}} = Games.get_match_view(scopes[owner.id], game_id)
     {:ok, persisted} = Repository.get_game_state(game_id)
     [l1, l2] = String.graphemes(persisted.game_words[0].word.text)
 
     assert :ok = Games.guess(scopes[current], game_id, l1)
 
-    assert_receive {:game_updated,
-                    %{game_status: :playing, current_word_letters: [{:found, ^l1}, :hidden]}}
+    assert_receive {:match_updated,
+                    %{status: :playing, current_word_letters: [{:found, ^l1}, :hidden]}}
 
     refute_receive {:game_list_updated, %{id: ^game_id}}, 50
 
     assert :ok = Games.guess(scopes[current], game_id, l2)
 
     for idx <- 1..3 do
-      word_opener = Games.get_game_summary(game_id).current_player_id
+      {:ok, %{current_player_id: word_opener}} = Games.get_match_view(scopes[owner.id], game_id)
       [w1, w2] = String.graphemes(persisted.game_words[idx].word.text)
       assert :ok = Games.guess(scopes[word_opener], game_id, w1)
       assert :ok = Games.guess(scopes[word_opener], game_id, w2)
@@ -183,7 +186,7 @@ defmodule Forka.GamesTest do
     scopes = %{owner.id => Scope.for_player(owner), other.id => Scope.for_player(other)}
     assert :ok = Games.subscribe_to_game_list()
     game_id = game.id
-    current = Games.get_game_summary(game_id).current_player_id
+    {:ok, %{current_player_id: current}} = Games.get_match_view(scopes[owner.id], game_id)
     next = Enum.find([owner.id, other.id], &(&1 != current))
 
     assert :ok = Games.give_up_game(scopes[current], game_id)
@@ -215,6 +218,28 @@ defmodule Forka.GamesTest do
     refute_receive {:game_list_updated, %{id: ^game_id}}, 50
   end
 
+  describe "public surface" do
+    test "offers no unscoped summary, per-game subscription, raw game list, owner archive or match subscribe by id" do
+      Code.ensure_loaded!(Games)
+
+      for {name, arity} <- [
+            list_games: 0,
+            list_games: 1,
+            list_directory_rooms: 0,
+            list_directory_rooms: 1,
+            subscribe_to_match: 2,
+            archive_game: 2,
+            get_game_summary: 1,
+            get_game_summary: 2,
+            subscribe_to_game: 1,
+            unsubscribe_from_game: 1,
+            unsubscribe_from_game_list: 0
+          ] do
+        refute function_exported?(Games, name, arity), "Games.#{name}/#{arity} is still public"
+      end
+    end
+  end
+
   defp start_list_audit_game do
     category = insert(:category, name: "List audit")
 
@@ -238,63 +263,7 @@ defmodule Forka.GamesTest do
     {game, owner, other}
   end
 
-  describe "list_games/1" do
-    test "returns paginated games with count" do
-      # Create test data
-      owner = insert(:player)
-
-      # Create games with different statuses
-      insert(:game, owner: owner, status: :lobby, name: "Lobby Game 1")
-      insert(:game, owner: owner, status: :lobby, name: "Lobby Game 2")
-      insert(:game, owner: owner, status: :playing, name: "Playing Game 1")
-      insert(:game, owner: owner, status: :playing, name: "Playing Game 2")
-      insert(:game, owner: owner, status: :playing, name: "Playing Game 3")
-      insert(:game, owner: owner, status: :archived, name: "Archived Game 1")
-
-      # Test default pagination (first page)
-      result = Games.list_games()
-      assert %{games: games, games_count: count} = result
-      assert length(games) == 6
-      assert count == 6
-
-      # Test with per_page option
-      result = Games.list_games(per_page: 2)
-      assert %{games: games, games_count: count} = result
-      assert length(games) == 2
-      assert count == 6
-
-      # Test with page option
-      result = Games.list_games(page: 2, per_page: 2)
-      assert %{games: games, games_count: count} = result
-      assert length(games) == 2
-      assert count == 6
-
-      # Test with game_status filter
-      result = Games.list_games(game_status: :playing)
-      assert %{games: games, games_count: count} = result
-      assert length(games) == 3
-      assert count == 3
-      assert Enum.all?(games, fn game -> game.status == :playing end)
-
-      # Test with combined pagination and status filter
-      result = Games.list_games(page: 1, per_page: 1, game_status: :lobby)
-      assert %{games: games, games_count: count} = result
-      assert length(games) == 1
-      assert count == 2
-      assert hd(games).status == :lobby
-
-      # Test with empty result
-      result = Games.list_games(game_status: :finished)
-      assert %{games: [], games_count: 0} = result
-    end
-
-    test "returns empty result when no games exist" do
-      result = Games.list_games()
-      assert %{games: [], games_count: 0} = result
-    end
-  end
-
-  describe "list_directory_rooms/0" do
+  describe "list_directory_rooms_page/1" do
     test "returns visible rooms with player counts, owner username, language, and resolved categories while excluding archived rooms" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -343,7 +312,7 @@ defmodule Forka.GamesTest do
           max_players: 4
         )
 
-      rooms = Games.list_directory_rooms()
+      %{rooms: rooms, has_more?: false} = Games.list_directory_rooms_page()
       room_ids = Enum.map(rooms, & &1.id)
 
       assert lobby_game.id in room_ids
@@ -372,7 +341,7 @@ defmodule Forka.GamesTest do
       owner = insert(:player)
       insert(:game, owner: owner, status: :archived, name: "Antiga")
 
-      assert Games.list_directory_rooms() == []
+      assert %{rooms: [], has_more?: false} = Games.list_directory_rooms_page()
     end
 
     test "caps the public directory query at directory_limit/0 newest rooms" do
@@ -383,9 +352,7 @@ defmodule Forka.GamesTest do
         insert(:game, owner: owner, status: :lobby, name: "Sala #{i}")
       end
 
-      assert length(Games.list_directory_rooms()) == limit
-      assert length(Games.list_directory_rooms(limit: limit + 50)) == limit
-      assert length(Games.list_directory_rooms(limit: 5)) == 5
+      assert length(Games.list_directory_rooms_page(limit: limit + 50).rooms) == limit
 
       assert %{rooms: page_rooms, has_more?: true} = Games.list_directory_rooms_page()
       assert length(page_rooms) == limit
@@ -443,9 +410,8 @@ defmodule Forka.GamesTest do
 
       assert game.name == "Sala da Lia"
 
-      summary = Games.get_game_summary(game.id)
-      assert map_size(summary.players) == 1
-      assert summary.players[0].player.id == owner.id
+      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+      assert Enum.map(lobby.players, & &1.id) == [owner.id]
 
       assert_receive {:game_list_updated, payload}
       assert payload.id == game.id
@@ -511,11 +477,11 @@ defmodule Forka.GamesTest do
       }
 
       assert :ok = Games.update_room_settings(owner_scope, game.id, settings)
-      updated_game = Games.get_game_summary(game.id)
-      assert updated_game.name == "New Name"
-      assert updated_game.max_players == 6
-      assert updated_game.word_options.language == "pt"
-      assert updated_game.word_options.category_ids == [cat_pt.id]
+      assert {:ok, %{settings: updated}} = Games.get_room_settings_for_edit(owner_scope, game.id)
+      assert updated.name == "New Name"
+      assert updated.max_players == 6
+      assert updated.word_options.language == "pt"
+      assert updated.word_options.category_ids == [cat_pt.id]
     end
 
     test "returns {:error, :unauthorized} for non-owner scope", %{game: game} do
@@ -525,7 +491,7 @@ defmodule Forka.GamesTest do
       assert {:error, :unauthorized} =
                Games.update_room_settings(other_scope, game.id, %{name: "Nope"})
 
-      assert Games.get_game_summary(game.id).name == "Test Game"
+      assert {:ok, %{name: "Test Game"}} = Games.get_room_lobby(other_scope, game.id)
     end
 
     test "rejects max_players below current live occupancy", %{
@@ -581,7 +547,7 @@ defmodule Forka.GamesTest do
                  word_options: %{language: " PT ", category_ids: []}
                })
 
-      assert Games.get_game_summary(game.id).word_options.language == "pt"
+      assert {:ok, %{language: "pt"}} = Games.get_room_lobby(owner_scope, game.id)
 
       # Top-level name-only patch still validates effective word_options if a selected category was deleted
       assert :ok =
@@ -623,7 +589,9 @@ defmodule Forka.GamesTest do
         )
 
       assert {:ok, :joined} = Games.join_room(Scope.for_player(guest), legacy_game.id)
-      assert Games.get_game_summary(legacy_game.id).word_options.language == "es"
+
+      assert {:ok, %{language: "es"}} =
+               Games.get_room_lobby(Scope.for_player(guest), legacy_game.id)
     end
   end
 
@@ -639,8 +607,8 @@ defmodule Forka.GamesTest do
     test "removes player from game", %{game: game, player: player} do
       assert :ok = Games.leave_game(Scope.for_player(player), game.id)
 
-      game_state = Games.get_game_summary(game.id)
-      refute Enum.any?(game_state.players, fn {_, p} -> p.player.id == player.id end)
+      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(player), game.id)
+      refute Enum.any?(lobby.players, &(&1.id == player.id))
     end
 
     test "owner leave transfers controls to lowest seat and last-player leave archives room" do
@@ -749,8 +717,7 @@ defmodule Forka.GamesTest do
         {:guess, fn -> Games.guess(owner_scope, game.id, "a") end},
         {:transfer_ownership,
          fn -> Games.transfer_ownership(owner_scope, game.id, joiner_id) end},
-        {:restart_game, fn -> Games.restart_game(owner_scope, game.id) end},
-        {:archive_game, fn -> Games.archive_game(owner_scope, game.id) end}
+        {:restart_game, fn -> Games.restart_game(owner_scope, game.id) end}
       ]
 
       :ok = :sys.suspend(game_pid)
@@ -795,7 +762,7 @@ defmodule Forka.GamesTest do
       assert {:error, :game_archived} = Games.get_room_lobby(joiner_scope, game.id)
     end
 
-    test "calls queued behind archive_game stop return {:error, :game_archived} instead of exiting" do
+    test "calls queued behind the idle archive stop return {:error, :game_archived} instead of exiting" do
       owner = insert(:player, username: "lia")
       joiner = insert(:player, username: "bruno")
       owner_scope = Scope.for_player(owner)
@@ -805,22 +772,16 @@ defmodule Forka.GamesTest do
       game_pid = GameServer.whereis(game.id)
       ref = Process.monitor(game_pid)
       task_supervisor = start_supervised!(Task.Supervisor)
-      owner_id = owner.id
       joiner_id = joiner.id
 
       :ok = :sys.suspend(game_pid)
 
-      {archive_task, join_task, lobby_task} =
+      {join_task, lobby_task} =
         try do
           :erlang.trace(game_pid, true, [:receive])
 
-          archive_task =
-            Task.Supervisor.async_nolink(task_supervisor, fn ->
-              Games.archive_game(owner_scope, game.id)
-            end)
-
-          assert_receive {:trace, ^game_pid, :receive, {:"$gen_call", _, msg}}, 1_000
-          assert elem(msg, 0) == :archive_game and elem(msg, 1) == owner_id
+          send(game_pid, :timeout)
+          assert_receive {:trace, ^game_pid, :receive, :timeout}, 1_000
 
           join_task =
             Task.Supervisor.async_nolink(task_supervisor, fn ->
@@ -838,13 +799,12 @@ defmodule Forka.GamesTest do
           assert_receive {:trace, ^game_pid, :receive, {:"$gen_call", _, lobby_msg}}, 1_000
           assert elem(lobby_msg, 0) == :get_game
 
-          {archive_task, join_task, lobby_task}
+          {join_task, lobby_task}
         after
           :erlang.trace(game_pid, false, [:receive])
           :sys.resume(game_pid)
         end
 
-      assert :ok = Task.await(archive_task, 5_000)
       assert_receive {:DOWN, ^ref, :process, ^game_pid, :normal}
       assert {:error, :game_archived} = Task.await(join_task, 5_000)
       assert {:error, :game_archived} = Task.await(lobby_task, 5_000)
@@ -989,9 +949,9 @@ defmodule Forka.GamesTest do
     test "starts game successfully", %{game: game, owner: owner} do
       assert :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
 
-      game_summary = Games.get_game_summary(game.id)
-      assert game_summary.game_status == :playing
-      assert game_summary.current_player_id != nil
+      {:ok, view} = Games.get_match_view(Forka.Scope.for_player(owner), game.id)
+      assert view.status == :playing
+      assert view.current_player_id != nil
     end
 
     test "returns error with insufficient players", %{game: game, owner: owner, players: players} do
@@ -1030,15 +990,15 @@ defmodule Forka.GamesTest do
 
       assert :ok = Games.start_game(Scope.for_player(owner), game.id)
 
-      summary = Games.get_game_summary(game.id)
-      assert summary.game_status == :playing
-      assert summary.current_player_id == player2.id
-      assert summary.total_words == 6
-      assert summary.remaining_words == 6
-      assert summary.current_word_summary.category == "Clima"
-      assert summary.current_word_summary.letters == 11
+      {:ok, view} = Games.get_match_view(Scope.for_player(owner), game.id)
+      assert view.status == :playing
+      assert view.current_player_id == player2.id
+      assert view.total_words == 6
+      assert view.word_number == 1
+      assert view.current_word_category == "Clima"
+      assert view.current_word_letter_count == 11
 
-      assert summary.current_word_letters == [
+      assert view.current_word_letters == [
                :hidden,
                :hidden,
                :hidden,
@@ -1053,12 +1013,7 @@ defmodule Forka.GamesTest do
                :hidden
              ]
 
-      seated_ids =
-        summary.players
-        |> Enum.sort_by(fn {pos, _gp} -> pos end)
-        |> Enum.map(fn {_pos, gp} -> gp.player.id end)
-
-      assert seated_ids == [player2.id, owner.id, player1.id]
+      assert Enum.map(view.players, & &1.id) == [player2.id, owner.id, player1.id]
     end
   end
 
@@ -1085,22 +1040,27 @@ defmodule Forka.GamesTest do
       }
     end
 
-    test "processes valid guess", %{game: game, all_players: all_players} do
-      game_summary = Games.get_game_summary(game.id)
-      current_player = Enum.find(all_players, &(&1.id == game_summary.current_player_id))
+    test "processes valid guess", %{game: game, owner: owner, all_players: all_players} do
+      owner_scope = Scope.for_player(owner)
+      {:ok, view} = Games.get_match_view(owner_scope, game.id)
+      current_player = Enum.find(all_players, &(&1.id == view.current_player_id))
 
       assert :ok = Games.guess(Scope.for_player(current_player), game.id, "a")
 
-      updated_state = Games.get_game_summary(game.id)
-      assert "a" in Enum.map(updated_state.guesses, & &1.letter)
+      {:ok, updated_view} = Games.get_match_view(owner_scope, game.id)
+      assert Map.has_key?(updated_view.guesses, "A")
     end
 
-    test "returns error for invalid player turn", %{game: game, all_players: all_players} do
-      game_summary = Games.get_game_summary(game.id)
+    test "returns error for invalid player turn", %{
+      game: game,
+      owner: owner,
+      all_players: all_players
+    } do
+      {:ok, view} = Games.get_match_view(Scope.for_player(owner), game.id)
 
       non_current_player =
         Enum.find(all_players, fn player ->
-          player.id != game_summary.current_player_id
+          player.id != view.current_player_id
         end)
 
       assert {:error, :not_player_turn} =
@@ -1127,7 +1087,7 @@ defmodule Forka.GamesTest do
       :ok = Games.start_game(Scope.for_player(owner), game.id)
 
       guest_scope = Scope.for_player(guest)
-      assert :ok = Games.subscribe_to_match(guest_scope, game.id)
+      assert :ok = subscribe_as_match_view(guest_scope, game.id)
       flush_messages()
 
       # Invalid scope still wins over invalid letter
@@ -1195,9 +1155,9 @@ defmodule Forka.GamesTest do
       :ok = Games.give_up_game(Scope.for_player(player1), game.id)
       :ok = Games.give_up_game(Scope.for_player(player2), game.id)
 
-      game_summary = Games.get_game_summary(game.id)
-      assert game_summary.game_status == :game_over
-      assert game_summary.current_player_id == nil
+      {:ok, view} = Games.get_match_view(Scope.for_player(owner), game.id)
+      assert view.status == :game_over
+      assert view.current_player_id == nil
     end
 
     test "game finishes when all words completed", %{
@@ -1209,11 +1169,13 @@ defmodule Forka.GamesTest do
       {:ok, persisted} = Repository.get_game_state(game.id)
       players_by_id = Map.new([owner, player1, player2], &{&1.id, &1})
 
-      :ok = Games.subscribe_to_match(Scope.for_player(owner), game.id)
+      :ok = subscribe_as_match_view(Scope.for_player(owner), game.id)
       flush_messages()
 
       for idx <- 0..5 do
-        opener_id = Games.get_game_summary(game.id).current_player_id
+        {:ok, %{current_player_id: opener_id}} =
+          Games.get_match_view(Scope.for_player(owner), game.id)
+
         opener_scope = Scope.for_player(Map.fetch!(players_by_id, opener_id))
 
         unique_letters =
@@ -1228,8 +1190,7 @@ defmodule Forka.GamesTest do
       end
 
       # Verify the game is finished after all letters are guessed
-      finished_game_summary = Games.get_game_summary(game.id)
-      assert finished_game_summary.game_status == :finished
+      assert {:ok, %{status: :finished}} = Games.get_match_view(Scope.for_player(owner), game.id)
 
       final_payload = last_match_payload()
       assert final_payload.status == :finished
@@ -1243,44 +1204,6 @@ defmodule Forka.GamesTest do
         assert view.standings == final_payload.standings
         assert view.completed_words == final_payload.completed_words
       end
-    end
-  end
-
-  describe "game subscriptions" do
-    setup do
-      insert_list(6, :word)
-      owner = insert(:player)
-      {:ok, game} = Games.create_game(owner.id, params_for(:game))
-      :ok = Games.subscribe_to_game(game.id)
-      %{game: game, owner: owner}
-    end
-
-    test "subscribers receive updates on game changes", %{game: game} do
-      player = insert(:player)
-      {:ok, :joined} = Games.join_room(Scope.for_player(player), game.id)
-
-      assert_receive {:game_updated, game_summary}
-      assert game_summary.players[1].player.id == player.id
-    end
-
-    test "subscribers receive game state changes", %{game: game, owner: owner} do
-      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), game.id)
-      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), game.id)
-
-      flush_messages()
-
-      :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
-
-      assert_receive {:game_updated, game_summary}
-      assert game_summary.game_status == :playing
-    end
-
-    test "subscribers can unsubscribe from game updates", %{game: game} do
-      :ok = Games.unsubscribe_from_game(game.id)
-      player = insert(:player)
-      {:ok, :joined} = Games.join_room(Scope.for_player(player), game.id)
-
-      refute_receive {:game_updated, _}
     end
   end
 
@@ -1344,7 +1267,7 @@ defmodule Forka.GamesTest do
       assert game_list_data.status == :playing
     end
 
-    test "subscribers receive updates when games are archived" do
+    test "subscribers receive updates when an idle room archives itself" do
       owner = insert(:player)
       {:ok, game} = Games.create_game(owner.id, params_for(:game))
 
@@ -1352,21 +1275,12 @@ defmodule Forka.GamesTest do
       assert_receive {:game_list_updated, _}
 
       # Archive the game
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
+      :ok = archive_idle_room!(game.id)
 
       assert_receive {:game_list_updated, game_list_data}
       assert game_list_data.id == game.id
       assert game_list_data.action == :updated
       assert game_list_data.status == :archived
-    end
-
-    test "subscribers can unsubscribe from game list updates" do
-      :ok = Games.unsubscribe_from_game_list()
-
-      owner = insert(:player)
-      {:ok, _game} = Games.create_game(owner.id, params_for(:game))
-
-      refute_receive {:game_list_updated, _}
     end
 
     test "broadcasts owner username, word language, and resolved category names on create and settings update" do
@@ -1455,10 +1369,7 @@ defmodule Forka.GamesTest do
       owner_scope = Forka.Scope.for_player(owner)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Arquivada", max_players: 4})
 
-      pid = GameServer.whereis(game.id)
-      ref = Process.monitor(pid)
-      assert :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      assert :ok = archive_idle_room!(game.id)
 
       assert {:error, :game_archived} = Games.get_room_lobby(owner_scope, game.id)
       assert {:error, :game_archived} = Games.subscribe_to_room_lobby(owner_scope, game.id)
@@ -1637,11 +1548,11 @@ defmodule Forka.GamesTest do
       assert length(rejected) == length(contenders) - 1
 
       [{winner_id, {:ok, :joined}}] = joined
-      summary = Games.get_game_summary(game.id)
-      assert map_size(summary.players) == 2
+      {:ok, lobby} = Games.get_room_lobby(Forka.Scope.for_player(owner), game.id)
+      assert lobby.player_count == 2
 
-      summary_ids = summary.players |> Map.values() |> Enum.map(& &1.player.id) |> MapSet.new()
-      assert summary_ids == MapSet.new([owner.id, winner_id])
+      lobby_ids = lobby.players |> Enum.map(& &1.id) |> MapSet.new()
+      assert lobby_ids == MapSet.new([owner.id, winner_id])
 
       assert {:ok, persisted} = Repository.get_game_state(game.id)
       assert map_size(persisted.game_players) == 2
@@ -1746,7 +1657,6 @@ defmodule Forka.GamesTest do
         assert {:error, :unauthorized} = Games.start_game(bad_scope, game.id)
         assert {:error, :unauthorized} = Games.transfer_ownership(bad_scope, game.id, member.id)
         assert {:error, :unauthorized} = Games.restart_game(bad_scope, game.id)
-        assert {:error, :unauthorized} = Games.archive_game(bad_scope, game.id)
 
         assert {:error, :unauthorized} =
                  Games.update_room_settings(bad_scope, game.id, %{name: "X"})
@@ -1755,7 +1665,6 @@ defmodule Forka.GamesTest do
       assert {:error, :not_found} = Games.start_game(owner_scope, "not-a-uuid")
       assert {:error, :not_found} = Games.transfer_ownership(owner_scope, "not-a-uuid", member.id)
       assert {:error, :not_found} = Games.restart_game(owner_scope, "not-a-uuid")
-      assert {:error, :not_found} = Games.archive_game(owner_scope, "not-a-uuid")
       assert {:error, :not_found} = Games.start_game(owner_scope, Ecto.UUID.generate())
     end
 
@@ -1767,13 +1676,12 @@ defmodule Forka.GamesTest do
            member_scope: member_scope,
            outsider_scope: outsider_scope
          } do
-      :ok = Games.subscribe_to_game(game.id)
+      :ok = Games.subscribe_to_room_lobby(Forka.Scope.for_player(owner), game.id)
 
       for scope <- [member_scope, outsider_scope] do
         assert {:error, :unauthorized} = Games.start_game(scope, game.id)
         assert {:error, :unauthorized} = Games.transfer_ownership(scope, game.id, member.id)
         assert {:error, :unauthorized} = Games.restart_game(scope, game.id)
-        assert {:error, :unauthorized} = Games.archive_game(scope, game.id)
 
         assert {:error, :unauthorized} =
                  Games.update_room_settings(scope, game.id, %{
@@ -1783,11 +1691,11 @@ defmodule Forka.GamesTest do
                  })
       end
 
-      refute_receive {:game_updated, _}
-      summary = Games.get_game_summary(game.id)
-      assert summary.name == "Sala Dono"
-      assert summary.owner.id == owner.id
-      assert summary.game_status == :lobby
+      refute_receive {:room_lobby_updated, _}
+      {:ok, lobby} = Games.get_room_lobby(Forka.Scope.for_player(owner), game.id)
+      assert lobby.name == "Sala Dono"
+      assert lobby.owner_id == owner.id
+      assert lobby.status == :lobby
     end
 
     test "stale commands from old owner are rejected after ownership transfer while new owner succeeds",
@@ -1799,7 +1707,7 @@ defmodule Forka.GamesTest do
            outsider: outsider
          } do
       assert :ok = Games.transfer_ownership(owner_scope, game.id, member.id)
-      :ok = Games.subscribe_to_game(game.id)
+      :ok = Games.subscribe_to_room_lobby(member_scope, game.id)
 
       # Stale lobby commands from old owner are rejected
       assert {:error, :unauthorized} =
@@ -1808,16 +1716,13 @@ defmodule Forka.GamesTest do
       assert {:error, :unauthorized} = Games.start_game(owner_scope, game.id)
       assert {:error, :unauthorized} = Games.transfer_ownership(owner_scope, game.id, outsider.id)
       assert {:error, :unauthorized} = Games.restart_game(owner_scope, game.id)
-      assert {:error, :unauthorized} = Games.archive_game(owner_scope, game.id)
-      refute_receive {:game_updated, _}
+      refute_receive {:room_lobby_updated, _}
 
       # New owner can edit and start; old owner stays rejected in playing and non-playing phases
       assert :ok = Games.update_room_settings(member_scope, game.id, %{name: "Sala do Membro"})
       assert :ok = Games.start_game(member_scope, game.id)
       assert {:error, :unauthorized} = Games.restart_game(owner_scope, game.id)
-      assert {:error, :unauthorized} = Games.archive_game(owner_scope, game.id)
       assert {:error, :game_in_progress} = Games.restart_game(member_scope, game.id)
-      assert {:error, :game_in_progress} = Games.archive_game(member_scope, game.id)
 
       # Transfer works in playing phase too, and only to a participant
       assert {:error, :player_not_found} =
@@ -1834,7 +1739,7 @@ defmodule Forka.GamesTest do
            outsider_scope: outsider_scope
          } do
       assert :ok = Games.start_game(owner_scope, game.id)
-      :ok = Games.subscribe_to_game(game.id)
+      :ok = Games.subscribe_to_room_lobby(owner_scope, game.id)
 
       assert {:error, :game_not_in_lobby} =
                Games.update_room_settings(owner_scope, game.id, %{name: "Tarde Demais"})
@@ -1842,12 +1747,11 @@ defmodule Forka.GamesTest do
       assert {:error, :game_already_initialized} = Games.start_game(owner_scope, game.id)
       assert {:error, :unauthorized} = Games.start_game(member_scope, game.id)
       assert {:error, :game_in_progress} = Games.restart_game(owner_scope, game.id)
-      assert {:error, :game_in_progress} = Games.archive_game(owner_scope, game.id)
       assert {:error, :game_already_started} = Games.join_room(outsider_scope, game.id)
       assert {:ok, :returning_participant} = Games.join_room(member_scope, game.id)
 
-      refute_receive {:game_updated, _}
-      assert Games.get_game_summary(game.id).game_status == :playing
+      refute_receive {:room_lobby_updated, _}
+      assert {:ok, %{status: :playing}} = Games.get_room_lobby(owner_scope, game.id)
     end
 
     test "transfer_ownership/4 with lobby_only: true rejects started and archived rooms",
@@ -1862,7 +1766,7 @@ defmodule Forka.GamesTest do
 
       assert :ok = Games.give_up_game(owner_scope, game.id)
       assert :ok = Games.give_up_game(member_scope, game.id)
-      assert :ok = Games.archive_game(owner_scope, game.id)
+      assert :ok = archive_idle_room!(game.id)
 
       assert {:error, :game_archived} =
                Games.transfer_ownership(owner_scope, game.id, member.id, lobby_only: true)
@@ -1923,7 +1827,7 @@ defmodule Forka.GamesTest do
            member_scope: member_scope,
            outsider_scope: outsider_scope
          } do
-      :ok = Games.subscribe_to_game(game.id)
+      :ok = Games.subscribe_to_room_lobby(owner_scope, game.id)
 
       # Lobby: outsider rejected with :not_a_participant; seated member cannot guess/give_up in lobby
       assert {:error, :not_a_participant} = Games.leave_game(outsider_scope, game.id)
@@ -1931,7 +1835,7 @@ defmodule Forka.GamesTest do
       assert {:error, :not_a_participant} = Games.guess(outsider_scope, game.id, "a")
       assert {:error, :game_not_playing} = Games.give_up_game(member_scope, game.id)
       assert {:error, :game_not_playing} = Games.guess(member_scope, game.id, "a")
-      refute_receive {:game_updated, _}
+      refute_receive {:room_lobby_updated, _}
 
       # Start game: stale leave_game rejected for seated member; outsider rejected on all three
       assert :ok = Games.start_game(owner_scope, game.id)
@@ -1941,12 +1845,11 @@ defmodule Forka.GamesTest do
       assert {:error, :not_a_participant} = Games.leave_game(outsider_scope, game.id)
       assert {:error, :not_a_participant} = Games.give_up_game(outsider_scope, game.id)
       assert {:error, :not_a_participant} = Games.guess(outsider_scope, game.id, "a")
-      refute_receive {:game_updated, _}
+      refute_receive {:room_lobby_updated, _}
 
       # Only the current turn player's own scope can guess; the other seated player gets :not_player_turn
-      summary = Games.get_game_summary(game.id)
+      {:ok, %{current_player_id: current_id}} = Games.get_match_view(owner_scope, game.id)
       scopes = %{owner.id => owner_scope, member.id => member_scope}
-      current_id = summary.current_player_id
       other_id = Enum.find([owner.id, member.id], &(&1 != current_id))
 
       assert {:error, :not_player_turn} = Games.guess(scopes[other_id], game.id, "a")
@@ -1968,9 +1871,8 @@ defmodule Forka.GamesTest do
 
       # Acting with member_scope affects ONLY member (never owner)
       assert :ok = Games.leave_game(member_scope, game.id)
-      after_leave = Games.get_game_summary(game.id)
-      player_ids = after_leave.players |> Map.values() |> Enum.map(& &1.player.id)
-      assert player_ids == [owner.id]
+      {:ok, after_leave} = Games.get_room_lobby(owner_scope, game.id)
+      assert Enum.map(after_leave.players, & &1.id) == [owner.id]
       assert {:error, :not_a_participant} = Games.leave_game(member_scope, game.id)
 
       # Re-join member, start, and prove give_up_game only marks the scoped actor dead
@@ -1978,8 +1880,8 @@ defmodule Forka.GamesTest do
       assert :ok = Games.start_game(owner_scope, game.id)
       assert :ok = Games.give_up_game(member_scope, game.id)
 
-      after_give_up = Games.get_game_summary(game.id)
-      players_by_id = Map.new(after_give_up.players, fn {_pos, gp} -> {gp.player.id, gp} end)
+      {:ok, after_give_up} = Games.get_match_view(owner_scope, game.id)
+      players_by_id = Map.new(after_give_up.players, &{&1.id, &1})
       assert players_by_id[member.id].status == :dead
       assert players_by_id[owner.id].status == :alive
     end
@@ -1993,7 +1895,7 @@ defmodule Forka.GamesTest do
            member_scope: member_scope
          } do
       assert :ok = Games.start_game(owner_scope, game.id)
-      assert :ok = Games.subscribe_to_match(owner_scope, game.id)
+      assert :ok = subscribe_as_match_view(owner_scope, game.id)
       flush_messages()
 
       assert :ok = Games.give_up_game(member_scope, game.id)
@@ -2021,12 +1923,12 @@ defmodule Forka.GamesTest do
         assert view.completed_words == end_payload.completed_words
       end
 
-      summary_before = Games.get_game_summary(game.id, load_all_events: true)
+      summary_before = GameServer.get_game(game.id, load_all_events: true)
 
       assert {:error, :player_already_out} = Games.give_up_game(owner_scope, game.id)
       assert {:error, :player_already_out} = Games.give_up_game(member_scope, game.id)
       refute_receive {:match_updated, _}
-      assert Games.get_game_summary(game.id, load_all_events: true) == summary_before
+      assert GameServer.get_game(game.id, load_all_events: true) == summary_before
     end
   end
 
@@ -2620,23 +2522,25 @@ defmodule Forka.GamesTest do
 
       assert :ok = Games.remove_player_from_games(target.id)
 
-      assert Games.get_game_summary(running_shared.id).owner.id == p2.id
-      assert map_size(Games.get_game_summary(running_shared.id).players) == 1
+      p2_scope = Scope.for_player(p2)
+      {:ok, running_lobby} = Games.get_room_lobby(p2_scope, running_shared.id)
+      assert running_lobby.owner_id == p2.id
+      assert running_lobby.player_count == 1
 
       assert GameServer.whereis(cold_solo.id) == nil
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(cold_solo.id)
 
-      assert Games.get_game_summary(cold_shared.id).owner.id == p2.id
+      assert {:ok, cold_lobby} = Games.get_room_lobby(p2_scope, cold_shared.id)
+      assert cold_lobby.owner_id == p2.id
 
-      playing_summary = Games.get_game_summary(playing_game.id)
-      assert playing_summary.game_status == :playing
-      assert playing_summary.owner.id in [p2.id, p3.id]
-      refute Enum.any?(playing_summary.players, fn {_, gp} -> gp.player.id == target.id end)
+      {:ok, playing_lobby} = Games.get_room_lobby(p2_scope, playing_game.id)
+      assert playing_lobby.status == :playing
+      assert playing_lobby.owner_id in [p2.id, p3.id]
+      refute Enum.any?(playing_lobby.players, &(&1.id == target.id))
 
-      non_owner_summary = Games.get_game_summary(non_owner_room.id)
-      assert non_owner_summary.owner.id == p2.id
-      assert Map.keys(non_owner_summary.players) == [0]
-      assert non_owner_summary.players[0].player.id == p2.id
+      {:ok, non_owner_lobby} = Games.get_room_lobby(p2_scope, non_owner_room.id)
+      assert non_owner_lobby.owner_id == p2.id
+      assert Enum.map(non_owner_lobby.players, & &1.id) == [p2.id]
 
       assert GameServer.whereis(archived_room.id) == nil
       assert {:ok, %{status: :archived}} = Repository.get_game_state(archived_room.id)
@@ -2653,7 +2557,8 @@ defmodule Forka.GamesTest do
       ref = Process.monitor(pid)
 
       assert :ok = Games.remove_player_from_games(p1.id)
-      assert Games.get_game_summary(game.id).owner.id == p2.id
+      assert {:ok, %{owner_id: handed_to}} = Games.get_room_lobby(Scope.for_player(p2), game.id)
+      assert handed_to == p2.id
 
       assert :ok = Games.remove_player_from_games(p2.id)
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
@@ -2730,10 +2635,9 @@ defmodule Forka.GamesTest do
       assert {:error, :game_archived} = Games.get_room_invite(brand_new.id)
 
       # Next read on shared drops the deleted rejoined player via running reconciliation
-      summary = Games.get_game_summary(shared.id)
-      assert summary.owner.id == p2.id
-      assert Map.keys(summary.players) == [0]
-      assert summary.players[0].player.id == p2.id
+      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(p2), shared.id)
+      assert lobby.owner_id == p2.id
+      assert Enum.map(lobby.players, & &1.id) == [p2.id]
     end
 
     test "acknowledges removal when a GameServer crashes after persisting the handoff before replying" do
@@ -2871,9 +2775,9 @@ defmodule Forka.GamesTest do
           # Unrelated cold room B starts and serves requests before room A is released
           assert {:ok, :joined} = Games.join_room(Scope.for_player(joiner_b), game_b.id)
           assert is_pid(GameServer.whereis(game_b.id))
-          summary_b = Games.get_game_summary(game_b.id)
+          {:ok, lobby_b} = Games.get_room_lobby(Scope.for_player(owner_b), game_b.id)
 
-          assert summary_b.players |> Map.values() |> Enum.map(& &1.player.id) |> Enum.sort() ==
+          assert lobby_b.players |> Enum.map(& &1.id) |> Enum.sort() ==
                    Enum.sort([owner_b.id, joiner_b.id])
 
           # Issue a second operation on room A through the already-registered branch while A is blocked
@@ -2979,7 +2883,9 @@ defmodule Forka.GamesTest do
 
       refute_receive {:DOWN, ^sibling_ref, :process, ^sibling_pid, _}, 100
       assert GameServer.whereis(sibling.id) == sibling_pid
-      assert Games.get_game_summary(sibling.id).game_status == :lobby
+
+      assert {:ok, %{status: :lobby}} =
+               Games.get_room_lobby(Scope.for_player(sibling_owner), sibling.id)
     end
   end
 
@@ -3175,12 +3081,12 @@ defmodule Forka.GamesTest do
 
       # Archived room returns :game_archived
       {:ok, archived} = Games.create_game(owner.id, %{name: "Arquivada", max_players: 4})
-      :ok = Games.archive_game(Scope.for_player(owner), archived.id)
+      :ok = archive_idle_room!(archived.id)
       assert {:error, :game_archived} = Games.get_match_view(Scope.for_player(owner), archived.id)
     end
   end
 
-  describe "subscribe_to_match/2 and match_view_from_payload/2" do
+  describe "match subscription and match_view_from_payload/2" do
     test "enforces participant scope and broadcasts masked match payload on guess without answer" do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -3199,8 +3105,7 @@ defmodule Forka.GamesTest do
 
       {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
 
-      assert {:error, :game_not_started} =
-               Games.subscribe_to_match(Scope.for_player(owner), game.id)
+      assert {:error, :game_not_started} = Games.get_match_view(Scope.for_player(owner), game.id)
 
       fix_match_draw(
         player_order: [guest.id, owner.id],
@@ -3209,15 +3114,7 @@ defmodule Forka.GamesTest do
 
       assert :ok = Games.start_game(Scope.for_player(owner), game.id)
 
-      assert {:error, :unauthorized} = Games.subscribe_to_match(nil, game.id)
-
-      assert {:error, :not_a_participant} =
-               Games.subscribe_to_match(Scope.for_player(outsider), game.id)
-
-      assert {:error, :not_found} =
-               Games.subscribe_to_match(Scope.for_player(owner), "not-a-uuid")
-
-      assert :ok = Games.subscribe_to_match(Scope.for_player(owner), game.id)
+      assert :ok = subscribe_as_match_view(Scope.for_player(owner), game.id)
 
       assert :ok = Games.guess(Scope.for_player(guest), game.id, "c")
 
@@ -3308,7 +3205,7 @@ defmodule Forka.GamesTest do
       :ok = Games.guess(owner_scope, game.id, "x")
       for l <- ~w(l i c a), do: :ok = Games.guess(guest_scope, game.id, l)
 
-      :ok = Games.subscribe_to_match(owner_scope, game.id)
+      :ok = subscribe_as_match_view(owner_scope, game.id)
       :ok = Games.guess(guest_scope, game.id, "o")
 
       assert_receive {:match_updated, payload}
@@ -3377,7 +3274,7 @@ defmodule Forka.GamesTest do
       # bruno closes "lição" on word 1, naming the word each time (5 letters x 10 + 50 bonus = 100)
       for l <- ~w(l i c a o), do: :ok = Games.guess(guest_scope, game.id, l, 1)
 
-      :ok = Games.subscribe_to_match(owner_scope, game.id)
+      :ok = subscribe_as_match_view(owner_scope, game.id)
 
       # A "v" typed on word 1 that reaches the server after the word closed is refused
       assert {:error, :word_changed} = Games.guess(guest_scope, game.id, "v", 1)
@@ -3463,7 +3360,6 @@ defmodule Forka.GamesTest do
       try do
         assert {:error, :timeout} = Games.get_match_view(Scope.for_player(owner), game.id)
         assert {:error, :timeout} = Games.get_room_lobby(Scope.for_player(owner), game.id)
-        assert {:error, :timeout} = Games.subscribe_to_match(Scope.for_player(owner), game.id)
 
         assert {:error, :timeout} =
                  Games.subscribe_to_room_lobby(Scope.for_player(owner), game.id)
@@ -3593,6 +3489,12 @@ defmodule Forka.GamesTest do
 
       assert {:error, :unauthorized} = Games.subscribe_to_match_view(nil, view)
     end
+  end
+
+  # Subscribes the test process to a match the way MatchLive does: read the view, then subscribe to it.
+  defp subscribe_as_match_view(scope, game_id) do
+    {:ok, view} = Games.get_match_view(scope, game_id)
+    Games.subscribe_to_match_view(scope, view)
   end
 
   defp last_match_payload(last \\ nil) do

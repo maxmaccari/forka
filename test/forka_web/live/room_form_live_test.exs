@@ -7,7 +7,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
 
-  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
+  import Forka.TestHelpers, only: [archive_idle_room!: 1, override_game_server_timeouts: 1]
 
   describe "creating a room whose process is slow to start" do
     test "a readiness timeout takes the owner to the room that was created", %{conn: conn} do
@@ -244,10 +244,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       conn = log_in_player(conn, owner)
       {:ok, lv, _html} = live(conn, ~p"/rooms/#{game.id}/settings")
 
-      pid = GameServer.whereis(game.id)
-      ref = Process.monitor(pid)
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      :ok = archive_idle_room!(game.id)
 
       flash = assert_redirect(lv, ~p"/")
       assert flash["error"] == "Esta sala foi arquivada."
@@ -351,12 +348,13 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert {:error, {:insufficient_words, %{available: 2, required: 4}}} =
                Games.start_game(Forka.Scope.for_player(owner), game.id)
 
-      summary = Games.get_game_summary(game.id)
-      assert summary.game_status == :lobby
-      assert summary.name == "Noite da Turma"
-      assert summary.max_players == 5
-      assert summary.word_options.language == "en"
-      assert summary.word_options.category_ids == [cat_keep.id]
+      assert {:ok, %{settings: settings}} =
+               Games.get_room_settings_for_edit(Forka.Scope.for_player(owner), game.id)
+
+      assert settings.name == "Noite da Turma"
+      assert settings.max_players == 5
+      assert settings.word_options.language == "en"
+      assert settings.word_options.category_ids == [cat_keep.id]
     end
   end
 
@@ -449,7 +447,9 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert html =~ "não pode ser menor que o número atual de jogadores (3)"
       assert has_element?(lv, ~s|#room-name[value="Novo Nome"]|)
       assert has_element?(lv, ~s|#room-max-players button[aria-checked="true"]|, "2")
-      assert Games.get_game_summary(game.id).name == "Sala Cheia"
+
+      assert {:ok, %{name: "Sala Cheia"}} =
+               Games.get_room_lobby(Forka.Scope.for_player(owner), game.id)
     end
 
     test "re-selecting the already active language preserves selected categories", %{

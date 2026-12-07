@@ -4,7 +4,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   use ForkaWeb.E2ECase, async: false
 
   import ForkaWeb.E2E.NoSideScroll
-  import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import Forka.TestHelpers, only: [archive_idle_room!: 1, fix_match_draw: 1]
 
   alias Forka.Games
   alias Forka.Scope
@@ -224,7 +224,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
 
           :ok = Games.give_up_game(Scope.for_player(owner), game.id)
           :ok = Games.give_up_game(Scope.for_player(guest), game.id)
-          :ok = Games.archive_game(Scope.for_player(owner), game.id)
+          :ok = archive_idle_room!(game.id)
           sess
         end
       )
