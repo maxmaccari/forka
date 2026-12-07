@@ -4,6 +4,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
   use ForkaWeb.E2ECase, async: false
 
   import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import Forka.WorstCaseContent, only: [assert_pt_br: 1, long_username: 1]
   import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
@@ -79,8 +80,19 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
       |> assert_has("#word-complete-letter-points", text: "+10")
       |> assert_has("#word-complete-bonus-points", text: "+50")
       |> assert_has("#word-complete-closer-total", text: "100")
-      |> assert_has("#word-complete-next-word", text: "bruno começa a próxima")
+      |> assert_has("#word-complete-next-heading", text: "Próxima palavra, nova ordem")
+      |> assert_has("#word-complete-next-opener", text: "lia começa a próxima")
       |> assert_has("#word-complete-next-word", text: "Palavra 2 de 4.")
+      |> refute_has("#word-complete-next-word", text: "Quem fecha a palavra abre a seguinte.")
+      |> refute_has("#word-complete-next-word", text: "Fase 2")
+      |> assert_has(
+        ~s|#word-complete-order-#{owner.id}[data-order-position="1"][data-next-opener="true"]|,
+        text: "lia"
+      )
+      |> assert_has(
+        ~s|#word-complete-order-#{guest.id}[data-order-position="2"][data-next-opener="false"]|,
+        text: "bruno"
+      )
       |> evaluate(
         "() => document.documentElement.innerHTML.toLowerCase()",
         [is_function: true],
@@ -108,7 +120,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
       |> assert_has("#match-word-complete-stage")
       |> assert_has("#match-player-score-#{guest.id}", text: "100 pts")
 
-    # Both advance to Word 2 with player 1 on turn and renewed 6 de 6 rope
+    # Both advance to Word 2 with player 2 (lia) on turn and player 1's (bruno) renewed 6 de 6 rope
     desktop =
       desktop
       |> click_button("#word-complete-continue-button", "Próxima palavra")
@@ -119,27 +131,28 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
         &assert(&1 == "match-turn-heading")
       )
       |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
-      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> assert_has("h1#match-turn-heading", text: "Vez de lia")
       |> assert_has("#match-viewer-rope", text: "6 de 6")
-      |> assert_has(~s|#match-player-#{guest.id}[aria-current="true"]|)
-      |> assert_has(~s|#match-keyboard button[data-letter="V"]:not([disabled])|)
+      |> assert_has(~s|#match-player-#{owner.id}[aria-current="true"]|)
+      |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
 
     phone =
       phone
       |> click_button("#word-complete-continue-button", "Próxima palavra")
       |> refute_has("#match-word-complete-stage")
       |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
-      |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
-      |> assert_has(~s|#match-player-#{guest.id}[aria-current="true"]|)
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+      |> assert_has(~s|#match-player-#{owner.id}[aria-current="true"]|)
       |> assert_has("#match-player-score-#{guest.id}", text: "100 pts")
+      |> assert_has(~s|#match-keyboard button[data-letter="V"]:not([disabled])|)
 
-    # Reloading lands directly on Word 2 without replaying Cura
+    # Reloading lands directly on Word 2 with the same order and opener (lia) without replaying Cura
     phone
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
     |> refute_has("#match-word-complete-stage")
     |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
-    |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
+    |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
 
     _ = desktop
   end
@@ -165,7 +178,12 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
     fix_match_draw(player_order: [guest.id, owner.id], word_order: ["sol", "mar", "lua", "céu"])
     :ok = Games.start_game(owner_scope, game.id)
 
-    for l <- ~w(s o l m a r l u a c e), do: :ok = Games.guess(guest_scope, game.id, l)
+    for {scope, l} <-
+          Enum.map(~w(s o l), &{guest_scope, &1}) ++
+            [{owner_scope, "z"} | Enum.map(~w(m a r), &{guest_scope, &1})] ++
+            Enum.map(~w(l u a), &{guest_scope, &1}) ++
+            [{owner_scope, "z"} | Enum.map(~w(c e), &{guest_scope, &1})],
+        do: :ok = Games.guess(scope, game.id, l)
 
     desktop =
       conn
@@ -188,6 +206,8 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
     for session <- [desktop, phone] do
       session
       |> assert_has("#match-word-complete-stage")
+      |> refute_has("#word-complete-next-word")
+      |> refute_has("#word-complete-next-order")
       |> assert_has("#word-complete-final-note", text: "Última palavra da partida!")
       |> click_button("#word-complete-continue-button", "Ver placar final")
       |> refute_has("#match-word-complete-stage")
@@ -347,7 +367,8 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
         const doc = document.documentElement;
         const dialog = document.querySelector('#match-word-complete-stage');
         const container = document.querySelector('#match-word-complete-stage-container');
-        await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+        const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+        await Promise.all(finite.map((a) => a.finished.catch(() => {})));
         const tilesRoot = document.querySelector('#word-complete-word-tiles');
         const groups = Array.from(tilesRoot.querySelectorAll('[data-word-group]'));
         const tiles = Array.from(tilesRoot.querySelectorAll('[data-word-group] span'));
@@ -450,7 +471,8 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
       |> evaluate(
         """
         async () => {
-          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+          await Promise.all(finite.map((a) => a.finished.catch(() => {})));
           const rect = document.querySelector('#match-word-complete-stage-container').getBoundingClientRect();
           return {bottom: Math.round(rect.bottom), viewportHeight: window.innerHeight};
         }
@@ -547,5 +569,324 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
     )
     |> press("#word-complete-continue-button", "Escape")
     |> refute_has("#match-word-complete-stage")
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "two browsers rotate opener across words and reload", %{conn: conn} = context do
+    p1 = insert(:player, username: "lia")
+    p2 = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- ~w(sol mar lua céu),
+        do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+    {:ok, game} =
+      Games.create_game(p1.id, %{
+        name: "Jornada Rotação",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(p2), game.id)
+    fix_match_draw(player_order: [p1.id, p2.id], word_order: ~w(sol mar lua céu))
+
+    p1_session =
+      conn
+      |> log_in(p1)
+      |> visit(~p"/rooms/#{game.id}")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    p2_session =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    # Start match -> both see draw screen with p1 opening word 1, then dismiss to word 1
+    p1_session =
+      p1_session
+      |> click_button("#start-match-button", "Começar partida")
+      |> assert_path(~p"/rooms/#{game.id}/match")
+      |> assert_has("#match-draw-subtitle",
+        text: "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
+      )
+      |> assert_has("#match-draw-slot-1", text: "lia")
+      |> assert_has("#match-draw-slot-1", text: "começa a 1ª palavra")
+      |> click_button("#draw-continue-button", "Bora jogar!")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+
+    p2_session =
+      p2_session
+      |> assert_path(~p"/rooms/#{game.id}/match")
+      |> assert_has("#match-draw-slot-1", text: "começa a 1ª palavra")
+      |> click_button("#draw-continue-button", "Bora jogar!")
+      |> assert_has("h1#match-turn-heading", text: "Vez de lia")
+
+    # Player 1 completes word 1 ("sol") -> Cura shows player 2 (bruno) opening word 2
+    p1_session =
+      p1_session
+      |> click(~s|#match-keyboard button[data-letter="S"]|)
+      |> click(~s|#match-keyboard button[data-letter="O"]|)
+      |> click(~s|#match-keyboard button[data-letter="L"]|)
+
+    for session <- [p1_session, p2_session] do
+      session
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-next-heading", text: "Próxima palavra, nova ordem")
+      |> assert_has("#word-complete-next-opener", text: "bruno começa a próxima")
+      |> assert_has(
+        ~s|#word-complete-order-#{p2.id}[data-order-position="1"][data-next-opener="true"]|,
+        text: "bruno"
+      )
+      |> assert_has(
+        ~s|#word-complete-order-#{p1.id}[data-order-position="2"][data-next-opener="false"]|,
+        text: "lia"
+      )
+    end
+
+    p1_session =
+      p1_session
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
+
+    p2_session =
+      p2_session
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+
+    # Reload on word 2 preserves same order and opener (bruno)
+    p1_session =
+      p1_session
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
+      |> assert_has(~s|#match-player-#{p1.id}[data-turn-position="1"]|)
+      |> assert_has(~s|#match-player-#{p2.id}[data-turn-position="2"][aria-current="true"]|)
+
+    # Player 2 completes word 2 ("mar") -> Cura shows player 1 (lia) opening word 3
+    p2_session =
+      p2_session
+      |> click(~s|#match-keyboard button[data-letter="M"]|)
+      |> click(~s|#match-keyboard button[data-letter="A"]|)
+      |> click(~s|#match-keyboard button[data-letter="R"]|)
+
+    for session <- [p1_session, p2_session] do
+      session
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-next-opener", text: "lia começa a próxima")
+      |> assert_has(
+        ~s|#word-complete-order-#{p1.id}[data-order-position="1"][data-next-opener="true"]|,
+        text: "lia"
+      )
+    end
+
+    p1_session =
+      p1_session
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> assert_has("#match-word-progress", text: "Palavra 3 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+      |> assert_has(~s|#match-player-#{p1.id}[aria-current="true"]|)
+
+    p2_session =
+      p2_session
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> assert_has("#match-word-progress", text: "Palavra 3 de 4")
+      |> assert_has("h1#match-turn-heading", text: "Vez de lia")
+      |> assert_has(~s|#match-player-#{p1.id}[aria-current="true"]|)
+
+    # Reload on word 3 confirms same starting order and opener (lia)
+    p2_session
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-word-progress", text: "Palavra 3 de 4")
+    |> assert_has("h1#match-turn-heading", text: "Vez de lia")
+    |> assert_has(~s|#match-player-#{p1.id}[data-turn-position="1"][aria-current="true"]|)
+    |> assert_has(~s|#match-player-#{p2.id}[data-turn-position="2"]|)
+
+    _ = p1_session
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
+  test "word complete order row fits at 320px with long names", %{conn: conn} do
+    assert_long_names_order_row_layout(conn, 320)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "word complete order row fits at 375px with long names", %{conn: conn} do
+    assert_long_names_order_row_layout(conn, 375)
+  end
+
+  defp assert_long_names_order_row_layout(conn, width) do
+    players = for i <- 0..3, do: insert(:player, username: long_username(i))
+    [owner | guests] = players
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    words = ~w(sol mar lua céu paz luz rio fim)
+    for text <- words, do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Sala Ordem Longa",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    owner_scope = Scope.for_player(owner)
+    for guest <- guests, do: {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: Enum.map(players, & &1.id), word_order: words)
+    :ok = Games.start_game(owner_scope, game.id)
+
+    for l <- ~w(s o), do: :ok = Games.guess(owner_scope, game.id, l)
+
+    conn
+    |> log_in(owner)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> click(~s|#match-keyboard button[data-letter="L"]|)
+    |> assert_has("#match-word-complete-stage")
+    |> assert_has("#word-complete-next-heading", text: "Próxima palavra, nova ordem")
+    |> assert_has("#word-complete-next-opener",
+      text: "#{Enum.at(players, 1).username} começa a próxima"
+    )
+    |> assert_pt_br()
+    |> assert_no_side_scroll(screen: "word complete order row", widths: [width])
+    |> evaluate(
+      """
+      async () => {
+        const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+        await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+        const panel = document.querySelector('#match-word-complete-stage-container');
+        const content = document.querySelector('#match-word-complete-stage-content');
+        const order = document.querySelector('#word-complete-next-order');
+        return {
+          innerWidth: window.innerWidth,
+          panelClientWidth: panel.clientWidth,
+          panelScrollWidth: panel.scrollWidth,
+          contentClientWidth: content.clientWidth,
+          contentScrollWidth: content.scrollWidth,
+          orderClientWidth: order.clientWidth,
+          orderScrollWidth: order.scrollWidth
+        };
+      }
+      """,
+      [is_function: true],
+      fn m ->
+        assert m["innerWidth"] == width
+
+        assert m["panelScrollWidth"] <= m["panelClientWidth"],
+               "word complete sheet panel overflow at #{width}px: #{inspect(m)}"
+
+        assert m["contentScrollWidth"] <= m["contentClientWidth"],
+               "word complete sheet content overflow at #{width}px: #{inspect(m)}"
+
+        assert m["orderScrollWidth"] <= m["orderClientWidth"],
+               "word complete order row overflow at #{width}px: #{inspect(m)}"
+      end
+    )
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "three-player sit-out skips opener on word complete", %{conn: conn} = context do
+    p1 = insert(:player, username: "ana")
+    p2 = insert(:player, username: "hugo")
+    p3 = insert(:player, username: "caio")
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    words = ~w(sol mar lua céu paz luz)
+    for text <- words, do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(p1.id, %{
+        name: "Pula Sentado",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    p1_scope = Scope.for_player(p1)
+    p2_scope = Scope.for_player(p2)
+    p3_scope = Scope.for_player(p3)
+    {:ok, :joined} = Games.join_room(p2_scope, game.id)
+    {:ok, :joined} = Games.join_room(p3_scope, game.id)
+    fix_match_draw(player_order: [p1.id, p2.id, p3.id], word_order: words)
+    :ok = Games.start_game(p1_scope, game.id)
+
+    # Word 1 ("sol"): p1 and p2 sit out (6 misses each), p3 reveals "s", "o"
+    for {scope, letter} <- [
+          {p1_scope, "a"},
+          {p2_scope, "b"},
+          {p3_scope, "c"},
+          {p1_scope, "d"},
+          {p2_scope, "e"},
+          {p3_scope, "f"},
+          {p1_scope, "g"},
+          {p2_scope, "h"},
+          {p3_scope, "i"},
+          {p1_scope, "j"},
+          {p2_scope, "k"},
+          {p3_scope, "m"},
+          {p1_scope, "n"},
+          {p2_scope, "p"},
+          {p3_scope, "q"},
+          {p1_scope, "r"},
+          {p2_scope, "t"},
+          {p3_scope, "s"},
+          {p3_scope, "o"}
+        ],
+        do: :ok = Games.guess(scope, game.id, letter)
+
+    p3_browser =
+      conn
+      |> log_in(p3)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, caio!")
+
+    p2_browser =
+      context
+      |> second_session(%{
+        browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+      })
+      |> log_in(p2)
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("h1#match-turn-heading", text: "Vez de caio")
+
+    p3_browser = click(p3_browser, ~s|#match-keyboard button[data-letter="L"]|)
+
+    for session <- [p3_browser, p2_browser] do
+      session
+      |> assert_has("#match-word-complete-stage")
+      |> assert_has("#word-complete-next-heading", text: "Próxima palavra, nova ordem")
+      |> assert_has("#word-complete-next-opener", text: "caio começa a próxima")
+      |> assert_has(
+        ~s|#word-complete-order-#{p3.id}[data-order-position="1"][data-next-opener="true"]|,
+        text: "caio"
+      )
+      |> assert_has(
+        ~s|#word-complete-order-#{p1.id}[data-order-position="2"][data-next-opener="false"]|,
+        text: "ana"
+      )
+      |> assert_has(
+        ~s|#word-complete-order-#{p2.id}[data-order-position="3"][data-next-opener="false"]|,
+        text: "hugo"
+      )
+    end
+
+    p3_browser
+    |> click_button("#word-complete-continue-button", "Próxima palavra")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 6")
+    |> assert_has("h1#match-turn-heading", text: "Sua vez, caio!")
+
+    p2_browser
+    |> click_button("#word-complete-continue-button", "Próxima palavra")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 6")
+    |> assert_has("h1#match-turn-heading", text: "Vez de caio")
+    |> assert_has("#match-viewer-rope", text: "6 de 6")
   end
 end

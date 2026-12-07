@@ -62,6 +62,12 @@ defmodule Forka.Games.MatchView do
           points: non_neg_integer()
         }
 
+  @type next_order_entry :: %{
+          id: Ecto.UUID.t(),
+          username: String.t(),
+          position: pos_integer()
+        }
+
   @type word_completion :: %{
           tick: non_neg_integer(),
           word: String.t(),
@@ -77,6 +83,10 @@ defmodule Forka.Games.MatchView do
           closer_position: pos_integer(),
           closer_score: non_neg_integer(),
           rope_renewed?: boolean(),
+          next_player_id: Ecto.UUID.t() | nil,
+          next_player_username: String.t() | nil,
+          next_player_position: pos_integer() | nil,
+          next_order: [next_order_entry()],
           next_word_number: pos_integer() | nil,
           total_words: non_neg_integer(),
           final_word?: boolean()
@@ -405,6 +415,8 @@ defmodule Forka.Games.MatchView do
     with {:ok, fields} <- extract_completion_fields(payload),
          {closer, closer_position} <- find_player_with_position(players, fields.player_id) do
       final_word? = status == :finished
+      next_player_id = event_field(payload, :next_player_id, "next_player_id")
+      {next_username, next_position} = resolve_next_starter(players, next_player_id, final_word?)
 
       %{
         tick: tick,
@@ -421,6 +433,10 @@ defmodule Forka.Games.MatchView do
         closer_position: closer_position,
         closer_score: closer.score,
         rope_renewed?: true,
+        next_player_id: if(final_word?, do: nil, else: next_player_id),
+        next_player_username: next_username,
+        next_player_position: next_position,
+        next_order: build_next_order(players, next_player_id, final_word?),
         next_word_number: if(final_word?, do: nil, else: word_number),
         total_words: total_words,
         final_word?: final_word?
@@ -483,6 +499,29 @@ defmodule Forka.Games.MatchView do
   end
 
   defp resolve_next_starter(_players, _next_id, false), do: {nil, nil}
+
+  defp build_next_order(_players, _next_id, true), do: []
+
+  defp build_next_order(players, next_id, false) when is_binary(next_id) do
+    eligible =
+      players
+      |> Enum.with_index(1)
+      |> Enum.reject(fn {player, _pos} -> player.status == :dead end)
+      |> Enum.map(fn {player, pos} ->
+        %{id: player.id, username: player.username, position: pos}
+      end)
+
+    case Enum.find_index(eligible, &(&1.id == next_id)) do
+      nil ->
+        eligible
+
+      idx ->
+        {before, from_opener} = Enum.split(eligible, idx)
+        from_opener ++ before
+    end
+  end
+
+  defp build_next_order(_players, _next_id, false), do: []
 
   @completion_text_fields ~w(player_id word letter)a
   @completion_number_fields ~w(letter_count letter_points bonus_points total_points)a
