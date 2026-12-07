@@ -196,7 +196,7 @@ msgid "Cancel"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:453
+#: lib/forka_web/live/room_directory_live.ex:465
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr ""
@@ -231,7 +231,7 @@ msgstr ""
 msgid "You can come back through the invite link."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:375
+#: lib/forka_web/live/room_directory_live.ex:387
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr ""
@@ -582,8 +582,8 @@ msgstr ""
 #: lib/forka_web/live/match_live.ex:314
 #: lib/forka_web/live/match_live.ex:351
 #: lib/forka_web/live/room_directory_live.ex:172
-#: lib/forka_web/live/room_directory_live.ex:322
-#: lib/forka_web/live/room_directory_live.ex:386
+#: lib/forka_web/live/room_directory_live.ex:334
+#: lib/forka_web/live/room_directory_live.ex:398
 #: lib/forka_web/live/room_form_live.ex:308
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317

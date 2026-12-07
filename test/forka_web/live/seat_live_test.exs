@@ -288,6 +288,89 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-card-waiting")
       assert has_element?(lv, "#seat-card-room", "Sala B")
     end
+
+    test "waiting pin disappears when its finished room archives", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+
+      room =
+        insert(:game,
+          owner: lia,
+          name: "Sala da Lia",
+          status: :finished,
+          game_player: [
+            %Forka.Games.Schemas.GamePlayer{player_id: lia.id, position: 0},
+            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 1}
+          ]
+        )
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card #seat-card-room", "Sala da Lia")
+      assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+
+      :ok = Games.archive_game(Scope.for_player(lia), room.id)
+      _ = render_async(lv)
+
+      refute has_element?(lv, "#seat-card")
+      refute has_element?(lv, "#seat-card-waiting")
+    end
+
+    test "waiting pin disappears when idle finished room times out", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+
+      room =
+        insert(:game,
+          owner: lia,
+          name: "Sala da Lia",
+          status: :finished,
+          game_player: [
+            %Forka.Games.Schemas.GamePlayer{player_id: lia.id, position: 0},
+            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 1}
+          ]
+        )
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card #seat-card-room", "Sala da Lia")
+      assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+
+      pid = GameServer.whereis(room.id)
+      assert is_pid(pid)
+      ref = Process.monitor(pid)
+      send(pid, :timeout)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+      _ = render_async(lv)
+
+      assert Repository.get_game_status(room.id) == {:ok, :archived}
+      refute has_element?(lv, "#seat-card")
+      refute has_element?(lv, "#seat-card-waiting")
+    end
+
+    test "waiting pin updates when pinned room owner is removed", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      caio = insert(:player, username: "caio")
+      bruno = insert(:player, username: "bruno")
+
+      _room =
+        insert(:game,
+          owner: lia,
+          name: "Sala da Lia",
+          status: :finished,
+          game_player: [
+            %Forka.Games.Schemas.GamePlayer{player_id: caio.id, position: 0},
+            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 1}
+          ]
+        )
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+
+      :ok = Games.remove_player_from_games(lia.id)
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#seat-card-waiting", "Esperando caio reiniciar a sala")
+    end
   end
 
   describe "a seat whose room does not answer" do
@@ -365,6 +448,37 @@ defmodule ForkaWeb.SeatLiveTest do
       {:ok, lv, _html} = conn |> log_in_player(lia) |> live_loaded(~p"/rooms/#{b.id}/join")
 
       assert has_element?(lv, "#flash-error", "A sala demorou demais")
+    end
+
+    test "waiting pin ignores updates from another room", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      caio = insert(:player, username: "caio")
+
+      room_a =
+        insert(:game,
+          owner: lia,
+          name: "Sala A",
+          status: :finished,
+          game_player: [
+            %Forka.Games.Schemas.GamePlayer{player_id: lia.id, position: 0},
+            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 1}
+          ]
+        )
+
+      {:ok, room_b} = Games.create_room(Scope.for_player(caio), %{name: "Sala B", max_players: 4})
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+
+      suspend_room(room_a.id)
+
+      :ok = Games.archive_game(Scope.for_player(caio), room_b.id)
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#seat-card #seat-card-room", "Sala A")
+      assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+      refute has_element?(lv, "#flash-error")
     end
   end
 

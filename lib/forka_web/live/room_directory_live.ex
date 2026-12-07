@@ -206,14 +206,26 @@ defmodule ForkaWeb.RoomDirectoryLive do
     maybe_refresh_seat(socket, payload)
   end
 
-  # A rematch reopens an ended room: the pin follows it to the lobby, or goes if the restart
-  # dropped the viewer. A pin waiting on another room ignores the event.
+  # Any update to a pinned ended room (rematch, archive, owner change) re-reads the pin from
+  # the source of truth. Without a pin, a rematch from an ended room checks whether the viewer
+  # returned with it. Updates for other rooms are ignored.
   defp maybe_refresh_seat(
-         %{assigns: %{current_scope: %Scope{} = scope, seat: seat}} = socket,
-         %{id: game_id, status: :lobby, previous_status: prev}
+         %{
+           assigns: %{
+             current_scope: %Scope{} = scope,
+             seat: %RoomLobby{id: game_id, status: status}
+           }
+         } = socket,
+         %{id: game_id}
        )
-       when prev in [:finished, :game_over] and
-              (is_nil(seat) or (seat.id == game_id and seat.status in [:finished, :game_over])),
+       when status in [:finished, :game_over],
+       do: start_async(socket, :refresh_seat, fn -> read_seat(scope) end)
+
+  defp maybe_refresh_seat(
+         %{assigns: %{current_scope: %Scope{} = scope, seat: nil}} = socket,
+         %{status: :lobby, previous_status: prev}
+       )
+       when prev in [:finished, :game_over],
        do: start_async(socket, :refresh_seat, fn -> read_seat(scope) end)
 
   defp maybe_refresh_seat(socket, _payload), do: socket
