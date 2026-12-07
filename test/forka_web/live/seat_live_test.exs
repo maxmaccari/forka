@@ -719,6 +719,53 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-notice", "Sala A")
       refute has_element?(lv, "#seat-read-failed")
     end
+
+    test "the form stays without a skeleton while the seat loads", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      {:ok, mine} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      conn = conn |> log_in_player(lia) |> get(~p"/rooms/new")
+      pid = suspended(mine.id)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        assert has_element?(lv, "#room-form")
+        refute has_element?(lv, "#seat-loading")
+        refute has_element?(lv, "#seat-read-failed")
+      after
+        :sys.resume(pid)
+      end
+
+      render_async(lv)
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#room-form")
+    end
+
+    test "the form shows a failed seat with retry and no fields", %{conn: conn} do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      lia = insert(:player, username: "lia")
+      {:ok, mine} = Games.create_room(Scope.for_player(lia), %{name: "Sala A", max_players: 4})
+      conn = conn |> log_in_player(lia) |> get(~p"/rooms/new")
+      pid = suspended(mine.id)
+
+      {:ok, lv, _html} = live(conn)
+
+      try do
+        render_async(lv, 1_000)
+        assert has_element?(lv, "#flash-error", "A sala demorou demais")
+        assert has_element?(lv, "#seat-read-failed #seat-retry")
+        refute has_element?(lv, "#room-form")
+      after
+        :sys.resume(pid)
+      end
+
+      _ = :sys.get_state(pid)
+      lv |> element("#seat-retry") |> render_click()
+      render_async(lv)
+      assert has_element?(lv, "#seat-notice", "Sala A")
+      refute has_element?(lv, "#seat-read-failed")
+      refute has_element?(lv, "#room-form")
+    end
   end
 
   describe "room form while seated" do

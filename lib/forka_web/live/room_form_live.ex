@@ -7,7 +7,11 @@ defmodule ForkaWeb.RoomFormLive do
   alias Forka.Words
   alias ForkaWeb.Layouts
   alias ForkaWeb.SeatComponents
+  alias ForkaWeb.SeatLoader
 
+  # The seat loads after the connected mount (`ForkaWeb.SeatLoader`). The form stays rendered,
+  # with no skeleton, while it loads, so LiveView can restore a typed draft when the socket
+  # rejoins; a submit in that window is still refused by `Games.create_room/2`.
   @impl true
   def mount(_params, _session, %{assigns: %{live_action: :new}} = socket) do
     initial = RoomSettings.new()
@@ -18,8 +22,6 @@ defmodule ForkaWeb.RoomFormLive do
      |> assign(:page_title, "Criar sala")
      |> assign(:mode, :new)
      |> assign(:game_id, nil)
-     |> assign(:seat, nil)
-     |> assign(:seat_state, :loaded)
      |> assign(:min_players, 2)
      |> assign(:name, initial.name)
      |> assign(:max_players, initial.max_players)
@@ -27,7 +29,7 @@ defmodule ForkaWeb.RoomFormLive do
      |> assign(:selected_category_ids, initial.word_options.category_ids)
      |> assign(:categories, categories)
      |> assign(:form, build_form(initial, %{}, 2))
-     |> mount_seat()}
+     |> SeatLoader.mount(&Games.current_seat/1)}
   end
 
   def mount(%{"id" => game_id}, _session, %{assigns: %{live_action: :edit}} = socket) do
@@ -41,37 +43,6 @@ defmodule ForkaWeb.RoomFormLive do
         {:ok, handle_edit_access_error(socket, game_id, reason)}
     end
   end
-
-  # The static render reads the seat once. The connected mount returns before the read, so a
-  # slow room can never outlast the socket join: the seat loads from `handle_async/3`. The form
-  # stays rendered while it loads, so LiveView can restore a typed draft when the socket
-  # rejoins; a submit in that window is still refused by `Games.create_room/2`.
-  defp mount_seat(%{assigns: %{current_scope: nil}} = socket), do: socket
-
-  defp mount_seat(socket) do
-    if connected?(socket) do
-      start_seat_load(socket)
-    else
-      apply_seat_result(socket, Games.current_seat(socket.assigns.current_scope))
-    end
-  end
-
-  defp start_seat_load(socket) do
-    scope = socket.assigns.current_scope
-
-    socket
-    |> assign(:seat_state, :loading)
-    |> start_async(:load_seat, fn -> Games.current_seat(scope) end)
-  end
-
-  defp apply_seat_result(socket, {:ok, seat}),
-    do: socket |> assign(:seat, seat) |> assign(:seat_state, :loaded)
-
-  defp apply_seat_result(socket, {:error, :timeout}),
-    do: socket |> put_flash(:error, timeout_message()) |> assign(:seat_state, :failed)
-
-  defp apply_seat_result(socket, {:error, _reason}),
-    do: socket |> assign(:seat, nil) |> assign(:seat_state, :loaded)
 
   defp mount_edit_room(socket, scope, game_id, initial_settings, initial_min_players) do
     if connected?(socket) do
@@ -94,8 +65,7 @@ defmodule ForkaWeb.RoomFormLive do
     socket
     |> assign(:page_title, "Configurações da sala")
     |> assign(:mode, :edit)
-    |> assign(:seat, nil)
-    |> assign(:seat_state, :loaded)
+    |> SeatLoader.init()
     |> assign(:game_id, game_id)
     |> assign(:min_players, min_players)
     |> assign(:name, settings.name)
@@ -137,17 +107,12 @@ defmodule ForkaWeb.RoomFormLive do
   end
 
   @impl true
-  def handle_async(:load_seat, {:ok, result}, socket),
-    do: {:noreply, apply_seat_result(socket, result)}
-
-  def handle_async(:load_seat, {:exit, _reason}, socket),
-    do: {:noreply, apply_seat_result(socket, {:error, :timeout})}
+  def handle_async(:load_seat, result, socket),
+    do: {:noreply, SeatLoader.apply_load(socket, result)}
 
   @impl true
-  def handle_event("retry_seat", _params, %{assigns: %{seat_state: :failed}} = socket),
-    do: {:noreply, start_seat_load(socket)}
-
-  def handle_event("retry_seat", _params, socket), do: {:noreply, socket}
+  def handle_event("retry_seat", _params, socket),
+    do: {:noreply, SeatLoader.retry(socket, &Games.current_seat/1)}
 
   def handle_event("validate", %{"room_settings" => params}, socket) when is_map(params) do
     name =
