@@ -3,7 +3,7 @@ defmodule ForkaWeb.SeatLiveTest do
 
   import Phoenix.LiveViewTest
 
-  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
+  import Forka.TestHelpers, only: [fix_match_draw: 1, override_game_server_timeouts: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -287,6 +287,61 @@ defmodule ForkaWeb.SeatLiveTest do
 
       refute has_element?(lv, "#seat-card-waiting")
       assert has_element?(lv, "#seat-card-room", "Sala B")
+    end
+
+    test "pin badge shows Terminada for a finished match", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+      words = ~w(sol mar lua céu)
+      for text <- words, do: insert(:word, text: text, category: cat)
+
+      {:ok, room} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Sala Fim",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      lia_scope = Scope.for_player(lia)
+      bruno_scope = Scope.for_player(bruno)
+      {:ok, :joined} = Games.join_room(bruno_scope, room.id)
+      fix_match_draw(player_order: [lia.id, bruno.id], word_order: words)
+      :ok = Games.start_game(lia_scope, room.id)
+
+      for {scope, letter} <-
+            Enum.map(~w(s o l), &{lia_scope, &1}) ++
+              Enum.map(~w(m a r), &{bruno_scope, &1}) ++
+              Enum.map(~w(l u a), &{lia_scope, &1}) ++
+              Enum.map(~w(c e u), &{bruno_scope, &1}),
+          do: :ok = Games.guess(scope, room.id, letter)
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card-room", "Terminada")
+      refute has_element?(lv, "#seat-card-room", "Finalizada")
+    end
+
+    test "pin badge shows Terminada when everyone gives up", %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+      for text <- ~w(sol mar lua céu), do: insert(:word, text: text, category: cat)
+
+      {:ok, room} =
+        Games.create_room(Scope.for_player(lia), %{
+          name: "Sala Desistida",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(bruno), room.id)
+      :ok = Games.start_game(Scope.for_player(lia), room.id)
+      :ok = Games.give_up_game(Scope.for_player(lia), room.id)
+      :ok = Games.give_up_game(Scope.for_player(bruno), room.id)
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card-room", "Terminada")
+      refute has_element?(lv, "#seat-card-room", "Encerrada")
     end
 
     test "waiting pin disappears when its finished room archives", %{conn: conn} do
@@ -891,7 +946,7 @@ defmodule ForkaWeb.SeatLiveTest do
 
       {:ok, lv, _html} = live_loaded(conn, ~p"/rooms/#{b.id}/join")
 
-      assert has_element?(lv, "#room-invite-card h2", "Partida encerrada")
+      assert has_element?(lv, "#room-invite-card h2", "Partida terminada")
       assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}"]|)
       refute has_element?(lv, "#seat-notice-switch")
     end

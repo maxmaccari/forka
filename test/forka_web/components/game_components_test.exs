@@ -942,6 +942,39 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.text(LazyHTML.query(doc, "h1#match-turn-heading")) =~ "Todo mundo caiu!"
     end
+
+    test "turn_banner/1 shows Partida terminada on :finished" do
+      match = %Forka.Games.MatchView{
+        id: "g1",
+        name: "Sala",
+        status: :finished,
+        max_players: 4,
+        player_count: 2,
+        players: [
+          %{id: "p1", username: "bruno", score: 50, lives: 6, status: :alive},
+          %{id: "p2", username: "duda", score: 40, lives: 5, status: :alive}
+        ],
+        category_names: ["Clima"],
+        total_words: 4,
+        word_number: nil,
+        current_word_letters: [],
+        current_word_category: nil,
+        current_word_letter_count: 0,
+        current_player_id: nil,
+        current_player_username: nil,
+        your_turn?: false,
+        viewer_lives: 6,
+        viewer_status: :alive
+      }
+
+      Gettext.put_locale(ForkaWeb.Gettext, "pt_BR")
+      pt_doc = LazyHTML.from_fragment(render_component(&turn_banner/1, %{match: match}))
+      assert LazyHTML.text(LazyHTML.query(pt_doc, "h1#match-turn-heading")) =~ "Partida terminada"
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      en_doc = LazyHTML.from_fragment(render_component(&turn_banner/1, %{match: match}))
+      assert LazyHTML.text(LazyHTML.query(en_doc, "h1#match-turn-heading")) =~ "Match finished"
+    end
   end
 
   describe "word_tiles/1 on_dark" do
