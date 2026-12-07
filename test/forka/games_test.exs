@@ -2289,7 +2289,7 @@ defmodule Forka.GamesTest do
       {lock_holder, holder_pid, holder_pg_pid} = hold_game_row_lock(task_supervisor, game.id)
       on_exit(fn -> send(holder_pid, :release_lock) end)
 
-      tasks =
+      results =
         try do
           :erlang.trace(games_sup, true, [:receive])
 
@@ -2311,16 +2311,17 @@ defmodule Forka.GamesTest do
           wait_for_pg_blockers(holder_pg_pid, 2, 2_000)
 
           send(holder_pid, :release_lock)
-          [first_task, second_task]
+          assert :ok = Task.await(lock_holder, 5_000)
+
+          results = Enum.map([first_task, second_task], &Task.await(&1, 5_000))
+          refute_traced_child_start(games_sup)
+          results
         after
           :erlang.trace(:all, false, [:receive])
         end
 
-      assert :ok = Task.await(lock_holder, 5_000)
-      results = Enum.map(tasks, &Task.await(&1, 5_000))
       assert results == [{:error, :game_archived}, {:error, :game_archived}]
       assert GameServer.whereis(game.id) == nil
-      refute_receive {:trace, ^games_sup, :receive, {:"$gen_call", _, {:start_child, _}}}
 
       {:ok, persisted} = Repository.get_game_state(game.id)
       assert persisted.status == :archived
@@ -2520,7 +2521,7 @@ defmodule Forka.GamesTest do
       Repo.delete!(owner)
       :ok = :sys.suspend(pid)
 
-      preview_task =
+      preview_result =
         try do
           :erlang.trace(pid, true, [:receive])
           :erlang.trace(games_sup, true, [:receive])
@@ -2535,16 +2536,18 @@ defmodule Forka.GamesTest do
           # Terminate the observed PID normally before it processes :get_game
           :ok = :sys.terminate(pid, :normal)
           assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 2_000
-          task
+
+          result = Task.await(task, 5_000)
+          refute_traced_child_start(games_sup)
+          result
         after
           :erlang.trace(:all, false, [:receive])
         end
 
       assert {:ok, %Forka.Games.RoomInvite{owner_username: "f13_dis_bruno", player_count: 1}} =
-               Task.await(preview_task, 5_000)
+               preview_result
 
       assert GameServer.whereis(game.id) == nil
-      refute_receive {:trace, ^games_sup, :receive, {:"$gen_call", _, {:start_child, _}}}
 
       {:ok, persisted} = Repository.get_game_state(game.id)
       assert persisted.owner.id == member.id
@@ -2978,6 +2981,15 @@ defmodule Forka.GamesTest do
       assert GameServer.whereis(sibling.id) == sibling_pid
       assert Games.get_game_summary(sibling.id).game_status == :lobby
     end
+  end
+
+  # Call after the traced work has replied. `trace_delivered` flushes the trace messages
+  # into our mailbox, so a child that started and already exited is still seen.
+  defp refute_traced_child_start(supervisor) do
+    ref = :erlang.trace_delivered(supervisor)
+    assert_receive {:trace_delivered, ^supervisor, ^ref}, 1_000
+    :erlang.trace(supervisor, false, [:receive])
+    refute_received {:trace, ^supervisor, :receive, {:"$gen_call", _, {:start_child, _}}}
   end
 
   defp hold_game_row_lock(task_supervisor, game_id) do
