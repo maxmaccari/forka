@@ -344,19 +344,11 @@ defmodule Forka.Games.GameServer do
 
   defp handle_reconciled_call({:leave_game, player_id, opts}, _from, game) do
     case Core.leave_game(game, player_id, opts) do
-      {:ok, %GameState{status: :archived} = new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:stop, :normal, :ok, saved_game}
-
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
       {:error, :confirmation_required} ->
         {:reply, {:error, {:confirmation_required, build_lobby_payload(game)}}, game, @timeout_ms}
 
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
+      result ->
+        save_and_reply(result, game)
     end
   end
 
