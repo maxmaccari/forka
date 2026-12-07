@@ -54,7 +54,8 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
     |> assert_has("body", text: "Você saiu da sala.")
     |> refute_has("#seat-card")
 
-    assert Games.get_game_summary(a.id).owner.id == bruno.id
+    bruno_id = bruno.id
+    assert {:ok, %{owner_id: ^bruno_id}} = Games.get_room_lobby(Scope.for_player(bruno), a.id)
   end
 
   defp long_names_fit(conn, width) do

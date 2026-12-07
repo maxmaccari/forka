@@ -332,7 +332,9 @@ defmodule Forka.Games.OneSeatTest do
       {:ok, :joined} = Games.join_room(Scope.for_player(guest), room.id)
       :ok = Games.start_game(Scope.for_player(owner), room.id)
 
-      {:ok, %{current_player_id: first_id}} = Games.get_match_view(Scope.for_player(owner), room.id)
+      {:ok, %{current_player_id: first_id}} =
+        Games.get_match_view(Scope.for_player(owner), room.id)
+
       second_id = Enum.find([owner.id, guest.id], &(&1 != first_id))
       first_scope = Scope.for_player(if(first_id == owner.id, do: owner, else: guest))
       second_scope = Scope.for_player(if(second_id == owner.id, do: owner, else: guest))
@@ -465,7 +467,10 @@ defmodule Forka.Games.OneSeatTest do
   defp assert_seat_kept(owner, room_id, player_ids) do
     assert seated_ids(room_id) == player_ids
     owner_id = owner.id
-    assert {:ok, %RoomLobby{owner_id: ^owner_id}} = Games.get_room_lobby(Scope.for_player(owner), room_id)
+
+    assert {:ok, %RoomLobby{owner_id: ^owner_id}} =
+             Games.get_room_lobby(Scope.for_player(owner), room_id)
+
     assert Repository.get_game_status(room_id) == {:ok, :lobby}
     assert {:ok, %RoomLobby{id: ^room_id}} = Games.current_seat(Scope.for_player(owner))
   end

@@ -6,6 +6,7 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
   import Forka.TestHelpers, only: [fix_match_draw: 1]
 
   alias Forka.Games
+  alias Forka.Games.GameServer
   alias Forka.Scope
 
   defp stage_ended_match(opts \\ []) do
@@ -89,7 +90,7 @@ defmodule ForkaWeb.E2E.MatchRematchTest do
       |> assert_has("#room-waiting-status", text: "Esperando lia começar")
 
     # Server state has scores and ropes reset
-    summary = Games.get_game_summary(game.id)
+    summary = GameServer.get_game(game.id)
     assert summary.game_status == :lobby
 
     Enum.each(summary.players, fn {_pos, gp} ->
