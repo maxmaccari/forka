@@ -218,6 +218,28 @@ defmodule Forka.GamesTest do
     refute_receive {:game_list_updated, %{id: ^game_id}}, 50
   end
 
+  describe "public surface" do
+    test "offers no unscoped summary, per-game subscription, raw game list, owner archive or match subscribe by id" do
+      Code.ensure_loaded!(Games)
+
+      for {name, arity} <- [
+            list_games: 0,
+            list_games: 1,
+            list_directory_rooms: 0,
+            list_directory_rooms: 1,
+            subscribe_to_match: 2,
+            archive_game: 2,
+            get_game_summary: 1,
+            get_game_summary: 2,
+            subscribe_to_game: 1,
+            unsubscribe_from_game: 1,
+            unsubscribe_from_game_list: 0
+          ] do
+        refute function_exported?(Games, name, arity), "Games.#{name}/#{arity} is still public"
+      end
+    end
+  end
+
   defp start_list_audit_game do
     category = insert(:category, name: "List audit")
 

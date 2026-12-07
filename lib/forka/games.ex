@@ -7,11 +7,11 @@ defmodule Forka.Games do
   This module serves as the public interface for all game-related operations in the Forka application.
   It provides a complete API for managing games, including:
 
-  - Game lifecycle (create, start, restart, archive)
+  - Room lifecycle (create, start, restart); an idle or emptied room archives itself
   - Player management (join, leave, transfer ownership)
   - Gameplay operations (make guesses, give up)
-  - Game state monitoring (subscribe to updates)
-  - Game settings management
+  - Scoped read models and live updates (room list, lobby, seat, match)
+  - Room settings management
 
   All operations are handled through game servers, ensuring each game maintains its own
   isolated state and can handle concurrent player interactions safely.
@@ -50,84 +50,11 @@ defmodule Forka.Games do
   def directory_limit, do: @directory_limit
 
   @doc """
-  Lists games with pagination and optional filtering.
-
-  ## Parameters
-
-    * `opts` - A keyword list of options:
-      * `:page` - The page number (default: 1)
-      * `:per_page` - Number of games per page (default: 10)
-      * `:game_status` - Filter games by status (e.g., :lobby, :playing, :archived)
-
-  ## Examples
-
-      iex> list_games()
-      %{games: [%Game{}, ...], games_count: 10}
-
-      iex> list_games(page: 2, per_page: 5, game_status: :playing)
-      %{games: [%Game{}, ...], games_count: 15}
-
-  ## Returns
-
-  A map containing:
-  - `games` - A list of games for the requested page
-  - `games_count` - The total count of games matching the filter criteria
-  """
-  @spec list_games(keyword()) :: %{games: [Game.t()], games_count: non_neg_integer()}
-  def list_games(opts \\ []) do
-    page = Keyword.get(opts, :page, 1)
-    per_page = Keyword.get(opts, :per_page, 10)
-    game_status = Keyword.get(opts, :game_status)
-
-    offset = (page - 1) * per_page
-
-    query =
-      from g in Game,
-        order_by: [desc: g.inserted_at]
-
-    query =
-      if game_status do
-        from g in query, where: g.status == ^game_status
-      else
-        query
-      end
-
-    games =
-      query
-      |> limit(^per_page)
-      |> offset(^offset)
-      |> Repo.all()
-
-    games_count =
-      query
-      |> exclude(:order_by)
-      |> exclude(:limit)
-      |> exclude(:offset)
-      |> select(count())
-      |> Repo.one()
-
-    %{
-      games: games,
-      games_count: games_count
-    }
-  end
-
-  @doc """
-  Lists rooms visible in the public live room directory.
-
-  Excludes `:archived` games, caps the result set at `directory_limit/0` (newest first),
-  aggregates current player counts, and resolves word category names in a single batched
-  call to `Forka.Words`.
-  """
-  @spec list_directory_rooms(keyword()) :: [RoomListItem.t()]
-  def list_directory_rooms(opts \\ []) do
-    list_directory_rooms_page(opts).rooms
-  end
-
-  @doc """
   Lists a bounded page of rooms visible in the public live room directory along with
   whether additional older rooms exist beyond the page cap.
 
+  Excludes `:archived` and ownerless games, orders them newest first, aggregates current
+  player counts, and resolves word category names in a single batched call to `Forka.Words`.
   Queries `limit + 1` rows (with `limit` capped server-side at `directory_limit/0`)
   so callers can tell an exact page-sized result apart from a truncated one.
   """
@@ -395,24 +322,6 @@ defmodule Forka.Games do
   end
 
   def get_match_view(_invalid_scope, _game_id), do: {:error, :unauthorized}
-
-  @doc "Subscribes a seated participant to match-safe live updates for a started room."
-  @spec subscribe_to_match(Scope.t() | nil, Ecto.UUID.t()) ::
-          :ok
-          | {:error,
-             :not_found
-             | :unauthorized
-             | :not_a_participant
-             | :game_not_started
-             | :game_archived
-             | :timeout}
-  def subscribe_to_match(%Scope{player: %AuthPlayer{id: viewer_id}}, game_id) do
-    with {:ok, valid_id, _summary, _category_names} <- fetch_match_summary(viewer_id, game_id) do
-      GameServer.subscribe_match(valid_id)
-    end
-  end
-
-  def subscribe_to_match(_invalid_scope, _game_id), do: {:error, :unauthorized}
 
   @doc """
   Subscribes the calling process to live updates of a match it has just read.
@@ -931,33 +840,6 @@ defmodule Forka.Games do
     end)
   end
 
-  @doc "Archives a non-playing, non-archived game for the scoped authenticated owner."
-  @spec archive_game(Scope.t() | nil, Ecto.UUID.t()) ::
-          :ok
-          | {:error, :unauthorized | :not_found | :game_archived | :game_in_progress | :timeout}
-  def archive_game(scope, game_id) do
-    with_scoped_game(scope, game_id, fn pid, actor_id ->
-      GameServer.archive_game(pid, actor_id)
-    end)
-  end
-
-  @doc """
-  Gets the current game summary.
-
-  ## Parameters
-    - game_id: The ID of the game.
-    - opts: (optional) Options for retrieving the game summary:
-      - load_all_events: When true, includes all game events in the summary (default: false)
-
-  ## Returns
-    - A GameSummary struct containing the current game state if found
-    - `nil` if the game does not exist
-  """
-  @spec get_game_summary(Ecto.UUID.t(), keyword()) :: GameSummary.t() | nil
-  def get_game_summary(game_id, opts \\ []) do
-    ensure_game_server_available_with_nil(game_id, fn pid -> GameServer.get_game(pid, opts) end)
-  end
-
   @doc """
   Subscribes the caller to receive updates for the game list.
 
@@ -967,47 +849,6 @@ defmodule Forka.Games do
   @spec subscribe_to_game_list() :: :ok | {:error, term()}
   def subscribe_to_game_list do
     GameListNotifier.subscribe()
-  end
-
-  @doc """
-  Unsubscribes the caller from receiving updates for the game list.
-
-  ## Returns
-    - `:ok` if the unsubscription is successful
-  """
-  @spec unsubscribe_from_game_list() :: :ok
-  def unsubscribe_from_game_list do
-    GameListNotifier.unsubscribe()
-  end
-
-  @doc """
-  Subscribes the caller to receive updates for a specific game.
-
-  ## Parameters
-    - game_id: The ID of the game to subscribe to.
-
-  ## Returns
-    - `:ok` if the subscription is successful
-    - `{:error, reason}` if the subscription fails
-  """
-  @spec subscribe_to_game(Ecto.UUID.t()) :: :ok | {:error, term()}
-  def subscribe_to_game(game_id) do
-    ensure_game_server_available(game_id, fn _pid -> GameServer.subscribe(game_id) end)
-  end
-
-  @doc """
-  Unsubscribes the caller from receiving updates for a specific game.
-
-  ## Parameters
-    - game_id: The ID of the game to unsubscribe from.
-
-  ## Returns
-    - `:ok` if the unsubscription is successful
-    - `{:error, reason}` if the unsubscription fails
-  """
-  @spec unsubscribe_from_game(Ecto.UUID.t()) :: :ok | {:error, term()}
-  def unsubscribe_from_game(game_id) do
-    ensure_game_server_available(game_id, fn _pid -> GameServer.unsubscribe(game_id) end)
   end
 
   defp fetch_game_summary(game_id) do
@@ -1104,14 +945,6 @@ defmodule Forka.Games do
       {:ok, :archived} -> {:error, :game_archived}
       {:ok, _status} -> {:error, :game_server_unavailable}
       {:error, _reason} = error -> error
-    end
-  end
-
-  defp ensure_game_server_available_with_nil(game_id, action) do
-    case ensure_game_server_available(game_id, action) do
-      {:error, :not_found} -> nil
-      {:error, error} -> raise "Game server error: #{inspect(error)}"
-      result -> result
     end
   end
 end
