@@ -30,10 +30,20 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     p1_scope = Scope.for_player(p1)
     p2_scope = Scope.for_player(p2)
     {:ok, :joined} = Games.join_room(p1_scope, game.id)
-    fix_match_draw(player_order: [p1.id, p2.id], word_order: words)
+    p3 = join_third_player(game, Keyword.get(opts, :p3_name))
+    player_order = Enum.map(Enum.reject([p1, p2, p3], &is_nil/1), & &1.id)
+    fix_match_draw(player_order: player_order, word_order: words)
     :ok = Games.start_game(p2_scope, game.id)
 
-    %{game: game, p1: p1, p2: p2, p1_scope: p1_scope, p2_scope: p2_scope}
+    %{game: game, p1: p1, p2: p2, p3: p3, p1_scope: p1_scope, p2_scope: p2_scope}
+  end
+
+  defp join_third_player(_game, nil), do: nil
+
+  defp join_third_player(game, username) do
+    player = insert(:player, username: username)
+    {:ok, :joined} = Games.join_room(Scope.for_player(player), game.id)
+    player
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
@@ -91,7 +101,87 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     p2_session
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
+    # The match loads after the socket connects.
+    |> assert_has("#match-move-log li[data-move-tick]", text: "lia chutou Z")
     |> assert_log_order(expected)
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "eliminated player's log grows live across words", %{conn: conn} = context do
+    # Three players need six words (two each).
+    words = ["lição", "vento", "nuvem", "trovão", "praia", "campo"]
+    %{game: game, p1: bruno, p2: lia, p3: caio} = stage_match(p3_name: "caio", words: words)
+    desktop = %{browser_context_opts: [viewport: %{width: 1280, height: 800}]}
+
+    [watcher, lia_session, caio_session] =
+      for {session, player} <- [
+            {conn, bruno},
+            {second_session(context, desktop), lia},
+            {second_session(context, desktop), caio}
+          ] do
+        session
+        |> log_in(player)
+        |> visit(~p"/rooms/#{game.id}/match")
+        |> assert_has("[data-phx-main].phx-connected")
+        |> assert_has("#match-move-log-empty", text: "Nenhum lance ainda.")
+      end
+
+    # Bruno scores once, then gives up: out for the whole Match, still on the Match screen.
+    watcher =
+      watcher
+      |> click(~s|#match-keyboard button[data-letter="C"]|)
+      |> assert_has("#match-move-log li[data-move-tick]", text: "bruno chutou C")
+      |> click_button("#match-menu-button", "Menu da partida")
+      |> click_button("#match-menu-give-up-button", "Desistir da partida")
+      |> click_button("#give-up-confirm-button", "Desistir")
+      |> assert_has("h1#match-turn-heading", text: "Você está assistindo · vez de lia")
+
+    # The watcher is never visited again: each move below must arrive over the live socket.
+    log = ["bruno chutou C +10"]
+
+    lia_session =
+      lia_session
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+      |> click(~s|#match-keyboard button[data-letter="X"]|)
+
+    log = ["lia chutou X errou" | log]
+    watcher = assert_live_log(watcher, log)
+
+    caio_session =
+      caio_session
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, caio!")
+      |> click(~s|#match-keyboard button[data-letter="L"]|)
+
+    log = ["caio chutou L +10" | log]
+    watcher = assert_live_log(watcher, log)
+
+    # Caio solves "lição" (C, L already open) and the next word starts.
+    caio_session =
+      caio_session
+      |> click(~s|#match-keyboard button[data-letter="I"]|)
+      |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou I")
+      |> click(~s|#match-keyboard button[data-letter="A"]|)
+      |> assert_has("#match-move-log li[data-move-tick]", text: "caio chutou A")
+      |> click(~s|#match-keyboard button[data-letter="O"]|)
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+
+    log = ["caio chutou O +60", "caio chutou A +10", "caio chutou I +10" | log]
+
+    watcher =
+      watcher
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> assert_has("#match-word-progress", text: "Palavra 2 de 6")
+      |> assert_live_log(log)
+
+    # Word 2 ("vento") opens with lia, next in the starting order after bruno.
+    _ =
+      lia_session
+      |> click_button("#word-complete-continue-button", "Próxima palavra")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+      |> click(~s|#match-keyboard button[data-letter="V"]|)
+
+    assert_live_log(watcher, ["lia chutou V +10" | log])
+    _ = caio_session
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
@@ -232,6 +322,17 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     staged
   end
 
+  # `assert_log_order/2` reads the DOM once, so wait for the newest entry first.
+  defp assert_live_log(session, [newest | _] = expected_lines) do
+    [username, _, letter | _] = String.split(newest)
+
+    session
+    |> assert_has("#match-move-log li:first-of-type[data-move-tick]",
+      text: "#{username} chutou #{letter}"
+    )
+    |> assert_log_order(expected_lines)
+  end
+
   defp assert_log_order(session, expected_lines) do
     evaluate(
       session,
@@ -269,6 +370,8 @@ defmodule ForkaWeb.E2E.MatchMoveLogTest do
     |> log_in(p1)
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
+    # The match loads after the socket connects.
+    |> assert_has("h1#match-turn-heading")
     |> evaluate(
       """
       () => {
