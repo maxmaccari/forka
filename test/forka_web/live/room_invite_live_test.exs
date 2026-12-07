@@ -60,14 +60,14 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert has_element?(lv, "#room-invite-card")
       assert has_element?(lv, "#invite-join-button")
 
-      before_summary = Games.get_game_summary(game.id)
-      refute Enum.any?(before_summary.players, fn {_pos, gp} -> gp.player.id == joiner.id end)
+      {:ok, before_lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+      refute Enum.any?(before_lobby.players, &(&1.id == joiner.id))
 
       lv |> element("#invite-join-button") |> render_click()
       assert_redirect(lv, ~p"/rooms/#{game.id}")
 
-      after_summary = Games.get_game_summary(game.id)
-      assert Enum.any?(after_summary.players, fn {_pos, gp} -> gp.player.id == joiner.id end)
+      {:ok, after_lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+      assert Enum.any?(after_lobby.players, &(&1.id == joiner.id))
     end
 
     test "returning participant in playing match redirects back to /rooms/:id", %{
@@ -212,8 +212,8 @@ defmodule ForkaWeb.RoomInviteLiveTest do
 
       assert redirect_to == ~p"/rooms/#{game.id}"
 
-      summary = Games.get_game_summary(game.id)
-      player_ids = summary.players |> Map.values() |> Enum.map(& &1.player.id)
+      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+      player_ids = Enum.map(lobby.players, & &1.id)
       assert actor.id in player_ids
       refute victim.id in player_ids
     end

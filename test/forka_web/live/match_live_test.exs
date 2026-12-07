@@ -2,7 +2,9 @@ defmodule ForkaWeb.MatchLiveTest do
   use ForkaWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Forka.TestHelpers, only: [fix_match_draw: 1, override_game_server_timeouts: 1]
+
+  import Forka.TestHelpers,
+    only: [archive_idle_room!: 1, fix_match_draw: 1, override_game_server_timeouts: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -215,10 +217,7 @@ defmodule ForkaWeb.MatchLiveTest do
                conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{missing_id}/match")
 
       {:ok, game} = Games.create_game(owner.id, %{name: "Arquivada", max_players: 4})
-      pid = GameServer.whereis(game.id)
-      ref = Process.monitor(pid)
-      :ok = Games.archive_game(Scope.for_player(owner), game.id)
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      :ok = archive_idle_room!(game.id)
 
       assert {:error,
               {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =
@@ -246,7 +245,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       :ok = Games.give_up_game(Scope.for_player(owner), game.id)
       :ok = Games.give_up_game(Scope.for_player(guest), game.id)
-      :ok = Games.archive_game(Scope.for_player(owner), game.id)
+      :ok = archive_idle_room!(game.id)
       flash = assert_redirect(lv2, ~p"/")
       assert flash["error"] == "Esta sala foi arquivada."
     end
@@ -2221,7 +2220,7 @@ defmodule ForkaWeb.MatchLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}"
 
       # Scores and ropes are reset on the server
-      summary = Games.get_game_summary(game.id)
+      summary = GameServer.get_game(game.id)
       assert summary.game_status == :lobby
 
       Enum.each(summary.players, fn {_pos, gp} ->
@@ -2278,7 +2277,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       render_hook(guest_lv, "restart_match", %{"owner_id" => owner.id})
       assert has_element?(guest_lv, "#flash-error", "Apenas quem comanda a sala")
-      assert Games.get_game_summary(game.id).game_status == :finished
+      assert {:ok, %{status: :finished}} = Games.get_match_view(Scope.for_player(guest), game.id)
 
       # Forged restart_match while :playing is refused silently
       %{game: live_game, owner: live_owner} =
@@ -2288,7 +2287,9 @@ defmodule ForkaWeb.MatchLiveTest do
         build_conn() |> log_in_player(live_owner) |> live_loaded(~p"/rooms/#{live_game.id}/match")
 
       render_hook(live_lv, "restart_match", %{})
-      assert Games.get_game_summary(live_game.id).game_status == :playing
+
+      assert {:ok, %{status: :playing}} =
+               Games.get_match_view(Scope.for_player(live_owner), live_game.id)
     end
 
     test "restart_match leaves the socket unchanged while the match is not loaded" do
@@ -2317,7 +2318,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       owner_lv |> element("#results-rematch-button") |> render_click()
       assert has_element?(owner_lv, "#flash-error", "Você já está em outra sala")
-      assert Games.get_game_summary(game.id).game_status == :finished
+      assert {:ok, %{status: :finished}} = Games.get_match_view(owner_scope, game.id)
       assert has_element?(guest_lv, "#match-results")
 
       # Owner leaves other room, while guest joins a different active room
@@ -2335,7 +2336,7 @@ defmodule ForkaWeb.MatchLiveTest do
 
       guest_other_id = guest_other_room.id
       assert {:ok, %{id: ^guest_other_id}} = Games.current_seat(guest_scope)
-      assert map_size(Games.get_game_summary(game.id).players) == 1
+      assert {:ok, %{player_count: 1}} = Games.get_room_lobby(owner_scope, game.id)
     end
   end
 end

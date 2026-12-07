@@ -3,6 +3,8 @@ defmodule Forka.TestHelpers do
   This module defines test helpers.
   """
   alias Forka.Games
+  alias Forka.Games.GameServer
+  alias Forka.Games.Repository
 
   import ExUnit.Assertions
 
@@ -112,6 +114,33 @@ defmodule Forka.TestHelpers do
     end)
 
     :ok
+  end
+
+  @doc """
+  Archives a room the way the app does when its server sits idle: sends the room's server
+  its idle `:timeout`, waits for it to stop, and checks that the room is archived. Starts the
+  server first when it is not running. The room must not be `:playing`: an idle playing room
+  stops without archiving, and this helper then fails.
+  """
+  def archive_idle_room!(game_id) when is_binary(game_id) do
+    pid = running_room_server!(game_id)
+    ref = Process.monitor(pid)
+    send(pid, :timeout)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
+    assert {:ok, :archived} = Repository.get_game_status(game_id)
+    :ok
+  end
+
+  defp running_room_server!(game_id) do
+    case GameServer.whereis(game_id) do
+      pid when is_pid(pid) ->
+        pid
+
+      nil ->
+        {:ok, pid} = DynamicSupervisor.start_child(Forka.GamesSupervisor, {GameServer, game_id})
+        {:ok, ready_pid} = GameServer.await_ready(pid, game_id)
+        ready_pid
+    end
   end
 
   defp restore_app_env(env_key, {:ok, val}), do: Application.put_env(:forka, env_key, val)
