@@ -280,6 +280,14 @@ defmodule Forka.Games.RepositoryTest do
       assert unchanged_game_state.max_players == game_state.max_players
     end
 
+    test "returns not_found when the game row is gone" do
+      game = insert(:game)
+      {:ok, game_state} = Repository.get_game_state(game.id)
+      Repo.delete!(game)
+
+      assert Repository.save_game_state(%{game_state | name: "Renamed"}) == {:error, :not_found}
+    end
+
     test "rejects saving a game state with an alive player at zero lives" do
       owner = to_games_player(insert(:player))
       player2 = to_games_player(insert(:player))

@@ -293,11 +293,21 @@ defmodule Forka.Games.Repository do
     end
   end
 
-  @doc "Persists the game state and broadcasts the saved game to the back office."
+  @doc """
+  Persists the game state and broadcasts the saved game to the back office. Returns
+  `{:error, :not_found}` when the game's row no longer exists.
+  """
   @spec save_game_state(GameState.t()) ::
-          {:ok, GameState.t()} | {:error, Ecto.Changeset.t(Game.t())}
+          {:ok, GameState.t()} | {:error, :not_found | Ecto.Changeset.t(Game.t())}
   def save_game_state(%GameState{id: id} = game_state) do
-    Repo.get(Game, id)
+    case Repo.get(Game, id) do
+      nil -> {:error, :not_found}
+      %Game{} = game -> update_game_row(game, game_state)
+    end
+  end
+
+  defp update_game_row(%Game{} = game, %GameState{} = game_state) do
+    game
     |> Repo.preload(@game_preloads)
     |> Game.state_changeset(game_state)
     |> Repo.update()
