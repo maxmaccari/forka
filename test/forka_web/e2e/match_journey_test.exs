@@ -4,6 +4,8 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
   # `async: false` (shared sandbox) because the room runs under
   # `Forka.GamesSupervisor` and the test fixes `:match_draw`.
   #
+  # Every move is compared in every browser before the next one: a `:check` against
+  # a written board, a right or wrong guess against the guesser's browser.
   # Each script was replayed against `Forka.Games.Core` to produce its boards.
   # A board is {progress, spoken word, player on turn, [player: {score, rope}]},
   # in seat order; rope is tries left, :out (sits out this word) or :gave_up.
@@ -14,8 +16,8 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
   @owner "lia"
   @six_rotation ["caio", "duda", "enzo", "fabi", "lia", "bruno"]
 
-  # What a player sees: word progress, the spoken word, whose turn it is, and each
-  # card's score and rope (tries left, "out" for this word, or "gave_up").
+  # What every player sees: word progress, the spoken word, the used keys, whose
+  # turn it is, and each card's score and rope (tries, "out" or "gave_up").
   @board_js """
   (() => {
     const text = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : null);
@@ -27,6 +29,9 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
       progress: text(document.querySelector("#match-word-progress")),
       word: text(document.querySelector("#match-word-tiles p.sr-only")),
       turn: current ? current.id.replace("match-player-", "") : null,
+      keys: [...document.querySelectorAll("#match-keyboard button[aria-label*=',']")].map(
+        (key) => key.getAttribute("aria-label")
+      ),
       players: cards.map((card) => {
         const id = card.id.replace("match-player-", "");
         const scoreText = text(card.querySelector("[id^='match-player-score-']"));
@@ -90,7 +95,7 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
       names: ["lia", "bruno"],
       order: ["bruno", "lia"],
       words: ["bolo", "suco", "pão", "mel"],
-      joins: [{"bruno", :directory}],
+      joins: [{"bruno", :invite}],
       script: two_player_script(:unsolved),
       ending: :unsolved,
       standings: [{"lia", 1, 190}, {"bruno", 2, 30}]
@@ -450,7 +455,8 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
   # Script steps
 
   defp step({:guess, name, letter, outcome}, state) do
-    act(state, name, fn session ->
+    state
+    |> act(name, fn session ->
       session
       |> assert_has("h1#match-turn-heading", text: "Sua vez, #{name}!")
       |> refute_has("#match-word-complete-stage")
@@ -458,6 +464,7 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
       |> click(~s|#match-keyboard button[data-letter="#{letter}"]|)
       |> assert_outcome(letter, outcome)
     end)
+    |> share_guess(name, letter, outcome)
   end
 
   defp step({:next_word, name}, state) do
@@ -471,11 +478,7 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
 
   defp step({:check, signal, board}, state) do
     check = {signal_selector(signal, state), expected_board(board, state.ids)}
-
-    sessions =
-      Map.new(state.sessions, fn {name, session} -> {name, assert_board(session, check)} end)
-
-    %{state | sessions: sessions, last_check: check}
+    %{assert_every_board(state, check) | last_check: check}
   end
 
   defp step({:reload, name, watching}, state) do
@@ -541,6 +544,23 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
 
   # Every browser shows the same board
 
+  # A guess that leaves the word open: every browser shows its key and what the
+  # guesser sees. The other outcomes are followed by a `:check` or the results.
+  defp share_guess(state, name, letter, outcome) when outcome in [:right, :wrong] do
+    evaluate(state.sessions[name], @board_js, &send(self(), {:board, &1}))
+    assert_receive {:board, shown}
+    assert_every_board(state, {signal_selector({outcome, letter}, state), shown})
+  end
+
+  defp share_guess(state, _name, _letter, _outcome), do: state
+
+  defp assert_every_board(state, check) do
+    sessions =
+      Map.new(state.sessions, fn {name, session} -> {name, assert_board(session, check)} end)
+
+    %{state | sessions: sessions}
+  end
+
   defp signal_selector({:word, number}, state),
     do: {"#match-word-progress", text: "Palavra #{number} de #{state.total}"}
 
@@ -572,7 +592,7 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
   defp assert_board(session, {{selector, opts}, expected}) do
     session
     |> assert_has(selector, opts)
-    |> evaluate(@board_js, &assert(&1 == expected))
+    |> evaluate(@board_js, &assert(Map.take(&1, Map.keys(expected)) == expected))
   end
 
   defp assert_every(sessions, selector, opts),
