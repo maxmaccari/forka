@@ -280,6 +280,14 @@ defmodule Forka.Games.RepositoryTest do
       assert unchanged_game_state.max_players == game_state.max_players
     end
 
+    test "returns not_found when the game row is gone" do
+      game = insert(:game)
+      {:ok, game_state} = Repository.get_game_state(game.id)
+      Repo.delete!(game)
+
+      assert Repository.save_game_state(%{game_state | name: "Renamed"}) == {:error, :not_found}
+    end
+
     test "rejects saving a game state with an alive player at zero lives" do
       owner = to_games_player(insert(:player))
       player2 = to_games_player(insert(:player))
@@ -502,44 +510,6 @@ defmodule Forka.Games.RepositoryTest do
       assert {:ok, saved} = Repository.save_game_state(archived_state)
       assert saved.status == :archived
       assert saved.owner == nil
-    end
-  end
-
-  describe "save_game_state!/1" do
-    test "successfully saves game state and returns the updated state" do
-      owner = insert(:player) |> to_games_player()
-      game = insert(:game, owner: owner, status: :lobby)
-
-      {:ok, game_state} = Repository.get_game_state(game.id)
-
-      # Make a change to the game state
-      updated_game_state = %{game_state | name: "Updated Game Name"}
-
-      # Save using save_game_state!
-      result = Repository.save_game_state!(updated_game_state)
-
-      # Verify it returns the updated game state
-      assert result.name == "Updated Game Name"
-      assert result.id == game.id
-
-      # Verify it was actually persisted
-      {:ok, reloaded_state} = Repository.get_game_state(game.id)
-      assert reloaded_state.name == "Updated Game Name"
-    end
-
-    test "raises an exception when game state cannot be saved" do
-      owner = insert(:player) |> to_games_player()
-      game = insert(:game, owner: owner, status: :lobby)
-
-      {:ok, game_state} = Repository.get_game_state(game.id)
-
-      # Create an invalid game state (nil id)
-      invalid_game_state = %{game_state | status: nil}
-
-      # Should raise an exception
-      assert_raise Ecto.InvalidChangesetError, fn ->
-        Repository.save_game_state!(invalid_game_state)
-      end
     end
   end
 

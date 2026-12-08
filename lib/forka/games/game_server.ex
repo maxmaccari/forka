@@ -301,6 +301,7 @@ defmodule Forka.Games.GameServer do
     case reconcile_running_state(game) do
       {:archived, saved} -> {:stop, :normal, archived_reply(request, saved), saved}
       {:ok, reconciled} -> handle_reconciled_call(request, from, reconciled)
+      :gone -> stop_gone(game)
     end
   end
 
@@ -321,7 +322,7 @@ defmodule Forka.Games.GameServer do
   defp handle_reconciled_call({:join_room, player_id}, _from, game) do
     case attempt_join(game, player_id) do
       {:ok, :joined, new_game} ->
-        {:reply, {:ok, :joined}, save_and_publish!(game, new_game), @timeout_ms}
+        save_and_reply({:ok, new_game}, game, {:ok, :joined})
 
       {:ok, status, _unchanged} ->
         {:reply, {:ok, status}, game, @timeout_ms}
@@ -357,15 +358,11 @@ defmodule Forka.Games.GameServer do
       :unchanged ->
         {:reply, :ok, game, @timeout_ms}
 
-      {:changed, %GameState{status: :archived} = archived} ->
-        case save_and_publish(game, archived) do
-          {:ok, saved_game} -> {:stop, :normal, :ok, saved_game}
-          {:error, reason} -> {:reply, {:error, reason}, game, @timeout_ms}
-        end
-
       {:changed, updated} ->
         case save_and_publish(game, updated) do
+          {:ok, %GameState{status: :archived} = saved_game} -> {:stop, :normal, :ok, saved_game}
           {:ok, saved_game} -> {:reply, :ok, saved_game, @timeout_ms}
+          {:error, :not_found} -> stop_gone(game)
           {:error, reason} -> {:reply, {:error, reason}, game, @timeout_ms}
         end
     end
@@ -413,15 +410,20 @@ defmodule Forka.Games.GameServer do
     game |> Core.archive_game(actor_id) |> save_and_reply(game)
   end
 
-  # Answers a command from what it decided: a change is saved and published, and an
-  # archived room then stops its server. A refusal leaves the game as it was.
-  defp save_and_reply({:ok, %GameState{status: :archived} = new_game}, game),
-    do: {:stop, :normal, :ok, save_and_publish!(game, new_game)}
+  # Answers a command from what it decided: a change is saved and published and answers
+  # `reply`, and an archived room then stops its server. A refusal leaves the game as it
+  # was. A game whose row is gone stops without an answer (`stop_gone/1`).
+  defp save_and_reply(result, game, reply \\ :ok)
 
-  defp save_and_reply({:ok, new_game}, game),
-    do: {:reply, :ok, save_and_publish!(game, new_game), @timeout_ms}
+  defp save_and_reply({:ok, new_game}, game, reply) do
+    case save_change(game, new_game) do
+      {:ok, %GameState{status: :archived} = saved} -> {:stop, :normal, reply, saved}
+      {:ok, saved} -> {:reply, reply, saved, @timeout_ms}
+      :gone -> stop_gone(game)
+    end
+  end
 
-  defp save_and_reply({:error, error}, game),
+  defp save_and_reply({:error, error}, game, _reply),
     do: {:reply, {:error, error}, game, @timeout_ms}
 
   @impl true
@@ -429,15 +431,19 @@ defmodule Forka.Games.GameServer do
     case reconcile_running_state(game) do
       {:archived, saved} -> {:stop, :normal, saved}
       {:ok, reconciled} -> archive_idle_game(reconciled)
+      :gone -> stop_gone(game)
     end
   end
 
   # Server has been inactive for the timeout period, archive the game and terminate.
-  # Even if archiving fails (a game in progress), the server still terminates.
+  # Even if archiving fails (a game in progress) or the game's row is gone, the server
+  # still terminates.
   defp archive_idle_game(game) do
-    case Core.archive_game(game) do
-      {:ok, new_game} -> {:stop, :normal, save_and_publish!(game, new_game)}
-      {:error, _error} -> {:stop, :normal, game}
+    with {:ok, new_game} <- Core.archive_game(game),
+         {:ok, saved} <- save_change(game, new_game) do
+      {:stop, :normal, saved}
+    else
+      _refused_or_gone -> {:stop, :normal, game}
     end
   end
 
@@ -476,10 +482,10 @@ defmodule Forka.Games.GameServer do
         {:ok, game_state}
 
       {:changed, %GameState{status: :archived} = archived} ->
-        {:archived, save_and_publish!(game_state, archived)}
+        with {:ok, saved} <- save_change(game_state, archived), do: {:archived, saved}
 
       {:changed, updated} ->
-        {:ok, save_and_publish!(game_state, updated)}
+        save_change(game_state, updated)
     end
   end
 
@@ -567,11 +573,25 @@ defmodule Forka.Games.GameServer do
     end
   end
 
-  defp save_and_publish!(previous, updated) do
-    saved = Repository.save_game_state!(updated)
-    publish_state!(previous, saved)
-    saved
+  # Saves a change Core decided and publishes it: `{:ok, saved}`, or `:gone` when the
+  # game's row no longer exists. An invalid changeset still raises: Core never decides one.
+  defp save_change(previous, updated) do
+    case save_and_publish(previous, updated) do
+      {:ok, saved} ->
+        {:ok, saved}
+
+      {:error, :not_found} ->
+        :gone
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        raise Ecto.InvalidChangesetError, action: :update, changeset: changeset
+    end
   end
+
+  # The game's row was deleted while this server ran. Stop the way a load that finds no
+  # row stops (`handle_continue/2`): normally and without an answer. A caller sees the
+  # server stop under its call, reads the row's status and gets `{:error, :not_found}`.
+  defp stop_gone(game), do: {:stop, :normal, game}
 
   defp publish_state!(previous, saved) do
     category_names = resolve_category_names(saved)

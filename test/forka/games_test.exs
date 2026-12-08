@@ -6,6 +6,7 @@ defmodule Forka.GamesTest do
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
   alias Forka.Games.Schemas.Event
+  alias Forka.Games.Schemas.Game
   alias Forka.Games.Schemas.WordOptions
   alias Forka.Scope
 
@@ -3450,6 +3451,89 @@ defmodule Forka.GamesTest do
     end
 
     :ok
+  end
+
+  describe "a running room whose row was deleted" do
+    setup do
+      scope = Scope.for_player(insert(:player))
+      {:ok, game} = Games.create_room(scope, %{name: "Sala Apagada", max_players: 4})
+      on_exit(fn -> stop_game_server(game.id) end)
+      pid = GameServer.whereis(game.id)
+      supervisor = Process.whereis(Forka.GamesSupervisor)
+      :erlang.trace(supervisor, true, [:procs, :receive])
+
+      %{game: game, pid: pid, ref: Process.monitor(pid), supervisor: supervisor}
+    end
+
+    test "a command answers not_found and stops the server", %{game: game} = context do
+      joiner = Scope.for_player(insert(:player))
+      Repo.delete!(Repo.get!(Game, game.id))
+
+      assert Games.join_room(joiner, game.id) == {:error, :not_found}
+      assert_stopped_for_good(context)
+    end
+
+    test "an idle timeout stops the server", %{game: game, pid: pid} = context do
+      Repo.delete!(Repo.get!(Game, game.id))
+
+      send(pid, :timeout)
+
+      assert_stopped_for_good(context)
+    end
+
+    test "a reconcile that saves stops the server", %{game: game, pid: pid} = context do
+      member = insert(:player)
+      {:ok, :joined} = Games.join_room(Scope.for_player(member), game.id)
+      Repo.delete!(Repo.get!(Game, game.id))
+      Repo.delete!(member)
+
+      assert {:normal, _call} = catch_exit(GameServer.get_game(pid))
+      assert_stopped_for_good(context)
+    end
+
+    test "removing a player stops the server", %{game: game, pid: pid} = context do
+      member = insert(:player)
+      {:ok, :joined} = Games.join_room(Scope.for_player(member), game.id)
+      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), game.id)
+      Repo.delete!(Repo.get!(Game, game.id))
+
+      assert {:normal, _call} = catch_exit(GameServer.remove_player(pid, member.id))
+      assert_stopped_for_good(context)
+    end
+  end
+
+  # The supervised server exits normally and the supervisor does not bring it back.
+  # `which_children/1` answers after the supervisor has handled that exit.
+  defp assert_stopped_for_good(%{game: %{id: game_id}, pid: pid, ref: ref} = context) do
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+    room_children =
+      for {_, child, _, _} <- DynamicSupervisor.which_children(Forka.GamesSupervisor),
+          game_id in Registry.keys(Forka.Games.Registry, child),
+          do: child
+
+    assert room_children == []
+    assert GameServer.whereis(game_id) == nil
+    assert_no_restart(context.supervisor, game_id)
+  end
+
+  # A restarted server finds no row and stops at once, so it can be gone before anyone
+  # looks. The trace still has it: a start for this room that no caller asked for.
+  defp assert_no_restart(supervisor, game_id) do
+    ref = :erlang.trace_delivered(supervisor)
+    assert_receive {:trace_delivered, ^supervisor, ^ref}, 1_000
+    {:messages, messages} = Process.info(self(), :messages)
+    room = Enum.filter(messages, &(inspect(&1, limit: :infinity) =~ game_id))
+
+    started = Enum.count(room, &match?({:trace, ^supervisor, :spawn, _, _}, &1))
+
+    asked =
+      Enum.count(
+        room,
+        &match?({:trace, ^supervisor, :receive, {:"$gen_call", _, {:start_child, _}}}, &1)
+      )
+
+    assert started <= asked
   end
 
   describe "subscribe_to_match_view/2 and subscribe_to_seat/2" do
