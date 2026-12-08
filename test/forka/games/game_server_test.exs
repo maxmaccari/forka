@@ -1120,6 +1120,45 @@ defmodule Forka.Games.GameServerTest do
     end
   end
 
+  describe "a game whose row was deleted" do
+    test "a command answers not_found and stops the server", %{
+      game_state: game_state,
+      pid: pid
+    } do
+      joiner = insert(:player)
+      ref = Process.monitor(pid)
+      Repo.delete!(Repo.get!(Game, game_state.id))
+
+      assert Forka.Games.join_room(Forka.Scope.for_player(joiner), game_state.id) ==
+               {:error, :not_found}
+
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+    end
+
+    test "an idle timeout stops the server normally", %{game_state: game_state, pid: pid} do
+      ref = Process.monitor(pid)
+      Repo.delete!(Repo.get!(Game, game_state.id))
+
+      send(pid, :timeout)
+
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+    end
+
+    test "a reconcile that saves stops the server normally", %{
+      game_state: game_state,
+      pid: pid
+    } do
+      member = insert(:player)
+      {:ok, :joined} = GameServer.join_room(pid, member.id)
+      ref = Process.monitor(pid)
+      Repo.delete!(Repo.get!(Game, game_state.id))
+      Repo.delete!(member)
+
+      assert {:normal, _call} = catch_exit(GameServer.get_game(pid))
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+    end
+  end
+
   describe "persistence" do
     test "persists the game as archived when terminated due to timeout", %{
       game_state: game_state,
