@@ -1157,6 +1157,18 @@ defmodule Forka.Games.GameServerTest do
       assert {:normal, _call} = catch_exit(GameServer.get_game(pid))
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
     end
+
+    test "removing a player stops the server normally", %{game_state: game_state, pid: pid} do
+      member = insert(:player)
+      other = insert(:player)
+      {:ok, :joined} = GameServer.join_room(pid, member.id)
+      {:ok, :joined} = GameServer.join_room(pid, other.id)
+      ref = Process.monitor(pid)
+      Repo.delete!(Repo.get!(Game, game_state.id))
+
+      assert {:normal, _call} = catch_exit(GameServer.remove_player(pid, member.id))
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+    end
   end
 
   describe "persistence" do

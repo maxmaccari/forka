@@ -358,15 +358,11 @@ defmodule Forka.Games.GameServer do
       :unchanged ->
         {:reply, :ok, game, @timeout_ms}
 
-      {:changed, %GameState{status: :archived} = archived} ->
-        case save_and_publish(game, archived) do
-          {:ok, saved_game} -> {:stop, :normal, :ok, saved_game}
-          {:error, reason} -> {:reply, {:error, reason}, game, @timeout_ms}
-        end
-
       {:changed, updated} ->
         case save_and_publish(game, updated) do
+          {:ok, %GameState{status: :archived} = saved_game} -> {:stop, :normal, :ok, saved_game}
           {:ok, saved_game} -> {:reply, :ok, saved_game, @timeout_ms}
+          {:error, :not_found} -> stop_gone(game)
           {:error, reason} -> {:reply, {:error, reason}, game, @timeout_ms}
         end
     end
