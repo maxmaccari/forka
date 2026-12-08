@@ -55,7 +55,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Aberta", max_players: 4})
 
       {:ok, lv, _html} =
-        conn |> log_in_player(joiner) |> live(~p"/rooms/#{game.id}/join")
+        conn |> log_in_player(joiner) |> live_loaded(~p"/rooms/#{game.id}/join")
 
       assert has_element?(lv, "#room-invite-card")
       assert has_element?(lv, "#invite-join-button")
@@ -226,7 +226,9 @@ defmodule ForkaWeb.RoomInviteLiveTest do
 
       {:ok, game} = Games.create_room(owner_scope, %{name: "Sala Encerrando", max_players: 4})
       join_conn = conn |> log_in_player(joiner)
-      {:ok, lv, _html} = live(join_conn, ~p"/rooms/#{game.id}/join")
+      # Join appears once the seat read the connected mount started has landed.
+      {:ok, lv, _html} = live_loaded(join_conn, ~p"/rooms/#{game.id}/join")
+      assert has_element?(lv, "#invite-join-button")
 
       game_pid = GameServer.whereis(game.id)
       ref = Process.monitor(game_pid)
