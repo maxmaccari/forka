@@ -43,6 +43,13 @@ defmodule Forka.Games.MatchView do
           eliminated_on_word: pos_integer() | nil
         }
 
+  @typedoc "The countdown of a timed room; `nil` on the view when the room has no limit."
+  @type turn_timer :: %{
+          seconds: pos_integer(),
+          deadline_at: DateTime.t() | nil,
+          timeout: elimination() | nil
+        }
+
   @type completed_word :: %{
           position: pos_integer(),
           text: String.t(),
@@ -135,7 +142,8 @@ defmodule Forka.Games.MatchView do
           give_up: elimination() | nil,
           moves: [move_entry()],
           standings: [standing_entry()],
-          completed_words: [completed_word()]
+          completed_words: [completed_word()],
+          turn_timer: turn_timer() | nil
         }
 
   defstruct [
@@ -168,7 +176,8 @@ defmodule Forka.Games.MatchView do
     give_up: nil,
     moves: [],
     standings: [],
-    completed_words: []
+    completed_words: [],
+    turn_timer: nil
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -247,9 +256,21 @@ defmodule Forka.Games.MatchView do
       give_up: player_event_from_summary(summary, players, :player_gave_up),
       moves: moves_from_summary(summary, players),
       standings: standings,
-      completed_words: completed_words
+      completed_words: completed_words,
+      turn_timer: turn_timer_from_summary(summary, players)
     }
   end
+
+  defp turn_timer_from_summary(%GameSummary{turn_seconds: seconds} = summary, players)
+       when is_integer(seconds) do
+    %{
+      seconds: seconds,
+      deadline_at: summary.turn_deadline_at,
+      timeout: player_event_from_summary(summary, players, :turn_timed_out)
+    }
+  end
+
+  defp turn_timer_from_summary(%GameSummary{}, _players), do: nil
 
   defp build_view(payload, viewer_id, viewer) do
     current_id = payload.current_player_id
@@ -288,7 +309,8 @@ defmodule Forka.Games.MatchView do
       give_up: payload.give_up,
       moves: payload.moves,
       standings: payload.standings,
-      completed_words: payload.completed_words
+      completed_words: payload.completed_words,
+      turn_timer: Map.get(payload, :turn_timer)
     }
   end
 

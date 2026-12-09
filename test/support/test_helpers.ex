@@ -3,6 +3,7 @@ defmodule Forka.TestHelpers do
   This module defines test helpers.
   """
   alias Forka.Games
+  alias Forka.Games.Clock
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
 
@@ -141,6 +142,21 @@ defmodule Forka.TestHelpers do
         {:ok, ready_pid} = GameServer.await_ready(pid, game_id)
         ready_pid
     end
+  end
+
+  @doc "Fixes the Games clock at `now` for this test and restores the previous value on exit."
+  def set_games_clock(%DateTime{} = now) do
+    previous = Application.fetch_env(:forka, :games_clock_now)
+    Application.put_env(:forka, :games_clock_now, now)
+    ExUnit.Callbacks.on_exit(fn -> restore_app_env(:games_clock_now, previous) end)
+    now
+  end
+
+  @doc "Moves the fixed Games clock forward by `seconds` for this test."
+  def advance_games_clock(seconds) when is_integer(seconds) do
+    Clock.utc_now()
+    |> DateTime.add(seconds, :second)
+    |> set_games_clock()
   end
 
   defp restore_app_env(env_key, {:ok, val}), do: Application.put_env(:forka, env_key, val)

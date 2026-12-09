@@ -5,6 +5,7 @@ defmodule Forka.Games.MatchViewTest do
   import Forka.TestHelpers
 
   alias Forka.Games.Core
+  alias Forka.Games.Core.GameLogic
   alias Forka.Games.MatchView
   alias Forka.Games.Schemas.Word
   alias Forka.Players.Player, as: AuthPlayer
@@ -1441,6 +1442,53 @@ defmodule Forka.Games.MatchViewTest do
       refute MatchView.last_word?(%{base | word_number: 3})
       refute MatchView.last_word?(%{base | word_number: nil, status: :finished})
       refute MatchView.last_word?(%{base | total_words: 0, word_number: 0})
+    end
+  end
+
+  describe "turn countdown" do
+    test "carries the room's limit, the turn's deadline, and who just ran out of time" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Sala", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt"),
+        Word.new("chuva", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      deadline = ~U[2030-01-01 12:00:30Z]
+      playing = %{playing | turn_seconds: 30, turn_deadline_at: deadline}
+
+      view =
+        MatchView.from_game_summary(scope_for(owner), state.id, Core.to_game_summary(playing), [
+          "Clima"
+        ])
+
+      assert view.turn_timer.seconds == 30
+      assert view.turn_timer.deadline_at == deadline
+      assert view.turn_timer.timeout == nil
+
+      {:ok, timed_out} = GameLogic.time_out_turn(playing, deadline, deadline)
+
+      {:ok, owner_view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(timed_out, ["Clima"]))
+
+      assert owner_view.turn_timer.timeout.player_id == guest.id
+      assert owner_view.turn_timer.timeout.username == "bruno"
+      assert owner_view.current_player_id == owner.id
     end
   end
 end
