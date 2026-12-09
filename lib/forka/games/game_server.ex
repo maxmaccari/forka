@@ -16,6 +16,7 @@ defmodule Forka.Games.GameServer do
 
   alias Forka.Games.Core
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Clock
   alias Forka.Games.GameListNotifier
   alias Forka.Games.GameSummary
   alias Forka.Games.MatchView
@@ -282,13 +283,35 @@ defmodule Forka.Games.GameServer do
 
       {:ok, %GameState{} = game_state} ->
         {:ready, _} = Registry.update_value(@registry, game_id, fn _ -> :ready end)
-        {:noreply, game_state, @timeout_ms}
+        {:noreply, game_state, {:continue, :turn_timer}}
 
       {:error, :not_found} ->
         {:stop, :normal, {:loading, game_id}}
 
       {:error, reason} ->
         {:stop, {:shutdown, {:load_error, reason}}, {:loading, game_id}}
+    end
+  end
+
+  # A loaded match picks its countdown up where the saved deadline left it. A deadline
+  # that passed while no server ran times the turn out now (the streak goes on), so a
+  # restart never gives extra time. A paused match gets a new countdown.
+  def handle_continue(:turn_timer, %GameState{} = game) do
+    now = Clock.utc_now()
+
+    case Core.check_turn_timer(game, now) do
+      :off ->
+        {:noreply, game, @timeout_ms}
+
+      {:wait, _delay_ms} ->
+        :ok = arm_turn_timer(game)
+        {:noreply, game, @timeout_ms}
+
+      {:start, started} ->
+        save_turn_change(game, started)
+
+      :due ->
+        apply_turn_timeout(game, game.turn_deadline_at, now)
     end
   end
 
@@ -387,9 +410,12 @@ defmodule Forka.Games.GameServer do
   end
 
   defp handle_reconciled_call({:guess, letter, player_id, word_number}, _from, game) do
-    game
-    |> Core.guess(player_id, letter, word_number, DateTime.utc_now())
-    |> save_and_reply(game)
+    # One clock sample decides both the deadline and the guess. A guess after the deadline
+    # ends the turn instead and is refused, whoever gets the next turn.
+    case Core.guess_in_time(game, player_id, letter, word_number, Clock.utc_now()) do
+      {:timed_out, timed_out} -> save_and_reply({:ok, timed_out}, game, {:error, :turn_timed_out})
+      result -> save_and_reply(result, game)
+    end
   end
 
   defp handle_reconciled_call(
@@ -435,6 +461,17 @@ defmodule Forka.Games.GameServer do
     end
   end
 
+  def handle_info({:turn_deadline, %DateTime{} = deadline}, %GameState{} = game) do
+    now = Clock.utc_now()
+
+    case Core.time_out_turn(game, deadline, now) do
+      {:ok, _decided} -> run_turn_timeout(game, deadline, now)
+      {:error, reason} -> refuse_turn_timeout(game, reason)
+    end
+  end
+
+  def handle_info({:turn_deadline, _deadline}, state), do: {:noreply, state, @timeout_ms}
+
   # Server has been inactive for the timeout period, archive the game and terminate.
   # Even if archiving fails (a game in progress) or the game's row is gone, the server
   # still terminates.
@@ -446,6 +483,38 @@ defmodule Forka.Games.GameServer do
       _refused_or_gone -> {:stop, :normal, game}
     end
   end
+
+  # The deadline passed. Check the seats against the database first, then decide again on
+  # the reconciled game with the same clock sample: a removed player may have moved the
+  # turn, and with it the deadline.
+  defp run_turn_timeout(game, deadline, now) do
+    case reconcile_running_state(game) do
+      {:archived, saved} -> {:stop, :normal, saved}
+      {:ok, reconciled} -> apply_turn_timeout(reconciled, deadline, now)
+      :gone -> stop_gone(game)
+    end
+  end
+
+  defp apply_turn_timeout(game, deadline, now) do
+    case Core.time_out_turn(game, deadline, now) do
+      {:ok, timed_out} -> save_turn_change(game, timed_out)
+      {:error, reason} -> refuse_turn_timeout(game, reason)
+    end
+  end
+
+  defp save_turn_change(game, updated) do
+    case save_change(game, updated) do
+      {:ok, saved} -> {:noreply, saved, @timeout_ms}
+      :gone -> stop_gone(game)
+    end
+  end
+
+  defp refuse_turn_timeout(game, :not_due) do
+    :ok = arm_turn_timer(game)
+    {:noreply, game, @timeout_ms}
+  end
+
+  defp refuse_turn_timeout(game, :stale), do: {:noreply, game, @timeout_ms}
 
   # Private Helpers
 
@@ -567,10 +636,33 @@ defmodule Forka.Games.GameServer do
   end
 
   defp save_and_publish(previous, updated) do
+    updated = Core.refresh_turn_deadline(previous, updated, Clock.utc_now())
+
     with {:ok, saved} <- Repository.save_game_state(updated) do
       publish_state!(previous, saved)
+      :ok = arm_new_deadline(previous, saved)
       {:ok, saved}
     end
+  end
+
+  # A changed deadline gets its own timer. Earlier timers stay armed and are refused as
+  # stale (`Core.time_out_turn/3`), so they never need cancelling.
+  defp arm_new_deadline(%GameState{turn_deadline_at: deadline}, %GameState{
+         turn_deadline_at: deadline
+       }),
+       do: :ok
+
+  defp arm_new_deadline(_previous, %GameState{} = saved), do: arm_turn_timer(saved)
+
+  defp arm_turn_timer(%GameState{turn_deadline_at: nil}), do: :ok
+
+  # The last armed timer stays in the process dictionary: tests read it
+  # (`Forka.TestHelpers.armed_turn_timer/1`), and so can a remote shell.
+  defp arm_turn_timer(%GameState{turn_deadline_at: %DateTime{} = deadline}) do
+    delay_ms = max(DateTime.diff(deadline, Clock.utc_now(), :millisecond), 0)
+    _timer = Process.send_after(self(), {:turn_deadline, deadline}, delay_ms)
+    _previous = Process.put(:forka_turn_timer, %{deadline: deadline, delay_ms: delay_ms})
+    :ok
   end
 
   # Saves a change Core decided and publishes it: `{:ok, saved}`, or `:gone` when the

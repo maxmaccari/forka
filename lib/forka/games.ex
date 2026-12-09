@@ -770,6 +770,9 @@ defmodule Forka.Games do
   is given and that word has already closed, the guess is refused with
   `{:error, :word_changed}`, so a letter sent just as a word completes never counts on the
   next word. `nil` skips the check.
+
+  `{:error, :turn_timed_out}` when the turn's countdown ended before the guess: the turn
+  passed and the letter did not count.
   """
   @spec guess(Scope.t() | nil, Ecto.UUID.t(), String.t(), pos_integer() | nil) ::
           :ok
@@ -783,6 +786,7 @@ defmodule Forka.Games do
              | :word_changed
              | :letter_already_guessed
              | :invalid_letter
+             | :turn_timed_out
              | :timeout}
   def guess(scope, game_id, letter, word_number \\ nil)
 
