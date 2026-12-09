@@ -303,5 +303,19 @@ defmodule Forka.Games.RoomSettingsTest do
       summary = %GameSummary{name: "Sala", max_players: 4, turn_seconds: 30}
       assert RoomSettings.from_game_summary(summary).turn_seconds == 30
     end
+
+    test "changeset/3 refuses a blank limit instead of keeping the default" do
+      base = %{
+        "name" => "Sala",
+        "max_players" => "4",
+        "word_options" => %{"language" => "pt", "category_ids" => []}
+      }
+
+      for blank <- [" ", "   "] do
+        untimed = RoomSettings.new(%{turn_seconds: nil})
+        changeset = RoomSettings.changeset(untimed, Map.put(base, "turn_seconds", blank))
+        assert {"is invalid", _} = changeset.errors[:turn_seconds]
+      end
+    end
   end
 end

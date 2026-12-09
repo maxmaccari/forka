@@ -3640,6 +3640,25 @@ defmodule Forka.GamesTest do
       assert Repo.get!(Game, game.id).turn_seconds == 60
     end
 
+    test "a blank limit is refused on create and on an untimed lobby" do
+      owner = insert(:player)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Games.create_game(owner.id, %{name: "Sala", max_players: 4, turn_seconds: " "})
+
+      assert {"is invalid", _} = changeset.errors[:turn_seconds]
+
+      scope = Scope.for_player(owner)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{name: "Sala", max_players: 4, turn_seconds: ""})
+
+      assert {:error, _reason} =
+               Games.update_room_settings(scope, game.id, %{"turn_seconds" => "  "})
+
+      assert Repo.get!(Game, game.id).turn_seconds == nil
+    end
+
     test "the seconds left in a match read its deadline against the Games clock" do
       set_games_clock(~U[2030-01-01 12:00:21Z])
 

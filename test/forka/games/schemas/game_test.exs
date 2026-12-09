@@ -149,5 +149,67 @@ defmodule Forka.Games.Schemas.GameTest do
                :turn_seconds
              ) == nil
     end
+
+    test "a blank turn limit is refused on insert and update instead of becoming 60" do
+      owner_id = Ecto.UUID.generate()
+
+      for blank <- [" ", "  ", "\t"] do
+        changeset =
+          Game.insert_changeset(%Game{owner_id: owner_id}, %{
+            name: "Sala",
+            max_players: 4,
+            turn_seconds: blank
+          })
+
+        refute changeset.valid?
+        assert {"is invalid", _} = changeset.errors[:turn_seconds]
+
+        untimed = %Game{
+          name: "Sala",
+          max_players: 4,
+          status: :lobby,
+          owner: nil,
+          owner_id: owner_id,
+          turn_seconds: nil,
+          game_players: [],
+          game_words: [],
+          events: []
+        }
+
+        updated = Game.update_changeset(untimed, %{turn_seconds: blank})
+        assert {"is invalid", _} = updated.errors[:turn_seconds]
+      end
+    end
+
+    test "the back-office changeset ignores a submitted deadline and the state changeset sets it" do
+      game = %Game{
+        name: "Sala",
+        max_players: 4,
+        status: :playing,
+        owner: nil,
+        owner_id: Ecto.UUID.generate(),
+        turn_seconds: 30,
+        turn_deadline_at: ~U[2030-01-01 12:00:30Z],
+        game_players: [],
+        game_words: [],
+        events: []
+      }
+
+      forged = Game.update_changeset(game, %{turn_deadline_at: ~U[2031-01-01 00:00:00Z]})
+      refute Map.has_key?(forged.changes, :turn_deadline_at)
+
+      cleared = Game.update_changeset(game, %{turn_deadline_at: nil})
+      refute Map.has_key?(cleared.changes, :turn_deadline_at)
+
+      state = %{Game.to_game_state(game) | turn_deadline_at: ~U[2030-01-01 12:01:00Z]}
+
+      assert Ecto.Changeset.get_change(Game.state_changeset(game, state), :turn_deadline_at) ==
+               ~U[2030-01-01 12:01:00Z]
+
+      paused = %{state | turn_deadline_at: nil}
+
+      assert Ecto.Changeset.fetch_field!(Game.state_changeset(game, paused), :turn_deadline_at) ==
+               nil
+    end
   end
 end

@@ -72,7 +72,8 @@ defmodule Forka.Games.RoomSettings do
     attrs = ensure_word_options_in_attrs(attrs, normalized_settings.word_options)
 
     normalized_settings
-    |> cast(TurnTimer.normalize_no_limit(attrs), [:name, :max_players, :turn_seconds])
+    |> cast(attrs, [:name, :max_players])
+    |> cast(TurnTimer.normalize_no_limit(attrs), [:turn_seconds], empty_values: [])
     |> update_change(:name, fn
       nil -> nil
       name when is_binary(name) -> String.trim(name)

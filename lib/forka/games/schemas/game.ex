@@ -101,7 +101,8 @@ defmodule Forka.Games.Schemas.Game do
 
     changeset =
       game
-      |> cast(TurnTimer.normalize_no_limit(attrs), [:name, :max_players, :tick, :turn_seconds])
+      |> cast(attrs, [:name, :max_players, :tick])
+      |> cast_turn_seconds(attrs)
       |> update_change(:name, fn
         nil -> nil
         name when is_binary(name) -> String.trim(name)
@@ -140,26 +141,32 @@ defmodule Forka.Games.Schemas.Game do
   def state_changeset(game, %GameState{} = state) do
     attrs = state |> from_game_state() |> to_map()
 
-    update_game_changeset(game, attrs, fn player, %{position: position} = player_attrs ->
+    game
+    |> update_game_changeset(attrs, fn player, %{position: position} = player_attrs ->
       player
       |> GamePlayer.changeset(player_attrs)
       |> put_change(:position, position)
     end)
+    |> put_change(:turn_deadline_at, state.turn_deadline_at)
   end
+
+  # The limit is cast on its own with no empty values: Ecto would turn a blank string into the
+  # default of 60. A no-limit input ("" or "off") is made nil first.
+  defp cast_turn_seconds(changeset, attrs),
+    do: cast(changeset, TurnTimer.normalize_no_limit(attrs), [:turn_seconds], empty_values: [])
 
   defp update_game_changeset(game, attrs, player_changeset) do
     game
-    |> cast(TurnTimer.normalize_no_limit(attrs), [
+    |> cast(attrs, [
       :name,
       :max_players,
-      :turn_seconds,
-      :turn_deadline_at,
       :owner_id,
       :status,
       :current_game_word_index,
       :current_game_player_index,
       :tick
     ])
+    |> cast_turn_seconds(attrs)
     |> validate_required([:status])
     |> common_changeset(player_changeset)
     |> validate_status_update(game.status)

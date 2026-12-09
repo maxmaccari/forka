@@ -236,6 +236,19 @@ defmodule Forka.Games.Core.GameLogicTest do
       assert {:ok, _guessed} =
                GameLogic.guess_in_time(game, first.id, "a", nil, ~U[2030-01-01 13:00:00Z])
     end
+
+    test "a guess from someone who is not in the match is refused after the deadline and changes nothing",
+         %{game_state: game} do
+      game = %{game | turn_seconds: 30, turn_deadline_at: @deadline}
+      outsider = build_games_player("Outsider")
+      late = ~U[2030-01-01 12:00:31Z]
+
+      assert GameLogic.guess_in_time(game, outsider.id, "a", nil, late) ==
+               {:error, :not_a_participant}
+
+      assert GameLogic.guess_in_time(game, outsider.id, "a", nil, ~U[2030-01-01 12:00:29Z]) ==
+               {:error, :not_a_participant}
+    end
   end
 
   defp lives_and_scores(state),

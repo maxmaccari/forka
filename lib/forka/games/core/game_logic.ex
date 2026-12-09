@@ -135,14 +135,19 @@ defmodule Forka.Games.Core.GameLogic do
   @doc """
   Decides a guess against the running turn's deadline, with the shell's one clock sample `now`.
   A turn whose deadline passed ends first and the guess is refused (`{:timed_out, state}`),
-  even when the next turn goes back to the same player. Otherwise it is `guess/5`.
+  even when the next turn goes back to the same player. A guesser outside the match is refused
+  as by `guess/5`, before any deadline is decided. Otherwise it is `guess/5`.
   """
   @spec guess_in_time(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil, DateTime.t()) ::
           {:ok, GameState.t()} | {:timed_out, GameState.t()} | {:error, atom()}
   def guess_in_time(%GameState{} = game_state, player_id, letter, word_number, %DateTime{} = now) do
-    case time_out_turn(game_state, game_state.turn_deadline_at, now) do
-      {:ok, timed_out} -> {:timed_out, timed_out}
-      {:error, _not_due_or_no_countdown} -> guess(game_state, player_id, letter, word_number, now)
+    # Membership is decided first, as guess/5 does, so a stranger never ends anyone's turn.
+    with true <- participant?(game_state, player_id),
+         {:ok, timed_out} <- time_out_turn(game_state, game_state.turn_deadline_at, now) do
+      {:timed_out, timed_out}
+    else
+      _not_a_member_or_not_overdue ->
+        guess(game_state, player_id, letter, word_number, now)
     end
   end
 
