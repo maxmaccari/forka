@@ -1095,8 +1095,71 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
+  @doc """
+  Renders the turn countdown chip (`Partida.dc.html`, `cenario="tempo"`): a ring and `m:ss`,
+  in danger tones at 10 seconds or less. `role="timer"` is never read aloud on each tick;
+  `turn_banner/1` announces the warning window once to the player on turn.
+  """
+  attr :id, :string, required: true
+
+  attr :seconds_left, :integer,
+    required: true,
+    doc: "whole seconds left, from the server's deadline"
+
+  attr :limit, :integer, required: true, doc: "the room's limit in seconds"
+
+  def turn_timer(assigns) do
+    assigns =
+      assigns
+      |> assign(:warning?, assigns.seconds_left <= 10)
+      |> assign(:dash, Float.round(min(assigns.seconds_left / assigns.limit, 1.0) * 94.2, 1))
+
+    ~H"""
+    <span
+      id={@id}
+      role="timer"
+      aria-label={
+        ngettext("Turn time: %{count} second", "Turn time: %{count} seconds", @seconds_left)
+      }
+      data-warning={to_string(@warning?)}
+      class={[
+        "inline-flex items-center gap-2 rounded-full py-1 pl-2 pr-3 text-sm font-extrabold tabular-nums",
+        if(@warning?, do: "bg-danger-soft text-danger-ink", else: "bg-sunken text-ink-muted")
+      ]}
+    >
+      <svg viewBox="0 0 36 36" class="size-6 -rotate-90" aria-hidden="true">
+        <circle cx="18" cy="18" r="15" fill="none" stroke-width="5" class="stroke-line" />
+        <circle
+          cx="18"
+          cy="18"
+          r="15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="5"
+          stroke-linecap="round"
+          stroke-dasharray={"#{@dash} 94.2"}
+        />
+      </svg>
+      <span aria-hidden="true">{format_clock(@seconds_left)}</span>
+    </span>
+    """
+  end
+
+  defp format_clock(seconds) do
+    "#{div(seconds, 60)}:#{seconds |> rem(60) |> Integer.to_string() |> String.pad_leading(2, "0")}"
+  end
+
   @doc "Renders the match turn banner with an active-player avatar and waiting dots for other turns."
   attr :match, Forka.Games.MatchView, required: true
+
+  attr :seconds_left, :integer,
+    default: nil,
+    doc: "seconds left in the turn, nil without a countdown"
+
+  attr :announce_warning, :boolean,
+    default: false,
+    doc:
+      "true once the screen has ticked, so a mount inside the window changes the status instead of starting with it"
 
   def turn_banner(assigns) do
     current_index =
@@ -1113,6 +1176,15 @@ defmodule ForkaWeb.GameComponents do
       assigns
       |> assign(:current_index, current_index)
       |> assign(:other_turn?, other_turn?)
+      |> assign(
+        :countdown?,
+        is_integer(assigns[:seconds_left]) and is_map(assigns.match.turn_timer)
+      )
+      |> assign(
+        :warn_viewer?,
+        assigns[:announce_warning] == true and assigns.match.your_turn? == true and
+          is_integer(assigns[:seconds_left]) and assigns[:seconds_left] in 1..10
+      )
 
     ~H"""
     <div id="match-turn-banner" class="flex flex-wrap items-center justify-center gap-3 text-center">
@@ -1138,6 +1210,15 @@ defmodule ForkaWeb.GameComponents do
       >
         <i /><i /><i />
       </span>
+      <.turn_timer
+        :if={@countdown?}
+        id="match-turn-timer"
+        seconds_left={@seconds_left}
+        limit={@match.turn_timer.seconds}
+      />
+      <p :if={@countdown?} id="match-turn-timer-status" role="status" class="sr-only">
+        <span :if={@warn_viewer?}>{gettext("Your turn ends in 10 seconds or less.")}</span>
+      </p>
     </div>
     """
   end

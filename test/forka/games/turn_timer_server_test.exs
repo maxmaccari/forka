@@ -12,6 +12,8 @@ defmodule Forka.Games.TurnTimerServerTest do
 
   @moduletag :capture_log
 
+  @words ~w(guarda-chuva vento nuvem trovão chuva neblina)
+
   setup do
     set_games_clock(~U[2030-01-01 12:00:00Z])
     :ok
@@ -24,7 +26,7 @@ defmodule Forka.Games.TurnTimerServerTest do
     guests = Enum.map(guest_names, &insert(:player, username: &1))
     cat = insert(:category, name: "Clima", language: "pt")
 
-    for text <- ~w(guarda-chuva vento nuvem trovão chuva neblina),
+    for text <- Enum.take(@words, 2 * (length(guest_names) + 1)),
         do: insert(:word, text: text, category: cat)
 
     {:ok, game} =
@@ -39,7 +41,7 @@ defmodule Forka.Games.TurnTimerServerTest do
 
     fix_match_draw(
       player_order: Enum.map(guests, & &1.id) ++ [owner.id],
-      word_order: ["guarda-chuva", "vento", "nuvem", "trovão"]
+      word_order: Enum.take(@words, 2 * (length(guest_names) + 1))
     )
 
     :ok = Games.start_game(Scope.for_player(owner), game.id)
@@ -221,6 +223,28 @@ defmodule Forka.Games.TurnTimerServerTest do
                deadline: ~U[2030-01-01 12:00:30Z],
                delay_ms: 20_000
              }
+    end
+
+    test "half an hour of missed turns pauses the countdown, stops the room, and the next visit starts a new countdown" do
+      %{pid: pid, game: game, owner: owner} = started_room(90)
+      for _miss <- 1..19, do: expire_turn!(game.id)
+
+      ref = Process.monitor(pid)
+      deadline = state(pid).turn_deadline_at
+      set_games_clock(deadline)
+      send(pid, {:turn_deadline, deadline})
+
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      paused_row = Repo.get!(Game, game.id)
+      assert paused_row.status == :playing
+      assert paused_row.turn_deadline_at == nil
+
+      assert {:ok, _match} = Games.get_match_view(Scope.for_player(owner), game.id)
+      resumed = state(GameServer.whereis(game.id))
+      assert resumed.turn_deadline_at == DateTime.add(deadline, 90, :second)
+
+      expire_turn!(game.id)
+      assert TurnTimer.timeouts_in_a_row(state(GameServer.whereis(game.id))) == 1
     end
   end
 end

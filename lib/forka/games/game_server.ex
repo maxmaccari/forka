@@ -490,7 +490,7 @@ defmodule Forka.Games.GameServer do
   defp run_turn_timeout(game, deadline, now) do
     case reconcile_running_state(game) do
       {:archived, saved} -> {:stop, :normal, saved}
-      {:ok, reconciled} -> apply_turn_timeout(reconciled, deadline, now)
+      {:ok, reconciled} -> reconciled |> apply_turn_timeout(deadline, now) |> stop_if_paused()
       :gone -> stop_gone(game)
     end
   end
@@ -515,6 +515,19 @@ defmodule Forka.Games.GameServer do
   end
 
   defp refuse_turn_timeout(game, :stale), do: {:noreply, game, @timeout_ms}
+
+  # Timer path only: a timeout that paused the countdown (half an hour of missed turns) stops
+  # the room like an idle one. Its broadcast already cleared every screen's countdown. A load
+  # or a command never stops here: someone is there.
+  defp stop_if_paused(
+         {:noreply,
+          %GameState{status: :playing, turn_seconds: seconds, turn_deadline_at: nil} = saved,
+          _timeout}
+       )
+       when is_integer(seconds),
+       do: {:stop, :normal, saved}
+
+  defp stop_if_paused(reply), do: reply
 
   # Private Helpers
 
