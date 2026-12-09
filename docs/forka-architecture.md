@@ -26,6 +26,29 @@ Keep actor and membership enforcement in Games, with permission checks running a
 
 A player holds at most one seat: a `game_players` row in a room that is `:lobby` or `:playing` ([MAX-48](https://linear.app/maxmaccari/issue/MAX-48)). `Games.create_room/2` and `Games.join_room/2` refuse another with `{:error, {:already_seated, game_id}}`; `Games.current_seat/1` reads it and `Games.leave_and_join_room/4` moves it. The unscoped `Games.create_game/2` and `GameServer.join_room/2` are setup paths and do not apply the rule. Two joins at the same moment from one player are an accepted risk (no lock).
 
+## Turn time limit
+
+A room's owner picks 30, 60 or 90 seconds per turn, or no limit (`games.turn_seconds`,
+`NULL` = no limit; new rooms 60, rooms from before MAX-79 `NULL`). While a match is in play
+with a limit, `games.turn_deadline_at` holds the running turn's deadline, set by
+`Core.TurnTimer.refresh_deadline/3` on every save. The room process arms a
+`{:turn_deadline, deadline}` timer per new deadline; a timer whose deadline no longer
+matches is refused as stale. A guess decides the deadline from the same clock sample
+(`Core.guess_in_time/5`): after the deadline it is refused and the turn times out once.
+At the deadline the turn passes with no rope lost (`:turn_timed_out`). On load, a passed
+deadline times the turn out at once and the missed-turn streak goes on, so restarts and
+reloads give no extra time. A match screen whose countdown reaches zero reads the match once,
+which loads a stopped room. After half an hour of missed turns in a row the countdown pauses
+(`NULL` deadline), the process stops, and open screens stop counting; the next load or move
+starts a new countdown and the streak starts again. Deviation from `docs/architecture.md` §8
+("scheduled jobs that read persisted timestamps"): there is no job queue, and the catch-up
+on load reads the persisted deadline instead. Tests fix the time with `:games_clock_now`
+(`Forka.Games.Clock`).
+
+Known gap: an account deleted while its room is stopped cascades its seat away, so the next
+player can inherit the rest of that turn's countdown (at worst losing that turn, never gaining
+time).
+
 ## Verified gaps
 
 | Priority | Gap | Follow-up |
