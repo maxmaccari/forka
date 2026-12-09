@@ -78,6 +78,7 @@ defmodule ForkaWeb.MatchLive do
      |> assign(:match, match)
      |> assign(:last_word?, MatchView.last_word?(match))
      |> assign_defaults()
+     |> assign_turn_timeout_notice()
      |> assign_countdown()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
@@ -100,7 +101,6 @@ defmodule ForkaWeb.MatchLive do
     |> assign_new(:countdown_armed?, fn -> false end)
     |> assign_new(:countdown_ticked?, fn -> false end)
     |> assign_new(:refreshed_deadline, fn -> nil end)
-    |> assign_new(:turn_timeout_notice, fn -> nil end)
   end
 
   # The countdown is the server's deadline read against the Games clock, every second.
@@ -495,7 +495,6 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:all_out?, overlays.all_out?)
     |> assign(:match_menu, overlays.match_menu)
     |> assign(:match_notice, overlays.match_notice)
-    |> assign(:turn_timeout_notice, overlays.turn_timeout_notice)
     |> assign_countdown()
   end
 
@@ -536,8 +535,7 @@ defmodule ForkaWeb.MatchLive do
         ),
       all_out?: all_out?,
       match_menu: next_match_menu(match, word_ended?, all_out?, prev_assigns.match_menu),
-      match_notice: next_match_notice(match, viewer_id),
-      turn_timeout_notice: next_turn_timeout_notice(match, viewer_id)
+      match_notice: next_match_notice(match, viewer_id)
     }
   end
 
@@ -601,20 +599,24 @@ defmodule ForkaWeb.MatchLive do
 
   defp next_match_notice(_match, _viewer_id), do: nil
 
-  # Shown from the broadcast of the missed turn until the next move.
-  defp next_turn_timeout_notice(
+  # Shown from the missed turn until the next move. Read from the match itself, so a screen
+  # that mounts after the broadcast (a reload, a phone waking up) shows it too.
+  defp assign_turn_timeout_notice(%{assigns: %{match: match, current_scope: scope}} = socket),
+    do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, scope.player.id))
+
+  defp turn_timeout_notice(
          %MatchView{status: :playing, turn_timer: %{timeout: %{player_id: viewer_id}}},
          viewer_id
        ),
        do: gettext("You ran out of time and lost your turn.")
 
-  defp next_turn_timeout_notice(
+  defp turn_timeout_notice(
          %MatchView{status: :playing, turn_timer: %{timeout: %{username: name}}},
          _viewer_id
        ),
        do: gettext("%{name} ran out of time and lost the turn.", name: name)
 
-  defp next_turn_timeout_notice(_match, _viewer_id), do: nil
+  defp turn_timeout_notice(_match, _viewer_id), do: nil
 
   # Opens on the live :playing -> :game_over step, stays as the viewer left it afterwards.
   defp next_all_out?(%MatchView{status: :game_over}, %{match: %MatchView{status: :playing}}),

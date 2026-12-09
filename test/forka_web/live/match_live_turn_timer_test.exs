@@ -237,4 +237,30 @@ defmodule ForkaWeb.MatchLiveTurnTimerTest do
     refute has_element?(owner_lv, "#match-turn-timeout-notice")
     refute has_element?(guest_lv, "#match-turn-timeout-notice")
   end
+
+  test "a screen opened after a missed turn shows the notice until the next move", %{conn: conn} do
+    %{game: game, owner: owner, guest: guest} = start_room(30)
+    expire_turn!(game.id)
+
+    guest_lv = open_match(conn, guest, game)
+    owner_lv = open_match(conn, owner, game)
+
+    assert has_element?(
+             guest_lv,
+             "#match-turn-timeout-notice",
+             "Você ficou sem tempo e perdeu a vez."
+           )
+
+    assert has_element?(
+             owner_lv,
+             "#match-turn-timeout-notice",
+             "bruno ficou sem tempo e perdeu a vez."
+           )
+
+    owner_lv |> element(~s|#match-keyboard button[data-letter="Z"]|) |> render_click()
+
+    refute has_element?(owner_lv, "#match-turn-timeout-notice")
+    refute has_element?(guest_lv, "#match-turn-timeout-notice")
+    refute has_element?(open_match(conn, guest, game), "#match-turn-timeout-notice")
+  end
 end
