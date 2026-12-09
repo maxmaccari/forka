@@ -75,4 +75,56 @@ defmodule ForkaWeb.E2E.MatchTurnTimerTest do
     |> assert_has("#match-turn-timer", text: "0:30")
     |> assert_no_side_scroll(screen: "match with turn timer", widths: [320, 375])
   end
+
+  @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
+  test "owner picks 30 s and a missed turn passes for both", %{conn: conn} = context do
+    insert_words()
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+
+    desktop =
+      conn
+      |> log_in(owner)
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> fill_in("Nome da sala", with: "Noite de palavras")
+      |> click_button(~s|#room-turn-seconds button[phx-value-option="30"]|, "30 s")
+      |> assert_has(~s|#room-turn-seconds button[aria-checked="true"]|, text: "30 s")
+      |> click_button("#room-form-submit", "Criar sala")
+      |> assert_has("#start-match-button")
+
+    game_id = Repository.seated_game_id(owner.id)
+    start_match(game_id, owner, guest)
+
+    desktop =
+      desktop
+      |> assert_has("#match-draw-stage")
+      |> click_button("#draw-continue-button", "Bora jogar!")
+      |> refute_has("#match-draw-stage")
+      |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
+      |> assert_has(~s|#match-turn-timer[role="timer"]|, text: "0:30")
+
+    phone =
+      context
+      |> second_session(%{browser_context_opts: @phone})
+      |> log_in(guest)
+      |> visit(~p"/rooms/#{game_id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
+      |> assert_has("#match-turn-timer", text: "0:30")
+
+    expire_turn!(game_id)
+
+    phone
+    |> assert_has("h1#match-turn-heading", text: "Vez de lia")
+    |> assert_has("#match-turn-timeout-notice", text: "Você ficou sem tempo e perdeu a vez.")
+    |> assert_has("#match-viewer-rope", text: "6 de 6")
+    |> assert_has("#match-turn-timer", text: "0:30")
+
+    desktop
+    |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
+    |> assert_has("#match-turn-timeout-notice", text: "bruno ficou sem tempo e perdeu a vez.")
+    |> assert_has(~s|#match-player-rope-md-#{guest.id}[aria-label="Corda: 6 de 6 tentativas"]|)
+    |> assert_has("#match-turn-timer", text: "0:30")
+  end
 end

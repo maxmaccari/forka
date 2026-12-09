@@ -166,4 +166,75 @@ defmodule ForkaWeb.MatchLiveTurnTimerTest do
     assert has_element?(guest_lv, "#match-turn-heading", "Sua vez, bruno!")
     refute has_element?(guest_lv, "#match-turn-timer")
   end
+
+  test "a screen whose room stopped catches up when its countdown reaches zero", %{conn: conn} do
+    %{game: game, owner: owner, guest: guest} = start_room(30)
+    guest_lv = open_match(conn, guest, game)
+    owner_lv = open_match(conn, owner, game)
+
+    pid = GameServer.whereis(game.id)
+    ref = Process.monitor(pid)
+    :ok = DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+
+    set_games_clock(~U[2030-01-01 12:00:31Z])
+    tick(guest_lv)
+    assert has_element?(guest_lv, "#match-turn-timer", "0:00")
+
+    _ = render_async(guest_lv)
+    assert has_element?(guest_lv, "#match-turn-heading", "Vez de lia")
+    assert has_element?(guest_lv, "#match-turn-timer", "0:30")
+    assert has_element?(owner_lv, "#match-turn-heading", "Sua vez, lia!")
+  end
+
+  test "a paused room clears every countdown and an open screen does not restart it", %{
+    conn: conn
+  } do
+    %{game: game, guest: guest} = start_room(90)
+    guest_lv = open_match(conn, guest, game)
+    for _miss <- 1..19, do: expire_turn!(game.id)
+
+    pid = GameServer.whereis(game.id)
+    ref = Process.monitor(pid)
+    deadline = :sys.get_state(pid).turn_deadline_at
+    set_games_clock(deadline)
+    send(pid, {:turn_deadline, deadline})
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+    refute has_element?(guest_lv, "#match-turn-timer")
+    advance_games_clock(120)
+    tick(guest_lv)
+    refute has_element?(guest_lv, "#match-turn-timer")
+    assert GameServer.whereis(game.id) == nil
+  end
+
+  test "when time runs out both players see the turn pass with no rope lost", %{conn: conn} do
+    %{game: game, owner: owner, guest: guest} = start_room(30)
+    guest_lv = open_match(conn, guest, game)
+    owner_lv = open_match(conn, owner, game)
+
+    expire_turn!(game.id)
+
+    assert has_element?(owner_lv, "#match-turn-heading", "Sua vez, lia!")
+    assert has_element?(guest_lv, "#match-turn-heading", "Vez de lia")
+
+    assert has_element?(
+             guest_lv,
+             "#match-turn-timeout-notice",
+             "Você ficou sem tempo e perdeu a vez."
+           )
+
+    assert has_element?(
+             owner_lv,
+             "#match-turn-timeout-notice",
+             "bruno ficou sem tempo e perdeu a vez."
+           )
+
+    assert has_element?(guest_lv, "#match-viewer-rope", "6 de 6")
+    assert has_element?(owner_lv, "#match-turn-timer", "0:30")
+
+    owner_lv |> element(~s|#match-keyboard button[data-letter="Z"]|) |> render_click()
+    refute has_element?(owner_lv, "#match-turn-timeout-notice")
+    refute has_element?(guest_lv, "#match-turn-timeout-notice")
+  end
 end
