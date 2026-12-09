@@ -207,7 +207,7 @@ msgstr "Saindo..."
 msgid "Ownership passes to"
 msgstr "A posse passa para"
 
-#: lib/forka_web/live/room_form_live.ex:204
+#: lib/forka_web/live/room_form_live.ex:219
 #, elixir-autogen, elixir-format
 msgid "You are already in a room. Leave it before creating another."
 msgstr "Você já está em uma sala. Saia dela antes de criar outra."
@@ -570,7 +570,7 @@ msgstr "a corda desgasta e a vez passa."
 #: lib/forka_web/live/match_live.ex:363
 #: lib/forka_web/live/room_directory_live.ex:288
 #: lib/forka_web/live/room_directory_live.ex:350
-#: lib/forka_web/live/room_form_live.ex:273
+#: lib/forka_web/live/room_form_live.ex:288
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
 #: lib/forka_web/seat_loader.ex:77
@@ -788,7 +788,7 @@ msgstr "Você já está em outra sala, por isso não voltou para esta."
 msgid "You are already in another room. Leave it before playing again."
 msgstr "Você já está em outra sala. Saia dela antes de jogar de novo."
 
-#: lib/forka_web/live/room_form_live.ex:327
+#: lib/forka_web/live/room_form_live.ex:342
 #, elixir-autogen, elixir-format
 msgid "You can create another room once you are out of this one."
 msgstr "Você pode criar outra sala quando sair desta."
@@ -1021,3 +1021,24 @@ msgstr[1] "Tempo da jogada: %{count} segundos"
 #, elixir-autogen, elixir-format
 msgid "Your turn ends in 10 seconds or less."
 msgstr "Sua vez acaba em 10 segundos ou menos."
+
+#: lib/forka_web/live/room_form_live.ex:596
+#, elixir-autogen, elixir-format
+msgid "%{count} s"
+msgstr "%{count} s"
+
+#: lib/forka_web/live/room_form_live.ex:597
+#, elixir-autogen, elixir-format
+msgid "No limit"
+msgstr "Sem limite"
+
+#: lib/forka_web/live/room_form_live.ex:399
+#: lib/forka_web/live/room_form_live.ex:402
+#, elixir-autogen, elixir-format
+msgid "Time per turn"
+msgstr "Tempo por jogada"
+
+#: lib/forka_web/live/room_form_live.ex:410
+#, elixir-autogen, elixir-format
+msgid "When time runs out, the turn passes to the next player. Nobody loses rope."
+msgstr "Quando o tempo acaba, a vez passa para o próximo jogador. Ninguém perde corda."

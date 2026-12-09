@@ -623,4 +623,92 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert flash["error"] == "Você não comanda mais esta sala."
     end
   end
+
+  describe "time per turn" do
+    test "a new room starts at 60 seconds, says what a timeout does, and Sem limite saves no limit",
+         %{conn: conn} do
+      player = insert(:player, username: "lia")
+      conn = log_in_player(conn, player)
+      {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
+
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "60 s")
+
+      assert has_element?(
+               lv,
+               "#room-turn-seconds-note",
+               "Quando o tempo acaba, a vez passa para o próximo jogador. Ninguém perde corda."
+             )
+
+      lv |> element(~s|#room-turn-seconds button[phx-value-option="off"]|) |> render_click()
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "Sem limite")
+
+      render_hook(lv, "select_turn_seconds", %{"option" => "45"})
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "Sem limite")
+
+      {:ok, _lobby_lv, _html} =
+        lv
+        |> form("#room-form", room_settings: %{name: "Sem Pressa"})
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      game_id = Repository.seated_game_id(player.id)
+
+      on_exit(fn ->
+        if pid = GameServer.whereis(game_id),
+          do: DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+      end)
+
+      assert {:ok, %{settings: %{turn_seconds: nil}}} =
+               Games.get_room_settings_for_edit(Forka.Scope.for_player(player), game_id)
+    end
+
+    test "keeps the picked limit after a failed submit and refuses forged values without crashing",
+         %{conn: conn} do
+      player = insert(:player, username: "lia")
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/rooms/new")
+      _ = render_async(lv)
+
+      lv |> element(~s|#room-turn-seconds button[phx-value-option="90"]|) |> render_click()
+      lv |> form("#room-form", room_settings: %{name: ""}) |> render_submit()
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "90 s")
+
+      render_submit(lv, "save", %{
+        "room_settings" => %{"name" => "Forjada", "turn_seconds" => "45"}
+      })
+
+      assert has_element?(lv, "#room-turn-seconds-error")
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "90 s")
+
+      render_submit(lv, "save", %{
+        "room_settings" => %{"name" => "Forjada", "turn_seconds" => %{"x" => "1"}}
+      })
+
+      assert has_element?(lv, "#room-turn-seconds-error")
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "90 s")
+      assert Repository.seated_game_id(player.id) == nil
+    end
+
+    test "the edit form shows the room's limit and saves a new one", %{conn: conn} do
+      owner = insert(:player, username: "lia")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{name: "Sala Original", max_players: 4, turn_seconds: 30})
+
+      conn = log_in_player(conn, owner)
+      {:ok, lv, _html} = live(conn, ~p"/rooms/#{game.id}/settings")
+
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "30 s")
+      lv |> element(~s|#room-turn-seconds button[phx-value-option="90"]|) |> render_click()
+
+      {:ok, _lobby_lv, _html} =
+        lv
+        |> form("#room-form")
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/rooms/#{game.id}")
+
+      assert {:ok, %{settings: %{turn_seconds: 90}}} =
+               Games.get_room_settings_for_edit(Forka.Scope.for_player(owner), game.id)
+    end
+  end
 end

@@ -25,6 +25,7 @@ defmodule ForkaWeb.RoomFormLive do
      |> assign(:min_players, 2)
      |> assign(:name, initial.name)
      |> assign(:max_players, initial.max_players)
+     |> assign(:turn_seconds, initial.turn_seconds)
      |> assign(:language, initial.word_options.language)
      |> assign(:selected_category_ids, initial.word_options.category_ids)
      |> assign(:categories, categories)
@@ -70,6 +71,7 @@ defmodule ForkaWeb.RoomFormLive do
     |> assign(:min_players, min_players)
     |> assign(:name, settings.name)
     |> assign(:max_players, settings.max_players)
+    |> assign(:turn_seconds, settings.turn_seconds)
     |> assign(:language, settings.word_options.language)
     |> assign(:selected_category_ids, settings.word_options.category_ids)
     |> assign(:categories, categories)
@@ -126,6 +128,19 @@ defmodule ForkaWeb.RoomFormLive do
 
   def handle_event("validate", _params, socket) do
     {:noreply, socket}
+  end
+
+  def handle_event("select_turn_seconds", %{"option" => value}, socket) do
+    case parse_turn_seconds(value) do
+      {:ok, seconds} ->
+        {:noreply,
+         socket
+         |> assign(:turn_seconds, seconds)
+         |> assign_form(socket.assigns.name, :validate)}
+
+      :error ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("select_max_players", %{"option" => value}, socket) do
@@ -341,6 +356,11 @@ defmodule ForkaWeb.RoomFormLive do
           />
 
           <input type="hidden" name="room_settings[max_players]" value={@max_players} />
+          <input
+            type="hidden"
+            name="room_settings[turn_seconds]"
+            value={turn_seconds_param(@turn_seconds)}
+          />
           <input type="hidden" name="room_settings[word_options][language]" value={@language} />
           <input
             :for={cat_id <- @selected_category_ids}
@@ -369,6 +389,29 @@ defmodule ForkaWeb.RoomFormLive do
             <p
               :for={msg <- field_errors(@form, :max_players)}
               id="room-max-players-error"
+              class="mt-2 text-sm font-semibold text-danger-ink"
+            >
+              {msg}
+            </p>
+          </div>
+
+          <div>
+            <p class="mb-2 text-sm font-semibold text-ink">{gettext("Time per turn")}</p>
+            <.segmented_control
+              id="room-turn-seconds"
+              label={gettext("Time per turn")}
+              value={turn_seconds_option(@turn_seconds)}
+              options={turn_seconds_options()}
+              on_select="select_turn_seconds"
+              cols={2}
+              class="sm:grid-cols-4"
+            />
+            <p id="room-turn-seconds-note" class="mt-2 text-xs font-semibold text-ink-subtle">
+              {gettext("When time runs out, the turn passes to the next player. Nobody loses rope.")}
+            </p>
+            <p
+              :for={msg <- field_errors(@form, :turn_seconds)}
+              id="room-turn-seconds-error"
               class="mt-2 text-sm font-semibold text-danger-ink"
             >
               {msg}
@@ -446,6 +489,7 @@ defmodule ForkaWeb.RoomFormLive do
     attrs = %{
       "name" => name,
       "max_players" => socket.assigns.max_players,
+      "turn_seconds" => turn_seconds_param(socket.assigns.turn_seconds),
       "word_options" => %{
         "language" => socket.assigns.language,
         "category_ids" => socket.assigns.selected_category_ids
@@ -490,6 +534,7 @@ defmodule ForkaWeb.RoomFormLive do
     %{
       "name" => Map.get(params, "name", assigns.name),
       "max_players" => Map.get(params, "max_players", assigns.max_players),
+      "turn_seconds" => Map.get(params, "turn_seconds", turn_seconds_param(assigns.turn_seconds)),
       "word_options" => word_options
     }
   end
@@ -497,6 +542,10 @@ defmodule ForkaWeb.RoomFormLive do
   defp handle_save_error(socket, params, changeset) do
     name = extract_string(Map.get(params, "name"), socket.assigns.name)
     max_players = parse_int(Map.get(params, "max_players"), socket.assigns.max_players)
+
+    turn_seconds =
+      submitted_turn_seconds(Map.get(params, "turn_seconds"), socket.assigns.turn_seconds)
+
     wo_params = extract_map(Map.get(params, "word_options"))
     language = extract_supported_language(Map.get(wo_params, "language"), socket.assigns.language)
     categories = Words.list_categories(language: language)
@@ -512,10 +561,40 @@ defmodule ForkaWeb.RoomFormLive do
      socket
      |> assign(:name, name)
      |> assign(:max_players, max_players)
+     |> assign(:turn_seconds, turn_seconds)
      |> assign(:language, language)
      |> assign(:categories, categories)
      |> assign(:selected_category_ids, selected_ids)
      |> assign(:form, to_form(%{changeset | action: :validate}, as: :room_settings))}
+  end
+
+  @turn_second_options ~w(30 60 90)
+
+  # Only the listed strings are accepted from the browser: "off" and "" mean no limit.
+  defp parse_turn_seconds(value) when value in ["off", ""], do: {:ok, nil}
+
+  defp parse_turn_seconds(value) when value in @turn_second_options,
+    do: {:ok, String.to_integer(value)}
+
+  defp parse_turn_seconds(_value), do: :error
+
+  # After a failed submit, keep the submitted choice only when it is a listed string.
+  defp submitted_turn_seconds(value, current) do
+    case parse_turn_seconds(value) do
+      {:ok, seconds} -> seconds
+      :error -> current
+    end
+  end
+
+  defp turn_seconds_option(nil), do: "off"
+  defp turn_seconds_option(seconds), do: Integer.to_string(seconds)
+
+  defp turn_seconds_param(nil), do: ""
+  defp turn_seconds_param(seconds), do: Integer.to_string(seconds)
+
+  defp turn_seconds_options do
+    Enum.map(@turn_second_options, &{&1, gettext("%{count} s", count: String.to_integer(&1))}) ++
+      [{"off", gettext("No limit")}]
   end
 
   defp extract_string(val, _default) when is_binary(val), do: val
