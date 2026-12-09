@@ -14,9 +14,9 @@ defmodule Forka.Games.GameServer do
 
   use GenServer, restart: :transient
 
+  alias Forka.Games.Clock
   alias Forka.Games.Core
   alias Forka.Games.Core.GameState
-  alias Forka.Games.Clock
   alias Forka.Games.GameListNotifier
   alias Forka.Games.GameSummary
   alias Forka.Games.MatchView
