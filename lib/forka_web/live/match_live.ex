@@ -78,6 +78,7 @@ defmodule ForkaWeb.MatchLive do
      |> assign(:match, match)
      |> assign(:last_word?, MatchView.last_word?(match))
      |> assign_defaults()
+     |> assign_countdown()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
 
@@ -95,6 +96,30 @@ defmodule ForkaWeb.MatchLive do
     |> assign_new(:match_menu, fn -> nil end)
     |> assign_new(:match_notice, fn -> nil end)
     |> assign_new(:match_state, fn -> :ready end)
+    |> assign_new(:turn_seconds_left, fn -> nil end)
+    |> assign_new(:countdown_armed?, fn -> false end)
+    |> assign_new(:countdown_ticked?, fn -> false end)
+    |> assign_new(:refreshed_deadline, fn -> nil end)
+    |> assign_new(:turn_timeout_notice, fn -> nil end)
+  end
+
+  # The countdown is the server's deadline read against the Games clock, every second.
+  # One timer per LiveView: a tick re-arms it while the match has a countdown.
+  defp assign_countdown(socket) do
+    socket
+    |> assign(:turn_seconds_left, Games.turn_seconds_left(socket.assigns.match))
+    |> ensure_countdown_tick()
+  end
+
+  defp ensure_countdown_tick(%{assigns: %{countdown_armed?: true}} = socket), do: socket
+
+  defp ensure_countdown_tick(socket) do
+    if connected?(socket) and is_integer(socket.assigns.turn_seconds_left) do
+      Process.send_after(self(), :countdown_tick, 1_000)
+      assign(socket, :countdown_armed?, true)
+    else
+      socket
+    end
   end
 
   defp redirect_match_error(socket, game_id, :not_a_participant),
@@ -332,7 +357,8 @@ defmodule ForkaWeb.MatchLive do
               :word_changed,
               :letter_already_guessed,
               :invalid_letter,
-              :game_not_playing
+              :game_not_playing,
+              :turn_timed_out
             ],
        do: {:noreply, socket}
 
@@ -391,6 +417,16 @@ defmodule ForkaWeb.MatchLive do
     end
   end
 
+  def handle_info(:countdown_tick, %{assigns: %{match: %MatchView{}}} = socket) do
+    {:noreply,
+     socket
+     |> assign(countdown_armed?: false, countdown_ticked?: true)
+     |> assign_countdown()}
+  end
+
+  def handle_info(:countdown_tick, socket),
+    do: {:noreply, assign(socket, :countdown_armed?, false)}
+
   defp handle_lobby_broadcast(socket, scope, payload) do
     case Games.match_view_from_payload(scope, payload) do
       {:ok, %MatchView{}} ->
@@ -426,6 +462,7 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:all_out?, overlays.all_out?)
     |> assign(:match_menu, overlays.match_menu)
     |> assign(:match_notice, overlays.match_notice)
+    |> assign_countdown()
   end
 
   defp next_overlay_states(match, viewer_id, prev_assigns) do
@@ -757,7 +794,11 @@ defmodule ForkaWeb.MatchLive do
           id="match-stage-card"
           class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
         >
-          <.turn_banner match={@match} />
+          <.turn_banner
+            match={@match}
+            seconds_left={@turn_seconds_left}
+            announce_warning={@countdown_ticked?}
+          />
 
           <.all_out_summary
             :if={@match.status == :game_over}

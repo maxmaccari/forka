@@ -50,4 +50,29 @@ defmodule ForkaWeb.E2E.MatchTurnTimerTest do
     |> assert_has("#room-turn-seconds", text: "Sem limite")
     |> assert_no_side_scroll(screen: "room form with time picker", widths: [320, 375])
   end
+
+  @tag browser_context_opts: @phone
+  test "turn timer fits a phone", %{conn: conn} do
+    cat = insert_words()
+    owner = insert(:player, username: "maximilianoaugusto")
+    guest = insert(:player, username: "bernardinoalberto")
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Inconstitucionalissimamente",
+        max_players: 4,
+        turn_seconds: 30,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    start_match(game.id, owner, guest)
+
+    conn
+    |> log_in(guest)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("h1#match-turn-heading", text: "Sua vez, bernardinoalberto!")
+    |> assert_has("#match-turn-timer", text: "0:30")
+    |> assert_no_side_scroll(screen: "match with turn timer", widths: [320, 375])
+  end
 end
