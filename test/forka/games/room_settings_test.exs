@@ -2,6 +2,9 @@ defmodule Forka.Games.RoomSettingsTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
+  alias Forka.Games.GameSummary
   alias Forka.Games.RoomSettings
   alias Forka.Games.Schemas.WordOptions
 
@@ -260,6 +263,58 @@ defmodule Forka.Games.RoomSettingsTest do
 
         expected_valid? = max_players in 2..6 and max_players >= occupancy
         assert cs.valid? == expected_valid?
+      end
+    end
+  end
+
+  describe "turn time limit" do
+    test "a new room starts at the default limit" do
+      assert RoomSettings.new().turn_seconds == TurnTimer.default_seconds()
+    end
+
+    test "changeset/3 casts 30, 60, 90 or no limit and refuses any other value" do
+      base = %{
+        "name" => "Sala",
+        "max_players" => "4",
+        "word_options" => %{"language" => "pt", "category_ids" => []}
+      }
+
+      for {input, expected} <- [{"30", 30}, {"60", 60}, {"90", 90}, {"", nil}, {"off", nil}] do
+        changeset =
+          RoomSettings.changeset(RoomSettings.new(), Map.put(base, "turn_seconds", input))
+
+        assert changeset.valid?, inspect(changeset.errors)
+        assert Ecto.Changeset.get_field(changeset, :turn_seconds) == expected
+      end
+
+      for input <- ["45", %{"x" => "1"}] do
+        changeset =
+          RoomSettings.changeset(RoomSettings.new(), Map.put(base, "turn_seconds", input))
+
+        assert {"is invalid", _} = changeset.errors[:turn_seconds]
+      end
+    end
+
+    test "from_game_state/1 and from_game_summary/1 carry the room's limit" do
+      state = %GameState{name: "Sala", max_players: 4, turn_seconds: nil}
+      assert RoomSettings.from_game_state(state).turn_seconds == nil
+      assert RoomSettings.from_game_state(%{state | turn_seconds: 90}).turn_seconds == 90
+
+      summary = %GameSummary{name: "Sala", max_players: 4, turn_seconds: 30}
+      assert RoomSettings.from_game_summary(summary).turn_seconds == 30
+    end
+
+    test "changeset/3 refuses a blank limit instead of keeping the default" do
+      base = %{
+        "name" => "Sala",
+        "max_players" => "4",
+        "word_options" => %{"language" => "pt", "category_ids" => []}
+      }
+
+      for blank <- [" ", "   "] do
+        untimed = RoomSettings.new(%{turn_seconds: nil})
+        changeset = RoomSettings.changeset(untimed, Map.put(base, "turn_seconds", blank))
+        assert {"is invalid", _} = changeset.errors[:turn_seconds]
       end
     end
   end

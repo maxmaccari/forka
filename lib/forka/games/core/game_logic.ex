@@ -1,5 +1,6 @@
 defmodule Forka.Games.Core.GameLogic do
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
   alias Forka.Games.Schemas.Guess
@@ -71,6 +72,82 @@ defmodule Forka.Games.Core.GameLogic do
           |> push_event(:player_gave_up, updated_player.player)
 
         {:ok, ensure_current_or_next_alive_player(new_game_state)}
+    end
+  end
+
+  @doc """
+  Ends the running turn when its countdown ran out: the turn passes to the next alive player,
+  and nobody loses rope or points. `deadline` is the one the timer or command checked: any
+  other deadline, or a game not in play, is `{:error, :stale}`; a `now` before the deadline
+  is `{:error, :not_due}`. Both events it writes carry `now`.
+  """
+  @spec time_out_turn(GameState.t(), DateTime.t() | nil, DateTime.t()) ::
+          {:ok, GameState.t()} | {:error, :stale | :not_due}
+  def time_out_turn(
+        %GameState{
+          status: :playing,
+          turn_seconds: seconds,
+          turn_deadline_at: %DateTime{} = current
+        } = game_state,
+        %DateTime{} = deadline,
+        %DateTime{} = now
+      )
+      when is_integer(seconds) do
+    cond do
+      DateTime.compare(current, deadline) != :eq -> {:error, :stale}
+      DateTime.compare(now, deadline) == :lt -> {:error, :not_due}
+      true -> pass_timed_out_turn(game_state, now)
+    end
+  end
+
+  def time_out_turn(%GameState{}, _deadline, %DateTime{}), do: {:error, :stale}
+
+  # Every event of a missed turn carries the shell's `now`: push_event_at/4, never push_event/3.
+  defp pass_timed_out_turn(game_state, now) do
+    case timed_out_seat(game_state) do
+      nil ->
+        {:error, :stale}
+
+      index ->
+        next_index = find_next_alive_game_player_index(game_state, index)
+        missed = game_state.game_players[index].player
+        in_a_row = TurnTimer.next_timeout_count(game_state)
+
+        {:ok,
+         game_state
+         |> increment_tick()
+         |> push_event_at(:turn_timed_out, %{player_id: missed.id, in_a_row: in_a_row}, now)
+         |> Map.put(:current_game_player_index, next_index)
+         |> push_event_at(:next_player_turn, game_state.game_players[next_index].player, now)}
+    end
+  end
+
+  # The seat whose turn ran out, read as get_current_player/1 reads it: the current seat, or
+  # the next alive one when the current seat is out.
+  defp timed_out_seat(%GameState{game_players: players, current_game_player_index: index} = state) do
+    case Map.get(players, index) do
+      %GamePlayer{status: :alive} -> index
+      %GamePlayer{} -> find_next_alive_game_player_index(state, index)
+      nil -> nil
+    end
+  end
+
+  @doc """
+  Decides a guess against the running turn's deadline, with the shell's one clock sample `now`.
+  A turn whose deadline passed ends first and the guess is refused (`{:timed_out, state}`),
+  even when the next turn goes back to the same player. A guesser outside the match is refused
+  as by `guess/5`, before any deadline is decided. Otherwise it is `guess/5`.
+  """
+  @spec guess_in_time(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil, DateTime.t()) ::
+          {:ok, GameState.t()} | {:timed_out, GameState.t()} | {:error, atom()}
+  def guess_in_time(%GameState{} = game_state, player_id, letter, word_number, %DateTime{} = now) do
+    # Membership is decided first, as guess/5 does, so a stranger never ends anyone's turn.
+    with true <- participant?(game_state, player_id),
+         {:ok, timed_out} <- time_out_turn(game_state, game_state.turn_deadline_at, now) do
+      {:timed_out, timed_out}
+    else
+      _not_a_member_or_not_overdue ->
+        guess(game_state, player_id, letter, word_number, now)
     end
   end
 

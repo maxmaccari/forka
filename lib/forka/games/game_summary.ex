@@ -53,6 +53,8 @@ defmodule Forka.Games.GameSummary do
           correct_letters: %{Ecto.UUID.t() => non_neg_integer()},
           word_options: WordOptions.t() | keyword() | nil,
           max_players: integer() | nil,
+          turn_seconds: pos_integer() | nil,
+          turn_deadline_at: DateTime.t() | nil,
           name: String.t() | nil
         }
 
@@ -73,6 +75,8 @@ defmodule Forka.Games.GameSummary do
             correct_letters: %{},
             word_options: nil,
             max_players: nil,
+            turn_seconds: nil,
+            turn_deadline_at: nil,
             name: nil
 
   @doc """
@@ -100,6 +104,8 @@ defmodule Forka.Games.GameSummary do
           tick: tick,
           word_options: word_options,
           max_players: max_players,
+          turn_seconds: turn_seconds,
+          turn_deadline_at: turn_deadline_at,
           name: name
         } = game_state,
         opts
@@ -124,6 +130,8 @@ defmodule Forka.Games.GameSummary do
       match_events: get_match_events(events, :playing),
       word_options: word_options,
       max_players: max_players,
+      turn_seconds: turn_seconds,
+      turn_deadline_at: turn_deadline_at,
       name: name
     }
   end
@@ -138,6 +146,8 @@ defmodule Forka.Games.GameSummary do
           tick: tick,
           word_options: word_options,
           max_players: max_players,
+          turn_seconds: turn_seconds,
+          turn_deadline_at: turn_deadline_at,
           name: name
         },
         opts
@@ -155,6 +165,8 @@ defmodule Forka.Games.GameSummary do
       correct_letters: correct_letters_from_state(game_words, status),
       word_options: word_options,
       max_players: max_players,
+      turn_seconds: turn_seconds,
+      turn_deadline_at: turn_deadline_at,
       name: name
     }
   end

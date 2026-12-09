@@ -48,6 +48,7 @@ defmodule Forka.Factory do
     %Forka.Games.Schemas.Game{
       name: attrs[:name] || sequence(:game_name, &"Game #{&1}"),
       max_players: attrs[:max_players] || 4,
+      turn_seconds: attrs[:turn_seconds],
       status: attrs[:status] || :lobby,
       owner_id: attrs[:owner_id] || owner.id,
       game_players: attrs[:game_player] || [],

@@ -22,6 +22,7 @@ defmodule Forka.Games.Schemas.Event do
     :player_out_for_word,
     :player_scored,
     :next_player_turn,
+    :turn_timed_out,
     :word_completed,
     :word_unsolved,
     :moved_to_next_word,

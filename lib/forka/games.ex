@@ -22,6 +22,8 @@ defmodule Forka.Games do
 
   import Ecto.Query
 
+  alias Forka.Games.Clock
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.GameListNotifier
   alias Forka.Games.GameServer
   alias Forka.Games.GameSummary
@@ -351,6 +353,20 @@ defmodule Forka.Games do
   end
 
   def match_view_from_payload(_invalid_scope, _payload), do: {:error, :unauthorized}
+
+  @doc """
+  Returns the whole seconds left in the running turn of a `MatchView`, read against the
+  Games clock, or `nil` when the match has no countdown (no limit, paused, or not in play).
+  Every viewer reads the same deadline, so every viewer sees the same number.
+  """
+  @spec turn_seconds_left(MatchView.t()) :: non_neg_integer() | nil
+  def turn_seconds_left(%MatchView{
+        status: :playing,
+        turn_timer: %{deadline_at: %DateTime{} = deadline}
+      }),
+      do: TurnTimer.seconds_left(deadline, Clock.utc_now())
+
+  def turn_seconds_left(%MatchView{}), do: nil
 
   defp fetch_match_summary(viewer_id, game_id) do
     with {:ok, valid_id, summary, category_names, _available} <-

@@ -38,6 +38,9 @@ config :phoenix_test,
 # In test we don't send emails
 config :forka, Forka.Mailer, adapter: Swoosh.Adapters.Test
 
+# Turn deadlines read this fixed clock in tests (Forka.Games.Clock); tests move it.
+config :forka, :games_clock_now, ~U[2030-01-01 12:00:00Z]
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 

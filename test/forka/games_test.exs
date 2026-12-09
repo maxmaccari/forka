@@ -4,6 +4,7 @@ defmodule Forka.GamesTest do
   alias Forka.Games
   alias Forka.Games.Core
   alias Forka.Games.GameServer
+  alias Forka.Games.MatchView
   alias Forka.Games.Repository
   alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.Game
@@ -3586,6 +3587,93 @@ defmodule Forka.GamesTest do
       {:match_updated, payload} -> last_match_payload(payload)
     after
       0 -> last
+    end
+  end
+
+  describe "turn time limit" do
+    test "a new room starts at 60 seconds and the owner may pick no limit" do
+      owner = insert(:player)
+      assert {:ok, game} = Games.create_game(owner.id, %{name: "Sala", max_players: 4})
+      assert game.turn_seconds == 60
+      assert Repo.get!(Game, game.id).turn_seconds == 60
+
+      other = insert(:player)
+
+      assert {:ok, untimed} =
+               Games.create_game(other.id, %{
+                 "name" => "Sala",
+                 "max_players" => "4",
+                 "turn_seconds" => ""
+               })
+
+      assert Repo.get!(Game, untimed.id).turn_seconds == nil
+    end
+
+    test "the owner changes the limit in the lobby and the edit form reads it back" do
+      owner = insert(:player)
+      scope = Scope.for_player(owner)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala", max_players: 4})
+
+      assert :ok = Games.update_room_settings(scope, game.id, %{"turn_seconds" => "90"})
+
+      assert {:ok, %{settings: %{turn_seconds: 90}}} =
+               Games.get_room_settings_for_edit(scope, game.id)
+
+      assert :ok = Games.update_room_settings(scope, game.id, %{"turn_seconds" => ""})
+
+      assert {:ok, %{settings: %{turn_seconds: nil}}} =
+               Games.get_room_settings_for_edit(scope, game.id)
+
+      assert Repo.get!(Game, game.id).turn_seconds == nil
+    end
+
+    test "a player who does not own the room cannot change the limit" do
+      owner = insert(:player)
+      other = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala", max_players: 4})
+
+      assert {:error, :unauthorized} =
+               Games.update_room_settings(Scope.for_player(other), game.id, %{
+                 "turn_seconds" => "30"
+               })
+
+      assert Repo.get!(Game, game.id).turn_seconds == 60
+    end
+
+    test "a blank limit is refused on create and on an untimed lobby" do
+      owner = insert(:player)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Games.create_game(owner.id, %{name: "Sala", max_players: 4, turn_seconds: " "})
+
+      assert {"is invalid", _} = changeset.errors[:turn_seconds]
+
+      scope = Scope.for_player(owner)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{name: "Sala", max_players: 4, turn_seconds: ""})
+
+      assert {:error, _reason} =
+               Games.update_room_settings(scope, game.id, %{"turn_seconds" => "  "})
+
+      assert Repo.get!(Game, game.id).turn_seconds == nil
+    end
+
+    test "the seconds left in a match read its deadline against the Games clock" do
+      set_games_clock(~U[2030-01-01 12:00:21Z])
+
+      match = %MatchView{
+        status: :playing,
+        turn_timer: %{seconds: 30, deadline_at: ~U[2030-01-01 12:00:30Z], timeout: nil}
+      }
+
+      assert Games.turn_seconds_left(match) == 9
+      assert Games.turn_seconds_left(%{match | status: :finished}) == nil
+
+      assert Games.turn_seconds_left(%{
+               match
+               | turn_timer: %{match.turn_timer | deadline_at: nil}
+             }) == nil
     end
   end
 end

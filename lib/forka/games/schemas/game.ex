@@ -25,6 +25,7 @@ defmodule Forka.Games.Schemas.Game do
   import Ecto.Changeset
 
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
@@ -38,6 +39,8 @@ defmodule Forka.Games.Schemas.Game do
   schema "games" do
     field :name, :string
     field :max_players, :integer
+    field :turn_seconds, :integer, default: 60
+    field :turn_deadline_at, :utc_datetime
     embeds_one :word_options, WordOptions, on_replace: :delete
 
     belongs_to :owner, Player
@@ -74,6 +77,8 @@ defmodule Forka.Games.Schemas.Game do
           id: Ecto.UUID.t() | nil,
           name: String.t() | nil,
           max_players: integer() | nil,
+          turn_seconds: pos_integer() | nil,
+          turn_deadline_at: DateTime.t() | nil,
           word_options: WordOptions.t() | keyword() | nil,
           owner_id: Ecto.UUID.t() | nil,
           owner: Player.t() | Ecto.Association.NotLoaded.t() | nil,
@@ -97,6 +102,7 @@ defmodule Forka.Games.Schemas.Game do
     changeset =
       game
       |> cast(attrs, [:name, :max_players, :tick])
+      |> cast_turn_seconds(attrs)
       |> update_change(:name, fn
         nil -> nil
         name when is_binary(name) -> String.trim(name)
@@ -109,6 +115,7 @@ defmodule Forka.Games.Schemas.Game do
         message: "must be between #{min_players_allowed()} and #{max_players_allowed()} players"
       )
       |> foreign_key_constraint(:owner_id)
+      |> validate_turn_seconds()
       |> cast_embed(:word_options,
         with: fn wo, wo_attrs ->
           WordOptions.settings_changeset(wo, wo_attrs, wo_opts)
@@ -134,12 +141,19 @@ defmodule Forka.Games.Schemas.Game do
   def state_changeset(game, %GameState{} = state) do
     attrs = state |> from_game_state() |> to_map()
 
-    update_game_changeset(game, attrs, fn player, %{position: position} = player_attrs ->
+    game
+    |> update_game_changeset(attrs, fn player, %{position: position} = player_attrs ->
       player
       |> GamePlayer.changeset(player_attrs)
       |> put_change(:position, position)
     end)
+    |> put_change(:turn_deadline_at, state.turn_deadline_at)
   end
+
+  # The limit is cast on its own with no empty values: Ecto would turn a blank string into the
+  # default of 60. A no-limit input ("" or "off") is made nil first.
+  defp cast_turn_seconds(changeset, attrs),
+    do: cast(changeset, TurnTimer.normalize_no_limit(attrs), [:turn_seconds], empty_values: [])
 
   defp update_game_changeset(game, attrs, player_changeset) do
     game
@@ -152,6 +166,7 @@ defmodule Forka.Games.Schemas.Game do
       :current_game_player_index,
       :tick
     ])
+    |> cast_turn_seconds(attrs)
     |> validate_required([:status])
     |> common_changeset(player_changeset)
     |> validate_status_update(game.status)
@@ -161,6 +176,7 @@ defmodule Forka.Games.Schemas.Game do
     changeset
     |> validate_owner_required()
     |> validate_settings()
+    |> validate_turn_seconds()
     |> foreign_key_constraint(:owner_id)
     |> cast_assoc(:events)
     |> cast_assoc(:game_words)
@@ -187,6 +203,12 @@ defmodule Forka.Games.Schemas.Game do
     )
   end
 
+  defp validate_turn_seconds(changeset) do
+    changeset
+    |> validate_inclusion(:turn_seconds, TurnTimer.limits())
+    |> check_constraint(:turn_seconds, name: :turn_seconds_must_be_a_listed_limit)
+  end
+
   defp validate_status_update(changeset, current_status) do
     case current_status do
       :archived ->
@@ -207,6 +229,8 @@ defmodule Forka.Games.Schemas.Game do
       name: game_state.name,
       status: game_state.status,
       max_players: game_state.max_players,
+      turn_seconds: game_state.turn_seconds,
+      turn_deadline_at: game_state.turn_deadline_at,
       tick: game_state.tick,
       current_game_word_index: game_state.current_game_word_index,
       current_game_player_index: game_state.current_game_player_index,
@@ -228,6 +252,8 @@ defmodule Forka.Games.Schemas.Game do
       name: game.name,
       status: game.status,
       max_players: game.max_players,
+      turn_seconds: game.turn_seconds,
+      turn_deadline_at: game.turn_deadline_at,
       tick: game.tick,
       current_game_word_index: game.current_game_word_index,
       current_game_player_index:
