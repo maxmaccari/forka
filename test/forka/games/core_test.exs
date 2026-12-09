@@ -1143,6 +1143,34 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_not_in_lobby} =
                Core.update_settings(%{game | status: :archived}, owner.id, settings)
     end
+
+    test "applies the turn limit, no limit included, and records it in the event",
+         %{game: game, owner: owner} do
+      for seconds <- [30, 90, nil] do
+        settings = %RoomSettings{
+          name: "Sala",
+          max_players: 4,
+          word_options: %WordOptions{language: "pt", category_ids: []},
+          turn_seconds: seconds
+        }
+
+        assert {:ok, updated} = Core.update_settings(game, owner.id, settings)
+        assert updated.turn_seconds == seconds
+        assert [%{type: :settings_updated, payload: payload} | _] = updated.events
+        assert payload.turn_seconds == seconds
+      end
+    end
+
+    test "refuses a turn limit outside 30, 60 and 90", %{game: game, owner: owner} do
+      settings = %RoomSettings{
+        name: "Sala",
+        max_players: 4,
+        word_options: %WordOptions{language: "pt", category_ids: []},
+        turn_seconds: 45
+      }
+
+      assert Core.update_settings(game, owner.id, settings) == {:error, :invalid_turn_seconds}
+    end
   end
 
   describe "to_game_summary/1" do

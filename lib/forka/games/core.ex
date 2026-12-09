@@ -3,6 +3,7 @@ defmodule Forka.Games.Core do
 
   alias Forka.Games.Core.GameLogic
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.GameSummary
   alias Forka.Games.RoomSettings
   alias Forka.Games.Schemas.GamePlayer
@@ -778,6 +779,7 @@ defmodule Forka.Games.Core do
              | :game_not_in_lobby
              | :invalid_name
              | :invalid_max_players
+             | :invalid_turn_seconds
              | :invalid_word_options}
   def update_settings(%GameState{} = game_state, actor_id, %RoomSettings{} = settings)
       when is_binary(actor_id) do
@@ -788,6 +790,7 @@ defmodule Forka.Games.Core do
         |> put_name(settings.name)
         |> put_max_players(settings.max_players)
         |> put_word_options(settings.word_options)
+        |> put_turn_seconds(settings.turn_seconds)
         |> increment_tick()
         |> push_event(:settings_updated, settings_event_payload(settings))
 
@@ -797,9 +800,16 @@ defmodule Forka.Games.Core do
 
   defp validate_settings_invariants(game_state, settings) do
     with :ok <- validate_name(settings.name),
-         :ok <- validate_max_players(settings.max_players, game_state.game_players) do
+         :ok <- validate_max_players(settings.max_players, game_state.game_players),
+         :ok <- validate_turn_seconds(settings.turn_seconds) do
       validate_word_options(settings.word_options)
     end
+  end
+
+  defp validate_turn_seconds(seconds) do
+    if is_nil(seconds) or seconds in TurnTimer.limits(),
+      do: :ok,
+      else: {:error, :invalid_turn_seconds}
   end
 
   defp validate_name(name) when is_binary(name) do
@@ -837,10 +847,14 @@ defmodule Forka.Games.Core do
   defp put_word_options(%GameState{} = game_state, %WordOptions{} = word_options),
     do: %GameState{game_state | word_options: word_options}
 
+  defp put_turn_seconds(%GameState{} = game_state, seconds),
+    do: %GameState{game_state | turn_seconds: seconds}
+
   defp settings_event_payload(%RoomSettings{} = settings) do
     %{
       name: String.trim(settings.name),
       max_players: settings.max_players,
+      turn_seconds: settings.turn_seconds,
       word_options: %{
         language: settings.word_options.language,
         category_ids: settings.word_options.category_ids

@@ -34,6 +34,8 @@ defmodule Forka.Games.Core.GameState do
           current_word_opener_index: non_neg_integer() | nil,
           status: status(),
           max_players: integer() | nil,
+          turn_seconds: pos_integer() | nil,
+          turn_deadline_at: DateTime.t() | nil,
           word_options: WordOptions.t() | keyword() | nil,
           tick: non_neg_integer(),
           events: [Event.t()] | Ecto.Association.NotLoaded.t()
@@ -49,6 +51,8 @@ defmodule Forka.Games.Core.GameState do
             current_word_opener_index: nil,
             status: :lobby,
             max_players: 0,
+            turn_seconds: nil,
+            turn_deadline_at: nil,
             word_options: [language: "en"],
             tick: 0,
             events: []

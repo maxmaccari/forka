@@ -3,6 +3,8 @@ defmodule Forka.Games.Core.GameLogicTest do
   use ExUnitProperties
   alias Forka.Games.Core
   alias Forka.Games.Core.{GameLogic, GameState}
+  alias Forka.Games.Core.TurnTimer
+  alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.Player
   alias Forka.Games.Schemas.Word
@@ -60,6 +62,184 @@ defmodule Forka.Games.Core.GameLogicTest do
     assert Enum.map(Core.to_game_summary(recovered).last_events, & &1.type) ==
              [:player_scored, :player_guessed, :next_player_turn]
   end
+
+  describe "time_out_turn/3" do
+    @deadline ~U[2030-01-01 12:00:30Z]
+
+    test "a missed turn passes to the next player, costs no rope or points, and both events carry the given time",
+         %{game_state: game, player1: first, player2: second} do
+      game = %{game | turn_seconds: 30, turn_deadline_at: @deadline}
+
+      assert {:ok, timed_out} = GameLogic.time_out_turn(game, @deadline, @deadline)
+      assert GameLogic.get_current_player(timed_out).id == second.id
+      assert lives_and_scores(timed_out) == lives_and_scores(game)
+      assert timed_out.tick == game.tick + 1
+
+      assert [%{type: :next_player_turn} = next, %{type: :turn_timed_out} = missed | _] =
+               timed_out.events
+
+      assert missed.payload == %{player_id: first.id, in_a_row: 1}
+      assert next.payload == %{player_id: second.id}
+      assert missed.at == @deadline
+      assert next.at == @deadline
+      assert missed.tick == timed_out.tick
+      assert next.tick == timed_out.tick
+    end
+
+    test "a countdown before its deadline is not due, and an old or missing deadline is stale",
+         %{game_state: game} do
+      game = %{game | turn_seconds: 30, turn_deadline_at: @deadline}
+
+      assert GameLogic.time_out_turn(game, @deadline, ~U[2030-01-01 12:00:29Z]) ==
+               {:error, :not_due}
+
+      assert GameLogic.time_out_turn(game, ~U[2030-01-01 12:00:10Z], ~U[2030-01-01 12:01:00Z]) ==
+               {:error, :stale}
+
+      assert GameLogic.time_out_turn(%{game | turn_deadline_at: nil}, @deadline, @deadline) ==
+               {:error, :stale}
+
+      assert GameLogic.time_out_turn(game, nil, @deadline) == {:error, :stale}
+
+      assert GameLogic.time_out_turn(%{game | status: :finished}, @deadline, @deadline) ==
+               {:error, :stale}
+    end
+
+    test "missed turns count in a row, a move resets the count, and a loaded count is read",
+         %{game_state: game, player1: first} do
+      game = %{game | turn_seconds: 30, turn_deadline_at: @deadline}
+      {:ok, timed_out} = GameLogic.time_out_turn(game, @deadline, @deadline)
+      assert TurnTimer.timeouts_in_a_row(timed_out) == 1
+
+      next_deadline = ~U[2030-01-01 12:01:00Z]
+      again = %{timed_out | turn_deadline_at: next_deadline}
+      {:ok, twice} = GameLogic.time_out_turn(again, next_deadline, next_deadline)
+      assert TurnTimer.timeouts_in_a_row(twice) == 2
+
+      on_turn = GameLogic.get_current_player(twice)
+      {:ok, guessed} = GameLogic.guess(twice, on_turn.id, "z", next_deadline)
+      assert TurnTimer.timeouts_in_a_row(guessed) == 0
+
+      loaded = %{
+        game
+        | tick: 7,
+          events: [
+            %Event{
+              type: :turn_timed_out,
+              tick: 7,
+              payload: %{"player_id" => first.id, "in_a_row" => 4}
+            }
+          ]
+      }
+
+      assert TurnTimer.timeouts_in_a_row(loaded) == 4
+    end
+
+    property "missed turns never take rope or points and leave the turn with a player still in",
+             %{game_state: game} do
+      check all misses <- integer(1..12), seconds <- member_of([30, 60, 90]) do
+        start = %{game | turn_seconds: seconds, turn_deadline_at: @deadline}
+
+        final =
+          Enum.reduce(1..misses, start, fn _miss, state ->
+            {:ok, timed_out} =
+              GameLogic.time_out_turn(state, state.turn_deadline_at, state.turn_deadline_at)
+
+            %{
+              timed_out
+              | turn_deadline_at: DateTime.add(state.turn_deadline_at, seconds, :second)
+            }
+          end)
+
+        assert lives_and_scores(final) == lives_and_scores(start)
+        assert final.status == :playing
+        assert %GamePlayer{status: :alive} = final.game_players[final.current_game_player_index]
+      end
+    end
+
+    test "half an hour of missed turns in a row pauses the countdown, and the next missed turn counts from one",
+         %{game_state: game} do
+      assert TurnTimer.abandon_after(30) == 60
+      assert TurnTimer.abandon_after(60) == 30
+      assert TurnTimer.abandon_after(90) == 20
+
+      start = %{game | turn_seconds: 90, turn_deadline_at: @deadline}
+
+      paused =
+        Enum.reduce(1..20, start, fn n, state ->
+          deadline = state.turn_deadline_at
+          assert {:ok, timed_out} = GameLogic.time_out_turn(state, deadline, deadline)
+          assert TurnTimer.timeouts_in_a_row(timed_out) == n
+          TurnTimer.refresh_deadline(state, timed_out, deadline)
+        end)
+
+      assert paused.turn_deadline_at == nil
+      assert TurnTimer.pause_point?(paused)
+      assert paused.status == :playing
+      assert lives_and_scores(paused) == lives_and_scores(start)
+
+      resume_at = ~U[2030-01-01 13:00:00Z]
+      assert {:start, resumed} = TurnTimer.check(paused, resume_at)
+      assert resumed.turn_deadline_at == ~U[2030-01-01 13:01:30Z]
+
+      assert TurnTimer.refresh_deadline(paused, resumed, resume_at).turn_deadline_at ==
+               ~U[2030-01-01 13:01:30Z]
+
+      assert {:ok, again} =
+               GameLogic.time_out_turn(
+                 resumed,
+                 resumed.turn_deadline_at,
+                 resumed.turn_deadline_at
+               )
+
+      assert TurnTimer.timeouts_in_a_row(again) == 1
+      refute TurnTimer.pause_point?(again)
+    end
+  end
+
+  describe "guess_in_time/5" do
+    test "a guess before the deadline is an ordinary guess", %{game_state: game, player1: first} do
+      game = %{game | turn_seconds: 30, turn_deadline_at: @deadline}
+
+      assert {:ok, guessed} =
+               GameLogic.guess_in_time(game, first.id, "a", nil, ~U[2030-01-01 12:00:29Z])
+
+      assert Enum.any?(guessed.events, &(&1.type == :player_guessed and &1.tick == guessed.tick))
+    end
+
+    test "a guess after the deadline ends the turn once and stays refused when the same player gets the next turn",
+         %{game_state: game, player1: first, player2: second} do
+      {:ok, alone} = GameLogic.give_up_game(game, second.id)
+      alone = %{alone | turn_seconds: 30, turn_deadline_at: @deadline}
+      late = ~U[2030-01-01 12:00:31Z]
+
+      assert {:timed_out, timed_out} = GameLogic.guess_in_time(alone, first.id, "a", nil, late)
+      assert GameLogic.get_current_player(timed_out).id == first.id
+      assert Enum.count(timed_out.events, &(&1.type == :turn_timed_out)) == 1
+
+      refute Enum.any?(
+               timed_out.events,
+               &(&1.type == :player_guessed and &1.tick == timed_out.tick)
+             )
+
+      assert timed_out.game_words == alone.game_words
+
+      saved = TurnTimer.refresh_deadline(alone, timed_out, late)
+      assert saved.turn_deadline_at == ~U[2030-01-01 12:01:01Z]
+      assert GameLogic.time_out_turn(saved, @deadline, late) == {:error, :stale}
+    end
+
+    test "a room with no limit, or no deadline, guesses as before", %{
+      game_state: game,
+      player1: first
+    } do
+      assert {:ok, _guessed} =
+               GameLogic.guess_in_time(game, first.id, "a", nil, ~U[2030-01-01 13:00:00Z])
+    end
+  end
+
+  defp lives_and_scores(state),
+    do: Map.new(state.game_players, fn {i, gp} -> {i, {gp.lives, gp.score, gp.status}} end)
 
   setup do
     # Create owner

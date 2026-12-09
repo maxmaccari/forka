@@ -962,6 +962,58 @@ defmodule Forka.Games.RepositoryTest do
     end
   end
 
+  describe "turn time limit column" do
+    test "the database refuses a turn limit outside 30, 60 and 90" do
+      game = insert(:game)
+
+      assert {:error, changeset} =
+               game
+               |> Ecto.Changeset.change(turn_seconds: 45)
+               |> Ecto.Changeset.check_constraint(:turn_seconds,
+                 name: :turn_seconds_must_be_a_listed_limit
+               )
+               |> Repo.update()
+
+      assert %{turn_seconds: ["is invalid"]} = errors_on(changeset)
+    end
+
+    test "the database keeps no limit and each listed limit" do
+      for seconds <- [nil, 30, 60, 90] do
+        game = insert(:game)
+
+        assert {:ok, saved} =
+                 game |> Ecto.Changeset.change(turn_seconds: seconds) |> Repo.update()
+
+        assert Repo.reload!(saved).turn_seconds == seconds
+      end
+    end
+
+    test "saving a game state keeps its turn limit" do
+      game = insert(:game, turn_seconds: 90)
+
+      {:ok, :unchanged, state} =
+        Repository.reconcile_game_state(game.id, fn _state, _ids -> :unchanged end)
+
+      assert state.turn_seconds == 90
+      assert {:ok, saved} = Repository.save_game_state(%{state | turn_seconds: nil})
+      assert saved.turn_seconds == nil
+      assert Repo.reload!(game).turn_seconds == nil
+    end
+
+    test "saving a game state keeps its turn deadline" do
+      game = insert(:game, turn_seconds: 30)
+
+      {:ok, :unchanged, state} =
+        Repository.reconcile_game_state(game.id, fn _state, _ids -> :unchanged end)
+
+      assert {:ok, saved} =
+               Repository.save_game_state(%{state | turn_deadline_at: ~U[2030-01-01 12:00:30Z]})
+
+      assert saved.turn_deadline_at == ~U[2030-01-01 12:00:30Z]
+      assert Repo.reload!(game).turn_deadline_at == ~U[2030-01-01 12:00:30Z]
+    end
+  end
+
   defp to_games_player(%Forka.Players.Player{} = player) do
     %Forka.Games.Schemas.Player{
       id: player.id,
