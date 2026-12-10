@@ -4,6 +4,7 @@ defmodule Forka.TestHelpers do
   """
   alias Forka.Games
   alias Forka.Games.Clock
+  alias Forka.Games.Core.GameState
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
 
@@ -157,6 +158,35 @@ defmodule Forka.TestHelpers do
     Clock.utc_now()
     |> DateTime.add(seconds, :second)
     |> set_games_clock()
+  end
+
+  @doc """
+  Returns the turn timer a room's server armed last, `%{deadline: DateTime.t(), delay_ms:
+  non_neg_integer()}`, or `nil`. Waits until the server handled earlier messages.
+  """
+  def armed_turn_timer(pid) when is_pid(pid) do
+    _ = :sys.get_state(pid)
+    {:dictionary, dictionary} = Process.info(pid, :dictionary)
+
+    case List.keyfind(dictionary, :forka_turn_timer, 0) do
+      {:forka_turn_timer, timer} -> timer
+      nil -> nil
+    end
+  end
+
+  @doc """
+  Ends the running turn's countdown of a room now. It moves the fixed Games clock to the
+  turn's deadline, delivers the deadline message the server armed, and waits until the server
+  handled it. Returns the deadline. Not for the timeout that pauses the room: the server stops
+  there.
+  """
+  def expire_turn!(game_id) when is_binary(game_id) do
+    pid = GameServer.whereis(game_id) || flunk("no running room server for #{game_id}")
+    %GameState{turn_deadline_at: %DateTime{} = deadline} = :sys.get_state(pid)
+    set_games_clock(deadline)
+    send(pid, {:turn_deadline, deadline})
+    _ = :sys.get_state(pid)
+    deadline
   end
 
   defp restore_app_env(env_key, {:ok, val}), do: Application.put_env(:forka, env_key, val)

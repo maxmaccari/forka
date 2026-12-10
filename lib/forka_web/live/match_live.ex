@@ -78,6 +78,8 @@ defmodule ForkaWeb.MatchLive do
      |> assign(:match, match)
      |> assign(:last_word?, MatchView.last_word?(match))
      |> assign_defaults()
+     |> assign_turn_timeout_notice()
+     |> assign_countdown()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
   end
 
@@ -95,7 +97,55 @@ defmodule ForkaWeb.MatchLive do
     |> assign_new(:match_menu, fn -> nil end)
     |> assign_new(:match_notice, fn -> nil end)
     |> assign_new(:match_state, fn -> :ready end)
+    |> assign_new(:turn_seconds_left, fn -> nil end)
+    |> assign_new(:countdown_armed?, fn -> false end)
+    |> assign_new(:countdown_ticked?, fn -> false end)
+    |> assign_new(:refreshed_deadline, fn -> nil end)
   end
+
+  # The countdown is the server's deadline read against the Games clock, every second.
+  # One timer per LiveView: a tick re-arms it while the match has a countdown.
+  defp assign_countdown(socket) do
+    socket
+    |> assign(:turn_seconds_left, Games.turn_seconds_left(socket.assigns.match))
+    |> ensure_countdown_tick()
+  end
+
+  defp ensure_countdown_tick(%{assigns: %{countdown_armed?: true}} = socket), do: socket
+
+  defp ensure_countdown_tick(socket) do
+    if connected?(socket) and is_integer(socket.assigns.turn_seconds_left) do
+      Process.send_after(self(), :countdown_tick, 1_000)
+      assign(socket, :countdown_armed?, true)
+    else
+      socket
+    end
+  end
+
+  # At zero the room's timeout is due. Read the match once per deadline: the read starts a
+  # stopped room, whose catch-up applies the timeout and broadcasts, and replaces a
+  # snapshot that missed a broadcast between the first read and the subscription.
+  defp refresh_at_zero(
+         %{
+           assigns: %{
+             turn_seconds_left: 0,
+             match: %MatchView{turn_timer: %{deadline_at: deadline}}
+           }
+         } = socket
+       ) do
+    if socket.assigns.refreshed_deadline == deadline do
+      socket
+    else
+      scope = socket.assigns.current_scope
+      game_id = socket.assigns.match.id
+
+      socket
+      |> assign(:refreshed_deadline, deadline)
+      |> start_async(:refresh_match, fn -> Games.get_match_view(scope, game_id) end)
+    end
+  end
+
+  defp refresh_at_zero(socket), do: socket
 
   defp redirect_match_error(socket, game_id, :not_a_participant),
     do: push_navigate(socket, to: ~p"/rooms/#{game_id}/join")
@@ -137,6 +187,13 @@ defmodule ForkaWeb.MatchLive do
     do: {:noreply, redirect_match_error(socket, socket.assigns.game_id, reason)}
 
   def handle_async(:load_match, {:exit, _reason}, socket), do: {:noreply, fail_load(socket)}
+
+  def handle_async(:refresh_match, {:ok, {:ok, %MatchView{status: :playing} = match}}, socket),
+    do: {:noreply, apply_live_match_update(socket, match)}
+
+  # Anything else (a finished match, an error, an exit) arrives as a broadcast or is
+  # handled by the next read; the screen keeps what it shows.
+  def handle_async(:refresh_match, _other, socket), do: {:noreply, socket}
 
   defp fail_load(socket) do
     socket
@@ -332,7 +389,8 @@ defmodule ForkaWeb.MatchLive do
               :word_changed,
               :letter_already_guessed,
               :invalid_letter,
-              :game_not_playing
+              :game_not_playing,
+              :turn_timed_out
             ],
        do: {:noreply, socket}
 
@@ -391,6 +449,17 @@ defmodule ForkaWeb.MatchLive do
     end
   end
 
+  def handle_info(:countdown_tick, %{assigns: %{match: %MatchView{}}} = socket) do
+    {:noreply,
+     socket
+     |> assign(countdown_armed?: false, countdown_ticked?: true)
+     |> assign_countdown()
+     |> refresh_at_zero()}
+  end
+
+  def handle_info(:countdown_tick, socket),
+    do: {:noreply, assign(socket, :countdown_armed?, false)}
+
   defp handle_lobby_broadcast(socket, scope, payload) do
     case Games.match_view_from_payload(scope, payload) do
       {:ok, %MatchView{}} ->
@@ -426,6 +495,7 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:all_out?, overlays.all_out?)
     |> assign(:match_menu, overlays.match_menu)
     |> assign(:match_notice, overlays.match_notice)
+    |> assign_countdown()
   end
 
   defp next_overlay_states(match, viewer_id, prev_assigns) do
@@ -528,6 +598,25 @@ defmodule ForkaWeb.MatchLive do
   end
 
   defp next_match_notice(_match, _viewer_id), do: nil
+
+  # Shown from the missed turn until the next move. Read from the match itself, so a screen
+  # that mounts after the broadcast (a reload, a phone waking up) shows it too.
+  defp assign_turn_timeout_notice(%{assigns: %{match: match, current_scope: scope}} = socket),
+    do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, scope.player.id))
+
+  defp turn_timeout_notice(
+         %MatchView{status: :playing, turn_timer: %{timeout: %{player_id: viewer_id}}},
+         viewer_id
+       ),
+       do: gettext("You ran out of time and lost your turn.")
+
+  defp turn_timeout_notice(
+         %MatchView{status: :playing, turn_timer: %{timeout: %{username: name}}},
+         _viewer_id
+       ),
+       do: gettext("%{name} ran out of time and lost the turn.", name: name)
+
+  defp turn_timeout_notice(_match, _viewer_id), do: nil
 
   # Opens on the live :playing -> :game_over step, stays as the viewer left it afterwards.
   defp next_all_out?(%MatchView{status: :game_over}, %{match: %MatchView{status: :playing}}),
@@ -757,7 +846,11 @@ defmodule ForkaWeb.MatchLive do
           id="match-stage-card"
           class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
         >
-          <.turn_banner match={@match} />
+          <.turn_banner
+            match={@match}
+            seconds_left={@turn_seconds_left}
+            announce_warning={@countdown_ticked?}
+          />
 
           <.all_out_summary
             :if={@match.status == :game_over}
@@ -791,6 +884,14 @@ defmodule ForkaWeb.MatchLive do
               class="max-w-full wrap-break-word text-center"
             >
               {@match_notice}
+            </.status_toast>
+            <.status_toast
+              :if={@turn_timeout_notice}
+              id="match-turn-timeout-notice"
+              tone="warning"
+              class="max-w-full wrap-break-word text-center"
+            >
+              {@turn_timeout_notice}
             </.status_toast>
           </section>
 

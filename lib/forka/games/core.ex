@@ -530,6 +530,24 @@ defmodule Forka.Games.Core do
              :not_a_participant | :game_archived | :game_not_playing | :player_already_out}
   defdelegate give_up_game(game_state, player_id), to: GameLogic
 
+  @doc "Sets, keeps, pauses or clears the running turn's deadline after a change. See `TurnTimer.refresh_deadline/3`."
+  @spec refresh_turn_deadline(GameState.t(), GameState.t(), DateTime.t()) :: GameState.t()
+  defdelegate refresh_turn_deadline(previous, updated, now), to: TurnTimer, as: :refresh_deadline
+
+  @doc "Ends a turn whose countdown ran out. See `GameLogic.time_out_turn/3`."
+  @spec time_out_turn(GameState.t(), DateTime.t() | nil, DateTime.t()) ::
+          {:ok, GameState.t()} | {:error, :stale | :not_due}
+  defdelegate time_out_turn(game_state, deadline, now), to: GameLogic
+
+  @doc "Decides a guess against the running turn's deadline. See `GameLogic.guess_in_time/5`."
+  @spec guess_in_time(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil, DateTime.t()) ::
+          {:ok, GameState.t()} | {:timed_out, GameState.t()} | {:error, atom()}
+  defdelegate guess_in_time(game_state, player_id, letter, word_number, now), to: GameLogic
+
+  @doc "Says what a loaded room does with its countdown. See `TurnTimer.check/2`."
+  @spec check_turn_timer(GameState.t(), DateTime.t()) :: TurnTimer.check_result()
+  defdelegate check_turn_timer(game_state, now), to: TurnTimer, as: :check
+
   @doc """
   Gets the current player in the game.
 

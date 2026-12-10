@@ -2195,4 +2195,92 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.count(LazyHTML.query(doc, "#results-standing-p4 .hero-lock-closed-micro")) == 1
     end
   end
+
+  describe "turn_timer/1" do
+    test "shows the seconds left as m:ss with a timer role and a spoken, pluralized label" do
+      html = render_component(&turn_timer/1, %{id: "timer", seconds_left: 42, limit: 60})
+      root = html |> LazyHTML.from_fragment() |> LazyHTML.query("#timer")
+
+      assert LazyHTML.attribute(root, "role") == ["timer"]
+      assert LazyHTML.attribute(root, "aria-label") == ["Tempo da jogada: 42 segundos"]
+      assert LazyHTML.attribute(root, "data-warning") == ["false"]
+      assert LazyHTML.text(root) =~ "0:42"
+
+      html = render_component(&turn_timer/1, %{id: "timer", seconds_left: 1, limit: 60})
+      root = html |> LazyHTML.from_fragment() |> LazyHTML.query("#timer")
+      assert LazyHTML.attribute(root, "aria-label") == ["Tempo da jogada: 1 segundo"]
+    end
+
+    test "turns to the warning style at ten seconds or less" do
+      for {seconds, warning} <- [{11, "false"}, {10, "true"}, {9, "true"}, {0, "true"}] do
+        html = render_component(&turn_timer/1, %{id: "timer", seconds_left: seconds, limit: 30})
+        root = html |> LazyHTML.from_fragment() |> LazyHTML.query("#timer")
+        assert LazyHTML.attribute(root, "data-warning") == [warning]
+      end
+
+      html = render_component(&turn_timer/1, %{id: "timer", seconds_left: 90, limit: 90})
+
+      assert html |> LazyHTML.from_fragment() |> LazyHTML.query("#timer") |> LazyHTML.text() =~
+               "1:30"
+    end
+  end
+
+  describe "turn_banner/1 countdown" do
+    defp timed_match(your_turn?) do
+      %Forka.Games.MatchView{
+        status: :playing,
+        your_turn?: your_turn?,
+        viewer_status: :alive,
+        current_player_id: "p1",
+        current_player_username: "lia",
+        players: [%{id: "p1", username: "lia"}],
+        turn_timer: %{seconds: 30, deadline_at: nil, timeout: nil}
+      }
+    end
+
+    defp status_text(html) do
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#match-turn-timer-status")
+      |> LazyHTML.text()
+      |> String.trim()
+    end
+
+    test "shows the countdown and an empty status region while the match has a countdown" do
+      html = render_component(&turn_banner/1, %{match: timed_match(true), seconds_left: 25})
+      doc = LazyHTML.from_fragment(html)
+
+      assert doc |> LazyHTML.query("#match-turn-banner #match-turn-timer") |> LazyHTML.text() =~
+               "0:25"
+
+      status = LazyHTML.query(doc, "#match-turn-timer-status")
+      assert LazyHTML.attribute(status, "role") == ["status"]
+      assert status_text(html) == ""
+
+      html = render_component(&turn_banner/1, %{match: timed_match(true), seconds_left: nil})
+
+      assert html
+             |> LazyHTML.from_fragment()
+             |> LazyHTML.query("#match-turn-timer")
+             |> Enum.count() ==
+               0
+    end
+
+    test "says the warning to the player on turn only from ten seconds, and only once announced" do
+      warn = fn your_turn?, seconds, announce? ->
+        render_component(&turn_banner/1, %{
+          match: timed_match(your_turn?),
+          seconds_left: seconds,
+          announce_warning: announce?
+        })
+        |> status_text()
+      end
+
+      assert warn.(true, 11, true) == ""
+      assert warn.(true, 10, true) == "Sua vez acaba em 10 segundos ou menos."
+      assert warn.(true, 9, true) == "Sua vez acaba em 10 segundos ou menos."
+      assert warn.(false, 9, true) == ""
+      assert warn.(true, 9, false) == ""
+    end
+  end
 end
