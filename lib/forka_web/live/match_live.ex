@@ -844,7 +844,7 @@ defmodule ForkaWeb.MatchLive do
 
         <main
           id="match-stage-card"
-          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
+          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-6 lg:py-8"
         >
           <.turn_banner
             match={@match}
