@@ -844,7 +844,7 @@ defmodule ForkaWeb.MatchLive do
 
         <main
           id="match-stage-card"
-          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-8 lg:py-8 xl:px-6"
+          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:justify-center lg:gap-6 lg:px-6 lg:py-8"
         >
           <.turn_banner
             match={@match}
@@ -864,19 +864,26 @@ defmodule ForkaWeb.MatchLive do
             aria-label={gettext("Word")}
             class="flex w-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 py-2"
           >
-            <span
-              id="match-word-length"
-              class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle tabular-nums"
+            <.word_frame
+              id="match-word"
+              category={@match.current_word_clue.category}
+              hint={@match.current_word_clue.hint}
+              class={word_frame_width(@match.current_word_letters)}
             >
-              {ngettext("1 letter", "%{count} letters", @match.current_word_letter_count)}
-            </span>
-            <.word_tiles
-              id="match-word-tiles"
-              letters={@match.current_word_letters}
-              last_letter={@match.last_revealed_letter}
-              wrap
-              class="w-full min-w-0"
-            />
+              <span
+                id="match-word-length"
+                class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle tabular-nums"
+              >
+                {ngettext("1 letter", "%{count} letters", @match.current_word_letter_count)}
+              </span>
+              <.word_tiles
+                id="match-word-tiles"
+                letters={@match.current_word_letters}
+                last_letter={@match.last_revealed_letter}
+                wrap
+                class="w-full min-w-0"
+              />
+            </.word_frame>
             <.status_toast
               :if={@match_notice}
               id="match-give-up-notice"
@@ -1054,18 +1061,16 @@ defmodule ForkaWeb.MatchLive do
           <Layouts.player_account_menu current_player={@current_player} />
         </div>
       </div>
-
-      <div
-        :if={@match.current_word_category}
-        id="match-word-category"
-        class="flex w-full min-w-0 md:w-auto md:max-w-xs md:shrink-0"
-      >
-        <.badge tone="accent" class="max-w-full [&>span]:min-w-0 [&>span]:truncate">
-          {@match.current_word_category}
-        </.badge>
-      </div>
     </header>
     """
+  end
+
+  # D5: a single word of up to 8 letters gets a narrow frame on desktop, so the frame hugs it.
+  defp word_frame_width(letters) do
+    case Enum.split_with(letters, &(&1 == {:found, " "})) do
+      {[], word} when length(word) <= 8 -> "lg:max-w-md"
+      _phrase_or_long_word -> "lg:max-w-3xl"
+    end
   end
 
   defp player_grid_class(count) when count <= 2, do: "grid-cols-2"

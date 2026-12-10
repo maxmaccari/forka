@@ -997,7 +997,7 @@ defmodule Forka.GamesTest do
       assert view.current_player_id == player2.id
       assert view.total_words == 6
       assert view.word_number == 1
-      assert view.current_word_category == "Clima"
+      assert view.current_word_clue == %{category: "Clima", hint: nil}
       assert view.current_word_letter_count == 11
 
       assert view.current_word_letters == [
@@ -3065,7 +3065,7 @@ defmodule Forka.GamesTest do
       assert guest_view.current_player_id == guest.id
       assert owner_view.your_turn? == false
       assert guest_view.your_turn? == true
-      assert owner_view.current_word_category == "Clima"
+      assert owner_view.current_word_clue == %{category: "Clima", hint: nil}
       assert owner_view.current_word_letter_count == 11
       assert owner_view.current_word_letters == guest_view.current_word_letters
       refute inspect(owner_view) =~ "guarda"
@@ -3123,7 +3123,7 @@ defmodule Forka.GamesTest do
       assert_receive {:match_updated, payload}
       refute inspect(payload) =~ "coração"
       refute inspect(payload) =~ "ração"
-      refute inspect(payload) =~ "Bate no peito"
+      assert payload.current_word_clue == %{category: "Corpo", hint: "Bate no peito"}
 
       assert {:ok, owner_view} = Games.match_view_from_payload(Scope.for_player(owner), payload)
 
@@ -3212,7 +3212,7 @@ defmodule Forka.GamesTest do
 
       assert_receive {:match_updated, payload}
       refute inspect(payload) =~ "vento"
-      refute inspect(payload) =~ "Dica secreta"
+      assert payload.current_word_clue == %{category: "Escola", hint: "Dica secreta"}
 
       assert %{
                word: "lição",

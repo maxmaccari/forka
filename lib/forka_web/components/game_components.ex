@@ -312,6 +312,78 @@ defmodule ForkaWeb.GameComponents do
     """
   end
 
+  @doc """
+  Frames the masked word with its clue. Above 360px the word sits in a fieldset whose
+  legend is the category (design C). At 360px and below the frame drops away and the
+  category is an accent pill above the word (design A). A long category truncates, and
+  the legend keeps the full text for assistive technology.
+  The hint, when the word has one, sits under the tiles with a spoken "Dica:" label. Its
+  polite live region is always rendered, so a screen reader hears each new word's hint
+  once; guesses don't change it, and a word without a hint stays silent.
+  """
+  attr :id, :string, required: true
+  attr :category, :string, default: nil
+  attr :hint, :string, default: nil
+  attr :class, :any, default: nil, doc: "layout only (width)"
+  slot :inner_block, required: true, doc: "the letter count and the word tiles"
+
+  def word_frame(assigns) do
+    ~H"""
+    <fieldset
+      id={@id}
+      class={[
+        "w-full min-w-0 rounded-md border-2 border-line-strong bg-surface px-1 pt-3 pb-4",
+        "max-xs:border-0 max-xs:bg-transparent max-xs:p-0 lg:pt-4 lg:pb-6",
+        @class
+      ]}
+    >
+      <legend
+        :if={@category}
+        id={"#{@id}-category"}
+        title={@category}
+        class="ml-1 max-w-full truncate px-2 text-xs font-extrabold uppercase tracking-wider text-ink-muted max-xs:sr-only lg:text-sm"
+      >
+        {@category}
+      </legend>
+      <div class="flex min-w-0 flex-col items-center">
+        <div class="flex w-full min-w-0 flex-col items-center gap-3">
+          <div
+            :if={@category}
+            id={"#{@id}-category-pill"}
+            aria-hidden="true"
+            title={@category}
+            class="flex min-w-0 max-w-full justify-center xs:hidden"
+          >
+            <.badge tone="accent" class="max-w-full [&>span]:min-w-0 [&>span]:truncate">
+              {@category}
+            </.badge>
+          </div>
+          {render_slot(@inner_block)}
+        </div>
+        <div
+          id={"#{@id}-hint-live"}
+          aria-live="polite"
+          aria-atomic="true"
+          class="flex w-full min-w-0 justify-center"
+        >
+          <p
+            :if={@hint}
+            id={"#{@id}-hint"}
+            class="flex min-w-0 max-w-prose items-start justify-center gap-2 pt-3 text-center text-sm italic text-ink-subtle"
+          >
+            <span aria-hidden="true" class="flex h-5 shrink-0 items-center">
+              <.icon name="hero-light-bulb-micro" class="size-4" />
+            </span>
+            <span class="min-w-0 text-pretty wrap-break-word">
+              <span class="sr-only">{gettext("Hint:")}</span> {@hint}
+            </span>
+          </p>
+        </div>
+      </div>
+    </fieldset>
+    """
+  end
+
   attr :len, :integer, required: true
   attr :on_dark, :boolean, default: false
 

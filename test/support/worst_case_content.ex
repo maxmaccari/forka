@@ -43,6 +43,11 @@ defmodule Forka.WorstCaseContent do
   @spec word_11() :: String.t()
   def word_11, do: "programação"
 
+  @doc "A long hint whose first word (46 letters) has no break point."
+  @spec long_hint() :: String.t()
+  def long_hint,
+    do: "Pneumoultramicroscopicossilicovulcanoconiótico é a palavra mais longa do português"
+
   @doc "Asserts the page is rendered in the pt-BR interface (the player default)."
   @spec assert_pt_br(term()) :: term()
   def assert_pt_br(session) do
@@ -59,13 +64,21 @@ defmodule Forka.WorstCaseContent do
   the longest category, and `players` players (2 to 6) with 20-character
   usernames. The owner is the first player; `word` is the first word of the Match.
   Fixes the draw so players keep this order and `word` comes first.
+  `opts[:hints]` maps a word to its hint (`nil` for none); other words get "Dica secreta".
   """
-  @spec stage_lobby(String.t(), 2..6) :: %{game: struct(), owner: struct(), guests: [struct()]}
-  def stage_lobby(word, players \\ 2) do
+  @spec stage_lobby(String.t(), 2..6, keyword()) :: %{
+          game: struct(),
+          owner: struct(),
+          guests: [struct()]
+        }
+  def stage_lobby(word, players \\ 2, opts \\ []) do
+    hints = Keyword.get(opts, :hints, %{})
     [owner | guests] = for i <- 0..(players - 1), do: insert(:player, username: long_username(i))
     cat = insert(:category, name: longest_category(), language: "pt")
     words = [word | Enum.take(@filler_words, players * 2 - 1)]
-    for text <- words, do: insert(:word, text: text, category: cat, hint: "Dica secreta")
+
+    for text <- words,
+        do: insert(:word, text: text, category: cat, hint: Map.get(hints, text, "Dica secreta"))
 
     {:ok, game} =
       Games.create_game(owner.id, %{
@@ -84,14 +97,14 @@ defmodule Forka.WorstCaseContent do
     %{game: game, owner: owner, guests: guests}
   end
 
-  @doc "Like `stage_lobby/2`, then the owner starts the Match (the draw has happened)."
-  @spec stage_started_match(String.t(), 2..6) :: %{
+  @doc "Like `stage_lobby/3`, then the owner starts the Match (the draw has happened)."
+  @spec stage_started_match(String.t(), 2..6, keyword()) :: %{
           game: struct(),
           owner: struct(),
           guests: [struct()]
         }
-  def stage_started_match(word, players \\ 2) do
-    %{game: game, owner: owner} = staged = stage_lobby(word, players)
+  def stage_started_match(word, players \\ 2, opts \\ []) do
+    %{game: game, owner: owner} = staged = stage_lobby(word, players, opts)
     :ok = Games.start_game(Scope.for_player(owner), game.id)
     staged
   end

@@ -168,7 +168,7 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
         [is_function: true],
         fn html ->
           refute html =~ "lição"
-          refute html =~ "tarefa secreta"
+          assert html =~ "tarefa secreta"
         end
       )
     end

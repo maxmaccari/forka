@@ -308,12 +308,11 @@ defmodule ForkaWeb.MatchLiveTest do
         assert has_element?(lv, "#match-viewer-rope", "6 de 6")
         refute String.downcase(html) =~ "computação"
         refute String.downcase(html) =~ "quântica"
-        refute html =~ "Física avançada"
+        assert has_element?(lv, "#match-word-hint", "Física avançada")
 
         assigns_dump = inspect(:sys.get_state(lv.pid).socket.assigns)
         refute String.downcase(assigns_dump) =~ "computação"
         refute String.downcase(assigns_dump) =~ "quântica"
-        refute assigns_dump =~ "Física avançada"
       end
 
       assert has_element?(guest_lv, "h1#match-turn-heading", "Sua vez, bruno!")
@@ -353,6 +352,125 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(owner_lv, "h1#match-turn-heading", "Sua vez, lia!")
       assert has_element?(guest_lv, ~s|#match-player-#{owner.id}[aria-current="true"]|)
       assert has_element?(owner_lv, ~s|#match-player-#{owner.id}[aria-current="true"]|)
+    end
+  end
+
+  describe "word clue on the board" do
+    defp clue_room_fixture do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      clima = insert(:category, name: "Clima", language: "pt")
+      espaco = insert(:category, name: "Espaço", language: "pt")
+
+      insert(:word, text: "sol", category: clima, hint: "Brilha de dia")
+      insert(:word, text: "lua", category: espaco)
+      insert(:word, text: "mar", category: clima)
+      insert(:word, text: "céu", category: espaco)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala do clima",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [clima.id, espaco.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      fix_match_draw(
+        player_order: [guest.id, owner.id],
+        word_order: ["sol", "lua", "mar", "céu"]
+      )
+
+      :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      %{game: game, owner: owner, guest: guest}
+    end
+
+    test "names the word's frame with its category, not the header", %{conn: conn} do
+      %{game: game, guest: guest} = clue_room_fixture()
+
+      {:ok, lv, _html} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(
+               lv,
+               "#match-first-word fieldset#match-word > legend#match-word-category",
+               "Clima"
+             )
+
+      assert has_element?(
+               lv,
+               ~s|#match-word #match-word-category-pill[aria-hidden="true"]|,
+               "Clima"
+             )
+
+      assert has_element?(lv, "#match-word #match-word-length", "3 letras")
+      assert has_element?(lv, "#match-word #match-word-tiles")
+      assert has_element?(lv, ~s|#match-word[class~="lg:max-w-md"]|)
+      refute has_element?(lv, "header[data-match-header] #match-word-category")
+    end
+
+    test "shows the hint under the tiles", %{conn: conn} do
+      %{game: game, guest: guest} = clue_room_fixture()
+
+      {:ok, lv, _html} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(
+               lv,
+               "#match-word div:has(> #match-word-tiles) ~ #match-word-hint-live p#match-word-hint",
+               "Brilha de dia"
+             )
+
+      assert has_element?(lv, "#match-word-hint .sr-only", "Dica:")
+    end
+
+    test "the next word brings its own clue to both players", %{conn: conn} do
+      %{game: game, guest: guest, owner: owner} = clue_room_fixture()
+
+      {:ok, guest_lv, _} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      {:ok, owner_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      assert has_element?(owner_lv, "#match-word-hint", "Brilha de dia")
+
+      for letter <- ~w(S O L) do
+        guest_lv |> element(~s|#match-keyboard button[data-letter="#{letter}"]|) |> render_click()
+      end
+
+      _ = render(owner_lv)
+
+      for lv <- [guest_lv, owner_lv] do
+        lv |> element("#word-complete-continue-button") |> render_click()
+        refute has_element?(lv, "#match-word-complete-stage")
+        assert has_element?(lv, "#match-word-progress", "Palavra 2 de 4")
+        assert has_element?(lv, "#match-word > legend#match-word-category", "Espaço")
+        refute has_element?(lv, "#match-word-hint")
+        refute render(lv) =~ "Brilha de dia"
+      end
+    end
+
+    test "announces each word's hint politely, left alone by guesses", %{conn: conn} do
+      %{game: game, guest: guest} = clue_room_fixture()
+
+      {:ok, lv, _html} =
+        conn |> log_in_player(guest) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      live = ~s|#match-word-hint-live[aria-live="polite"][aria-atomic="true"]|
+      announced = lv |> element(live) |> render()
+      assert announced =~ "Brilha de dia"
+
+      lv |> element(~s|#match-keyboard button[data-letter="S"]|) |> render_click()
+      assert lv |> element(live) |> render() == announced
+
+      for letter <- ~w(O L) do
+        lv |> element(~s|#match-keyboard button[data-letter="#{letter}"]|) |> render_click()
+      end
+
+      assert has_element?(lv, live)
+      refute has_element?(lv, "#{live} p")
     end
   end
 
@@ -854,7 +972,7 @@ defmodule ForkaWeb.MatchLiveTest do
                )
 
         refute String.downcase(html) =~ "vento"
-        refute html =~ "Dica secreta"
+        assert has_element?(lv, "#match-word-hint", "Dica secreta")
       end
 
       # A guess for the current word (2) while the completion overlay is open is quietly ignored
@@ -1078,7 +1196,7 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(owner_lv, "#eliminated-leave-link")
       assert has_element?(owner_lv, "#match-elimination-status", "Fora desta palavra")
       refute String.downcase(owner_html) =~ "lição"
-      refute String.downcase(owner_html) =~ "tarefa secreta"
+      assert has_element?(owner_lv, "#match-word-hint", "Tarefa secreta")
 
       # Guest sees no sheet, sees Lia as "Fora desta palavra" WITHOUT lock, and gets turn
       refute has_element?(guest_lv, "#match-eliminated-stage")
@@ -2079,7 +2197,7 @@ defmodule ForkaWeb.MatchLiveTest do
         html = render(lv)
         refute String.downcase(html) =~ "lição"
         refute String.downcase(html) =~ "vento"
-        refute String.downcase(html) =~ "dica secreta"
+        assert has_element?(lv, "#match-word-hint", "Dica secreta")
 
         items =
           html

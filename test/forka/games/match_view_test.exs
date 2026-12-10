@@ -27,7 +27,7 @@ defmodule Forka.Games.MatchViewTest do
       {:ok, state} = Core.join_game(state, guest)
 
       words = [
-        Word.new("guarda-chuva", "Clima", "Protege da chuva", "pt"),
+        Word.new("guarda-chuva", "Clima", "Abre quando cai água", "pt"),
         Word.new("vento", "Clima", nil, "pt"),
         Word.new("nuvem", "Clima", nil, "pt"),
         Word.new("trovão", "Clima", nil, "pt")
@@ -52,7 +52,7 @@ defmodule Forka.Games.MatchViewTest do
       assert guest_view.category_names == ["Clima"]
       assert guest_view.total_words == 4
       assert guest_view.word_number == 1
-      assert guest_view.current_word_category == "Clima"
+      assert guest_view.current_word_clue == %{category: "Clima", hint: "Abre quando cai água"}
       assert guest_view.current_word_letter_count == 11
       assert guest_view.current_player_id == guest.id
       assert guest_view.current_player_username == "bruno"
@@ -70,7 +70,6 @@ defmodule Forka.Games.MatchViewTest do
 
       refute inspect(guest_view) =~ "guarda"
       refute inspect(guest_view) =~ "chuva"
-      refute inspect(guest_view) =~ "Protege"
     end
 
     test "handles finished/game_over summary without crashing" do
@@ -133,7 +132,7 @@ defmodule Forka.Games.MatchViewTest do
       # Payload is a plain map with no Ecto structs, no unguessed letters, and no hint
       refute inspect(payload) =~ "coração"
       refute inspect(payload) =~ "ração"
-      refute inspect(payload) =~ "Bate no peito"
+      assert payload.current_word_clue == %{category: "Corpo", hint: "Bate no peito"}
       refute Map.has_key?(payload, :hint)
 
       assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
@@ -214,7 +213,7 @@ defmodule Forka.Games.MatchViewTest do
       {:ok, after_c} = Core.guess(playing, guest.id, "c", ~U[2026-01-02 03:04:05Z])
       hit_payload = MatchView.payload(after_c, ["Escola"])
       refute inspect(hit_payload) =~ "lição"
-      refute inspect(hit_payload) =~ "Dica secreta"
+      assert hit_payload.current_word_clue == %{category: "Escola", hint: "Dica secreta"}
       assert hit_payload.guesses == %{"C" => :correct}
       assert hit_payload.last_revealed_letter == "C"
 
@@ -294,7 +293,7 @@ defmodule Forka.Games.MatchViewTest do
 
       # Never leaks word 2 or any hint
       refute inspect(payload) =~ "vento"
-      refute inspect(payload) =~ "Dica secreta 2"
+      assert payload.current_word_clue == %{category: "Clima", hint: "Dica secreta 2"}
       refute inspect(payload) =~ "Orquestra"
 
       assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
@@ -517,7 +516,7 @@ defmodule Forka.Games.MatchViewTest do
 
       payload = MatchView.payload(after_elim, ["Escola"])
       refute inspect(payload) =~ "lição"
-      refute inspect(payload) =~ "Dica secreta"
+      assert payload.current_word_clue == %{category: "Escola", hint: "Dica secreta"}
 
       assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
       assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
@@ -894,7 +893,7 @@ defmodule Forka.Games.MatchViewTest do
 
       payload = MatchView.payload(after_give_up, ["Escola"])
       refute inspect(payload) =~ "lição"
-      refute inspect(payload) =~ "Dica secreta"
+      assert payload.current_word_clue == %{category: "Escola", hint: "Dica secreta"}
 
       assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
       assert {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
@@ -1003,7 +1002,7 @@ defmodule Forka.Games.MatchViewTest do
       payload = MatchView.payload(s8, ["Escola"])
       refute inspect(payload) =~ "vento"
       refute inspect(payload) =~ "Dica secreta"
-      refute inspect(payload) =~ "Segunda dica"
+      assert payload.current_word_clue == %{category: "Clima", hint: "Segunda dica"}
 
       {:ok, guest_view} = MatchView.from_payload(scope_for(guest), payload)
       {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
@@ -1289,6 +1288,7 @@ defmodule Forka.Games.MatchViewTest do
       assert is_list(payload.standings)
       assert is_list(payload.completed_words)
       refute inspect(payload) =~ "Dica secreta"
+      assert payload.current_word_clue == %{category: nil, hint: nil}
 
       {:ok, from_payload} = MatchView.from_payload(scope_for(owner), payload)
 
@@ -1489,6 +1489,86 @@ defmodule Forka.Games.MatchViewTest do
       assert owner_view.turn_timer.timeout.player_id == guest.id
       assert owner_view.turn_timer.timeout.username == "bruno"
       assert owner_view.current_player_id == owner.id
+    end
+  end
+
+  describe "current_word_clue" do
+    defp clue_match(words) do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Sala", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      %{playing: playing, owner: owner, guest: guest, game_id: state.id}
+    end
+
+    test "carries the category and hint of the word in play, never another word's hint" do
+      %{playing: playing, owner: owner, guest: guest, game_id: game_id} =
+        clue_match([
+          Word.new("sol", "Clima", "Brilha de dia", "pt"),
+          Word.new("lua", "Espaço", "Aparece à noite", "pt"),
+          Word.new("mar", "Clima", nil, "pt"),
+          Word.new("céu", "Clima", nil, "pt")
+        ])
+
+      categories = ["Clima", "Espaço"]
+      first = MatchView.payload(playing, categories)
+
+      assert first.current_word_clue == %{category: "Clima", hint: "Brilha de dia"}
+      refute inspect(first) =~ "Aparece à noite"
+
+      assert {:ok, first_view} = MatchView.from_payload(scope_for(owner), first)
+      assert first_view.current_word_clue == %{category: "Clima", hint: "Brilha de dia"}
+
+      summary_view =
+        MatchView.from_game_summary(
+          scope_for(guest),
+          game_id,
+          Core.to_game_summary(playing),
+          categories
+        )
+
+      assert summary_view.current_word_clue == first_view.current_word_clue
+
+      now = ~U[2026-01-02 03:04:05Z]
+      {:ok, after_s} = Core.guess(playing, guest.id, "s", now)
+      {:ok, after_o} = Core.guess(after_s, guest.id, "o", now)
+      {:ok, closed} = Core.guess(after_o, guest.id, "l", now)
+
+      second = MatchView.payload(closed, categories)
+
+      assert second.word_number == 2
+      assert second.current_word_clue == %{category: "Espaço", hint: "Aparece à noite"}
+      refute inspect(second) =~ "Brilha de dia"
+
+      assert {:ok, second_view} = MatchView.from_payload(scope_for(guest), second)
+      assert second_view.current_word_clue == %{category: "Espaço", hint: "Aparece à noite"}
+    end
+
+    test "a blank hint reads as no hint and a padded one is trimmed" do
+      for {raw, expected} <- [{"   ", nil}, {"", nil}, {"  Brilha de dia \n", "Brilha de dia"}] do
+        %{playing: playing} =
+          clue_match([
+            Word.new("sol", "Clima", raw, "pt"),
+            Word.new("lua", "Clima", nil, "pt"),
+            Word.new("mar", "Clima", nil, "pt"),
+            Word.new("céu", "Clima", nil, "pt")
+          ])
+
+        assert MatchView.payload(playing, ["Clima"]).current_word_clue ==
+                 %{category: "Clima", hint: expected},
+               "hint #{inspect(raw)}"
+      end
     end
   end
 end

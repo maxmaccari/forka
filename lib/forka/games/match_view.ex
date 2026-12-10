@@ -3,15 +3,19 @@ defmodule Forka.Games.MatchView do
   Participant-scoped read model for an active or finished match.
 
   Never carries unguessed word text; exposes only masked letter slots,
-  word metadata, drawn turn order, and whose turn it is.
+  word metadata (the current word's category and hint), drawn turn order,
+  and whose turn it is. Never carries the hint of a word that is not in play.
   """
 
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameSummary
+  alias Forka.Games.GameSummary.WordSummary
   alias Forka.Players.Player, as: AuthPlayer
   alias Forka.Scope
 
   @type player_status :: :alive | :out_for_word | :dead
+
+  @type word_clue :: %{category: String.t() | nil, hint: String.t() | nil}
 
   @type player_entry :: %{
           id: Ecto.UUID.t(),
@@ -126,7 +130,7 @@ defmodule Forka.Games.MatchView do
           total_words: non_neg_integer(),
           word_number: pos_integer() | nil,
           current_word_letters: [{:found, String.t()} | :hidden],
-          current_word_category: String.t() | nil,
+          current_word_clue: word_clue(),
           current_word_letter_count: non_neg_integer(),
           current_player_id: Ecto.UUID.t() | nil,
           current_player_username: String.t() | nil,
@@ -146,6 +150,8 @@ defmodule Forka.Games.MatchView do
           turn_timer: turn_timer() | nil
         }
 
+  @empty_clue %{category: nil, hint: nil}
+
   defstruct [
     :id,
     :name,
@@ -157,7 +163,6 @@ defmodule Forka.Games.MatchView do
     :total_words,
     :word_number,
     :current_word_letters,
-    :current_word_category,
     :current_word_letter_count,
     :current_player_id,
     :current_player_username,
@@ -177,7 +182,8 @@ defmodule Forka.Games.MatchView do
     moves: [],
     standings: [],
     completed_words: [],
-    turn_timer: nil
+    turn_timer: nil,
+    current_word_clue: %{category: nil, hint: nil}
   ]
 
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
@@ -198,7 +204,7 @@ defmodule Forka.Games.MatchView do
     |> build_view(viewer_id, viewer)
   end
 
-  @doc "Builds a match-safe PubSub payload from a `%GameState{}`. Never carries unguessed word text or hints."
+  @doc "Builds a match-safe PubSub payload from a `%GameState{}`. Never carries unguessed word text or the hint of a word not in play."
   @spec payload(GameState.t(), [String.t()]) :: map()
   def payload(%GameState{} = state, category_names) when is_list(category_names) do
     summary = GameSummary.from_game_state(state)
@@ -241,7 +247,7 @@ defmodule Forka.Games.MatchView do
       total_words: total_words,
       word_number: word_number,
       current_word_letters: summary.current_word_letters || [],
-      current_word_category: word_summary && word_summary.category,
+      current_word_clue: word_clue(word_summary),
       current_word_letter_count: (word_summary && word_summary.letters) || 0,
       current_player_id: summary.current_player_id,
       guesses: guesses_from_summary(summary.guesses),
@@ -272,6 +278,20 @@ defmodule Forka.Games.MatchView do
 
   defp turn_timer_from_summary(%GameSummary{}, _players), do: nil
 
+  defp word_clue(%WordSummary{category: category, hint: hint}),
+    do: %{category: category, hint: blank_to_nil(hint)}
+
+  defp word_clue(nil), do: @empty_clue
+
+  defp blank_to_nil(text) when is_binary(text) do
+    case String.trim(text) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp blank_to_nil(_text), do: nil
+
   defp build_view(payload, viewer_id, viewer) do
     current_id = payload.current_player_id
     viewer_status = viewer && viewer.status
@@ -291,7 +311,7 @@ defmodule Forka.Games.MatchView do
       total_words: payload.total_words,
       word_number: payload.word_number,
       current_word_letters: payload.current_word_letters,
-      current_word_category: payload.current_word_category,
+      current_word_clue: Map.get(payload, :current_word_clue, @empty_clue),
       current_word_letter_count: payload.current_word_letter_count,
       current_player_id: current_id,
       current_player_username: find_username(payload.players, current_id),
