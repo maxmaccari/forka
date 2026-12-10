@@ -491,6 +491,79 @@ defmodule ForkaWeb.GameComponentsTest do
     end
   end
 
+  describe "word_frame/1" do
+    defp frame_doc(attrs) do
+      slot = [%{__slot__: :inner_block, inner_block: fn _, _ -> "TILES" end}]
+
+      render_component(
+        &word_frame/1,
+        Map.merge(%{id: "wf", inner_block: slot}, attrs)
+      )
+      |> LazyHTML.from_fragment()
+    end
+
+    defp classes(node), do: node |> LazyHTML.attribute("class") |> Enum.join(" ")
+
+    test "names the frame with the category and adds a pill for the narrowest phones" do
+      doc = frame_doc(%{category: "Animais"})
+
+      legend = LazyHTML.query(doc, "fieldset#wf > legend#wf-category")
+      assert String.trim(LazyHTML.text(legend)) == "Animais"
+      assert LazyHTML.attribute(legend, "title") == ["Animais"]
+      assert classes(legend) =~ "max-xs:sr-only"
+      assert classes(legend) =~ "truncate"
+
+      pill = LazyHTML.query(doc, "fieldset#wf #wf-category-pill")
+      assert LazyHTML.attribute(pill, "aria-hidden") == ["true"]
+      assert LazyHTML.attribute(pill, "title") == ["Animais"]
+      assert classes(pill) =~ "xs:hidden"
+      assert String.trim(LazyHTML.text(pill)) == "Animais"
+
+      frame = LazyHTML.query(doc, "fieldset#wf")
+      assert classes(frame) =~ "max-xs:border-0"
+      assert LazyHTML.text(frame) =~ "TILES"
+    end
+
+    test "without a category, shows only the word" do
+      doc = frame_doc(%{})
+
+      assert Enum.count(LazyHTML.query(doc, "fieldset#wf")) == 1
+      assert Enum.empty?(LazyHTML.query(doc, "#wf-category"))
+      assert Enum.empty?(LazyHTML.query(doc, "#wf-category-pill"))
+      assert LazyHTML.text(LazyHTML.query(doc, "fieldset#wf")) =~ "TILES"
+    end
+
+    test "puts the hint after the word with a spoken label, and keeps the category the same" do
+      hint_text = "Mamífero que come formigas"
+      with_hint = frame_doc(%{category: "Animais", hint: hint_text})
+      without_hint = frame_doc(%{category: "Animais"})
+
+      hint = LazyHTML.query(with_hint, "fieldset#wf p#wf-hint")
+      assert hint |> LazyHTML.text() |> String.split() |> Enum.join(" ") == "Dica: #{hint_text}"
+      assert String.trim(LazyHTML.text(LazyHTML.query(hint, ".sr-only"))) == "Dica:"
+
+      assert Enum.count(LazyHTML.query(hint, ~s|[aria-hidden="true"] .hero-light-bulb-micro|)) ==
+               1
+
+      frame_text = LazyHTML.text(LazyHTML.query(with_hint, "fieldset#wf"))
+      {tiles_at, _} = :binary.match(frame_text, "TILES")
+      {hint_at, _} = :binary.match(frame_text, hint_text)
+      assert tiles_at < hint_at
+
+      assert Enum.empty?(LazyHTML.query(without_hint, "#wf-hint"))
+
+      live = ~s|fieldset#wf #wf-hint-live[aria-live="polite"][aria-atomic="true"]|
+      assert Enum.count(LazyHTML.query(with_hint, "#{live} p#wf-hint")) == 1
+      assert String.trim(LazyHTML.text(LazyHTML.query(without_hint, live))) == ""
+      assert Enum.count(LazyHTML.query(without_hint, live)) == 1
+
+      for selector <- ["#wf-category", "#wf-category-pill"] do
+        assert LazyHTML.to_html(LazyHTML.query(with_hint, selector)) ==
+                 LazyHTML.to_html(LazyHTML.query(without_hint, selector))
+      end
+    end
+  end
+
   describe "letter_key/1" do
     test "renders free, correct, wrong, and waiting states with aria-labels" do
       free_doc = LazyHTML.from_fragment(render_component(&letter_key/1, %{letter: "a"}))
@@ -695,7 +768,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 4,
         word_number: 1,
         current_word_letters: [:hidden, :hidden],
-        current_word_category: "Clima",
+        current_word_clue: %{category: "Clima", hint: nil},
         current_word_letter_count: 2,
         current_player_id: "p2",
         current_player_username: "bruno",
@@ -857,7 +930,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 4,
         word_number: 1,
         current_word_letters: [:hidden],
-        current_word_category: "Clima",
+        current_word_clue: %{category: "Clima", hint: nil},
         current_word_letter_count: 1,
         current_player_id: "p1",
         current_player_username: "bruno",
@@ -899,7 +972,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 4,
         word_number: 1,
         current_word_letters: [:hidden],
-        current_word_category: "Clima",
+        current_word_clue: %{category: "Clima", hint: nil},
         current_word_letter_count: 1,
         current_player_id: "p1",
         current_player_username: "bruno",
@@ -929,7 +1002,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 4,
         word_number: nil,
         current_word_letters: [],
-        current_word_category: nil,
+        current_word_clue: %{category: nil, hint: nil},
         current_word_letter_count: 0,
         current_player_id: nil,
         current_player_username: nil,
@@ -958,7 +1031,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 4,
         word_number: nil,
         current_word_letters: [],
-        current_word_category: nil,
+        current_word_clue: %{category: nil, hint: nil},
         current_word_letter_count: 0,
         current_player_id: nil,
         current_player_username: nil,
@@ -1229,7 +1302,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 6,
         word_number: 2,
         current_word_letters: [:hidden],
-        current_word_category: "Jogos",
+        current_word_clue: %{category: "Jogos", hint: nil},
         current_word_letter_count: 1,
         current_player_id: "p3",
         current_player_username: "caio",
@@ -1318,7 +1391,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 4,
         word_number: 4,
         current_word_letters: [:hidden],
-        current_word_category: "Jogos",
+        current_word_clue: %{category: "Jogos", hint: nil},
         current_word_letter_count: 1,
         current_player_id: "p1",
         current_player_username: "lia",
@@ -1482,7 +1555,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 4,
         word_number: nil,
         current_word_letters: [],
-        current_word_category: nil,
+        current_word_clue: %{category: nil, hint: nil},
         current_word_letter_count: 0,
         current_player_id: nil,
         current_player_username: nil,
@@ -1792,7 +1865,7 @@ defmodule ForkaWeb.GameComponentsTest do
         total_words: 6,
         word_number: nil,
         current_word_letters: [],
-        current_word_category: nil,
+        current_word_clue: %{category: nil, hint: nil},
         current_word_letter_count: 0,
         current_player_id: nil,
         current_player_username: nil,

@@ -74,7 +74,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
         fn html ->
           refute html =~ "computação"
           refute html =~ "quântica"
-          refute html =~ "física avançada"
+          assert html =~ "física avançada"
         end
       )
     end
@@ -302,13 +302,13 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "long category fits header at 320px", %{conn: conn} do
-    assert_long_category_header(conn, 320)
+  test "long names fit the match header at 320px", %{conn: conn} do
+    assert_long_names_header(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "long category fits header at 375px", %{conn: conn} do
-    assert_long_category_header(conn, 375)
+  test "long names fit the match header at 375px", %{conn: conn} do
+    assert_long_names_header(conn, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1024, height: 800}]
@@ -373,7 +373,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
     )
   end
 
-  defp assert_long_category_header(conn, width) do
+  defp assert_long_names_header(conn, width) do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
 
@@ -409,7 +409,6 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
         const header = document.querySelector('header[data-match-header]');
         const title = document.querySelector('#match-room-name');
         const progress = document.querySelector('#match-word-progress');
-        const category = document.querySelector('#match-word-category');
         const toggle = document.querySelector('[data-theme-toggle]');
         const rect = (el) => {
           const r = el.getBoundingClientRect();
@@ -421,7 +420,6 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
           headerHeight: Math.round(header.getBoundingClientRect().height),
           title: rect(title),
           progress: rect(progress),
-          category: rect(category),
           toggle: rect(toggle)
         };
       }
@@ -432,7 +430,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
         assert m["docScrollWidth"] <= width, "horizontal overflow at #{width}px: #{inspect(m)}"
         assert m["headerHeight"] <= 140, "header too tall at #{width}px: #{inspect(m)}"
 
-        for key <- ~w(title progress category toggle) do
+        for key <- ~w(title progress toggle) do
           box = m[key]
           assert box["width"] > 0 and box["height"] > 0, "#{key} collapsed: #{inspect(m)}"
           assert box["left"] >= 0 and box["right"] <= width, "#{key} out of bounds: #{inspect(m)}"

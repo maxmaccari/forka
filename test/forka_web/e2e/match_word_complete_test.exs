@@ -98,7 +98,7 @@ defmodule ForkaWeb.E2E.MatchWordCompleteTest do
         [is_function: true],
         fn html ->
           refute html =~ "vento"
-          refute html =~ "dica secreta"
+          assert html =~ "dica secreta"
         end
       )
     end

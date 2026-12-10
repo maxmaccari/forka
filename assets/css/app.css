@@ -103,6 +103,8 @@
   --container-word-10: 20.25rem;
   --container-word-16: 40.75rem;
   --container-word-18: 45.75rem;
+  /* 361px: above it the word sits in a framed fieldset (design C), at 360px and below the category is a pill (design A). */
+  --breakpoint-xs: 22.5625rem;
 
   /* Elevation & tactile lip shadows */
   --shadow-1: 0 1px 2px color-mix(in srgb, var(--color-night-900) 10%, transparent), 0 1px 3px color-mix(in srgb, var(--color-night-900) 6%, transparent);

@@ -579,7 +579,7 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
           menuAriaLabel: menuBtn.getAttribute('aria-label'),
           title: rect('#match-room-name'),
           progress: rect('#match-word-progress'),
-          category: rect('#match-word-category'),
+          category: rect(window.innerWidth <= 360 ? '#match-word-category-pill > span' : '#match-word-category'),
           toggle: rect('[data-theme-toggle]'),
           menuBtn: rect('#match-menu-button'),
           groupCount: groups.length,
