@@ -53,12 +53,12 @@ msgstr ""
 msgid "close"
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:301
+#: lib/forka_web/live/room_live.ex:302
 #, elixir-autogen, elixir-format
 msgid "Not enough words to start (%{available} available, %{required} required)."
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:309
+#: lib/forka_web/live/room_live.ex:310
 #, elixir-autogen, elixir-format
 msgid "Only the room owner can start the match."
 msgstr ""
@@ -73,7 +73,7 @@ msgstr ""
 msgid "Starting..."
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:274
+#: lib/forka_web/live/room_live.ex:275
 #, elixir-autogen, elixir-format
 msgid "The match has already started."
 msgstr ""
@@ -83,12 +83,12 @@ msgstr ""
 msgid "The turn order is drawn when you start."
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:298
+#: lib/forka_web/live/room_live.ex:299
 #, elixir-autogen, elixir-format
 msgid "There are more players than the room allows."
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:295
+#: lib/forka_web/live/room_live.ex:296
 #, elixir-autogen, elixir-format
 msgid "You need at least 2 players to start the match."
 msgstr ""
@@ -163,12 +163,12 @@ msgstr ""
 msgid "you"
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:286
+#: lib/forka_web/live/room_live.ex:287
 #, elixir-autogen, elixir-format
 msgid "Room not found."
 msgstr ""
 
-#: lib/forka_web/live/room_live.ex:280
+#: lib/forka_web/live/room_live.ex:281
 #, elixir-autogen, elixir-format
 msgid "This room has been archived."
 msgstr ""
@@ -583,7 +583,7 @@ msgstr ""
 #: lib/forka_web/live/room_directory_live.ex:371
 #: lib/forka_web/live/room_form_live.ex:288
 #: lib/forka_web/live/room_invite_live.ex:83
-#: lib/forka_web/live/room_live.ex:313
+#: lib/forka_web/live/room_live.ex:314
 #: lib/forka_web/seat_loader.ex:77
 #, elixir-autogen, elixir-format
 msgid "The room took too long to respond. Try again."
