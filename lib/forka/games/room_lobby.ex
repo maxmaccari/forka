@@ -80,10 +80,6 @@ defmodule Forka.Games.RoomLobby do
   @spec from_payload(Scope.t(), map()) :: t()
   def from_payload(%Scope{} = scope, %{id: room_id} = payload) do
     viewer_id = viewer_id(scope, room_id)
-    owner_id = payload.owner_id
-    players = payload.players
-    is_owner? = not is_nil(owner_id) and owner_id == viewer_id
-    participant? = participant_in_entries?(players, viewer_id)
 
     %__MODULE__{
       id: payload.id,
@@ -92,27 +88,17 @@ defmodule Forka.Games.RoomLobby do
       status: payload.status,
       max_players: payload.max_players,
       player_count: payload.player_count,
-      empty_seats: max(payload.max_players - payload.player_count, 0),
       language: payload.language,
       category_names: payload.category_names,
-      owner_id: owner_id,
+      owner_id: payload.owner_id,
       owner_username: payload.owner_username,
-      players: players,
-      is_owner?: is_owner?,
-      participant?: participant?,
-      can_edit_settings?: payload.status == :lobby and is_owner?,
-      can_leave?: payload.status == :lobby and participant?,
-      can_transfer_ownership?: payload.status == :lobby and is_owner?,
-      word_availability:
-        build_word_availability(
-          payload.status,
-          Map.get(payload, :available_words),
-          payload.player_count,
-          payload.max_players,
-          payload.language,
-          Map.get(payload, :has_category_filter?, payload.category_names != [])
-        )
+      players: payload.players
     }
+    |> with_viewer(viewer_id, participant_in_entries?(payload.players, viewer_id))
+    |> with_word_availability(
+      Map.get(payload, :available_words),
+      Map.get(payload, :has_category_filter?, payload.category_names != [])
+    )
   end
 
   @doc "Projects a `%RoomLobby{}` from a `%GameSummary{}` for the given viewer scope."
