@@ -1659,6 +1659,43 @@ defmodule Forka.GamesTest do
     end
   end
 
+  describe "join_room_by_code/2" do
+    setup do
+      owner = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 2})
+      %{owner: owner, game: game, scope: Scope.for_player(insert(:player))}
+    end
+
+    test "joins the room the typed code names and returns its id", %{game: game, scope: scope} do
+      assert Games.join_room_by_code(scope, " #{String.downcase(game.code)} ") == {:ok, game.id}
+      assert Games.room_participant?(scope, game.id)
+    end
+
+    test "refuses an unreadable code, a code no room has and a missing scope",
+         %{game: game, scope: scope} do
+      wrong_code = if game.code == "ZZZZZZ", do: "YYYYYY", else: "ZZZZZZ"
+
+      assert Games.join_room_by_code(scope, "AB12C") == {:error, :invalid_code}
+      assert Games.join_room_by_code(scope, wrong_code) == {:error, :not_found}
+      assert Games.join_room_by_code(nil, game.code) == {:error, :unauthorized}
+    end
+
+    test "says why a full or closed room cannot be joined", %{game: game, scope: scope} do
+      {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), game.id)
+      archived = insert(:game, status: :archived)
+
+      assert Games.join_room_by_code(scope, game.code) == {:error, :maximum_players}
+      assert Games.join_room_by_code(scope, archived.code) == {:error, :game_archived}
+    end
+
+    test "names the target room to a player seated in another one", %{game: game, scope: scope} do
+      {:ok, _own} = Games.create_room(scope, %{name: "Minha sala", max_players: 4})
+
+      assert Games.join_room_by_code(scope, game.code) == {:error, {:seated_elsewhere, game.id}}
+      refute Games.room_participant?(scope, game.id)
+    end
+  end
+
   describe "clean_room_code/1 and room_code_length/0" do
     test "read a code as it is typed, for the six tiles" do
       assert Games.clean_room_code(" kx7·4o ") == "KX740"

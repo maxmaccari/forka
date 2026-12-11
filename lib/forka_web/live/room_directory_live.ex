@@ -308,20 +308,16 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_event("close_code_sheet", _params, socket),
     do: {:noreply, assign_code_sheet(socket, false)}
 
-  def handle_event("change_code", %{"room_code" => %{"code" => raw}}, socket)
-      when is_binary(raw),
-      do: {:noreply, assign_code_input(socket, raw, nil)}
+  # The one boundary for the typed code: an over-limit value is never kept in the form.
+  def handle_event(event, %{"room_code" => %{"code" => raw}}, socket)
+      when event in ["change_code", "join_by_code"] and is_binary(raw) do
+    if byte_size(raw) > Games.room_code_max_input_bytes(),
+      do: {:noreply, assign_code_input(socket, "", code_error(:invalid_code))},
+      else: handle_code(event, raw, socket)
+  end
 
   def handle_event("change_code", _params, socket),
     do: {:noreply, assign_code_input(socket, "", nil)}
-
-  def handle_event("join_by_code", %{"room_code" => %{"code" => raw}}, socket)
-      when is_binary(raw) do
-    case Games.find_room_by_code(raw) do
-      {:ok, game_id} -> join_by_code(socket, game_id, raw)
-      {:error, reason} -> {:noreply, assign_code_input(socket, raw, code_error(reason))}
-    end
-  end
 
   def handle_event("join_by_code", _params, socket),
     do: {:noreply, assign_code_input(socket, "", code_error(:invalid_code))}
@@ -412,20 +408,29 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   defp too_long_error(_typed, _code_length), do: nil
 
+  defp handle_code("change_code", raw, socket),
+    do: {:noreply, assign_code_input(socket, raw, nil)}
+
   # Signed out: log in and come back to the invite page, as the room cards do.
-  defp join_by_code(%{assigns: %{current_player: nil}} = socket, game_id, _raw) do
-    return_to = ~p"/rooms/#{game_id}/join"
-    {:noreply, push_navigate(socket, to: ~p"/players/log_in?return_to=#{return_to}")}
+  defp handle_code("join_by_code", raw, %{assigns: %{current_player: nil}} = socket) do
+    case Games.find_room_by_code(raw) do
+      {:ok, game_id} ->
+        return_to = ~p"/rooms/#{game_id}/join"
+        {:noreply, push_navigate(socket, to: ~p"/players/log_in?return_to=#{return_to}")}
+
+      {:error, reason} ->
+        {:noreply, assign_code_input(socket, raw, code_error(reason))}
+    end
   end
 
   # Seated elsewhere: the invite page offers "Sair e entrar". Any other refusal stays in
   # the sheet, as the code field's error.
-  defp join_by_code(socket, game_id, raw) do
-    case Games.join_room(socket.assigns.current_scope, game_id) do
-      {:ok, _status} ->
+  defp handle_code("join_by_code", raw, socket) do
+    case Games.join_room_by_code(socket.assigns.current_scope, raw) do
+      {:ok, game_id} ->
         {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}")}
 
-      {:error, {:already_seated, _seat_id}} ->
+      {:error, {:seated_elsewhere, game_id}} ->
         {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}/join")}
 
       {:error, reason} ->
@@ -560,7 +565,6 @@ defmodule ForkaWeb.RoomDirectoryLive do
               spellcheck="false"
               inputmode="text"
               enterkeyhint="go"
-              maxlength="16"
             />
           </.form>
         </div>

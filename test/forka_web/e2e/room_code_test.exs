@@ -138,6 +138,19 @@ defmodule ForkaWeb.E2E.RoomCodeTest do
     |> assert_has("#room-lobby-occupancy", text: "2/4 jogadores")
   end
 
+  test "a long paste with an extra letter is refused", %{conn: conn} do
+    player = insert(:player, username: "bruno")
+    pasted = "kx742q" <> String.duplicate(" ", 10) <> "9"
+
+    conn
+    |> log_in(player)
+    |> click_button("#join-by-code-button", "Entrar com código")
+    |> assert_has("#join-code-input:focus")
+    |> fill_in("Código da sala", with: pasted)
+    |> assert_has("#join-code-input-feedback", text: "O código tem só 6 letras ou números.")
+    |> assert_has("#join-code-submit[disabled]")
+  end
+
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
   test "code sheet fits phones without side scroll", %{conn: conn} do
     player = insert(:player, username: "bruno")

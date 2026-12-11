@@ -668,7 +668,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
 
       assert has_element?(
                lv,
-               ~s|#join-code-input[name="room_code[code]"][type="text"][autocomplete="off"][maxlength="16"][aria-describedby="join-code-input-feedback"]|
+               ~s|#join-code-input[name="room_code[code]"][type="text"][autocomplete="off"][aria-describedby="join-code-input-feedback"]|
              )
 
       assert has_element?(
@@ -676,6 +676,9 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
                "#join-code-input-feedback",
                "6 letras ou números. Maiúsculas e minúsculas tanto faz."
              )
+
+      # a browser cap would cut a long paste into a different, shorter value
+      refute has_element?(lv, "#join-code-input[maxlength]")
 
       for index <- 0..5, do: assert(has_element?(lv, "#join-code-input-tile-#{index}"))
       refute has_element?(lv, "#join-code-input-tile-6")
@@ -854,6 +857,28 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
                |> render_submit()
 
       assert to == ~p"/players/log_in?return_to=#{~p"/rooms/#{game.id}/join"}"
+    end
+
+    test "an over-limit value is refused and not kept, on change and on submit", %{conn: conn} do
+      owner = insert(:player)
+      player = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+      oversized = game.code <> String.duplicate(" ", 64)
+
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+
+      for send_code <- [&render_change/1, &render_submit/1] do
+        open_code_sheet(lv)
+        lv |> form("#join-code-form", room_code: %{code: oversized}) |> send_code.()
+
+        assert has_element?(lv, "#join-code-input-feedback", "O código tem 6 letras ou números.")
+        assert has_element?(lv, ~s|#join-code-input[value=""]|)
+        assert has_element?(lv, "#join-code-submit[disabled]")
+        render_click(lv, "close_code_sheet", %{})
+      end
+
+      refute Games.room_participant?(Forka.Scope.for_player(player), game.id)
     end
 
     test "forged or malformed code events never crash the room list", %{conn: conn} do
