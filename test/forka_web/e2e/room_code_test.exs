@@ -69,6 +69,49 @@ defmodule ForkaWeb.E2E.RoomCodeTest do
     |> assert_has("#join-by-code-button:focus")
   end
 
+  @phone %{browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]}
+
+  test "second player joins a room by typing its code", %{conn: conn} = context do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+
+    guest_conn =
+      context
+      |> second_session(@phone)
+      |> log_in(guest)
+
+    owner_conn =
+      conn
+      |> log_in(owner)
+      |> click_button("#create-room-desktop", "Criar sala")
+      |> assert_path(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> fill_in("Nome da sala", with: "Noite de palavras")
+      |> click_button("Criar sala")
+      |> assert_has("h1", text: "Noite de palavras")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#room-code")
+
+    room = Forka.Repo.get_by!(Forka.Games.Schemas.Game, owner_id: owner.id)
+    owner_conn = assert_has(owner_conn, "#room-code", text: room.code, exact: true)
+
+    guest_conn
+    |> click_button("#join-by-code-button", "Entrar com código")
+    |> assert_has("#join-code-input:focus")
+    |> fill_in("Código da sala", with: String.downcase(room.code))
+    |> assert_has("#join-code-input-tile-5", text: String.last(room.code))
+    |> assert_has("#join-code-submit:not([disabled])")
+    |> click_button("#join-code-submit", "Entrar na sala")
+    |> assert_path(~p"/rooms/#{room.id}")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#room-lobby-player-#{owner.id}", text: "lia")
+    |> assert_has("#room-lobby-player-#{guest.id}", text: "bruno")
+
+    owner_conn
+    |> assert_has("#room-lobby-player-#{guest.id}", text: "bruno")
+    |> assert_has("#room-lobby-occupancy", text: "2/4 jogadores")
+  end
+
   defp grant_clipboard_permissions(conn) do
     unwrap(conn, fn %{context_id: context_id} ->
       # grantPermissions is a void protocol method: success replies `%{id: _}`
