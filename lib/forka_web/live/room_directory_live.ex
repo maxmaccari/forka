@@ -315,6 +315,17 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_event("change_code", _params, socket),
     do: {:noreply, assign_code_input(socket, "", nil)}
 
+  def handle_event("join_by_code", %{"room_code" => %{"code" => raw}}, socket)
+      when is_binary(raw) do
+    case Games.find_room_by_code(raw) do
+      {:ok, game_id} -> join_by_code(socket, game_id, raw)
+      {:error, reason} -> {:noreply, assign_code_input(socket, raw, code_error(reason))}
+    end
+  end
+
+  def handle_event("join_by_code", _params, socket),
+    do: {:noreply, assign_code_input(socket, "", code_error(:invalid_code))}
+
   def handle_event(
         "ask_leave_seat",
         _params,
@@ -400,6 +411,47 @@ defmodule ForkaWeb.RoomDirectoryLive do
     do: dgettext_noop("errors", "The code has only 6 letters or numbers.")
 
   defp too_long_error(_typed, _code_length), do: nil
+
+  # Signed out: log in and come back to the invite page, as the room cards do.
+  defp join_by_code(%{assigns: %{current_player: nil}} = socket, game_id, _raw) do
+    return_to = ~p"/rooms/#{game_id}/join"
+    {:noreply, push_navigate(socket, to: ~p"/players/log_in?return_to=#{return_to}")}
+  end
+
+  # Seated elsewhere: the invite page offers "Sair e entrar". Any other refusal stays in
+  # the sheet, as the code field's error.
+  defp join_by_code(socket, game_id, raw) do
+    case Games.join_room(socket.assigns.current_scope, game_id) do
+      {:ok, _status} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}")}
+
+      {:error, {:already_seated, _seat_id}} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}/join")}
+
+      {:error, reason} ->
+        {:noreply, assign_code_input(socket, raw, code_error(reason))}
+    end
+  end
+
+  # `errors`-domain msgids; the core input translates them.
+  defp code_error(:invalid_code),
+    do: dgettext_noop("errors", "The code has 6 letters or numbers.")
+
+  defp code_error(:maximum_players), do: dgettext_noop("errors", "This room is full.")
+
+  defp code_error(:game_already_started),
+    do: dgettext_noop("errors", "This room's match has already started.")
+
+  defp code_error(:game_ended),
+    do: dgettext_noop("errors", "This room's match has already finished.")
+
+  defp code_error(:game_archived), do: dgettext_noop("errors", "This room was closed.")
+
+  defp code_error(reason) when reason in [:timeout, :game_server_unavailable],
+    do: dgettext_noop("errors", "The room took too long to respond. Try again.")
+
+  defp code_error(_reason),
+    do: dgettext_noop("errors", "No room has this code. Check it with whoever created the room.")
 
   @impl true
   def render(assigns) do
