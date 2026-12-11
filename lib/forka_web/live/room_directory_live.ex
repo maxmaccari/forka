@@ -411,12 +411,11 @@ defmodule ForkaWeb.RoomDirectoryLive do
   defp handle_code("change_code", raw, socket),
     do: {:noreply, assign_code_input(socket, raw, nil)}
 
-  # Signed out: log in and come back to the invite page, as the room cards do.
+  # Signed out: the invite page offers the guest name, or login and registration.
   defp handle_code("join_by_code", raw, %{assigns: %{current_player: nil}} = socket) do
     case Games.find_room_by_code(raw) do
       {:ok, game_id} ->
-        return_to = ~p"/rooms/#{game_id}/join"
-        {:noreply, push_navigate(socket, to: ~p"/players/log_in?return_to=#{return_to}")}
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}/join")}
 
       {:error, reason} ->
         {:noreply, assign_code_input(socket, raw, code_error(reason))}

@@ -108,27 +108,27 @@ msgstr ""
 msgid "must be equal to %{number}"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1554
+#: lib/forka_web/components/core_components.ex:1555
 #, elixir-autogen, elixir-format
 msgid "did not change"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1555
+#: lib/forka_web/components/core_components.ex:1556
 #, elixir-autogen, elixir-format
 msgid "does not match password"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1556
+#: lib/forka_web/components/core_components.ex:1557
 #, elixir-autogen, elixir-format
 msgid "is not valid"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1552
+#: lib/forka_web/components/core_components.ex:1553
 #, elixir-autogen, elixir-format
 msgid "must have the @ sign and no spaces"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1553
+#: lib/forka_web/components/core_components.ex:1554
 #, elixir-autogen, elixir-format
 msgid "only letters, numbers, and underscores allowed"
 msgstr ""
@@ -138,37 +138,37 @@ msgstr ""
 msgid "The code has only 6 letters or numbers."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:459
+#: lib/forka_web/live/room_directory_live.ex:458
 #, elixir-autogen, elixir-format
 msgid "No room has this code. Check it with whoever created the room."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:443
+#: lib/forka_web/live/room_directory_live.ex:442
 #, elixir-autogen, elixir-format
 msgid "The code has 6 letters or numbers."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:456
+#: lib/forka_web/live/room_directory_live.ex:455
 #, elixir-autogen, elixir-format
 msgid "The room took too long to respond. Try again."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:445
+#: lib/forka_web/live/room_directory_live.ex:444
 #, elixir-autogen, elixir-format
 msgid "This room is full."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:453
+#: lib/forka_web/live/room_directory_live.ex:452
 #, elixir-autogen, elixir-format
 msgid "This room was closed."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:451
+#: lib/forka_web/live/room_directory_live.ex:450
 #, elixir-autogen, elixir-format
 msgid "This room's match has already finished."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:448
+#: lib/forka_web/live/room_directory_live.ex:447
 #, elixir-autogen, elixir-format
 msgid "This room's match has already started."
 msgstr ""

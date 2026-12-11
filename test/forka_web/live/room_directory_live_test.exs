@@ -856,7 +856,30 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
                |> form("#join-code-form", room_code: %{code: String.downcase(game.code)})
                |> render_submit()
 
-      assert to == ~p"/players/log_in?return_to=#{~p"/rooms/#{game.id}/join"}"
+      assert to == ~p"/rooms/#{game.id}/join"
+    end
+
+    test "signed-out code opens guest choice while a card asks for login", %{conn: conn} do
+      owner = insert(:player)
+
+      {:ok, game} =
+        Games.create_room(Forka.Scope.for_player(owner), %{name: "Noite", max_players: 2})
+
+      invite = ~p"/rooms/#{game.id}/join"
+      {:ok, cards, _} = live(conn, ~p"/")
+      render_async(cards)
+      render_click(cards, "join_room", %{"id" => game.id})
+      assert_redirect(cards, ~p"/players/log_in?return_to=#{invite}")
+
+      {:ok, sheet, _} = live(conn, ~p"/")
+      render_async(sheet)
+      sheet |> element("#join-by-code-button") |> render_click()
+
+      sheet
+      |> form("#join-code-form", %{"room_code" => %{"code" => game.code}})
+      |> render_submit()
+
+      assert_redirect(sheet, invite)
     end
 
     test "an over-limit value is refused and not kept, on change and on submit", %{conn: conn} do

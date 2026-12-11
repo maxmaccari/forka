@@ -105,4 +105,20 @@ defmodule ForkaWeb.RoomGuestControllerTest do
     assert has_element?(view, "#room-invite-card h2", heading)
     refute has_element?(view, "#guest-name")
   end
+
+  test "a refused name can be corrected in the same browser", %{conn: conn, room: room} do
+    url = ~p"/rooms/#{room.id}/join/guest"
+    form = ~p"/rooms/#{room.id}/join?guest=1"
+    prepared = get(conn, url)
+    refused = prepared |> recycle() |> post(url, %{"guest" => %{"name" => "LIA"}})
+    assert redirected_to(refused) == form
+    assert {:ok, view, _} = refused |> recycle() |> live(form)
+    assert has_element?(view, "#guest-name-error", "Esse nome já está em uso nesta sala.")
+    assert has_element?(view, ~s|#guest-name[aria-invalid="true"][autofocus]|)
+    assert {:ok, %{player_count: 1}} = Games.get_room_invite(room.id)
+
+    joined = prepared |> recycle() |> post(url, %{"guest" => %{"name" => "Éva 7"}})
+    assert redirected_to(joined) == ~p"/rooms/#{room.id}"
+    assert {:ok, %{player_count: 2}} = Games.get_room_invite(room.id)
+  end
 end

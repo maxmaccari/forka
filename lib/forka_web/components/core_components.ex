@@ -873,7 +873,7 @@ defmodule ForkaWeb.CoreComponents do
         {@rest}
       />
       <div id={@id && "#{@id}-feedback"} class="mt-1 min-h-6">
-        <.error :for={msg <- @errors}>{msg}</.error>
+        <.error :for={msg <- @errors} id={@id && "#{@id}-error"}>{msg}</.error>
         <p :if={@hint && @errors == []} class="text-xs text-ink-subtle">{@hint}</p>
       </div>
     </div>
@@ -912,11 +912,12 @@ defmodule ForkaWeb.CoreComponents do
   @doc """
   Generates a generic error message.
   """
+  attr :id, :string, default: nil
   slot :inner_block, required: true
 
   def error(assigns) do
     ~H"""
-    <p class="flex items-center gap-2 text-sm leading-6 text-danger-ink">
+    <p id={@id} class="flex items-center gap-2 text-sm leading-6 text-danger-ink">
       <.icon name="hero-exclamation-circle-mini" class="size-4 shrink-0" />
       <span>{render_slot(@inner_block)}</span>
     </p>
