@@ -4,6 +4,23 @@ const ShareInvite = {
     this._shareBtn = this.el.querySelector("[data-share-invite]")
     this._statusEl = this.el.querySelector("[data-share-status]")
     this._inputEl = this.el.querySelector("#room-invite-url")
+    this._codeBtn = this.el.querySelector("[data-copy-code]")
+
+    this._onCopyCode = async () => {
+      const code = this.el.dataset.code || ""
+      if (!code) return
+
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(code)
+          this._setStatus(this.el.dataset.codeCopied || "")
+        } else {
+          this._setStatus(this.el.dataset.codeCopyFailed || "", "danger")
+        }
+      } catch (_err) {
+        this._setStatus(this.el.dataset.codeCopyFailed || "", "danger")
+      }
+    }
 
     this._onCopy = async () => {
       const url = this._inviteUrl()
@@ -48,6 +65,10 @@ const ShareInvite = {
       this._copyBtn.addEventListener("click", this._onCopy)
     }
 
+    if (this._codeBtn) {
+      this._codeBtn.addEventListener("click", this._onCopyCode)
+    }
+
     if (this._shareBtn && typeof navigator.share === "function") {
       this._shareBtn.classList.remove("hidden")
       this._shareBtn.addEventListener("click", this._onShare)
@@ -67,6 +88,10 @@ const ShareInvite = {
   destroyed() {
     if (this._copyBtn && this._onCopy) {
       this._copyBtn.removeEventListener("click", this._onCopy)
+    }
+
+    if (this._codeBtn && this._onCopyCode) {
+      this._codeBtn.removeEventListener("click", this._onCopyCode)
     }
 
     if (this._shareBtn && this._onShare) {
@@ -89,8 +114,10 @@ const ShareInvite = {
     }
   },
 
-  _setStatus(message) {
+  _setStatus(message, tone = "success") {
     if (this._statusEl) {
+      this._statusEl.classList.toggle("text-success-ink", tone === "success")
+      this._statusEl.classList.toggle("text-danger-ink", tone === "danger")
       this._statusEl.textContent = message
     }
   }

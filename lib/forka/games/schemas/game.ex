@@ -38,6 +38,7 @@ defmodule Forka.Games.Schemas.Game do
   @foreign_key_type :binary_id
   schema "games" do
     field :name, :string
+    field :code, :string
     field :max_players, :integer
     field :turn_seconds, :integer, default: 60
     field :turn_deadline_at, :utc_datetime
@@ -76,6 +77,8 @@ defmodule Forka.Games.Schemas.Game do
   @type t :: %__MODULE__{
           id: Ecto.UUID.t() | nil,
           name: String.t() | nil,
+          code: String.t() | nil,
+          code: String.t() | nil,
           max_players: integer() | nil,
           turn_seconds: pos_integer() | nil,
           turn_deadline_at: DateTime.t() | nil,
@@ -115,6 +118,8 @@ defmodule Forka.Games.Schemas.Game do
         message: "must be between #{min_players_allowed()} and #{max_players_allowed()} players"
       )
       |> foreign_key_constraint(:owner_id)
+      |> unique_constraint(:code)
+      |> check_constraint(:code, name: :code_must_be_six_crockford_characters)
       |> validate_turn_seconds()
       |> cast_embed(:word_options,
         with: fn wo, wo_attrs ->
@@ -227,6 +232,7 @@ defmodule Forka.Games.Schemas.Game do
     %__MODULE__{
       id: game_state.id,
       name: game_state.name,
+      code: game_state.code,
       status: game_state.status,
       max_players: game_state.max_players,
       turn_seconds: game_state.turn_seconds,
@@ -250,6 +256,7 @@ defmodule Forka.Games.Schemas.Game do
     %GameState{
       id: game.id,
       name: game.name,
+      code: game.code,
       status: game.status,
       max_players: game.max_players,
       turn_seconds: game.turn_seconds,

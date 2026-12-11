@@ -348,6 +348,24 @@ defmodule Forka.Games.OneSeatTest do
       room
     end
 
+    test "the room keeps its code through a rematch" do
+      owner = insert(:player)
+      guest = insert(:player)
+      room = finish_two_player_match(owner, guest)
+      owner_scope = Scope.for_player(owner)
+
+      assert {:ok, %RoomLobby{code: code_before}} = Games.get_room_lobby(owner_scope, room.id)
+      assert code_before == room.code
+
+      assert :ok = Games.restart_game(owner_scope, room.id)
+
+      assert {:ok, %RoomLobby{status: :lobby, code: ^code_before}} =
+               Games.get_room_lobby(owner_scope, room.id)
+
+      assert Repo.get!(Forka.Games.Schemas.Game, room.id).code == code_before
+      assert Games.find_room_by_code(code_before) == {:ok, room.id}
+    end
+
     test "refuses restart when the owner holds another active room and emits no broadcast" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")

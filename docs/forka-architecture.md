@@ -49,6 +49,20 @@ Known gap: an account deleted while its room is stopped cascades its seat away, 
 player can inherit the rest of that turn's countdown (at worst losing that turn, never gaining
 time).
 
+## Room code
+
+Every room has a six-character code (`games.code`, MAX-23) from Crockford's base 32
+alphabet (digits and capitals without I, L, O, U), unique among existing rows. A room
+keeps its code while its row exists, through rematches and archival; hard deletion from
+the back office ends it, and a later room may draw the same code. `Repository.insert_game/3`
+draws it from strong random bytes (`Forka.Games.RoomCode.generate/0`) once per insert
+attempt and draws again on a clash, five times at most, in a savepoint when the caller
+holds a transaction; rooms from before MAX-23 got theirs from the migration. A save never
+writes it (`Game.state_changeset/2` does not cast it). `Games.find_room_by_code/1` reads
+what a player typed (any case, separators dropped, O as 0, I and L as 1) and returns the
+room id in any phase; `Games.join_room/2` decides whether the player may join. Trying
+codes until one works is an accepted risk (no rate limit).
+
 ## Verified gaps
 
 | Priority | Gap | Follow-up |
