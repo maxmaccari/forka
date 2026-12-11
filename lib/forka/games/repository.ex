@@ -4,6 +4,7 @@ defmodule Forka.Games.Repository do
   import Ecto.Query
 
   alias Forka.Games.Core.GameState
+  alias Forka.Games.RoomCode
   alias Forka.Games.Schemas.Game
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.Player
@@ -15,6 +16,7 @@ defmodule Forka.Games.Repository do
 
   @pubsub Forka.PubSub
   @topic "games"
+  @code_attempts 5
 
   @doc """
   Returns a list of random words from the database.
@@ -211,6 +213,9 @@ defmodule Forka.Games.Repository do
 
     * `owner_id` - The UUID of the player who will own the game
     * `params` - A map of parameters for the game (name, max_players, etc.)
+    * `opts` - `:allowed_category_ids`, `:auto_join_owner`, and `:code_generator`: a zero-arity
+      function that draws a room code, called once per attempt; a taken code draws again, five
+      attempts at most (default: `Forka.Games.RoomCode.generate/0`)
 
   ## Examples
 
@@ -229,20 +234,46 @@ defmodule Forka.Games.Repository do
   @spec insert_game(Ecto.UUID.t(), map(), keyword()) ::
           {:ok, Game.t()} | {:error, Ecto.Changeset.t(Game.t())}
   def insert_game(owner_id, params, opts \\ []) when is_binary(owner_id) and is_map(params) do
+    {generate_code, opts} = Keyword.pop(opts, :code_generator, &RoomCode.generate/0)
     opts = Keyword.put_new(opts, :auto_join_owner, true)
 
-    %Game{owner_id: owner_id}
+    insert_with_fresh_code(owner_id, params, opts, generate_code, @code_attempts)
+  end
+
+  # Each attempt draws its own code. Inside a caller's transaction the insert runs in a
+  # savepoint, so a clash on the code rolls back only that attempt and the next one runs.
+  defp insert_with_fresh_code(owner_id, params, opts, generate_code, attempts_left) do
+    %Game{owner_id: owner_id, code: generate_code.()}
     |> Game.insert_changeset(params, opts)
-    |> Repo.insert()
+    |> Repo.insert(insert_mode())
     |> case do
       {:ok, game} ->
         broadcast_backoffice!(game, "backpex:created")
-
         {:ok, game}
 
       {:error, changeset} ->
-        {:error, changeset}
+        if attempts_left > 1 and code_taken?(changeset) do
+          insert_with_fresh_code(owner_id, params, opts, generate_code, attempts_left - 1)
+        else
+          {:error, changeset}
+        end
     end
+  end
+
+  defp insert_mode, do: if(Repo.in_transaction?(), do: [mode: :savepoint], else: [])
+
+  defp code_taken?(%Ecto.Changeset{errors: errors}) do
+    case Keyword.get(errors, :code) do
+      {_message, details} -> Keyword.get(details, :constraint) == :unique
+      nil -> false
+    end
+  end
+
+  @doc "Returns the id of the game whose code is `code` (already normalized), or `nil`."
+  @spec game_id_by_code(String.t()) :: Ecto.UUID.t() | nil
+  def game_id_by_code(code) when is_binary(code) do
+    from(g in Game, where: g.code == ^code, select: g.id)
+    |> Repo.one()
   end
 
   @doc """

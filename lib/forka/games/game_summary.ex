@@ -55,7 +55,8 @@ defmodule Forka.Games.GameSummary do
           max_players: integer() | nil,
           turn_seconds: pos_integer() | nil,
           turn_deadline_at: DateTime.t() | nil,
-          name: String.t() | nil
+          name: String.t() | nil,
+          code: String.t() | nil
         }
 
   defstruct players: %{},
@@ -77,7 +78,8 @@ defmodule Forka.Games.GameSummary do
             max_players: nil,
             turn_seconds: nil,
             turn_deadline_at: nil,
-            name: nil
+            name: nil,
+            code: nil
 
   @doc """
   Creates a GameSummary from a GameState.
@@ -106,6 +108,7 @@ defmodule Forka.Games.GameSummary do
           max_players: max_players,
           turn_seconds: turn_seconds,
           turn_deadline_at: turn_deadline_at,
+          code: code,
           name: name
         } = game_state,
         opts
@@ -132,6 +135,7 @@ defmodule Forka.Games.GameSummary do
       max_players: max_players,
       turn_seconds: turn_seconds,
       turn_deadline_at: turn_deadline_at,
+      code: code,
       name: name
     }
   end
@@ -148,6 +152,7 @@ defmodule Forka.Games.GameSummary do
           max_players: max_players,
           turn_seconds: turn_seconds,
           turn_deadline_at: turn_deadline_at,
+          code: code,
           name: name
         },
         opts
@@ -167,6 +172,7 @@ defmodule Forka.Games.GameSummary do
       max_players: max_players,
       turn_seconds: turn_seconds,
       turn_deadline_at: turn_deadline_at,
+      code: code,
       name: name
     }
   end

@@ -4,6 +4,7 @@ defmodule Forka.Games.RepositoryTest do
   alias Forka.Games.Core
   alias Forka.Games.Core.GameState
   alias Forka.Games.Repository
+  alias Forka.Games.Schemas.Game
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.Player
   alias Forka.Games.Schemas.Word
@@ -200,6 +201,70 @@ defmodule Forka.Games.RepositoryTest do
       assert inserted_game.current_game_word_index == nil
       assert inserted_game.current_game_player_index == nil
       refute Map.has_key?(inserted_game, :non_existent_field)
+    end
+
+    test "gives each room a six-character code from the code alphabet" do
+      player = insert(:player)
+
+      assert {:ok, first} = Repository.insert_game(player.id, @valid_attrs)
+      assert {:ok, second} = Repository.insert_game(player.id, @valid_attrs)
+
+      assert first.code =~ ~r/\A[0-9A-HJKMNP-TV-Z]{6}\z/
+      assert second.code =~ ~r/\A[0-9A-HJKMNP-TV-Z]{6}\z/
+      assert first.code != second.code
+      assert Repo.get!(Game, first.id).code == first.code
+    end
+
+    test "tries the next code when the first one is taken" do
+      player = insert(:player)
+      insert(:game, code: "TAKEN0")
+
+      assert {:ok, game} =
+               Repository.insert_game(player.id, @valid_attrs,
+                 code_generator: code_sequence(["TAKEN0", "FRESH1"])
+               )
+
+      assert game.code == "FRESH1"
+      assert Repo.aggregate(from(g in Game, where: g.owner_id == ^player.id), :count) == 1
+    end
+
+    test "gives up with a code error after five taken codes" do
+      player = insert(:player)
+      insert(:game, code: "TAKEN0")
+      test_pid = self()
+
+      generator = fn ->
+        send(test_pid, :code_drawn)
+        "TAKEN0"
+      end
+
+      assert {:error, changeset} =
+               Repository.insert_game(player.id, @valid_attrs, code_generator: generator)
+
+      assert "has already been taken" in errors_on(changeset).code
+      for _ <- 1..5, do: assert_received(:code_drawn)
+      refute_received :code_drawn
+    end
+
+    test "retries a taken code inside a caller's transaction" do
+      player = insert(:player)
+      insert(:game, code: "TAKEN0")
+
+      assert {:ok, game} =
+               Repo.transact(fn ->
+                 Repository.insert_game(player.id, @valid_attrs,
+                   code_generator: code_sequence(["TAKEN0", "FRESH1"])
+                 )
+               end)
+
+      assert game.code == "FRESH1"
+      assert [%Game{id: room_id}] = Repo.all(from(g in Game, where: g.owner_id == ^player.id))
+      assert room_id == game.id
+
+      assert [%GamePlayer{player_id: seated_id}] =
+               Repo.all(from(gp in GamePlayer, where: gp.game_id == ^game.id))
+
+      assert seated_id == player.id
     end
   end
 
@@ -1019,5 +1084,11 @@ defmodule Forka.Games.RepositoryTest do
       id: player.id,
       username: player.username
     }
+  end
+
+  # A code generator that hands out `codes` in order, one per call.
+  defp code_sequence(codes) do
+    agent = start_supervised!({Agent, fn -> codes end})
+    fn -> Agent.get_and_update(agent, fn [code | rest] -> {code, rest} end) end
   end
 end

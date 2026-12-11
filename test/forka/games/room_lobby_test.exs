@@ -164,6 +164,27 @@ defmodule Forka.Games.RoomLobbyTest do
     end
   end
 
+  describe "code" do
+    test "both projections carry the room code" do
+      owner = build_games_player("lia")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      state = %{state | code: "KX742Q"}
+      summary = Core.to_game_summary(state)
+      payload = RoomLobby.payload(state, [], 10)
+
+      assert payload.code == "KX742Q"
+      assert summary.code == "KX742Q"
+      assert RoomLobby.from_payload(scope_for(owner), payload).code == "KX742Q"
+
+      assert RoomLobby.from_game_summary(scope_for(owner), state.id, summary, [], 10).code ==
+               "KX742Q"
+    end
+  end
+
   describe "next_owner/2" do
     test "the owner's next owner is the first other player by seat; members get nil" do
       lia_id = Ecto.UUID.generate()
