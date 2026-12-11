@@ -1659,6 +1659,13 @@ defmodule Forka.GamesTest do
     end
   end
 
+  describe "clean_room_code/1 and room_code_length/0" do
+    test "read a code as it is typed, for the six tiles" do
+      assert Games.clean_room_code(" kx7·4o ") == "KX740"
+      assert Games.room_code_length() == 6
+    end
+  end
+
   describe "scoped owner commands and stale command rejection" do
     setup do
       owner = insert(:player, username: "dona")

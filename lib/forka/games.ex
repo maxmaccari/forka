@@ -416,6 +416,17 @@ defmodule Forka.Games do
     end
   end
 
+  @doc """
+  Reads a room code as it is being typed, as `Forka.Games.RoomCode.clean/1` does: upper
+  case, separators dropped. For showing the code while the player types it.
+  """
+  @spec clean_room_code(String.t()) :: String.t()
+  defdelegate clean_room_code(input), to: RoomCode, as: :clean
+
+  @doc "The number of characters in a room code."
+  @spec room_code_length() :: pos_integer()
+  defdelegate room_code_length(), to: RoomCode, as: :code_length
+
   defp heal_ownerless_row(%{game: %Game{id: id, status: status, owner_id: nil}})
        when status != :archived do
     with {:ok, %GameSummary{}} <- GameServer.reconcile_ownerless_room(id) do
