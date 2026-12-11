@@ -48,7 +48,7 @@ defmodule Forka.Factory do
 
     %Forka.Games.Schemas.Game{
       name: attrs[:name] || sequence(:game_name, &"Game #{&1}"),
-      code: attrs[:code] || sequence(:room_code, &room_code_for/1),
+      code: room_code(attrs),
       max_players: attrs[:max_players] || 4,
       turn_seconds: attrs[:turn_seconds],
       status: attrs[:status] || :lobby,
@@ -104,6 +104,8 @@ defmodule Forka.Factory do
       end
     end
   end
+
+  defp room_code(attrs), do: attrs[:code] || sequence(:room_code, &room_code_for/1)
 
   # A unique, valid code per factory game: the sequence number in base 32, six digits.
   defp room_code_for(n) do
