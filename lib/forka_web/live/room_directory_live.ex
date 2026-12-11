@@ -462,6 +462,8 @@ defmodule ForkaWeb.RoomDirectoryLive do
         tone="light"
         aria_labelledby="join-code-heading"
         aria_describedby="join-code-description"
+        focus_on_open="#join-code-input"
+        focus_on_close="#join-by-code-button"
         on_cancel={JS.push("close_code_sheet")}
       >
         <div class="flex flex-col gap-4">

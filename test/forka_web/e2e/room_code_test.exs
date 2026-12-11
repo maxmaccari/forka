@@ -51,6 +51,24 @@ defmodule ForkaWeb.E2E.RoomCodeTest do
     |> assert_no_side_scroll(screen: "lobby with room code", widths: [320, 375])
   end
 
+  test "code sheet takes focus and Cancel gives it back", %{conn: conn} do
+    player = insert(:player, username: "bruno")
+
+    conn
+    |> log_in(player)
+    |> click_button("#join-by-code-button", "Entrar com código")
+    |> assert_has("#join-code-sheet")
+    |> assert_has("#join-code-input:focus")
+    |> click_button("#join-code-cancel", "Cancelar")
+    |> refute_has("#join-code-sheet")
+    |> assert_has("#join-by-code-button:focus")
+    |> click_button("#join-by-code-button", "Entrar com código")
+    |> assert_has("#join-code-input:focus")
+    |> press("#join-code-input", "Escape")
+    |> refute_has("#join-code-sheet")
+    |> assert_has("#join-by-code-button:focus")
+  end
+
   defp grant_clipboard_permissions(conn) do
     unwrap(conn, fn %{context_id: context_id} ->
       # grantPermissions is a void protocol method: success replies `%{id: _}`
