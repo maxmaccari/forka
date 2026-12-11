@@ -112,6 +112,21 @@ defmodule ForkaWeb.E2E.RoomCodeTest do
     |> assert_has("#room-lobby-occupancy", text: "2/4 jogadores")
   end
 
+  @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
+  test "code sheet fits phones without side scroll", %{conn: conn} do
+    player = insert(:player, username: "bruno")
+
+    conn
+    |> log_in(player)
+    |> click_button("#join-by-code-button", "Entrar com código")
+    |> assert_has("#join-code-input:focus")
+    |> fill_in("Código da sala", with: "kx7")
+    |> assert_has("#join-code-input-tile-2", text: "7")
+    |> assert_fits_at("#join-code-sheet-content", [320, 375])
+    |> assert_fits_at("#join-code-sheet-container", [320, 375])
+    |> assert_no_side_scroll(screen: "room list with code sheet", widths: [320, 375])
+  end
+
   defp grant_clipboard_permissions(conn) do
     unwrap(conn, fn %{context_id: context_id} ->
       # grantPermissions is a void protocol method: success replies `%{id: _}`
