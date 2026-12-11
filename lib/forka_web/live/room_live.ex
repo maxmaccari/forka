@@ -431,7 +431,7 @@ defmodule ForkaWeb.RoomLive do
               Sala de espera
             </p>
             <div class="flex flex-wrap items-center gap-3">
-              <h1 class="truncate font-display text-3xl font-bold leading-tight text-ink sm:text-4xl">
+              <h1 class="min-w-0 wrap-break-word font-display text-3xl font-bold leading-tight text-ink sm:text-4xl">
                 {@lobby.name}
               </h1>
               <.badge tone={ForkaWeb.RoomComponents.room_status_tone(@lobby.status)}>
@@ -618,7 +618,7 @@ defmodule ForkaWeb.RoomLive do
       <div class="flex items-center gap-3 rounded-lg bg-sunken px-3 py-2.5">
         <.avatar name={@target.username} player_index={@target.player_index} size="md" />
         <div class="min-w-0">
-          <p class="truncate text-sm font-semibold text-ink">{@target.username}</p>
+          <p class="[overflow-wrap:anywhere] text-sm font-semibold text-ink">{@target.username}</p>
           <p class="text-xs text-ink-muted">Novo anfitrião da sala</p>
         </div>
       </div>

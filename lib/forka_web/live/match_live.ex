@@ -603,7 +603,7 @@ defmodule ForkaWeb.MatchLive do
   # Shown from the missed turn until the next move. Read from the match itself, so a screen
   # that mounts after the broadcast (a reload, a phone waking up) shows it too.
   defp assign_turn_timeout_notice(%{assigns: %{match: match, current_scope: scope}} = socket),
-    do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, scope.player.id))
+    do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, Scope.actor_id(scope)))
 
   defp turn_timeout_notice(
          %MatchView{status: :playing, turn_timer: %{timeout: %{player_id: viewer_id}}},

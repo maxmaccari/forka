@@ -1501,4 +1501,77 @@ defmodule ForkaWeb.RoomLiveTest do
       end
     end
   end
+
+  describe "guest owner" do
+    test "an account gets the handoff ahead of an earlier guest", %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      account = insert(:player, username: "bia")
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Palavras", max_players: 4})
+
+      {:ok, guest_id} =
+        Games.join_room_as_guest(nil, game.id, :crypto.strong_rand_bytes(32), "Éva 7")
+
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(account), game.id)
+      {:ok, view, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
+      assert has_element?(view, "#room-lobby-player-#{guest_id}", "Éva 7")
+      refute has_element?(view, "#transfer-ownership-mobile-#{guest_id}")
+      assert has_element?(view, "#transfer-ownership-mobile-#{account.id}")
+
+      view |> element("#leave-room-button") |> render_click()
+      assert has_element?(view, "#leave-room-confirm", "A sala passa para bia.")
+    end
+
+    test "a promoted guest sees owner controls and can save settings", %{conn: conn} do
+      owner = insert(:player, username: "lia")
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Palavras", max_players: 4})
+
+      room = ~p"/rooms/#{game.id}"
+      url = ~p"/rooms/#{game.id}/join/guest"
+      settings = ~p"/rooms/#{game.id}/settings"
+
+      joined =
+        build_conn() |> get(url) |> recycle() |> post(url, %{"guest" => %{"name" => "Éva 7"}})
+
+      assert redirected_to(joined) == room
+      guest_conn = recycle(joined)
+      owner_conn = log_in_player(conn, owner)
+      {:ok, owner_view, _} = live(owner_conn, room)
+      {:ok, guest_view, _} = live(guest_conn, room)
+      refute has_element?(guest_view, "#edit-room-settings")
+      owner_view |> element("#leave-room-button") |> render_click()
+      assert has_element?(owner_view, "#leave-room-confirm", "A sala passa para Éva 7.")
+
+      {:ok, _, _} =
+        owner_view
+        |> element("#confirm-leave-room")
+        |> render_click()
+        |> follow_redirect(owner_conn, "/")
+
+      assert render(guest_view) =~ "Agora você comanda a sala."
+      assert has_element?(guest_view, "#room-lobby-players", "Anfitrião")
+      assert has_element?(guest_view, "#edit-room-settings[href='#{settings}']")
+      assert has_element?(guest_view, "#start-match-button")
+      assert has_element?(guest_view, "#copy-room-code")
+      assert has_element?(guest_view, "#copy-invite-link")
+
+      {:ok, edit, _} = live(guest_conn, settings)
+
+      {:ok, lobby, _} =
+        edit
+        |> form("#room-form", room_settings: %{name: "Sala renovada"})
+        |> render_submit()
+        |> follow_redirect(guest_conn, room)
+
+      assert has_element?(lobby, "h1", "Sala renovada")
+
+      other = insert(:game)
+
+      assert {:error, {:redirect, %{to: "/players/log_in"}}} =
+               live(guest_conn, ~p"/rooms/#{other.id}/settings")
+    end
+  end
 end
