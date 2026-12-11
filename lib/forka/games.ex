@@ -100,13 +100,16 @@ defmodule Forka.Games do
     from(g in Game,
       left_join: gp in assoc(g, :game_players),
       left_join: o in assoc(g, :owner),
-      where: g.status in ^visible_statuses and not is_nil(g.owner_id),
-      group_by: [g.id, o.id],
+      left_join: go in assoc(g, :guest_owner_seat),
+      on: go.game_id == g.id,
+      where:
+        g.status in ^visible_statuses and (not is_nil(g.owner_id) or not is_nil(g.owner_guest_id)),
+      group_by: [g.id, o.id, go.id],
       order_by: [desc: g.inserted_at, desc: g.id],
       limit: ^(limit + 1),
       select: %{
         game: g,
-        owner_username: o.username,
+        owner_username: coalesce(o.username, go.guest_name),
         player_count: count(gp.id)
       }
     )
@@ -461,7 +464,9 @@ defmodule Forka.Games do
   @spec room_code_length() :: pos_integer()
   defdelegate room_code_length(), to: RoomCode, as: :code_length
 
-  defp heal_ownerless_row(%{game: %Game{id: id, status: status, owner_id: nil}})
+  defp heal_ownerless_row(%{
+         game: %Game{id: id, status: status, owner_id: nil, owner_guest_id: nil}
+       })
        when status != :archived do
     with {:ok, %GameSummary{}} <- GameServer.reconcile_ownerless_room(id) do
       case fetch_persisted_room_invite_row(id) do
@@ -493,11 +498,13 @@ defmodule Forka.Games do
     from(g in Game,
       left_join: gp in assoc(g, :game_players),
       left_join: o in assoc(g, :owner),
+      left_join: go in assoc(g, :guest_owner_seat),
+      on: go.game_id == g.id,
       where: g.id == ^game_id,
-      group_by: [g.id, o.id],
+      group_by: [g.id, o.id, go.id],
       select: %{
         game: g,
-        owner_username: o.username,
+        owner_username: coalesce(o.username, go.guest_name),
         player_count: count(gp.id)
       }
     )
@@ -923,6 +930,7 @@ defmodule Forka.Games do
              | :game_archived
              | :game_not_in_lobby
              | :already_owner
+             | :ineligible_owner
              | :player_not_found
              | :timeout}
   def transfer_ownership(scope, game_id, target_player_id, opts \\ [])

@@ -5,8 +5,8 @@ defmodule Forka.Games.GuestRoomsTest do
   import Forka.Factory
 
   alias Forka.{Games, Repo, Scope}
+  alias Forka.Games.{GameServer, Repository}
   alias Forka.Games.GuestName
-  alias Forka.Games.Repository
 
   @moduletag :capture_log
 
@@ -106,5 +106,78 @@ defmodule Forka.Games.GuestRoomsTest do
 
     assert {:ok, state} = Repository.get_game_state(game.id)
     assert map_size(state.game_players) == 2
+  end
+
+  test "owner leave ignores the lower guest seat while an account remains" do
+    {owner_scope, game} = room()
+    {guest_id, _} = guest!(game, "Éva 7")
+    account = insert(:player, username: "bia")
+    account_id = account.id
+    assert {:ok, :joined} = Games.join_room(Scope.for_player(account), game.id)
+    assert {:error, :ineligible_owner} = Games.transfer_ownership(owner_scope, game.id, guest_id)
+
+    assert {:error, {:confirmation_required, _}} =
+             Games.leave_game(owner_scope, game.id, confirm: {:handoff, guest_id})
+
+    assert :ok = Games.leave_game(owner_scope, game.id, confirm: {:handoff, account_id})
+    assert {:ok, %{owner: %{id: ^account_id}}} = Repository.get_game_state(game.id)
+
+    assert :ok =
+             Games.leave_game(Scope.for_player(account), game.id, confirm: {:handoff, guest_id})
+
+    assert {:ok, %{owner: %{id: ^guest_id, username: "Éva 7"}}} =
+             Repository.get_game_state(game.id)
+
+    assert {:ok, %{owner_username: "Éva 7", player_count: 1}} = Games.get_room_invite(game.id)
+  end
+
+  test "account deletion and cold reload promote the guest" do
+    {%Scope{player: owner}, game} = room()
+    {id, _} = guest!(game, "Éva 7")
+    pid = GameServer.whereis(game.id)
+    monitor = Process.monitor(pid)
+    assert :ok = DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, _}
+    Repo.delete!(owner)
+    assert {:ok, %{owner_username: "Éva 7", player_count: 1}} = Games.get_room_invite(game.id)
+
+    assert {:ok, %{owner: %{id: ^id, username: "Éva 7", guest?: true}}} =
+             Repository.get_game_state(game.id)
+  end
+
+  property "owner leave selects the first account or the first guest" do
+    alias Forka.Games.Core
+    alias Forka.Games.Schemas.Player
+
+    check all guest_flags <- list_of(boolean(), min_length: 1, max_length: 5) do
+      owner = %Player{id: Ecto.UUID.generate(), username: "lia"}
+      assert {:ok, state} = Core.join_game(Core.new(owner, "Palavras", 6), owner)
+
+      indexed = Enum.with_index(guest_flags, 1)
+
+      {roster, survivors} =
+        Enum.reduce(indexed, {state, []}, fn {guest?, pos}, {current, survivors} ->
+          id = Ecto.UUID.generate()
+          name = "Pessoa #{pos}"
+
+          next =
+            if guest? do
+              assert {:ok, ^id, updated} =
+                       Core.join_guest(current, <<pos::256>>, id, {:ok, name})
+
+              updated
+            else
+              assert {:ok, updated} = Core.join_game(current, %Player{id: id, username: name})
+              updated
+            end
+
+          {next, survivors ++ [{guest?, id}]}
+        end)
+
+      {_, expected} = Enum.find(survivors, hd(survivors), fn {guest?, _} -> guest? == false end)
+
+      assert {:ok, %{owner: %{id: ^expected}}} =
+               Core.leave_game(roster, owner.id, confirm: {:handoff, expected})
+    end
   end
 end
