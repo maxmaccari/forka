@@ -31,6 +31,32 @@ defmodule ForkaWeb.E2E.RoomCodeTest do
     )
   end
 
+  test "a failed code copy shows the danger tone", %{conn: conn} do
+    owner = insert(:player, username: "lia")
+
+    {:ok, room} =
+      Games.create_room(Scope.for_player(owner), %{name: "Noite de palavras", max_players: 4})
+
+    failed = "Não foi possível copiar o código."
+
+    conn
+    |> grant_clipboard_permissions()
+    |> log_in(owner)
+    |> visit(~p"/rooms/#{room.id}")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> evaluate("navigator.clipboard.writeText = () => Promise.reject(new Error('denied'))")
+    |> click_button("#copy-room-code", "Copiar código")
+    |> assert_has("#copy-invite-status.text-danger-ink", text: failed)
+    |> refute_has("#copy-invite-status.text-success-ink")
+    |> evaluate("delete navigator.clipboard.writeText")
+    |> click_button("#copy-room-code", "Copiar código")
+    |> assert_has("#copy-invite-status.text-success-ink", text: "Código copiado!")
+    |> refute_has("#copy-invite-status.text-danger-ink")
+    |> evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+    |> click_button("#copy-room-code", "Copiar código")
+    |> assert_has("#copy-invite-status.text-danger-ink", text: failed)
+  end
+
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
   test "lobby code stacks over its copy button on phones", %{conn: conn} do
     owner = insert(:player, username: "lia")

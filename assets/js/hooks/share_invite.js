@@ -15,10 +15,10 @@ const ShareInvite = {
           await navigator.clipboard.writeText(code)
           this._setStatus(this.el.dataset.codeCopied || "")
         } else {
-          this._setStatus(this.el.dataset.codeCopyFailed || "")
+          this._setStatus(this.el.dataset.codeCopyFailed || "", "danger")
         }
       } catch (_err) {
-        this._setStatus(this.el.dataset.codeCopyFailed || "")
+        this._setStatus(this.el.dataset.codeCopyFailed || "", "danger")
       }
     }
 
@@ -114,8 +114,10 @@ const ShareInvite = {
     }
   },
 
-  _setStatus(message) {
+  _setStatus(message, tone = "success") {
     if (this._statusEl) {
+      this._statusEl.classList.toggle("text-success-ink", tone === "success")
+      this._statusEl.classList.toggle("text-danger-ink", tone === "danger")
       this._statusEl.textContent = message
     }
   }
