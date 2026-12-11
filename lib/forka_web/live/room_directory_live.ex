@@ -308,6 +308,13 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_event("close_code_sheet", _params, socket),
     do: {:noreply, assign_code_sheet(socket, false)}
 
+  def handle_event("change_code", %{"room_code" => %{"code" => raw}}, socket)
+      when is_binary(raw),
+      do: {:noreply, assign_code_input(socket, raw, nil)}
+
+  def handle_event("change_code", _params, socket),
+    do: {:noreply, assign_code_input(socket, "", nil)}
+
   def handle_event(
         "ask_leave_seat",
         _params,
@@ -376,13 +383,23 @@ defmodule ForkaWeb.RoomDirectoryLive do
   defp assign_code_input(socket, raw, error) do
     chars = raw |> Games.clean_room_code() |> String.graphemes()
     code_length = Games.room_code_length()
-    errors = if error, do: [code: {error, []}], else: []
+
+    errors =
+      case error || too_long_error(length(chars), code_length) do
+        nil -> []
+        msgid -> [code: {msgid, []}]
+      end
 
     socket
     |> assign(:code_form, to_form(%{"code" => raw}, as: :room_code, errors: errors))
     |> assign(:code_chars, Enum.take(chars, code_length))
     |> assign(:code_complete?, length(chars) == code_length)
   end
+
+  defp too_long_error(typed, code_length) when typed > code_length,
+    do: dgettext_noop("errors", "The code has only 6 letters or numbers.")
+
+  defp too_long_error(_typed, _code_length), do: nil
 
   @impl true
   def render(assigns) do

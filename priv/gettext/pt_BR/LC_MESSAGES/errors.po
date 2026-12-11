@@ -128,3 +128,8 @@ msgstr "deve conter @ e não ter espaços"
 #, elixir-autogen, elixir-format
 msgid "only letters, numbers, and underscores allowed"
 msgstr "use apenas letras, números e underline (_)"
+
+#: lib/forka_web/live/room_directory_live.ex:400
+#, elixir-autogen, elixir-format
+msgid "The code has only 6 letters or numbers."
+msgstr "O código tem só 6 letras ou números."

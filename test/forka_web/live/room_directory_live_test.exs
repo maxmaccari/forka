@@ -693,6 +693,33 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       render_click(lv, "close_code_sheet", %{})
       refute has_element?(lv, "#join-code-sheet")
     end
+
+    test "typed text shows as upper-case tiles without separators and enables join",
+         %{conn: conn} do
+      player = insert(:player)
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      lv |> form("#join-code-form", room_code: %{code: "kx7·4"}) |> render_change()
+
+      for {char, index} <- Enum.with_index(~w(K X 7 4)),
+          do: assert(has_element?(lv, "#join-code-input-tile-#{index}", char))
+
+      assert has_element?(lv, "#join-code-submit[disabled]")
+
+      lv |> form("#join-code-form", room_code: %{code: " kx7·42o "}) |> render_change()
+
+      assert has_element?(lv, "#join-code-input-tile-5", "0")
+      refute has_element?(lv, "#join-code-submit[disabled]")
+      refute has_element?(lv, "#join-code-sheet", "·")
+
+      lv |> form("#join-code-form", room_code: %{code: "kx742q9"}) |> render_change()
+
+      assert has_element?(lv, "#join-code-input-feedback", "O código tem só 6 letras ou números.")
+      assert has_element?(lv, ~s|#join-code-input[aria-invalid="true"]|)
+      assert has_element?(lv, "#join-code-submit[disabled]")
+    end
   end
 
   defp open_code_sheet(lv) do

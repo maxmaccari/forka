@@ -136,3 +136,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "only letters, numbers, and underscores allowed"
 msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:400
+#, elixir-autogen, elixir-format
+msgid "The code has only 6 letters or numbers."
+msgstr ""
