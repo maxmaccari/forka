@@ -127,7 +127,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_ids: MapSet.new(),
             seat: nil,
             seat_state: :loaded,
-            confirm_leave_seat?: false
+            confirm_leave_seat?: false,
+            code_sheet_open?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -181,7 +182,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_ids: MapSet.new(),
             seat: nil,
             seat_state: :loaded,
-            confirm_leave_seat?: false
+            confirm_leave_seat?: false,
+            code_sheet_open?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -287,7 +289,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_ids: MapSet.new(),
             seat: nil,
             seat_state: :loaded,
-            confirm_leave_seat?: false
+            confirm_leave_seat?: false,
+            code_sheet_open?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -646,5 +649,260 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert html =~ "Esta sala foi arquivada."
       refute has_element?(lv, "#rooms-#{game.id}")
     end
+  end
+
+  describe "join by code" do
+    test "the room list opens a code sheet with six empty tiles; Cancel closes it",
+         %{conn: conn} do
+      player = insert(:player)
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#join-by-code-button", "Entrar com código")
+      refute has_element?(lv, "#join-code-sheet")
+
+      open_code_sheet(lv)
+
+      assert has_element?(lv, "#join-code-sheet #join-code-heading", "Entrar com código")
+      assert has_element?(lv, ~s|#join-code-form label[for="join-code-input"]|, "Código da sala")
+
+      assert has_element?(
+               lv,
+               ~s|#join-code-input[name="room_code[code]"][type="text"][autocomplete="off"][aria-describedby="join-code-input-feedback"]|
+             )
+
+      assert has_element?(
+               lv,
+               "#join-code-input-feedback",
+               "6 letras ou números. Maiúsculas e minúsculas tanto faz."
+             )
+
+      # a browser cap would cut a long paste into a different, shorter value
+      refute has_element?(lv, "#join-code-input[maxlength]")
+
+      for index <- 0..5, do: assert(has_element?(lv, "#join-code-input-tile-#{index}"))
+      refute has_element?(lv, "#join-code-input-tile-6")
+
+      assert has_element?(
+               lv,
+               ~s|#join-code-submit[disabled][form="join-code-form"]|,
+               "Entrar na sala"
+             )
+
+      lv |> element("#join-code-cancel", "Cancelar") |> render_click()
+      refute has_element?(lv, "#join-code-sheet")
+
+      open_code_sheet(lv)
+      render_click(lv, "close_code_sheet", %{})
+      refute has_element?(lv, "#join-code-sheet")
+    end
+
+    test "typed text shows as upper-case tiles without separators and enables join",
+         %{conn: conn} do
+      player = insert(:player)
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      lv |> form("#join-code-form", room_code: %{code: "kx7·4"}) |> render_change()
+
+      for {char, index} <- Enum.with_index(~w(K X 7 4)),
+          do: assert(has_element?(lv, "#join-code-input-tile-#{index}", char))
+
+      assert has_element?(lv, "#join-code-submit[disabled]")
+
+      lv |> form("#join-code-form", room_code: %{code: " kx7·42o "}) |> render_change()
+
+      assert has_element?(lv, "#join-code-input-tile-5", "0")
+      refute has_element?(lv, "#join-code-submit[disabled]")
+      refute has_element?(lv, "#join-code-sheet", "·")
+
+      lv |> form("#join-code-form", room_code: %{code: "kx742q9"}) |> render_change()
+
+      assert has_element?(lv, "#join-code-input-feedback", "O código tem só 6 letras ou números.")
+      assert has_element?(lv, ~s|#join-code-input[aria-invalid="true"]|)
+      assert has_element?(lv, "#join-code-submit[disabled]")
+    end
+
+    test "a valid code typed in lower case joins the room and opens its lobby", %{conn: conn} do
+      owner = insert(:player)
+      guest = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+
+      {:ok, lv, _html} = conn |> log_in_player(guest) |> live(~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      {head, tail} = game.code |> String.downcase() |> String.split_at(3)
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               lv
+               |> form("#join-code-form", room_code: %{code: "#{head} #{tail}"})
+               |> render_submit()
+
+      assert to == ~p"/rooms/#{game.id}"
+      assert Games.room_participant?(Forka.Scope.for_player(guest), game.id)
+    end
+
+    test "a code no room has keeps the sheet open with the reason", %{conn: conn} do
+      owner = insert(:player)
+      player = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+      wrong_code = if game.code == "ZZZZZZ", do: "yyyyyy", else: "zzzzzz"
+
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      lv |> form("#join-code-form", room_code: %{code: wrong_code}) |> render_submit()
+
+      assert has_element?(
+               lv,
+               "#join-code-input-feedback",
+               "Nenhuma sala tem este código. Confira com quem criou a sala."
+             )
+
+      assert has_element?(lv, ~s|#join-code-input[value="#{wrong_code}"]|)
+      refute Games.room_participant?(Forka.Scope.for_player(player), game.id)
+    end
+
+    test "a full, started, finished or closed room says why it cannot be joined",
+         %{conn: conn} do
+      owner = insert(:player)
+      second = insert(:player)
+      outsider = insert(:player)
+      insert_list(4, :word)
+
+      {:ok, full_game} = Games.create_game(owner.id, %{name: "Sala cheia", max_players: 2})
+      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(second), full_game.id)
+      finished = insert(:game, status: :finished)
+      archived = insert(:game, status: :archived)
+
+      {:ok, lv, _html} = conn |> log_in_player(outsider) |> live(~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      submit_code = fn code ->
+        lv |> form("#join-code-form", room_code: %{code: code}) |> render_submit()
+      end
+
+      submit_code.(full_game.code)
+      assert has_element?(lv, "#join-code-input-feedback", "Esta sala está cheia.")
+
+      :ok = Games.start_game(Forka.Scope.for_player(owner), full_game.id)
+      submit_code.(full_game.code)
+      assert has_element?(lv, "#join-code-input-feedback", "A partida desta sala já começou.")
+
+      submit_code.(finished.code)
+      assert has_element?(lv, "#join-code-input-feedback", "A partida desta sala já terminou.")
+
+      submit_code.(archived.code)
+      assert has_element?(lv, "#join-code-input-feedback", "Esta sala foi encerrada.")
+
+      refute Games.room_participant?(Forka.Scope.for_player(outsider), full_game.id)
+    end
+
+    test "a seated player goes to the invite page to switch; their own code opens their lobby",
+         %{conn: conn} do
+      owner = insert(:player)
+      seated = insert(:player)
+      {:ok, target} = Games.create_game(owner.id, %{name: "Sala alvo", max_players: 4})
+
+      {:ok, own_room} =
+        Games.create_room(Forka.Scope.for_player(seated), %{name: "Minha sala", max_players: 4})
+
+      {:ok, lv, _html} = conn |> log_in_player(seated) |> live(~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               lv |> form("#join-code-form", room_code: %{code: target.code}) |> render_submit()
+
+      assert to == ~p"/rooms/#{target.id}/join"
+      refute Games.room_participant?(Forka.Scope.for_player(seated), target.id)
+
+      {:ok, lv2, _html} = conn |> log_in_player(seated) |> live(~p"/")
+      _ = render_async(lv2)
+      open_code_sheet(lv2)
+
+      assert {:error, {:live_redirect, %{to: own_to}}} =
+               lv2
+               |> form("#join-code-form", room_code: %{code: own_room.code})
+               |> render_submit()
+
+      assert own_to == ~p"/rooms/#{own_room.id}"
+    end
+
+    test "a signed-out visitor with a valid code goes to log in and back to the invite page",
+         %{conn: conn} do
+      owner = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+      wrong_code = if game.code == "ZZZZZZ", do: "YYYYYY", else: "ZZZZZZ"
+
+      {:ok, lv, _html} = live(conn, ~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      lv |> form("#join-code-form", room_code: %{code: wrong_code}) |> render_submit()
+
+      assert has_element?(
+               lv,
+               "#join-code-input-feedback",
+               "Nenhuma sala tem este código. Confira com quem criou a sala."
+             )
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               lv
+               |> form("#join-code-form", room_code: %{code: String.downcase(game.code)})
+               |> render_submit()
+
+      assert to == ~p"/players/log_in?return_to=#{~p"/rooms/#{game.id}/join"}"
+    end
+
+    test "an over-limit value is refused and not kept, on change and on submit", %{conn: conn} do
+      owner = insert(:player)
+      player = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+      oversized = game.code <> String.duplicate(" ", 64)
+
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+
+      for send_code <- [&render_change/1, &render_submit/1] do
+        open_code_sheet(lv)
+        lv |> form("#join-code-form", room_code: %{code: oversized}) |> send_code.()
+
+        assert has_element?(lv, "#join-code-input-feedback", "O código tem 6 letras ou números.")
+        assert has_element?(lv, ~s|#join-code-input[value=""]|)
+        assert has_element?(lv, "#join-code-submit[disabled]")
+        render_click(lv, "close_code_sheet", %{})
+      end
+
+      refute Games.room_participant?(Forka.Scope.for_player(player), game.id)
+    end
+
+    test "forged or malformed code events never crash the room list", %{conn: conn} do
+      player = insert(:player)
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+      open_code_sheet(lv)
+
+      render_hook(lv, "join_by_code", %{"room_code" => %{"code" => ["x"]}})
+      assert has_element?(lv, "#join-code-input-feedback", "O código tem 6 letras ou números.")
+
+      render_hook(lv, "change_code", %{"room_code" => 1})
+      refute has_element?(lv, ~s|#join-code-input[aria-invalid="true"]|)
+
+      render_hook(lv, "join_by_code", %{"room_code" => %{"code" => String.duplicate("A", 100)}})
+      assert has_element?(lv, "#join-code-input-feedback", "O código tem 6 letras ou números.")
+
+      render_hook(lv, "join_by_code", %{})
+      assert has_element?(lv, "#join-code-input-feedback", "O código tem 6 letras ou números.")
+    end
+  end
+
+  defp open_code_sheet(lv) do
+    lv |> element("#join-by-code-button") |> render_click()
+    lv
   end
 end

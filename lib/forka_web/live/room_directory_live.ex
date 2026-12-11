@@ -24,6 +24,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> stream(:rooms, [])
       |> assign(:confirm_leave_seat?, false)
       |> assign(:seat_topic_id, nil)
+      |> assign_code_sheet(false)
 
     {:ok, socket |> SeatLoader.mount(&read_seat/1) |> maybe_load_rooms()}
   end
@@ -301,6 +302,26 @@ defmodule ForkaWeb.RoomDirectoryLive do
     {:noreply, put_flash(socket, :error, "Sala não encontrada.")}
   end
 
+  def handle_event("open_code_sheet", _params, socket),
+    do: {:noreply, assign_code_sheet(socket, true)}
+
+  def handle_event("close_code_sheet", _params, socket),
+    do: {:noreply, assign_code_sheet(socket, false)}
+
+  # The one boundary for the typed code: an over-limit value is never kept in the form.
+  def handle_event(event, %{"room_code" => %{"code" => raw}}, socket)
+      when event in ["change_code", "join_by_code"] and is_binary(raw) do
+    if byte_size(raw) > Games.room_code_max_input_bytes(),
+      do: {:noreply, assign_code_input(socket, "", code_error(:invalid_code))},
+      else: handle_code(event, raw, socket)
+  end
+
+  def handle_event("change_code", _params, socket),
+    do: {:noreply, assign_code_input(socket, "", nil)}
+
+  def handle_event("join_by_code", _params, socket),
+    do: {:noreply, assign_code_input(socket, "", code_error(:invalid_code))}
+
   def handle_event(
         "ask_leave_seat",
         _params,
@@ -358,6 +379,85 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_event("confirm_leave_seat", _params, socket),
     do: {:noreply, assign(socket, :confirm_leave_seat?, false)}
 
+  defp assign_code_sheet(socket, open?) do
+    socket
+    |> assign(:code_sheet_open?, open?)
+    |> assign_code_input("", nil)
+  end
+
+  # The field keeps what was typed; the tiles show it as it is read. `error` is an
+  # `errors`-domain msgid, translated by the core input.
+  defp assign_code_input(socket, raw, error) do
+    chars = raw |> Games.clean_room_code() |> String.graphemes()
+    code_length = Games.room_code_length()
+
+    errors =
+      case error || too_long_error(length(chars), code_length) do
+        nil -> []
+        msgid -> [code: {msgid, []}]
+      end
+
+    socket
+    |> assign(:code_form, to_form(%{"code" => raw}, as: :room_code, errors: errors))
+    |> assign(:code_chars, Enum.take(chars, code_length))
+    |> assign(:code_complete?, length(chars) == code_length)
+  end
+
+  defp too_long_error(typed, code_length) when typed > code_length,
+    do: dgettext_noop("errors", "The code has only 6 letters or numbers.")
+
+  defp too_long_error(_typed, _code_length), do: nil
+
+  defp handle_code("change_code", raw, socket),
+    do: {:noreply, assign_code_input(socket, raw, nil)}
+
+  # Signed out: log in and come back to the invite page, as the room cards do.
+  defp handle_code("join_by_code", raw, %{assigns: %{current_player: nil}} = socket) do
+    case Games.find_room_by_code(raw) do
+      {:ok, game_id} ->
+        return_to = ~p"/rooms/#{game_id}/join"
+        {:noreply, push_navigate(socket, to: ~p"/players/log_in?return_to=#{return_to}")}
+
+      {:error, reason} ->
+        {:noreply, assign_code_input(socket, raw, code_error(reason))}
+    end
+  end
+
+  # Seated elsewhere: the invite page offers "Sair e entrar". Any other refusal stays in
+  # the sheet, as the code field's error.
+  defp handle_code("join_by_code", raw, socket) do
+    case Games.join_room_by_code(socket.assigns.current_scope, raw) do
+      {:ok, game_id} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}")}
+
+      {:error, {:seated_elsewhere, game_id}} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}/join")}
+
+      {:error, reason} ->
+        {:noreply, assign_code_input(socket, raw, code_error(reason))}
+    end
+  end
+
+  # `errors`-domain msgids; the core input translates them.
+  defp code_error(:invalid_code),
+    do: dgettext_noop("errors", "The code has 6 letters or numbers.")
+
+  defp code_error(:maximum_players), do: dgettext_noop("errors", "This room is full.")
+
+  defp code_error(:game_already_started),
+    do: dgettext_noop("errors", "This room's match has already started.")
+
+  defp code_error(:game_ended),
+    do: dgettext_noop("errors", "This room's match has already finished.")
+
+  defp code_error(:game_archived), do: dgettext_noop("errors", "This room was closed.")
+
+  defp code_error(reason) when reason in [:timeout, :game_server_unavailable],
+    do: dgettext_noop("errors", "The room took too long to respond. Try again.")
+
+  defp code_error(_reason),
+    do: dgettext_noop("errors", "No room has this code. Check it with whoever created the room.")
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -392,16 +492,26 @@ defmodule ForkaWeb.RoomDirectoryLive do
           </p>
         </div>
 
-        <div class="hidden sm:block">
-          <%= if @current_player do %>
-            <.button id="create-room-desktop" phx-click="create_room">
-              <.icon name="hero-plus-mini" class="size-5" /> Criar sala
-            </.button>
-          <% else %>
-            <.button id="create-room-desktop" navigate={~p"/players/log_in"}>
-              <.icon name="hero-plus-mini" class="size-5" /> Criar sala
-            </.button>
-          <% end %>
+        <div class="flex flex-wrap items-center gap-3">
+          <.button
+            id="join-by-code-button"
+            type="button"
+            variant="secondary"
+            phx-click="open_code_sheet"
+          >
+            <.icon name="hero-hashtag-mini" class="size-5" /> {gettext("Join with a code")}
+          </.button>
+          <div class="hidden sm:block">
+            <%= if @current_player do %>
+              <.button id="create-room-desktop" phx-click="create_room">
+                <.icon name="hero-plus-mini" class="size-5" /> Criar sala
+              </.button>
+            <% else %>
+              <.button id="create-room-desktop" navigate={~p"/players/log_in"}>
+                <.icon name="hero-plus-mini" class="size-5" /> Criar sala
+              </.button>
+            <% end %>
+          </div>
         </div>
       </div>
 
@@ -417,6 +527,71 @@ defmodule ForkaWeb.RoomDirectoryLive do
         confirm_label={gettext("Leave the room")}
         focus_on_close="#seat-card-leave"
       />
+
+      <.bottom_sheet
+        :if={@code_sheet_open?}
+        id="join-code-sheet"
+        show
+        variant="confirm"
+        tone="light"
+        aria_labelledby="join-code-heading"
+        aria_describedby="join-code-description"
+        focus_on_open="#join-code-input"
+        focus_on_close="#join-by-code-button"
+        on_cancel={JS.push("close_code_sheet")}
+      >
+        <div class="flex flex-col gap-4">
+          <h2 id="join-code-heading" class="font-display text-2xl font-bold leading-tight text-ink">
+            {gettext("Join with a code")}
+          </h2>
+          <p id="join-code-description" class="text-base text-ink-muted">
+            {gettext("Ask whoever created the room for the code. It shows in the waiting room.")}
+          </p>
+          <.form
+            for={@code_form}
+            id="join-code-form"
+            phx-change="change_code"
+            phx-submit="join_by_code"
+          >
+            <.input
+              field={@code_form[:code]}
+              id="join-code-input"
+              type="text"
+              label={gettext("Room code")}
+              hint={gettext("6 letters or numbers. Upper or lower case, either works.")}
+              tiles={@code_chars}
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              inputmode="text"
+              enterkeyhint="go"
+            />
+          </.form>
+        </div>
+        <:actions>
+          <.button
+            id="join-code-submit"
+            type="submit"
+            form="join-code-form"
+            size="lg"
+            full
+            disabled={not @code_complete?}
+            phx-disable-with={gettext("Joining...")}
+          >
+            {gettext("Join the room")}
+          </.button>
+          <.button
+            id="join-code-cancel"
+            type="button"
+            variant="secondary"
+            size="lg"
+            full
+            phx-click="close_code_sheet"
+          >
+            {gettext("Cancel")}
+          </.button>
+        </:actions>
+      </.bottom_sheet>
 
       <%= cond do %>
         <% @loading? -> %>

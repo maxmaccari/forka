@@ -108,27 +108,67 @@ msgstr ""
 msgid "must be equal to %{number}"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1498
+#: lib/forka_web/components/core_components.ex:1554
 #, elixir-autogen, elixir-format
 msgid "did not change"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1499
+#: lib/forka_web/components/core_components.ex:1555
 #, elixir-autogen, elixir-format
 msgid "does not match password"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1500
+#: lib/forka_web/components/core_components.ex:1556
 #, elixir-autogen, elixir-format
 msgid "is not valid"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1496
+#: lib/forka_web/components/core_components.ex:1552
 #, elixir-autogen, elixir-format
 msgid "must have the @ sign and no spaces"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1497
+#: lib/forka_web/components/core_components.ex:1553
 #, elixir-autogen, elixir-format
 msgid "only letters, numbers, and underscores allowed"
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:407
+#, elixir-autogen, elixir-format
+msgid "The code has only 6 letters or numbers."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:459
+#, elixir-autogen, elixir-format
+msgid "No room has this code. Check it with whoever created the room."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:443
+#, elixir-autogen, elixir-format
+msgid "The code has 6 letters or numbers."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:456
+#, elixir-autogen, elixir-format
+msgid "The room took too long to respond. Try again."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:445
+#, elixir-autogen, elixir-format
+msgid "This room is full."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:453
+#, elixir-autogen, elixir-format
+msgid "This room was closed."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:451
+#, elixir-autogen, elixir-format
+msgid "This room's match has already finished."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:448
+#, elixir-autogen, elixir-format
+msgid "This room's match has already started."
 msgstr ""

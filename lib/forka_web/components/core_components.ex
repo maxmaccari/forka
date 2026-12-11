@@ -700,6 +700,15 @@ defmodule ForkaWeb.CoreComponents do
     doc: "a form field struct retrieved from the form, for example: @form[:email]"
 
   attr :errors, :list, default: []
+
+  attr :tiles, :list,
+    default: nil,
+    doc: """
+    letter-tile mode for short codes: up to six characters to show in six tiles. The
+    text input lies transparently over the tiles, so typing and paste reach it; the
+    label, ARIA and the feedback block stay as in the plain input.
+    """
+
   attr :checked, :boolean, doc: "the checked flag for checkbox inputs"
   attr :prompt, :string, default: nil, doc: "the prompt for select inputs"
   attr :options, :list, doc: "the options to pass to Form.options_for_select/2"
@@ -807,6 +816,44 @@ defmodule ForkaWeb.CoreComponents do
     """
   end
 
+  def input(%{tiles: tiles} = assigns) when is_list(tiles) do
+    assigns = assign(assigns, :next_index, length(tiles))
+
+    ~H"""
+    <div>
+      <.label for={@id}>{@label}</.label>
+      <div class="group relative mt-2 w-full max-w-xs">
+        <div aria-hidden="true" class="grid grid-cols-6 gap-2">
+          <span
+            :for={index <- 0..5}
+            id={@id && "#{@id}-tile-#{index}"}
+            class={[
+              "grid h-14 place-items-center rounded-sm font-display text-2xl font-bold xs:text-3xl",
+              input_tile_classes(Enum.at(@tiles, index), index == @next_index, @errors != [])
+            ]}
+          >
+            {Enum.at(@tiles, index)}
+          </span>
+        </div>
+        <input
+          type={@type}
+          name={@name}
+          id={@id}
+          value={Form.normalize_value(@type, @value)}
+          aria-invalid={@errors != [] && "true"}
+          aria-describedby={input_feedback_id(@id, @errors, @hint)}
+          class="absolute inset-0 size-full cursor-text rounded-sm border-0 bg-transparent p-0 text-transparent caret-transparent selection:bg-transparent"
+          {@rest}
+        />
+      </div>
+      <div id={@id && "#{@id}-feedback"} aria-live="polite" class="mt-1 min-h-6">
+        <.error :for={msg <- @errors}>{msg}</.error>
+        <p :if={@hint && @errors == []} class="text-xs text-ink-subtle">{@hint}</p>
+      </div>
+    </div>
+    """
+  end
+
   def input(assigns) do
     ~H"""
     <div>
@@ -838,6 +885,15 @@ defmodule ForkaWeb.CoreComponents do
        do: "#{id}-feedback"
 
   defp input_feedback_id(_id, _errors, _hint), do: nil
+
+  defp input_tile_classes(char, next?, invalid?) do
+    [
+      "shadow-lip-tile-lg ring-2 ring-inset",
+      if(char, do: "bg-tile text-ink", else: "bg-sunken"),
+      if(invalid?, do: "ring-danger", else: "ring-line-strong"),
+      if(is_nil(char) and next? and not invalid?, do: "group-focus-within:ring-brand-ink")
+    ]
+  end
 
   @doc """
   Renders a label.
