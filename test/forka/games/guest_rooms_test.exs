@@ -180,4 +180,63 @@ defmodule Forka.Games.GuestRoomsTest do
                Core.leave_game(roster, owner.id, confirm: {:handoff, expected})
     end
   end
+
+  test "the room grant lets a live guest leave and frees their seat" do
+    {_owner, game} = room(%{max_players: 2})
+    {id, browser_key} = guest!(game, "Éva 7")
+    {_, other} = room(%{owner_name: "bia"})
+    assert {:error, :not_a_participant} = Games.resolve_room_guest(other.id, browser_key)
+    assert {:ok, scope} = Games.resolve_room_guest(game.id, browser_key)
+    assert Scope.actor_id(scope) == id
+    assert {:ok, %{participant?: true, player_count: 2}} = Games.get_room_lobby(scope, game.id)
+    assert {:error, :unauthorized} = Games.get_room_lobby(scope, other.id)
+    assert {:error, :unauthorized} = Games.start_game(scope, other.id)
+    assert {:error, :unauthorized} = Games.start_game(scope, game.id)
+    assert {:error, :unauthorized} = Games.create_room(scope, %{name: "Outra"})
+    assert {:error, :unauthorized} = Games.join_room(scope, other.id)
+    assert :ok = Games.leave_game(scope, game.id)
+    assert {:error, :not_a_participant} = Games.resolve_room_guest(game.id, browser_key)
+    assert {:error, :not_a_participant} = Games.get_room_lobby(scope, game.id)
+    assert {:error, :not_a_participant} = Games.leave_game(scope, game.id)
+    assert {:ok, _new_id} = Games.join_room_as_guest(nil, game.id, key(), "Éva 7")
+  end
+
+  test "a promoted guest can change settings and transfer to an account" do
+    {owner, game} = room()
+    {id, browser_key} = guest!(game, "Éva 7")
+    assert {:ok, scope} = Games.resolve_room_guest(game.id, browser_key)
+    assert {:error, :unauthorized} = Games.get_room_settings_for_edit(scope, game.id)
+    assert :ok = Games.leave_game(owner, game.id)
+
+    assert {:ok, %{settings: %Forka.Games.RoomSettings{}}} =
+             Games.get_room_settings_for_edit(scope, game.id)
+
+    assert :ok =
+             Games.update_room_settings(scope, game.id, %{name: "Noite"})
+
+    assert {:ok, %{owner_id: ^id, name: "Noite", can_edit_settings?: true}} =
+             Games.get_room_lobby(scope, game.id)
+
+    account = insert(:player, username: "bia")
+    account_id = account.id
+    assert {:ok, :joined} = Games.join_room(Scope.for_player(account), game.id)
+    assert :ok = Games.transfer_ownership(scope, game.id, account_id, lobby_only: true)
+    assert {:ok, %{owner_id: ^account_id}} = Games.get_room_lobby(scope, game.id)
+  end
+
+  test "an archived or deleted room refuses a previously valid browser grant" do
+    {_, game} = room()
+    {id, browser_key} = guest!(game, "Éva 7")
+    assert {:ok, guest} = Games.resolve_room_guest(game.id, browser_key)
+    assert Scope.actor_id(guest) == id
+
+    assert :ok = Forka.TestHelpers.archive_idle_room!(game.id)
+    assert {:ok, :archived} = Repository.get_game_status(game.id)
+    assert {:error, :not_a_participant} = Games.resolve_room_guest(game.id, browser_key)
+    assert {:error, :not_a_participant} = Games.get_room_lobby(guest, game.id)
+
+    Repo.delete!(Repo.get!(Forka.Games.Schemas.Game, game.id))
+    assert {:error, :not_found} = Repository.get_game_status(game.id)
+    assert {:error, :not_a_participant} = Games.resolve_room_guest(game.id, browser_key)
+  end
 end

@@ -7,10 +7,9 @@ defmodule Forka.Games.RoomLobby do
   alias Forka.Games.GameSummary
   alias Forka.Games.Schemas.WordOptions
   alias Forka.Games.WordAvailability
-  alias Forka.Players.Player, as: AuthPlayer
   alias Forka.Scope
 
-  @type player_entry :: %{id: Ecto.UUID.t(), username: String.t()}
+  @type player_entry :: %{id: Ecto.UUID.t(), username: String.t(), guest?: boolean()}
 
   @type t :: %__MODULE__{
           id: Ecto.UUID.t(),
@@ -79,7 +78,8 @@ defmodule Forka.Games.RoomLobby do
 
   @doc "Projects a `%RoomLobby{}` from a lobby PubSub payload for the given viewer scope."
   @spec from_payload(Scope.t(), map()) :: t()
-  def from_payload(%Scope{player: %AuthPlayer{id: viewer_id}}, payload) when is_map(payload) do
+  def from_payload(%Scope{} = scope, %{id: room_id} = payload) do
+    viewer_id = viewer_id(scope, room_id)
     owner_id = payload.owner_id
     players = payload.players
     is_owner? = not is_nil(owner_id) and owner_id == viewer_id
@@ -124,7 +124,7 @@ defmodule Forka.Games.RoomLobby do
           non_neg_integer() | nil
         ) :: t()
   def from_game_summary(
-        %Scope{player: %AuthPlayer{id: viewer_id}},
+        %Scope{} = scope,
         game_id,
         %GameSummary{} = summary,
         category_names,
@@ -134,6 +134,7 @@ defmodule Forka.Games.RoomLobby do
     word_options = WordOptions.normalize(summary.word_options)
     players = players_from_map(summary.players)
     owner_id = summary.owner && summary.owner.id
+    viewer_id = viewer_id(scope, game_id)
 
     %__MODULE__{
       id: game_id,
@@ -183,12 +184,26 @@ defmodule Forka.Games.RoomLobby do
     }
   end
 
-  @doc "Returns the player who takes ownership when the viewer, as owner, leaves; `nil` otherwise."
+  @doc """
+  Returns the player who takes ownership when the viewer, as owner, leaves; `nil` otherwise.
+  The first account by seat, else the first guest.
+  """
   @spec next_owner(t(), Ecto.UUID.t()) :: player_entry() | nil
-  def next_owner(%__MODULE__{is_owner?: true, players: players}, viewer_id),
-    do: Enum.find(players, &(&1.id != viewer_id))
+  def next_owner(%__MODULE__{is_owner?: true, players: players}, viewer_id) do
+    players
+    |> Enum.reject(&(&1.id == viewer_id))
+    |> Enum.sort_by(&Map.get(&1, :guest?, false))
+    |> List.first()
+  end
 
   def next_owner(%__MODULE__{}, _viewer_id), do: nil
+
+  defp viewer_id(%Scope{} = scope, room_id) do
+    case Scope.room_actor_id(scope, room_id) do
+      {:ok, actor_id} -> actor_id
+      {:error, :unauthorized} -> nil
+    end
+  end
 
   defp participant_in_entries?(players, viewer_id) do
     Enum.any?(players, &(&1.id == viewer_id))
@@ -218,7 +233,7 @@ defmodule Forka.Games.RoomLobby do
     players_map
     |> Enum.sort_by(fn {pos, _gp} -> pos end)
     |> Enum.map(fn {_pos, gp} ->
-      %{id: gp.player.id, username: gp.player.username}
+      %{id: gp.player.id, username: gp.player.username, guest?: gp.player.guest?}
     end)
   end
 end

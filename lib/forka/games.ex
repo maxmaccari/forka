@@ -245,12 +245,12 @@ defmodule Forka.Games do
           | {:error,
              Ecto.Changeset.t()
              | :unauthorized
+             | :not_a_participant
              | :game_not_in_lobby
              | :game_archived
              | :not_found
              | :timeout}
-  def update_room_settings(%Scope{player: %AuthPlayer{}} = scope, game_id, settings)
-      when is_map(settings) do
+  def update_room_settings(%Scope{} = scope, game_id, settings) when is_map(settings) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.update_settings(pid, actor_id, settings)
     end)
@@ -260,10 +260,12 @@ defmodule Forka.Games do
 
   @doc "Returns the lobby projection for an existing room scoped to an authenticated viewer."
   @spec get_room_lobby(Scope.t() | nil, Ecto.UUID.t()) ::
-          {:ok, RoomLobby.t()} | {:error, :not_found | :unauthorized | :game_archived | :timeout}
-  def get_room_lobby(%Scope{player: %AuthPlayer{}} = scope, game_id) do
-    with {:ok, valid_id, summary, category_names, available_words} <-
-           fetch_room_summary_with_categories(game_id) do
+          {:ok, RoomLobby.t()}
+          | {:error, :not_found | :unauthorized | :not_a_participant | :game_archived | :timeout}
+  def get_room_lobby(%Scope{} = scope, game_id) do
+    with {:ok, valid_id, _actor_id} <- room_actor(scope, game_id),
+         {:ok, valid_id, summary, category_names, available_words} <-
+           fetch_room_summary_with_categories(valid_id) do
       {:ok,
        RoomLobby.from_game_summary(scope, valid_id, summary, category_names, available_words)}
     end
@@ -526,6 +528,10 @@ defmodule Forka.Games do
     end
   end
 
+  def room_participant?(%Scope{guest: %{}} = scope, game_id) do
+    match?({:ok, _valid_id, _actor_id}, room_actor(scope, game_id))
+  end
+
   def room_participant?(_invalid_scope, _game_id), do: false
 
   defp fetch_room_summary_with_categories(game_id) do
@@ -556,16 +562,19 @@ defmodule Forka.Games do
 
   @doc "Subscribes an authenticated viewer to lobby-safe updates for a room."
   @spec subscribe_to_room_lobby(Scope.t() | nil, Ecto.UUID.t()) ::
-          :ok | {:error, :not_found | :unauthorized | :game_archived | :timeout}
-  def subscribe_to_room_lobby(%Scope{player: %AuthPlayer{}}, game_id) do
-    with {:ok, valid_id} <- Ecto.UUID.cast(game_id),
+          :ok
+          | {:error, :not_found | :unauthorized | :not_a_participant | :game_archived | :timeout}
+  def subscribe_to_room_lobby(%Scope{} = scope, game_id) do
+    with {:ok, valid_id, _actor_id} <- room_actor(scope, game_id),
          {:ok, %GameSummary{}} <- fetch_game_summary(valid_id) do
       GameServer.subscribe_lobby(valid_id)
     else
-      :error -> {:error, :not_found}
-      {:error, :game_archived} -> {:error, :game_archived}
-      {:error, :timeout} -> {:error, :timeout}
-      {:error, _reason} -> {:error, :not_found}
+      {:error, reason}
+      when reason in [:unauthorized, :not_a_participant, :game_archived, :timeout] ->
+        {:error, reason}
+
+      {:error, _reason} ->
+        {:error, :not_found}
     end
   end
 
@@ -594,9 +603,10 @@ defmodule Forka.Games do
   @doc "Projects a `:room_lobby_updated` PubSub payload for the given authenticated viewer."
   @spec room_lobby_from_payload(Scope.t() | nil, map()) ::
           {:ok, RoomLobby.t()} | {:error, :unauthorized}
-  def room_lobby_from_payload(%Scope{player: %AuthPlayer{}} = scope, payload)
-      when is_map(payload) do
-    {:ok, RoomLobby.from_payload(scope, payload)}
+  def room_lobby_from_payload(%Scope{} = scope, %{id: room_id} = payload) do
+    with {:ok, _actor_id} <- Scope.room_actor_id(scope, room_id) do
+      {:ok, RoomLobby.from_payload(scope, payload)}
+    end
   end
 
   def room_lobby_from_payload(_invalid_scope, _payload), do: {:error, :unauthorized}
@@ -604,9 +614,15 @@ defmodule Forka.Games do
   @doc "Loads room settings for editing, enforcing authenticated owner and `:lobby` state."
   @spec get_room_settings_for_edit(Scope.t() | nil, Ecto.UUID.t()) ::
           {:ok, %{settings: RoomSettings.t(), min_players: pos_integer()}}
-          | {:error, :not_found | :unauthorized | :game_not_in_lobby | :game_archived | :timeout}
-  def get_room_settings_for_edit(%Scope{player: %AuthPlayer{id: actor_id}}, game_id) do
-    with {:ok, valid_id} <- Ecto.UUID.cast(game_id),
+          | {:error,
+             :not_found
+             | :unauthorized
+             | :not_a_participant
+             | :game_not_in_lobby
+             | :game_archived
+             | :timeout}
+  def get_room_settings_for_edit(%Scope{} = scope, game_id) do
+    with {:ok, valid_id, actor_id} <- room_actor(scope, game_id),
          {:ok, %GameSummary{} = summary} <- fetch_game_summary(valid_id) do
       cond do
         summary.owner == nil or summary.owner.id != actor_id ->
@@ -623,10 +639,12 @@ defmodule Forka.Games do
            }}
       end
     else
-      :error -> {:error, :not_found}
-      {:error, :game_archived} -> {:error, :game_archived}
-      {:error, :timeout} -> {:error, :timeout}
-      {:error, _reason} -> {:error, :not_found}
+      {:error, reason}
+      when reason in [:unauthorized, :not_a_participant, :game_archived, :timeout] ->
+        {:error, reason}
+
+      {:error, _reason} ->
+        {:error, :not_found}
     end
   end
 
@@ -649,11 +667,13 @@ defmodule Forka.Games do
              | :player_not_found
              | :timeout
              | {:already_seated, Ecto.UUID.t()}}
-  def join_room(scope, game_id) do
+  def join_room(%Scope{player: %AuthPlayer{}} = scope, game_id) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       with :ok <- ensure_free_seat(actor_id, game_id), do: GameServer.join_room(pid, actor_id)
     end)
   end
+
+  def join_room(_scope, _game_id), do: {:error, :unauthorized}
 
   @type guest_join_error ::
           :unauthorized
@@ -696,6 +716,26 @@ defmodule Forka.Games do
   end
 
   def join_room_as_guest(_scope, _game_id, _browser_key, _name), do: {:error, :unauthorized}
+
+  @doc """
+  Resolves the guest who holds `browser_key` in `room_id` into a scope limited to that room.
+  Refused with `:not_a_participant` when no seat answers to the key, or the room is archived
+  or gone.
+  """
+  @spec resolve_room_guest(Ecto.UUID.t(), binary()) ::
+          {:ok, Scope.t()} | {:error, :not_found | :not_a_participant}
+  def resolve_room_guest(room_id, <<_key::binary-size(32)>> = browser_key) do
+    with {:ok, valid_id} <- cast_room_id(room_id),
+         actor_id when is_binary(actor_id) <-
+           Repository.guest_actor_id(valid_id, :crypto.hash(:sha256, browser_key)) do
+      {:ok, Scope.for_room_guest(valid_id, actor_id)}
+    else
+      {:error, :not_found} -> {:error, :not_found}
+      _no_seat -> {:error, :not_a_participant}
+    end
+  end
+
+  def resolve_room_guest(_room_id, _browser_key), do: {:error, :not_a_participant}
 
   @doc "Removes the scoped authenticated participant from a lobby room."
   @spec leave_game(Scope.t() | nil, Ecto.UUID.t(), keyword()) ::
@@ -741,7 +781,8 @@ defmodule Forka.Games do
              | {:confirmation_required, RoomLobby.t()}
              | {:leave_failed, atom()}
              | term()}
-  def leave_and_join_room(scope, from_game_id, to_game_id, opts) when is_list(opts) do
+  def leave_and_join_room(%Scope{player: %AuthPlayer{}} = scope, from_game_id, to_game_id, opts)
+      when is_list(opts) do
     opts = if opts == [], do: [confirm: false], else: opts
 
     with :ok <- check_joinable(scope, to_game_id),
@@ -749,6 +790,8 @@ defmodule Forka.Games do
       join_room(scope, to_game_id)
     end
   end
+
+  def leave_and_join_room(_scope, _from_game_id, _to_game_id, _opts), do: {:error, :unauthorized}
 
   # Without `ensure_free_seat/2`: the player still holds the seat they are about to leave.
   defp check_joinable(scope, game_id) do
@@ -901,7 +944,7 @@ defmodule Forka.Games do
              | :timeout}
   def guess(scope, game_id, letter, word_number \\ nil)
 
-  def guess(%Scope{player: %AuthPlayer{}} = scope, game_id, letter, word_number)
+  def guess(%Scope{} = scope, game_id, letter, word_number)
       when is_binary(letter) and
              (is_nil(word_number) or (is_integer(word_number) and word_number > 0)) do
     case WordText.normalize_letter(letter) do
@@ -935,12 +978,7 @@ defmodule Forka.Games do
              | :timeout}
   def transfer_ownership(scope, game_id, target_player_id, opts \\ [])
 
-  def transfer_ownership(
-        %Scope{player: %AuthPlayer{}} = scope,
-        game_id,
-        target_player_id,
-        opts
-      )
+  def transfer_ownership(%Scope{} = scope, game_id, target_player_id, opts)
       when is_binary(target_player_id) and is_list(opts) do
     with_scoped_game(scope, game_id, fn pid, actor_id ->
       GameServer.transfer_ownership(pid, actor_id, target_player_id, opts)
@@ -997,17 +1035,36 @@ defmodule Forka.Games do
     end
   end
 
-  defp with_scoped_game(%Scope{player: %AuthPlayer{id: actor_id}}, game_id, fun) do
-    case Ecto.UUID.cast(game_id) do
-      {:ok, valid_id} ->
-        ensure_game_server_available(valid_id, fn pid -> fun.(pid, actor_id) end)
-
-      :error ->
-        {:error, :not_found}
+  defp with_scoped_game(scope, game_id, fun) do
+    with {:ok, valid_id, actor_id} <- room_actor(scope, game_id) do
+      ensure_game_server_available(valid_id, fn pid -> fun.(pid, actor_id) end)
     end
   end
 
-  defp with_scoped_game(_invalid_scope, _game_id, _fun), do: {:error, :unauthorized}
+  # The id the scope acts as in this room. An account acts as itself in any room; a guest only
+  # in the room of its grant, and only while its seat exists in a room that is not archived.
+  defp room_actor(%Scope{} = scope, game_id) do
+    with {:ok, valid_id} <- cast_room_id(game_id),
+         {:ok, actor_id} <- Scope.room_actor_id(scope, valid_id),
+         :ok <- ensure_guest_seat(scope, valid_id, actor_id) do
+      {:ok, valid_id, actor_id}
+    end
+  end
+
+  defp room_actor(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  defp cast_room_id(game_id) do
+    case Ecto.UUID.cast(game_id) do
+      {:ok, valid_id} -> {:ok, valid_id}
+      :error -> {:error, :not_found}
+    end
+  end
+
+  defp ensure_guest_seat(%Scope{player: nil}, room_id, actor_id) do
+    if Repository.guest_member?(room_id, actor_id), do: :ok, else: {:error, :not_a_participant}
+  end
+
+  defp ensure_guest_seat(%Scope{}, _room_id, _actor_id), do: :ok
 
   defp ensure_game_server_available(game_id, action) do
     run_with_server(game_id, action, 1)
