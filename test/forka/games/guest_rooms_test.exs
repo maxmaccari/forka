@@ -239,4 +239,78 @@ defmodule Forka.Games.GuestRoomsTest do
     assert {:error, :not_found} = Repository.get_game_status(game.id)
     assert {:error, :not_a_participant} = Games.resolve_room_guest(game.id, browser_key)
   end
+
+  test "guest closes words, reloads, and keeps the seat on rematch" do
+    category = insert(:category, language: "pt")
+    words = ~w(bolo suco pão mel)
+    for word <- words, do: insert(:word, text: word, category: category)
+
+    {owner, game} =
+      room(%{
+        turn_seconds: nil,
+        word_options: %{language: "pt", category_ids: [category.id]}
+      })
+
+    {id, browser_key} = guest!(game, "Éva 7")
+    assert {:ok, guest} = Games.resolve_room_guest(game.id, browser_key)
+    assert :ok = Games.leave_game(owner, game.id)
+    replacement = insert(:player, username: "bia")
+    assert {:ok, :joined} = Games.join_room(Scope.for_player(replacement), game.id)
+    Forka.TestHelpers.fix_match_draw(player_order: [id, replacement.id], word_order: words)
+
+    room_id = game.id
+    assert :ok = Games.start_game(guest, room_id)
+    assert {:ok, %Forka.Games.MatchView{} = initial} = Games.get_match_view(guest, room_id)
+    assert :ok = Games.subscribe_to_match_view(guest, initial)
+    assert :ok = Games.subscribe_to_room_lobby(guest, room_id)
+    assert {:error, :game_already_started} = Games.join_room_as_guest(nil, game.id, key(), "João")
+    assert :ok = Games.guess(guest, room_id, "o")
+    assert_receive {:match_updated, %{id: ^room_id, players: published}}
+    assert %{username: "Éva 7", score: 20} = Enum.find(published, &(&1.id == id))
+
+    pid = GameServer.whereis(room_id)
+    monitor = Process.monitor(pid)
+    assert :ok = DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, _}
+
+    assert {:ok, resumed} = Games.resolve_room_guest(game.id, browser_key)
+    assert Scope.actor_id(resumed) == id
+    assert {:ok, %{players: players}} = Games.get_match_view(resumed, game.id)
+    assert %{username: "Éva 7", score: 20} = Enum.find(players, &(&1.id == id))
+
+    account = Scope.for_player(replacement)
+
+    for {scope, letters} <- [
+          {guest, ~w(b l)},
+          {account, ~w(s u c o)},
+          {guest, ~w(p a o)},
+          {account, ~w(m e l)}
+        ],
+        letter <- letters do
+      assert :ok = Games.guess(scope, game.id, letter)
+    end
+
+    assert {:ok, %{status: :finished, completed_words: [first | _]} = match} =
+             Games.get_match_view(resumed, game.id)
+
+    assert %{closer_id: ^id, closer_username: "Éva 7"} = first
+    assert %{username: "Éva 7", score: 140} = Enum.find(match.standings, &(&1.id == id))
+    assert :ok = Games.restart_game(resumed, game.id)
+
+    assert {:ok, %{status: :lobby, owner_id: ^id, players: lobby}} =
+             Games.get_room_lobby(resumed, game.id)
+
+    assert %{id: ^id, username: "Éva 7"} = Enum.find(lobby, &(&1.id == id))
+    assert_receive {:room_lobby_updated, %{id: ^room_id, status: :lobby, players: roster}}
+    assert %{id: ^id, username: "Éva 7"} = Enum.find(roster, &(&1.id == id))
+    assert {:ok, %{game_players: seats}} = Repository.get_game_state(game.id)
+
+    assert Enum.sort(Enum.map(seats, fn {_, seat} -> {seat.score, seat.lives} end)) ==
+             [{0, 6}, {0, 6}]
+
+    assert :ok = Games.start_game(resumed, game.id)
+    assert {:ok, %{players: players}} = Games.get_match_view(resumed, game.id)
+    assert %{username: "Éva 7", score: 0} = Enum.find(players, &(&1.id == id))
+    assert Enum.map(players, & &1.score) == [0, 0]
+  end
 end

@@ -10,7 +10,6 @@ defmodule Forka.Games.MatchView do
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameSummary
   alias Forka.Games.GameSummary.WordSummary
-  alias Forka.Players.Player, as: AuthPlayer
   alias Forka.Scope
 
   @type player_status :: :alive | :out_for_word | :dead
@@ -189,12 +188,14 @@ defmodule Forka.Games.MatchView do
   @doc "Projects a `%MatchView{}` from a `%GameSummary{}` for a seated viewer scope."
   @spec from_game_summary(Scope.t(), Ecto.UUID.t(), GameSummary.t(), [String.t()]) :: t()
   def from_game_summary(
-        %Scope{player: %AuthPlayer{id: viewer_id}},
+        %Scope{} = scope,
         game_id,
         %GameSummary{} = summary,
         category_names
       )
       when is_list(category_names) do
+    viewer_id = viewer_id(scope, game_id)
+
     viewer =
       summary.players
       |> players_from_map()
@@ -213,10 +214,19 @@ defmodule Forka.Games.MatchView do
 
   @doc "Projects a `%MatchView{}` from a `:match_updated` PubSub payload for a seated viewer scope."
   @spec from_payload(Scope.t(), map()) :: {:ok, t()} | {:error, :not_a_participant}
-  def from_payload(%Scope{player: %AuthPlayer{id: viewer_id}}, payload) when is_map(payload) do
-    case Enum.find(payload.players, &(&1.id == viewer_id)) do
+  def from_payload(%Scope{} = scope, %{id: game_id} = payload) do
+    viewer_id = viewer_id(scope, game_id)
+
+    case viewer_id && Enum.find(payload.players, &(&1.id == viewer_id)) do
       nil -> {:error, :not_a_participant}
       viewer -> {:ok, build_view(payload, viewer_id, viewer)}
+    end
+  end
+
+  defp viewer_id(%Scope{} = scope, game_id) do
+    case Scope.room_actor_id(scope, game_id) do
+      {:ok, actor_id} -> actor_id
+      {:error, :unauthorized} -> nil
     end
   end
 

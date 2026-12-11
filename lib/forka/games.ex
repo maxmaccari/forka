@@ -324,8 +324,9 @@ defmodule Forka.Games do
              | :game_not_started
              | :game_archived
              | :timeout}
-  def get_match_view(%Scope{player: %AuthPlayer{id: viewer_id}} = scope, game_id) do
-    with {:ok, valid_id, summary, category_names} <- fetch_match_summary(viewer_id, game_id) do
+  def get_match_view(%Scope{} = scope, game_id) do
+    with {:ok, valid_id, viewer_id} <- room_actor(scope, game_id),
+         {:ok, valid_id, summary, category_names} <- fetch_match_summary(viewer_id, valid_id) do
       {:ok, MatchView.from_game_summary(scope, valid_id, summary, category_names)}
     end
   end
@@ -340,13 +341,12 @@ defmodule Forka.Games do
   """
   @spec subscribe_to_match_view(Scope.t() | nil, MatchView.t()) ::
           :ok | {:error, :unauthorized | :not_a_participant | term()}
-  def subscribe_to_match_view(
-        %Scope{player: %AuthPlayer{id: viewer_id}},
-        %MatchView{id: game_id, players: players}
-      ) do
-    if Enum.any?(players, &(&1.id == viewer_id)),
-      do: GameServer.subscribe_match(game_id),
-      else: {:error, :not_a_participant}
+  def subscribe_to_match_view(%Scope{} = scope, %MatchView{id: game_id, players: players}) do
+    with {:ok, viewer_id} <- Scope.room_actor_id(scope, game_id) do
+      if Enum.any?(players, &(&1.id == viewer_id)),
+        do: GameServer.subscribe_match(game_id),
+        else: {:error, :not_a_participant}
+    end
   end
 
   def subscribe_to_match_view(_invalid_scope, %MatchView{}), do: {:error, :unauthorized}
@@ -354,10 +354,8 @@ defmodule Forka.Games do
   @doc "Projects a `:match_updated` PubSub payload for a seated viewer scope."
   @spec match_view_from_payload(Scope.t() | nil, map()) ::
           {:ok, MatchView.t()} | {:error, :unauthorized | :not_a_participant}
-  def match_view_from_payload(%Scope{player: %AuthPlayer{}} = scope, payload)
-      when is_map(payload) do
-    MatchView.from_payload(scope, payload)
-  end
+  def match_view_from_payload(%Scope{} = scope, %{} = payload),
+    do: MatchView.from_payload(scope, payload)
 
   def match_view_from_payload(_invalid_scope, _payload), do: {:error, :unauthorized}
 
