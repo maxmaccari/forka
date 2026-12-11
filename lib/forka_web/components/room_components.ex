@@ -344,8 +344,11 @@ defmodule ForkaWeb.RoomComponents do
       class="rounded-lg bg-surface p-4 text-ink shadow-2 ring-1 ring-line dark:shadow-none sm:p-6"
     >
       <div class="flex flex-col gap-3">
-        <div id={"#{@id}-code-row"} class="flex items-center justify-between gap-3">
-          <div class="flex min-w-0 flex-col gap-1">
+        <div
+          id={"#{@id}-code-row"}
+          class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="flex flex-col gap-1">
             <p id="room-code-label" class="text-sm font-bold text-ink-subtle">
               {gettext("Room code")}
             </p>
