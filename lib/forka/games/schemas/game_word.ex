@@ -26,6 +26,7 @@ defmodule Forka.Games.Schemas.GameWord do
     embeds_many :guesses, Guess
 
     field :finished_by_id, :binary_id
+    field :finished_by_guest_id, :binary_id
     field :base_word_id, :binary_id
     field :position, :integer, default: 0
 
@@ -39,6 +40,7 @@ defmodule Forka.Games.Schemas.GameWord do
           word: Word.t() | nil,
           guesses: [Guess.t()],
           finished_by_id: Ecto.UUID.t() | nil,
+          finished_by_guest_id: Ecto.UUID.t() | nil,
           base_word_id: Ecto.UUID.t() | nil,
           position: non_neg_integer() | nil,
           inserted_at: NaiveDateTime.t() | nil,
@@ -49,10 +51,11 @@ defmodule Forka.Games.Schemas.GameWord do
   @spec changeset(t(), map()) :: Ecto.Changeset.t(t())
   def changeset(game_word, attrs) do
     game_word
-    |> cast(attrs, [:finished_by_id, :base_word_id, :position])
+    |> cast(attrs, [:finished_by_id, :finished_by_guest_id, :base_word_id, :position])
     |> cast_embed(:word)
     |> cast_embed(:guesses)
     |> foreign_key_constraint(:base_word_id)
+    |> check_constraint(:finished_by_id, name: :game_words_at_most_one_finisher)
   end
 
   @doc "Converts the game word and its embedded word to a map."
