@@ -11,7 +11,7 @@
 msgid ""
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1276
+#: lib/forka_web/components/core_components.ex:1332
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
@@ -191,12 +191,13 @@ msgid "Back to the room"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:216
+#: lib/forka_web/live/room_directory_live.ex:516
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:417
+#: lib/forka_web/live/room_directory_live.ex:453
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr ""
@@ -231,7 +232,7 @@ msgstr ""
 msgid "You can come back through the invite link."
 msgstr ""
 
-#: lib/forka_web/live/room_directory_live.ex:339
+#: lib/forka_web/live/room_directory_live.ex:346
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr ""
@@ -577,8 +578,8 @@ msgstr ""
 #: lib/forka_web/live/match_live.ex:368
 #: lib/forka_web/live/match_live.ex:383
 #: lib/forka_web/live/match_live.ex:421
-#: lib/forka_web/live/room_directory_live.ex:288
-#: lib/forka_web/live/room_directory_live.ex:350
+#: lib/forka_web/live/room_directory_live.ex:289
+#: lib/forka_web/live/room_directory_live.ex:357
 #: lib/forka_web/live/room_form_live.ex:288
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
@@ -1083,6 +1084,33 @@ msgid "Could not copy the code. Read it from the screen."
 msgstr ""
 
 #: lib/forka_web/components/room_components.ex:353
+#: lib/forka_web/live/room_directory_live.ex:484
 #, elixir-autogen, elixir-format
 msgid "Room code"
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:485
+#, elixir-autogen, elixir-format
+msgid "6 letters or numbers. Upper or lower case, either works."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:472
+#, elixir-autogen, elixir-format
+msgid "Ask whoever created the room for the code. It shows in the waiting room."
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:506
+#, elixir-autogen, elixir-format
+msgid "Join the room"
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:428
+#: lib/forka_web/live/room_directory_live.ex:469
+#, elixir-autogen, elixir-format
+msgid "Join with a code"
+msgstr ""
+
+#: lib/forka_web/live/room_directory_live.ex:504
+#, elixir-autogen, elixir-format
+msgid "Joining..."
 msgstr ""

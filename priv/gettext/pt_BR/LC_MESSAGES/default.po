@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Language: pt_BR\n"
 
-#: lib/forka_web/components/core_components.ex:1276
+#: lib/forka_web/components/core_components.ex:1332
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
@@ -54,12 +54,12 @@ msgstr "Poucas palavras para começar (%{available} disponíveis, %{required} ne
 msgid "Only the room owner can start the match."
 msgstr "Apenas quem comanda a sala pode começar a partida."
 
-#: lib/forka_web/components/room_components.ex:537
+#: lib/forka_web/components/room_components.ex:540
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr "Começar partida"
 
-#: lib/forka_web/components/room_components.ex:533
+#: lib/forka_web/components/room_components.ex:536
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr "Começando..."
@@ -69,7 +69,7 @@ msgstr "Começando..."
 msgid "The match has already started."
 msgstr "A partida já começou."
 
-#: lib/forka_web/components/room_components.ex:540
+#: lib/forka_web/components/room_components.ex:543
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr "A ordem é sorteada quando você começar."
@@ -182,12 +182,13 @@ msgid "Back to the room"
 msgstr "Voltar para a sala"
 
 #: lib/forka_web/components/seat_components.ex:216
+#: lib/forka_web/live/room_directory_live.ex:516
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr "Cancelar"
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:417
+#: lib/forka_web/live/room_directory_live.ex:453
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr "Sair da sala"
@@ -222,7 +223,7 @@ msgstr "Você é a última pessoa na sala. Ao sair, ela será arquivada."
 msgid "You can come back through the invite link."
 msgstr "Você pode voltar pelo link de convite."
 
-#: lib/forka_web/live/room_directory_live.ex:339
+#: lib/forka_web/live/room_directory_live.ex:346
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr "Você saiu da sala."
@@ -568,8 +569,8 @@ msgstr "a corda desgasta e a vez passa."
 #: lib/forka_web/live/match_live.ex:368
 #: lib/forka_web/live/match_live.ex:383
 #: lib/forka_web/live/match_live.ex:421
-#: lib/forka_web/live/room_directory_live.ex:288
-#: lib/forka_web/live/room_directory_live.ex:350
+#: lib/forka_web/live/room_directory_live.ex:289
+#: lib/forka_web/live/room_directory_live.ex:357
 #: lib/forka_web/live/room_form_live.ex:288
 #: lib/forka_web/live/room_invite_live.ex:75
 #: lib/forka_web/live/room_live.ex:317
@@ -1063,7 +1064,7 @@ msgstr "Dica:"
 msgid "Code copied! Read it out to the group."
 msgstr "Código copiado! Passe para a turma."
 
-#: lib/forka_web/components/room_components.ex:357
+#: lib/forka_web/components/room_components.ex:360
 #, elixir-autogen, elixir-format
 msgid "Copy code"
 msgstr "Copiar código"
@@ -1073,7 +1074,34 @@ msgstr "Copiar código"
 msgid "Could not copy the code. Read it from the screen."
 msgstr "Não foi possível copiar o código. Leia na tela."
 
-#: lib/forka_web/components/room_components.ex:350
+#: lib/forka_web/components/room_components.ex:353
+#: lib/forka_web/live/room_directory_live.ex:484
 #, elixir-autogen, elixir-format
 msgid "Room code"
 msgstr "Código da sala"
+
+#: lib/forka_web/live/room_directory_live.ex:485
+#, elixir-autogen, elixir-format
+msgid "6 letters or numbers. Upper or lower case, either works."
+msgstr "6 letras ou números. Maiúsculas e minúsculas tanto faz."
+
+#: lib/forka_web/live/room_directory_live.ex:472
+#, elixir-autogen, elixir-format
+msgid "Ask whoever created the room for the code. It shows in the waiting room."
+msgstr "Peça o código para quem criou a sala. Ele aparece na sala de espera."
+
+#: lib/forka_web/live/room_directory_live.ex:506
+#, elixir-autogen, elixir-format
+msgid "Join the room"
+msgstr "Entrar na sala"
+
+#: lib/forka_web/live/room_directory_live.ex:428
+#: lib/forka_web/live/room_directory_live.ex:469
+#, elixir-autogen, elixir-format
+msgid "Join with a code"
+msgstr "Entrar com código"
+
+#: lib/forka_web/live/room_directory_live.ex:504
+#, elixir-autogen, elixir-format
+msgid "Joining..."
+msgstr "Entrando..."

@@ -24,6 +24,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> stream(:rooms, [])
       |> assign(:confirm_leave_seat?, false)
       |> assign(:seat_topic_id, nil)
+      |> assign_code_sheet(false)
 
     {:ok, socket |> SeatLoader.mount(&read_seat/1) |> maybe_load_rooms()}
   end
@@ -301,6 +302,12 @@ defmodule ForkaWeb.RoomDirectoryLive do
     {:noreply, put_flash(socket, :error, "Sala não encontrada.")}
   end
 
+  def handle_event("open_code_sheet", _params, socket),
+    do: {:noreply, assign_code_sheet(socket, true)}
+
+  def handle_event("close_code_sheet", _params, socket),
+    do: {:noreply, assign_code_sheet(socket, false)}
+
   def handle_event(
         "ask_leave_seat",
         _params,
@@ -358,6 +365,25 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_event("confirm_leave_seat", _params, socket),
     do: {:noreply, assign(socket, :confirm_leave_seat?, false)}
 
+  defp assign_code_sheet(socket, open?) do
+    socket
+    |> assign(:code_sheet_open?, open?)
+    |> assign_code_input("", nil)
+  end
+
+  # The field keeps what was typed; the tiles show it as it is read. `error` is an
+  # `errors`-domain msgid, translated by the core input.
+  defp assign_code_input(socket, raw, error) do
+    chars = raw |> Games.clean_room_code() |> String.graphemes()
+    code_length = Games.room_code_length()
+    errors = if error, do: [code: {error, []}], else: []
+
+    socket
+    |> assign(:code_form, to_form(%{"code" => raw}, as: :room_code, errors: errors))
+    |> assign(:code_chars, Enum.take(chars, code_length))
+    |> assign(:code_complete?, length(chars) == code_length)
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -392,16 +418,26 @@ defmodule ForkaWeb.RoomDirectoryLive do
           </p>
         </div>
 
-        <div class="hidden sm:block">
-          <%= if @current_player do %>
-            <.button id="create-room-desktop" phx-click="create_room">
-              <.icon name="hero-plus-mini" class="size-5" /> Criar sala
-            </.button>
-          <% else %>
-            <.button id="create-room-desktop" navigate={~p"/players/log_in"}>
-              <.icon name="hero-plus-mini" class="size-5" /> Criar sala
-            </.button>
-          <% end %>
+        <div class="flex flex-wrap items-center gap-3">
+          <.button
+            id="join-by-code-button"
+            type="button"
+            variant="secondary"
+            phx-click="open_code_sheet"
+          >
+            <.icon name="hero-hashtag-mini" class="size-5" /> {gettext("Join with a code")}
+          </.button>
+          <div class="hidden sm:block">
+            <%= if @current_player do %>
+              <.button id="create-room-desktop" phx-click="create_room">
+                <.icon name="hero-plus-mini" class="size-5" /> Criar sala
+              </.button>
+            <% else %>
+              <.button id="create-room-desktop" navigate={~p"/players/log_in"}>
+                <.icon name="hero-plus-mini" class="size-5" /> Criar sala
+              </.button>
+            <% end %>
+          </div>
         </div>
       </div>
 
@@ -417,6 +453,70 @@ defmodule ForkaWeb.RoomDirectoryLive do
         confirm_label={gettext("Leave the room")}
         focus_on_close="#seat-card-leave"
       />
+
+      <.bottom_sheet
+        :if={@code_sheet_open?}
+        id="join-code-sheet"
+        show
+        variant="confirm"
+        tone="light"
+        aria_labelledby="join-code-heading"
+        aria_describedby="join-code-description"
+        on_cancel={JS.push("close_code_sheet")}
+      >
+        <div class="flex flex-col gap-4">
+          <h2 id="join-code-heading" class="font-display text-2xl font-bold leading-tight text-ink">
+            {gettext("Join with a code")}
+          </h2>
+          <p id="join-code-description" class="text-base text-ink-muted">
+            {gettext("Ask whoever created the room for the code. It shows in the waiting room.")}
+          </p>
+          <.form
+            for={@code_form}
+            id="join-code-form"
+            phx-change="change_code"
+            phx-submit="join_by_code"
+          >
+            <.input
+              field={@code_form[:code]}
+              id="join-code-input"
+              type="text"
+              label={gettext("Room code")}
+              hint={gettext("6 letters or numbers. Upper or lower case, either works.")}
+              tiles={@code_chars}
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              inputmode="text"
+              enterkeyhint="go"
+              maxlength="16"
+            />
+          </.form>
+        </div>
+        <:actions>
+          <.button
+            id="join-code-submit"
+            type="submit"
+            form="join-code-form"
+            size="lg"
+            full
+            disabled={not @code_complete?}
+            phx-disable-with={gettext("Joining...")}
+          >
+            {gettext("Join the room")}
+          </.button>
+          <.button
+            id="join-code-cancel"
+            type="button"
+            variant="secondary"
+            size="lg"
+            full
+            phx-click="close_code_sheet"
+          >
+            {gettext("Cancel")}
+          </.button>
+        </:actions>
+      </.bottom_sheet>
 
       <%= cond do %>
         <% @loading? -> %>

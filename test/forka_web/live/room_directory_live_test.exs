@@ -127,7 +127,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_ids: MapSet.new(),
             seat: nil,
             seat_state: :loaded,
-            confirm_leave_seat?: false
+            confirm_leave_seat?: false,
+            code_sheet_open?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -181,7 +182,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_ids: MapSet.new(),
             seat: nil,
             seat_state: :loaded,
-            confirm_leave_seat?: false
+            confirm_leave_seat?: false,
+            code_sheet_open?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -287,7 +289,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
             room_ids: MapSet.new(),
             seat: nil,
             seat_state: :loaded,
-            confirm_leave_seat?: false
+            confirm_leave_seat?: false,
+            code_sheet_open?: false
           },
           private: %{
             lifecycle: %Phoenix.LiveView.Lifecycle{},
@@ -646,5 +649,54 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert html =~ "Esta sala foi arquivada."
       refute has_element?(lv, "#rooms-#{game.id}")
     end
+  end
+
+  describe "join by code" do
+    test "the room list opens a code sheet with six empty tiles; Cancel closes it",
+         %{conn: conn} do
+      player = insert(:player)
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/")
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#join-by-code-button", "Entrar com código")
+      refute has_element?(lv, "#join-code-sheet")
+
+      open_code_sheet(lv)
+
+      assert has_element?(lv, "#join-code-sheet #join-code-heading", "Entrar com código")
+      assert has_element?(lv, ~s|#join-code-form label[for="join-code-input"]|, "Código da sala")
+
+      assert has_element?(
+               lv,
+               ~s|#join-code-input[name="room_code[code]"][type="text"][autocomplete="off"][maxlength="16"][aria-describedby="join-code-input-feedback"]|
+             )
+
+      assert has_element?(
+               lv,
+               "#join-code-input-feedback",
+               "6 letras ou números. Maiúsculas e minúsculas tanto faz."
+             )
+
+      for index <- 0..5, do: assert(has_element?(lv, "#join-code-input-tile-#{index}"))
+      refute has_element?(lv, "#join-code-input-tile-6")
+
+      assert has_element?(
+               lv,
+               ~s|#join-code-submit[disabled][form="join-code-form"]|,
+               "Entrar na sala"
+             )
+
+      lv |> element("#join-code-cancel", "Cancelar") |> render_click()
+      refute has_element?(lv, "#join-code-sheet")
+
+      open_code_sheet(lv)
+      render_click(lv, "close_code_sheet", %{})
+      refute has_element?(lv, "#join-code-sheet")
+    end
+  end
+
+  defp open_code_sheet(lv) do
+    lv |> element("#join-by-code-button") |> render_click()
+    lv
   end
 end
