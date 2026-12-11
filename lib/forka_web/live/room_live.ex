@@ -3,6 +3,7 @@ defmodule ForkaWeb.RoomLive do
 
   alias Forka.Games
   alias Forka.Games.RoomLobby
+  alias Forka.Scope
 
   @impl true
   def mount(%{"id" => game_id}, _session, socket) do
@@ -151,7 +152,7 @@ defmodule ForkaWeb.RoomLive do
       :ok ->
         {:noreply, assign(socket, :transfer_target, nil)}
 
-      {:error, :player_not_found} ->
+      {:error, reason} when reason in [:player_not_found, :ineligible_owner] ->
         {:noreply,
          socket
          |> assign(:transfer_target, nil)
@@ -214,11 +215,6 @@ defmodule ForkaWeb.RoomLive do
   end
 
   defp parse_confirmed_consequence(_params), do: false
-
-  # Players are sorted by seat, so the first other player is the lowest remaining seat.
-  defp next_owner(%RoomLobby{players: players}, viewer_id) do
-    Enum.find(players, &(&1.id != viewer_id))
-  end
 
   defp leave_room(socket, opts) do
     game_id = socket.assigns.lobby.id
@@ -379,8 +375,10 @@ defmodule ForkaWeb.RoomLive do
     players
     |> Enum.with_index(1)
     |> Enum.find_value(fn
-      {%{id: ^target_id, username: username}, idx} ->
-        %{id: target_id, username: username, player_index: idx}
+      {%{id: ^target_id, username: username} = player, idx} ->
+        if Map.get(player, :guest?, false),
+          do: nil,
+          else: %{id: target_id, username: username, player_index: idx}
 
       _ ->
         nil
@@ -465,7 +463,7 @@ defmodule ForkaWeb.RoomLive do
         <.lobby_roster
           players={@lobby.players}
           owner_id={@lobby.owner_id}
-          current_player_id={@current_scope.player.id}
+          current_player_id={Scope.actor_id(@current_scope)}
           can_transfer_ownership?={@lobby.can_transfer_ownership?}
           empty_seats={@lobby.empty_seats}
           player_count={@lobby.player_count}
@@ -552,7 +550,7 @@ defmodule ForkaWeb.RoomLive do
 
         <.leave_confirm_modal
           :if={@confirm_leave?}
-          next_owner={next_owner(@lobby, @current_scope.player.id)}
+          next_owner={RoomLobby.next_owner(@lobby, Scope.actor_id(@current_scope))}
         />
         <.transfer_confirm_sheet :if={@transfer_target} target={@transfer_target} />
       </aside>

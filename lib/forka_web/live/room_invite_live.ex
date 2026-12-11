@@ -4,6 +4,7 @@ defmodule ForkaWeb.RoomInviteLive do
   alias Forka.Games
   alias Forka.Games.RoomInvite
   alias Forka.Games.RoomLobby
+  alias Forka.Scope
   alias ForkaWeb.Layouts
   alias ForkaWeb.SeatComponents
   alias ForkaWeb.SeatLoader
@@ -16,12 +17,17 @@ defmodule ForkaWeb.RoomInviteLive do
       |> assign(:confirm_switch?, false)
 
     case socket.assigns.current_scope do
-      nil ->
-        mount_preview(game_id, socket)
-
-      scope ->
-        mount_authenticated(scope, game_id, socket)
+      nil -> mount_preview(game_id, socket)
+      %Scope{guest: %{}} = scope -> mount_guest(scope, game_id, socket)
+      scope -> mount_authenticated(scope, game_id, socket)
     end
+  end
+
+  # A guest who still holds a seat goes back to the room; a stale grant is a signed-out visitor.
+  defp mount_guest(scope, game_id, socket) do
+    if Games.room_participant?(scope, game_id),
+      do: {:ok, push_navigate(socket, to: ~p"/rooms/#{game_id}")},
+      else: mount_preview(game_id, assign(socket, :current_scope, nil))
   end
 
   defp mount_authenticated(scope, game_id, socket) do

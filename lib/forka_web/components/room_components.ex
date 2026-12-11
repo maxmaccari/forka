@@ -453,7 +453,7 @@ defmodule ForkaWeb.RoomComponents do
             class="flex min-h-12 items-center gap-3 rounded-md bg-sunken px-3 py-2"
           >
             <.avatar name={player.username} player_index={idx + 1} size="sm" />
-            <span class="min-w-0 flex-1 truncate text-sm font-extrabold text-ink">
+            <span class="min-w-0 flex-1 text-sm font-extrabold text-ink [overflow-wrap:anywhere]">
               {player.username}<span
                 :if={player.id == @current_player_id}
                 class="font-normal text-ink-subtle"
@@ -463,7 +463,10 @@ defmodule ForkaWeb.RoomComponents do
               Anfitrião
             </.badge>
             <div
-              :if={@can_transfer_ownership? and player.id != @current_player_id}
+              :if={
+                @can_transfer_ownership? and player.id != @current_player_id and
+                  not Map.get(player, :guest?, false)
+              }
               class="flex shrink-0 items-center"
             >
               <.icon_button
