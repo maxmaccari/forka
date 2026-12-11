@@ -139,20 +139,21 @@ defmodule ForkaWeb.RoomLive do
     end
   end
 
+  # A guest is never offered as a target; a stale request for one reads as a player who left.
+  defp ineligible_as_missing({:error, :ineligible_owner}), do: {:error, :player_not_found}
+  defp ineligible_as_missing(result), do: result
+
   defp perform_transfer_ownership(socket, target_id) do
     game_id = socket.assigns.lobby.id
     target_username = lookup_target_username(socket.assigns, target_id)
 
-    case Games.transfer_ownership(
-           socket.assigns.current_scope,
-           game_id,
-           target_id,
-           lobby_only: true
-         ) do
+    case socket.assigns.current_scope
+         |> Games.transfer_ownership(game_id, target_id, lobby_only: true)
+         |> ineligible_as_missing() do
       :ok ->
         {:noreply, assign(socket, :transfer_target, nil)}
 
-      {:error, reason} when reason in [:player_not_found, :ineligible_owner] ->
+      {:error, :player_not_found} ->
         {:noreply,
          socket
          |> assign(:transfer_target, nil)
