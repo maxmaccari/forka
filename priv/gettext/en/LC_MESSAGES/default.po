@@ -63,12 +63,12 @@ msgstr ""
 msgid "Only the room owner can start the match."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:519
+#: lib/forka_web/components/room_components.ex:537
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:515
+#: lib/forka_web/components/room_components.ex:533
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr ""
@@ -78,7 +78,7 @@ msgstr ""
 msgid "The match has already started."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:522
+#: lib/forka_web/components/room_components.ex:540
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr ""
@@ -112,7 +112,7 @@ msgstr[1] ""
 msgid "%{name}'s turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:871
+#: lib/forka_web/live/match_live.ex:877
 #, elixir-autogen, elixir-format
 msgid "1 letter"
 msgid_plural "%{count} letters"
@@ -145,7 +145,7 @@ msgstr ""
 msgid "Word"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1031
+#: lib/forka_web/live/match_live.ex:1038
 #, elixir-autogen, elixir-format
 msgid "Word %{current} of %{total}"
 msgstr ""
@@ -294,8 +294,8 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:981
-#: lib/forka_web/live/match_live.ex:1000
+#: lib/forka_web/live/match_live.ex:988
+#: lib/forka_web/live/match_live.ex:1007
 #: lib/forka_web/live/room_invite_live.ex:357
 #, elixir-autogen, elixir-format
 msgid "Back to rooms"
@@ -307,7 +307,7 @@ msgstr ""
 msgid "Players"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:904
+#: lib/forka_web/live/match_live.ex:911
 #, elixir-autogen, elixir-format
 msgid "Your rope"
 msgstr ""
@@ -334,18 +334,18 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:658
 #: lib/forka_web/components/game_components.ex:659
-#: lib/forka_web/live/match_live.ex:1081
-#: lib/forka_web/live/match_live.ex:1123
+#: lib/forka_web/live/match_live.ex:1086
+#: lib/forka_web/live/match_live.ex:1128
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1127
+#: lib/forka_web/live/match_live.ex:1132
 #, elixir-autogen, elixir-format
 msgid "Click a letter or type on your keyboard. Accents and Ç count as the base letter."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1120
+#: lib/forka_web/live/match_live.ex:1125
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn. %{name}'s letters appear here live."
 msgstr ""
@@ -438,7 +438,7 @@ msgstr ""
 msgid "Live standings"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1079
+#: lib/forka_web/live/match_live.ex:1084
 #, elixir-autogen, elixir-format
 msgid "You are out"
 msgstr ""
@@ -536,8 +536,8 @@ msgid "Keep playing"
 msgstr ""
 
 #: lib/forka_web/components/game_components.ex:1790
-#: lib/forka_web/live/match_live.ex:1045
-#: lib/forka_web/live/match_live.ex:1050
+#: lib/forka_web/live/match_live.ex:1052
+#: lib/forka_web/live/match_live.ex:1057
 #, elixir-autogen, elixir-format
 msgid "Match menu"
 msgstr ""
@@ -547,12 +547,12 @@ msgstr ""
 msgid "Wrong guess:"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1115
+#: lib/forka_web/live/match_live.ex:1120
 #, elixir-autogen, elixir-format
 msgid "You are out for the rest of the match."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1111
+#: lib/forka_web/live/match_live.ex:1116
 #, elixir-autogen, elixir-format
 msgid "You are out. You are watching %{name}'s letters live."
 msgstr ""
@@ -612,18 +612,18 @@ msgstr ""
 msgid "Checking your room…"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:962
+#: lib/forka_web/live/match_live.ex:969
 #, elixir-autogen, elixir-format
 msgid "Loading the match…"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:973
+#: lib/forka_web/live/match_live.ex:980
 #, elixir-autogen, elixir-format
 msgid "The room is not answering"
 msgstr ""
 
 #: lib/forka_web/components/seat_components.ex:105
-#: lib/forka_web/live/match_live.ex:978
+#: lib/forka_web/live/match_live.ex:985
 #, elixir-autogen, elixir-format
 msgid "Try again"
 msgstr ""
@@ -638,7 +638,7 @@ msgstr ""
 msgid "Your room did not answer"
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:974
+#: lib/forka_web/live/match_live.ex:981
 #, elixir-autogen, elixir-format
 msgid "Your seat is safe. Try again in a moment."
 msgstr ""
@@ -804,7 +804,7 @@ msgstr ""
 
 #: lib/forka_web/components/game_components.ex:913
 #: lib/forka_web/components/game_components.ex:1355
-#: lib/forka_web/live/match_live.ex:1076
+#: lib/forka_web/live/match_live.ex:1081
 #, elixir-autogen, elixir-format
 msgid "Out for this word"
 msgstr ""
@@ -839,12 +839,12 @@ msgstr ""
 msgid "%{name} is out for this word and returns on the next word."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1100
+#: lib/forka_web/live/match_live.ex:1105
 #, elixir-autogen, elixir-format
 msgid "Out for this word. You return on the next word while watching %{name} live."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1106
+#: lib/forka_web/live/match_live.ex:1111
 #, elixir-autogen, elixir-format
 msgid "Out for this word. You return on the next word with a new rope."
 msgstr ""
@@ -912,12 +912,12 @@ msgstr[1] ""
 msgid "%{name} is out for the last word."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1090
+#: lib/forka_web/live/match_live.ex:1095
 #, elixir-autogen, elixir-format
 msgid "Out for this word. It was the last word."
 msgstr ""
 
-#: lib/forka_web/live/match_live.ex:1089
+#: lib/forka_web/live/match_live.ex:1094
 #, elixir-autogen, elixir-format
 msgid "Out for this word. Watch %{name} live until the end of the match."
 msgstr ""
@@ -1065,4 +1065,24 @@ msgstr ""
 #: lib/forka_web/components/game_components.ex:378
 #, elixir-autogen, elixir-format
 msgid "Hint:"
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:342
+#, elixir-autogen, elixir-format
+msgid "Code copied! Read it out to the group."
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:357
+#, elixir-autogen, elixir-format
+msgid "Copy code"
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:343
+#, elixir-autogen, elixir-format
+msgid "Could not copy the code. Read it from the screen."
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:350
+#, elixir-autogen, elixir-format
+msgid "Room code"
 msgstr ""

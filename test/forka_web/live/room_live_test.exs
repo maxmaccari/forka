@@ -1476,4 +1476,29 @@ defmodule ForkaWeb.RoomLiveTest do
       end
     end
   end
+
+  describe "room code" do
+    test "the lobby shows the room code to the owner and to players", %{conn: conn} do
+      owner = insert(:player)
+      guest = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      for player <- [owner, guest] do
+        {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/rooms/#{game.id}")
+
+        shown =
+          lv
+          |> element("#room-code")
+          |> render()
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.text()
+          |> String.trim()
+
+        assert shown == game.code
+        assert has_element?(lv, ~s|#room-invite-card[data-code="#{game.code}"]|)
+        assert has_element?(lv, "#copy-room-code", "Copiar código")
+      end
+    end
+  end
 end

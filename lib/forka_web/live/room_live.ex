@@ -447,6 +447,7 @@ defmodule ForkaWeb.RoomLive do
           id="room-invite-card"
           invite_url={@invite_url}
           room_name={@lobby.name}
+          code={@lobby.code}
         />
 
         <.word_availability_alert

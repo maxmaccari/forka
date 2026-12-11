@@ -323,10 +323,11 @@ defmodule ForkaWeb.RoomComponents do
     "#{player_count} de #{max_players} · #{required_words} palavras (2 por jogador)"
   end
 
-  @doc "Renders the lobby invite link card with read-only URL, copy button, and progressive share button."
+  @doc "Renders the lobby invite card: the room code with a copy button (`Sala.dc.html` with `codigo`, six characters, no separator), then the read-only invite URL with copy and progressive share buttons."
   attr :id, :string, default: "room-invite-card"
   attr :invite_url, :string, required: true
   attr :room_name, :string, required: true
+  attr :code, :string, required: true
 
   def lobby_invite_card(assigns) do
     ~H"""
@@ -337,9 +338,26 @@ defmodule ForkaWeb.RoomComponents do
       phx-update="ignore"
       data-url={@invite_url}
       data-title={@room_name}
+      data-code={@code}
+      data-code-copied={gettext("Code copied! Read it out to the group.")}
+      data-code-copy-failed={gettext("Could not copy the code. Read it from the screen.")}
       class="rounded-lg bg-surface p-4 text-ink shadow-2 ring-1 ring-line dark:shadow-none sm:p-6"
     >
       <div class="flex flex-col gap-3">
+        <div id={"#{@id}-code-row"} class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 flex-col gap-1">
+            <p id="room-code-label" class="text-sm font-bold text-ink-subtle">
+              {gettext("Room code")}
+            </p>
+            <p id="room-code" class="font-display text-3xl font-bold tracking-widest text-ink">
+              {@code}
+            </p>
+          </div>
+          <.button id="copy-room-code" type="button" variant="secondary" size="sm" data-copy-code>
+            <.icon name="hero-clipboard-document-mini" class="size-5" /> {gettext("Copy code")}
+          </.button>
+        </div>
+
         <div class="flex flex-col gap-1">
           <h2 id={"#{@id}-heading"} class="text-base font-extrabold text-ink">
             Chame a turma pelo link
