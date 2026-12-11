@@ -890,8 +890,8 @@ defmodule ForkaWeb.CoreComponents do
     [
       "shadow-lip-tile-lg ring-2 ring-inset",
       if(char, do: "bg-tile text-ink", else: "bg-sunken"),
-      if(invalid?, do: "ring-danger", else: "ring-line"),
-      if(is_nil(char) and next? and not invalid?, do: "group-focus-within:ring-brand")
+      if(invalid?, do: "ring-danger", else: "ring-line-strong"),
+      if(is_nil(char) and next? and not invalid?, do: "group-focus-within:ring-brand-ink")
     ]
   end
 

@@ -173,6 +173,34 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert hd(LazyHTML.attribute(ta_el, "class")) =~ "ring-line-strong"
     end
 
+    test "letter tiles use the control-border and focus-ring tokens (3:1)" do
+      html =
+        render_component(&input/1, %{
+          id: "code",
+          name: "room_code[code]",
+          type: "text",
+          label: "Código",
+          value: "K",
+          tiles: ["K"]
+        })
+
+      doc = LazyHTML.from_fragment(html)
+
+      tile_classes = fn index ->
+        [class] = doc |> LazyHTML.query("#code-tile-#{index}") |> LazyHTML.attribute("class")
+        String.split(class)
+      end
+
+      for index <- 0..5 do
+        assert "ring-line-strong" in tile_classes.(index)
+        refute "ring-line" in tile_classes.(index)
+      end
+
+      assert "group-focus-within:ring-brand-ink" in tile_classes.(1)
+      refute "group-focus-within:ring-brand" in tile_classes.(1)
+      refute "group-focus-within:ring-brand-ink" in tile_classes.(2)
+    end
+
     test "renders from a Phoenix.HTML.FormField" do
       form = Component.to_form(%{"name" => "Lia"}, as: :player)
 
