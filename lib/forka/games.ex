@@ -27,6 +27,7 @@ defmodule Forka.Games do
   alias Forka.Games.GameListNotifier
   alias Forka.Games.GameServer
   alias Forka.Games.GameSummary
+  alias Forka.Games.GuestName
   alias Forka.Games.MatchView
   alias Forka.Games.Repository
   alias Forka.Games.RoomCode
@@ -646,6 +647,48 @@ defmodule Forka.Games do
       with :ok <- ensure_free_seat(actor_id, game_id), do: GameServer.join_room(pid, actor_id)
     end)
   end
+
+  @type guest_join_error ::
+          :unauthorized
+          | :not_found
+          | :game_archived
+          | :maximum_players
+          | :game_already_started
+          | :game_ended
+          | :guest_name_taken
+          | :invalid_guest_name
+          | :timeout
+          | :game_server_unavailable
+          | Ecto.Changeset.t()
+
+  @doc """
+  Seats a guest in a room with just a display name, no account.
+
+  `browser_key` is the 32 random bytes the visitor's browser holds for this room; only their
+  SHA-256 hash is stored. The same key always returns the same guest actor id, whatever the
+  name or the room's phase. A new guest needs a lobby with a free seat, and a name that is
+  valid (`Forka.Games.GuestName.parse/1`) and not taken in the room. Takes no scope: a signed-in
+  account joins with `join_room/2`.
+  """
+  @spec join_room_as_guest(nil, Ecto.UUID.t(), binary(), term()) ::
+          {:ok, Ecto.UUID.t()} | {:error, guest_join_error()}
+  def join_room_as_guest(nil, game_id, <<_key::binary-size(32)>> = browser_key, name) do
+    case Ecto.UUID.cast(game_id) do
+      {:ok, valid_id} ->
+        hash = :crypto.hash(:sha256, browser_key)
+        guest_id = Ecto.UUID.generate()
+        parsed = GuestName.parse(name)
+
+        ensure_game_server_available(valid_id, fn pid ->
+          GameServer.join_guest(pid, hash, guest_id, parsed)
+        end)
+
+      :error ->
+        {:error, :not_found}
+    end
+  end
+
+  def join_room_as_guest(_scope, _game_id, _browser_key, _name), do: {:error, :unauthorized}
 
   @doc "Removes the scoped authenticated participant from a lobby room."
   @spec leave_game(Scope.t() | nil, Ecto.UUID.t(), keyword()) ::

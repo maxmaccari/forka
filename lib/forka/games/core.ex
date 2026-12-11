@@ -5,6 +5,7 @@ defmodule Forka.Games.Core do
   alias Forka.Games.Core.GameState
   alias Forka.Games.Core.TurnTimer
   alias Forka.Games.GameSummary
+  alias Forka.Games.GuestName
   alias Forka.Games.RoomSettings
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
@@ -112,23 +113,8 @@ defmodule Forka.Games.Core do
   @spec join_game(GameState.t(), Player.t()) ::
           {:ok, GameState.t()}
           | {:error, :maximum_players | :game_archived | :game_already_started}
-  def join_game(
-        %GameState{game_players: game_players, status: :lobby} = game_state,
-        %Player{} = player
-      ) do
-    new_game_players = add_game_player_to_map(game_players, player)
-
-    if map_size(new_game_players) <= game_state.max_players do
-      new_game_state =
-        %{game_state | game_players: new_game_players}
-        |> increment_tick()
-        |> push_event(:player_joined, player)
-
-      {:ok, new_game_state}
-    else
-      {:error, :maximum_players}
-    end
-  end
+  def join_game(%GameState{status: :lobby} = game_state, %Player{} = player),
+    do: seat_player(game_state, GamePlayer.new(player))
 
   def join_game(%GameState{status: :archived}, %Player{}), do: {:error, :game_archived}
 
@@ -171,10 +157,92 @@ defmodule Forka.Games.Core do
     end
   end
 
-  defp add_game_player_to_map(%{} = game_players, %Player{} = player) do
-    (Map.values(game_players) ++ [GamePlayer.new(player)])
+  defp seat_player(%GameState{game_players: game_players} = game_state, %GamePlayer{} = seat) do
+    new_game_players = add_game_player_to_map(game_players, seat)
+
+    if map_size(new_game_players) <= game_state.max_players do
+      new_game_state =
+        %{game_state | game_players: new_game_players}
+        |> increment_tick()
+        |> push_event(:player_joined, seat.player)
+
+      {:ok, new_game_state}
+    else
+      {:error, :maximum_players}
+    end
+  end
+
+  defp add_game_player_to_map(%{} = game_players, %GamePlayer{} = seat) do
+    (Map.values(game_players) ++ [seat])
     |> Enum.uniq_by(& &1.player.id)
     |> indexed_map()
+  end
+
+  @doc """
+  Admits a guest to the room, or returns the guest who already holds `browser_hash`.
+
+  `name` is the result of `Forka.Games.GuestName.parse/1`. A new guest needs a lobby with a
+  free seat, and sees those refusals before a name refusal; a returning claim resumes its
+  seat in any phase, unchanged. Archived rooms refuse everyone. Returns the guest's room
+  actor id and the new state.
+  """
+  @spec join_guest(
+          GameState.t(),
+          binary(),
+          Ecto.UUID.t(),
+          {:ok, String.t()} | {:error, :invalid_guest_name}
+        ) ::
+          {:ok, Ecto.UUID.t(), GameState.t()}
+          | {:error,
+             :game_archived
+             | :game_already_started
+             | :game_ended
+             | :maximum_players
+             | :invalid_guest_name
+             | :guest_name_taken}
+  def join_guest(%GameState{status: :archived}, _hash, _guest_id, _name),
+    do: {:error, :game_archived}
+
+  def join_guest(%GameState{} = game_state, hash, guest_id, name)
+      when is_binary(hash) and is_binary(guest_id) do
+    case find_guest_seat(game_state, hash) do
+      %GamePlayer{guest_id: existing_id} -> {:ok, existing_id, game_state}
+      nil -> admit_guest(game_state, hash, guest_id, name)
+    end
+  end
+
+  defp admit_guest(%GameState{status: :lobby} = game_state, hash, guest_id, name) do
+    with :ok <- ensure_open_seat(game_state),
+         {:ok, display_name} <- name,
+         :ok <- ensure_name_free(game_state, display_name),
+         {:ok, seated} <-
+           seat_player(game_state, GamePlayer.new_guest(guest_id, display_name, hash)) do
+      {:ok, guest_id, seated}
+    end
+  end
+
+  defp admit_guest(%GameState{status: :playing}, _hash, _guest_id, _name),
+    do: {:error, :game_already_started}
+
+  defp admit_guest(%GameState{}, _hash, _guest_id, _name), do: {:error, :game_ended}
+
+  defp find_guest_seat(%GameState{game_players: game_players}, hash) do
+    Enum.find_value(game_players, fn
+      {_pos, %GamePlayer{guest_browser_hash: ^hash} = seat} -> seat
+      _entry -> nil
+    end)
+  end
+
+  defp ensure_open_seat(%GameState{game_players: game_players, max_players: max_players}) do
+    if map_size(game_players) < max_players, do: :ok, else: {:error, :maximum_players}
+  end
+
+  defp ensure_name_free(%GameState{game_players: game_players}, display_name) do
+    wanted = GuestName.key(display_name)
+
+    if Enum.any?(game_players, fn {_pos, gp} -> GuestName.key(gp.player.username) == wanted end),
+      do: {:error, :guest_name_taken},
+      else: :ok
   end
 
   @type leave_consequence :: :archive | {:handoff, Ecto.UUID.t()}
@@ -917,7 +985,7 @@ defmodule Forka.Games.Core do
       when is_list(existing_player_ids) do
     existing_set = MapSet.new(existing_player_ids)
     {kept_entries, removed_entries} = split_seats(game_state, existing_set)
-    owner_missing? = owner_missing?(game_state, existing_set)
+    owner_missing? = owner_missing?(game_state, existing_set, kept_entries)
 
     if removed_entries == [] and not owner_missing? do
       :unchanged
@@ -929,11 +997,18 @@ defmodule Forka.Games.Core do
   defp split_seats(%GameState{game_players: game_players}, existing_set) do
     game_players
     |> Enum.sort_by(fn {pos, _gp} -> pos end)
-    |> Enum.split_with(fn {_pos, gp} -> MapSet.member?(existing_set, gp.player.id) end)
+    |> Enum.split_with(fn {_pos, gp} ->
+      gp.player.guest? or MapSet.member?(existing_set, gp.player.id)
+    end)
   end
 
-  defp owner_missing?(%GameState{owner: owner}, existing_set),
-    do: is_nil(owner) or not MapSet.member?(existing_set, owner.id)
+  defp owner_missing?(%GameState{owner: nil}, _existing_set, _kept_entries), do: true
+
+  defp owner_missing?(%GameState{owner: %{guest?: true, id: id}}, _existing_set, kept_entries),
+    do: not Enum.any?(kept_entries, fn {_pos, gp} -> gp.player.id == id end)
+
+  defp owner_missing?(%GameState{owner: owner}, existing_set, _kept_entries),
+    do: not MapSet.member?(existing_set, owner.id)
 
   defp apply_reconciliation(game_state, kept_entries, removed_entries, owner_missing?) do
     removed_ids = Enum.map(removed_entries, fn {_pos, gp} -> gp.player.id end)
@@ -1002,11 +1077,14 @@ defmodule Forka.Games.Core do
   end
 
   defp referenced_player_ids(%GameState{owner: owner, game_players: game_players}) do
-    seated_ids = Enum.map(game_players, fn {_idx, gp} -> gp.player.id end)
+    seated_ids = for {_idx, %{player: %{guest?: false} = p}} <- game_players, do: p.id
 
     case owner do
-      %{id: owner_id} when is_binary(owner_id) -> Enum.uniq([owner_id | seated_ids])
-      _ -> Enum.uniq(seated_ids)
+      %{id: owner_id, guest?: false} when is_binary(owner_id) ->
+        Enum.uniq([owner_id | seated_ids])
+
+      _ ->
+        Enum.uniq(seated_ids)
     end
   end
 
