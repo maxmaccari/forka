@@ -12,7 +12,7 @@ defmodule ForkaWeb.E2E.InviteLobbyTest do
   alias PlaywrightEx.Frame
   alias PlaywrightEx.Selector
 
-  test "E2E-INV-01: invite sign-in, live lobby sync, copy confirmation, role controls, revisit, reload, and leave",
+  test "invite sign-in, live lobby sync, copy confirmation, role controls, revisit, reload, and leave",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
@@ -167,7 +167,7 @@ defmodule ForkaWeb.E2E.InviteLobbyTest do
     )
   end
 
-  test "E2E-INV-02: full and archived room invite links show their state and lead back to the room list",
+  test "full and archived room invite links show their state and lead back to the room list",
        %{conn: conn} do
     owner = insert(:player, username: "lia")
     seat2 = insert(:player, username: "bruno")
@@ -205,7 +205,7 @@ defmodule ForkaWeb.E2E.InviteLobbyTest do
     |> assert_has("#rooms-live-status", text: "Ao vivo")
   end
 
-  test "E2E-INV-03: two players submit overlapping joins for the last seat; one enters the lobby and the other sees Sala cheia",
+  test "two players submit overlapping joins for the last seat; one enters the lobby and the other sees Sala cheia",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     first_player = insert(:player, username: "bruno")
@@ -316,7 +316,7 @@ defmodule ForkaWeb.E2E.InviteLobbyTest do
     |> assert_has("#invite-directory-link", text: "Voltar para as salas")
   end
 
-  test "E2E-INV-04: owner leaves alone and archives the room while a player holds the stale invite page",
+  test "owner leaves alone and archives the room while a player holds the stale invite page",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     invitee = insert(:player, username: "bruno")
@@ -357,7 +357,7 @@ defmodule ForkaWeb.E2E.InviteLobbyTest do
     |> assert_has("h1", text: "Salas")
   end
 
-  test "E2E-INV-05: owner hands off room while invitee holds stale invite; join works with new Anfitrião",
+  test "owner hands off room while invitee holds stale invite; join works with new Anfitrião",
        %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     co_player = insert(:player, username: "carla")

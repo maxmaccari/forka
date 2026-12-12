@@ -10,7 +10,7 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
   alias PhoenixTest.Playwright.Config
   alias PlaywrightEx.{Connection, Page, Route, Supervisor}
 
-  test "AC-01: desktop flash slot clears account menu, passes clicks when empty, and sticks on scroll and disconnect",
+  test "desktop flash slot clears account menu, passes clicks when empty, and sticks on scroll and disconnect",
        %{conn: conn} do
     host = insert(:player, username: "anfitriao")
 
@@ -512,7 +512,7 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 390, height: 844}, is_mobile: true]
-  test "AC-02: mobile (390x844) account menu opens while welcome flash shows in reserved slot with no overlap and zero layout shift on dismiss",
+  test "mobile (390x844) account menu opens while welcome flash shows in reserved slot with no overlap and zero layout shift on dismiss",
        %{conn: conn} do
     player = insert(:player, username: "bruno")
 
@@ -626,7 +626,7 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "EDGE-03: longest flash message at 320px stays strictly inside the reserved slot without spilling onto content or shifting it",
+  test "longest flash message at 320px stays strictly inside the reserved slot without spilling onto content or shifting it",
        %{conn: conn} do
     conn
     |> visit(~p"/admin/confirm")
@@ -760,7 +760,7 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
     )
   end
 
-  test "EDGE-04: headerless /admin/log_in sticks banner at top with no gap when scrolled and keeps empty slot click-through",
+  test "headerless /admin/log_in sticks banner at top with no gap when scrolled and keeps empty slot click-through",
        %{conn: conn} do
     conn
     |> visit(~p"/admin/log_in")
@@ -856,18 +856,18 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
     )
   end
 
-  test "EDGE-05: desktop Tab and Shift+Tab reveal newly keyboard-focused controls below a sticky flash banner",
+  test "desktop Tab and Shift+Tab reveal newly keyboard-focused controls below a sticky flash banner",
        %{conn: conn} do
     assert_keyboard_focus_clears_sticky_banner(conn, forward_start: 5, reverse_start: 9)
   end
 
   @tag browser_context_opts: [viewport: %{width: 390, height: 844}, is_mobile: true]
-  test "EDGE-06: mobile (390x844) Tab and Shift+Tab reveal newly keyboard-focused controls below a sticky flash banner",
+  test "mobile (390x844) Tab and Shift+Tab reveal newly keyboard-focused controls below a sticky flash banner",
        %{conn: conn} do
     assert_keyboard_focus_clears_sticky_banner(conn, forward_start: 5, reverse_start: 7)
   end
 
-  test "EDGE-07: scrolled in-place dismiss and server error geometry", %{conn: conn} do
+  test "scrolled in-place dismiss and server error geometry", %{conn: conn} do
     test_pid = self()
     handler_id = {__MODULE__, :edge_07, make_ref()}
 
@@ -1182,7 +1182,7 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 390}]
-  test "EDGE-08: headerless client notice top and 320px pointer focus", %{conn: conn} do
+  test "headerless client notice top and 320px pointer focus", %{conn: conn} do
     session =
       conn
       |> visit(~p"/admin/log_in")
@@ -1347,7 +1347,7 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
     end
   end
 
-  test "EDGE-09: delayed frames on client rejoin", %{conn: conn} do
+  test "delayed frames on client rejoin", %{conn: conn} do
     player = insert(:player, username: "lia")
 
     session =
@@ -1506,7 +1506,7 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
     end
   end
 
-  test "EDGE-10: delayed frames on server rejoin", %{conn: conn} do
+  test "delayed frames on server rejoin", %{conn: conn} do
     test_pid = self()
     handler_id = {__MODULE__, :edge_10, make_ref()}
 

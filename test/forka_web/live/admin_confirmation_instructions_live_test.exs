@@ -16,7 +16,7 @@ defmodule ForkaWeb.AdminConfirmationInstructionsLiveTest do
       assert html =~ "Resend confirmation instructions"
     end
 
-    test "MAX-58: resend form emits POST action and only binds phx-submit when connected", %{
+    test "resend form emits POST action and only binds phx-submit when connected", %{
       conn: conn
     } do
       disconnected_doc =

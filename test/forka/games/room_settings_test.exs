@@ -2,11 +2,14 @@ defmodule Forka.Games.RoomSettingsTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
+  alias Forka.Games.GameSummary
   alias Forka.Games.RoomSettings
   alias Forka.Games.Schemas.WordOptions
 
   describe "WordOptions.normalize/1 and changeset/2 compatibility" do
-    test "AC-02: normalizes nil, keyword lists, maps, and structs to %WordOptions{}" do
+    test "normalizes nil, keyword lists, maps, and structs to %WordOptions{}" do
       assert WordOptions.normalize(nil) == %WordOptions{language: "en", category_ids: []}
 
       assert WordOptions.normalize(language: "pt", category_ids: ["id-1"]) ==
@@ -19,14 +22,14 @@ defmodule Forka.Games.RoomSettingsTest do
                %WordOptions{language: "en", category_ids: []}
     end
 
-    test "AC-02: legacy WordOptions.changeset/2 remains permissive for existing persisted languages" do
+    test "legacy WordOptions.changeset/2 remains permissive for existing persisted languages" do
       cs = WordOptions.changeset(%WordOptions{}, %{language: "es", category_ids: []})
       assert cs.valid?
     end
   end
 
   describe "RoomSettings.changeset/3" do
-    test "AC-02: accepts valid name, capacity 2..6, normalized language, and allowed categories" do
+    test "accepts valid name, capacity 2..6, normalized language, and allowed categories" do
       cat_1 = Ecto.UUID.generate()
       cat_2 = Ecto.UUID.generate()
 
@@ -48,7 +51,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert settings.word_options == %WordOptions{language: "pt", category_ids: [cat_1, cat_2]}
     end
 
-    test "AC-02: rejects blank, whitespace-only, and over-60-character room names" do
+    test "rejects blank, whitespace-only, and over-60-character room names" do
       blank = RoomSettings.changeset(RoomSettings.new(), %{name: "   ", max_players: 4})
       refute blank.valid?
       assert {"can't be blank", _} = blank.errors[:name]
@@ -64,7 +67,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert opts[:count] == 60
     end
 
-    test "AC-02: rejects max_players outside 2..6" do
+    test "rejects max_players outside 2..6" do
       too_few = RoomSettings.changeset(RoomSettings.new(), %{name: "Sala", max_players: 1})
       refute too_few.valid?
       assert too_few.errors[:max_players]
@@ -74,7 +77,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert too_many.errors[:max_players]
     end
 
-    test "EDGE-01: rejects max_players below current occupancy when min_players option is set" do
+    test "rejects max_players below current occupancy when min_players option is set" do
       changeset =
         RoomSettings.changeset(
           RoomSettings.new(),
@@ -90,7 +93,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert opts[:count] == 4
     end
 
-    test "AC-02: rejects unsupported word language" do
+    test "rejects unsupported word language" do
       changeset =
         RoomSettings.changeset(RoomSettings.new(), %{
           name: "Sala",
@@ -103,7 +106,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert word_opts_cs.errors[:language]
     end
 
-    test "EDGE-02: rejects malformed non-UUID category_ids and stale/disallowed UUIDs" do
+    test "rejects malformed non-UUID category_ids and stale/disallowed UUIDs" do
       valid_id = Ecto.UUID.generate()
       stale_id = Ecto.UUID.generate()
 
@@ -142,7 +145,7 @@ defmodule Forka.Games.RoomSettingsTest do
                stale_wo.errors[:category_ids]
     end
 
-    test "EDGE-02: handles explicit nils safely and canonicalizes uppercase UUIDs" do
+    test "handles explicit nils safely and canonicalizes uppercase UUIDs" do
       cat_id = Ecto.UUID.generate()
       upper_id = String.upcase(cat_id)
 
@@ -173,7 +176,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert applied.word_options.category_ids == [cat_id]
     end
 
-    test "AC-02: accepts empty category_ids as all categories" do
+    test "accepts empty category_ids as all categories" do
       changeset =
         RoomSettings.changeset(
           RoomSettings.new(),
@@ -188,7 +191,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert changeset.valid?
     end
 
-    test "AC-02: rejects explicit nil word_options" do
+    test "rejects explicit nil word_options" do
       changeset =
         RoomSettings.changeset(RoomSettings.new(), %{
           name: "Sala",
@@ -200,7 +203,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert {"can't be blank", _} = changeset.errors[:word_options]
     end
 
-    test "AC-04: rejects name-only edit when effective legacy language is unsupported" do
+    test "rejects name-only edit when effective legacy language is unsupported" do
       legacy = %RoomSettings{
         name: "Sala ES",
         max_players: 4,
@@ -220,7 +223,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert cs_fixed_lang.valid?
     end
 
-    test "EDGE-02: enforces max category count before normalization and lookup" do
+    test "enforces max category count before normalization and lookup" do
       limit = WordOptions.max_categories()
       id = Ecto.UUID.generate()
       oversized = List.duplicate(id, limit + 1)
@@ -248,7 +251,7 @@ defmodule Forka.Games.RoomSettingsTest do
       assert opts[:count] == limit
     end
 
-    property "EDGE-01: accepts max_players iff within 2..6 and >= live occupancy" do
+    property "accepts max_players iff within 2..6 and >= live occupancy" do
       check all max_players <- integer(-2..10),
                 occupancy <- integer(0..8) do
         cs =
@@ -260,6 +263,58 @@ defmodule Forka.Games.RoomSettingsTest do
 
         expected_valid? = max_players in 2..6 and max_players >= occupancy
         assert cs.valid? == expected_valid?
+      end
+    end
+  end
+
+  describe "turn time limit" do
+    test "a new room starts at the default limit" do
+      assert RoomSettings.new().turn_seconds == TurnTimer.default_seconds()
+    end
+
+    test "changeset/3 casts 30, 60, 90 or no limit and refuses any other value" do
+      base = %{
+        "name" => "Sala",
+        "max_players" => "4",
+        "word_options" => %{"language" => "pt", "category_ids" => []}
+      }
+
+      for {input, expected} <- [{"30", 30}, {"60", 60}, {"90", 90}, {"", nil}, {"off", nil}] do
+        changeset =
+          RoomSettings.changeset(RoomSettings.new(), Map.put(base, "turn_seconds", input))
+
+        assert changeset.valid?, inspect(changeset.errors)
+        assert Ecto.Changeset.get_field(changeset, :turn_seconds) == expected
+      end
+
+      for input <- ["45", %{"x" => "1"}] do
+        changeset =
+          RoomSettings.changeset(RoomSettings.new(), Map.put(base, "turn_seconds", input))
+
+        assert {"is invalid", _} = changeset.errors[:turn_seconds]
+      end
+    end
+
+    test "from_game_state/1 and from_game_summary/1 carry the room's limit" do
+      state = %GameState{name: "Sala", max_players: 4, turn_seconds: nil}
+      assert RoomSettings.from_game_state(state).turn_seconds == nil
+      assert RoomSettings.from_game_state(%{state | turn_seconds: 90}).turn_seconds == 90
+
+      summary = %GameSummary{name: "Sala", max_players: 4, turn_seconds: 30}
+      assert RoomSettings.from_game_summary(summary).turn_seconds == 30
+    end
+
+    test "changeset/3 refuses a blank limit instead of keeping the default" do
+      base = %{
+        "name" => "Sala",
+        "max_players" => "4",
+        "word_options" => %{"language" => "pt", "category_ids" => []}
+      }
+
+      for blank <- [" ", "   "] do
+        untimed = RoomSettings.new(%{turn_seconds: nil})
+        changeset = RoomSettings.changeset(untimed, Map.put(base, "turn_seconds", blank))
+        assert {"is invalid", _} = changeset.errors[:turn_seconds]
       end
     end
   end

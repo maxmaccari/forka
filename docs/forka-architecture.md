@@ -6,7 +6,7 @@ Baseline reviewed on 2026-11-21 at `27fd72c8d8dc136349616a1258cfbebaa1d8e54a` fo
 
 | Context | Owns | Public API and observed dependencies |
 | --- | --- | --- |
-| [Games](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games.ex) | `games`, `game_players`, `game_words`, and `events`. The per-game process holds a loaded aggregate. | Lists and creates games, accepts lobby and match commands, returns game summaries, and manages subscriptions. It reads the Words schema and maps the Players table through a second schema. |
+| [Games](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games.ex) | `games`, `game_players`, `game_words`, and `events`. The per-game process holds a loaded aggregate. | Lists the public room directory and creates rooms, accepts lobby and match commands, returns scoped lobby and match read models, and manages room list, lobby, seat and match subscriptions. It reads the Words schema and maps the Players table through a second schema. |
 | [Players](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/players.ex) | `players` and `players_tokens`. | Registers players and handles credentials, sessions, confirmation, email changes, and password resets. It calls no other domain Context. |
 | [Words](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/words.ex) | `words` and `categories`. | Imports words and lists categories. It calls no other domain Context. |
 | [Backoffice](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/backoffice.ex) | `admins` and `admins_tokens`. | Handles admin registration, credentials, sessions, confirmation, email changes, and password resets. It calls no other domain Context. The Backpex web resources access their Contexts' schemas under the [admin ADR](adrs/0002-backpex-admin-boundary.md). |
@@ -26,14 +26,51 @@ Keep actor and membership enforcement in Games, with permission checks running a
 
 A player holds at most one seat: a `game_players` row in a room that is `:lobby` or `:playing` ([MAX-48](https://linear.app/maxmaccari/issue/MAX-48)). `Games.create_room/2` and `Games.join_room/2` refuse another with `{:error, {:already_seated, game_id}}`; `Games.current_seat/1` reads it and `Games.leave_and_join_room/4` moves it. The unscoped `Games.create_game/2` and `GameServer.join_room/2` are setup paths and do not apply the rule. Two joins at the same moment from one player are an accepted risk (no lock).
 
+## Turn time limit
+
+A room's owner picks 30, 60 or 90 seconds per turn, or no limit (`games.turn_seconds`,
+`NULL` = no limit; new rooms 60, rooms from before MAX-79 `NULL`). While a match is in play
+with a limit, `games.turn_deadline_at` holds the running turn's deadline, set by
+`Core.TurnTimer.refresh_deadline/3` on every save. The room process arms a
+`{:turn_deadline, deadline}` timer per new deadline; a timer whose deadline no longer
+matches is refused as stale. A guess decides the deadline from the same clock sample
+(`Core.guess_in_time/5`): after the deadline it is refused and the turn times out once.
+At the deadline the turn passes with no rope lost (`:turn_timed_out`). On load, a passed
+deadline times the turn out at once and the missed-turn streak goes on, so restarts and
+reloads give no extra time. A match screen whose countdown reaches zero reads the match once,
+which loads a stopped room. After half an hour of missed turns in a row the countdown pauses
+(`NULL` deadline), the process stops, and open screens stop counting; the next load or move
+starts a new countdown and the streak starts again. Deviation from `docs/architecture.md` §8
+("scheduled jobs that read persisted timestamps"): there is no job queue, and the catch-up
+on load reads the persisted deadline instead. Tests fix the time with `:games_clock_now`
+(`Forka.Games.Clock`).
+
+Known gap: an account deleted while its room is stopped cascades its seat away, so the next
+player can inherit the rest of that turn's countdown (at worst losing that turn, never gaining
+time).
+
+## Room code
+
+Every room has a six-character code (`games.code`, MAX-23) from Crockford's base 32
+alphabet (digits and capitals without I, L, O, U), unique among existing rows. A room
+keeps its code while its row exists, through rematches and archival; hard deletion from
+the back office ends it, and a later room may draw the same code. `Repository.insert_game/3`
+draws it from strong random bytes (`Forka.Games.RoomCode.generate/0`) once per insert
+attempt and draws again on a clash, five times at most, in a savepoint when the caller
+holds a transaction; rooms from before MAX-23 got theirs from the migration. A save never
+writes it (`Game.state_changeset/2` does not cast it). `Games.find_room_by_code/1` reads
+what a player typed (any case, separators dropped, O as 0, I and L as 1) and returns the
+room id in any phase; `Games.join_room/2` decides whether the player may join. Trying
+codes until one works is an accepted risk (no rate limit).
+
 ## Verified gaps
 
 | Priority | Gap | Follow-up |
 | --- | --- | --- |
-| Before room and match routes | Player commands are scoped as of MAX-15: they take a `%Scope{}` as the actor, and GameServer and Core enforce membership, owner-only actions, and match phase. The match summary (`get_game_summary/2`) and subscriptions (`subscribe_to_game/1`, `unsubscribe_from_game/1`) still accept a game ID without membership checks. `list_games/1` returns persistence schemas, and `GameSummary` includes schema structs and event payloads. [Games API](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games.ex#L144), [summary](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/game_summary.ex#L23) | Scoped commands landed in [MAX-15](https://linear.app/maxmaccari/issue/MAX-15/enforce-room-membership-and-owner-actions-on-the-server). Scoping the match summary and subscriptions remains a separate follow-up. Define separate list and member projections. Test an unrelated player, owner-only commands, and the fields exposed to clients. |
+| Before room and match routes | Player commands are scoped as of MAX-15: they take a `%Scope{}` as the actor, and GameServer and Core enforce membership, owner-only actions, and match phase. Since MAX-85 the unscoped match summary (`get_game_summary/2`), the per-game subscriptions (`subscribe_to_game/1`, `unsubscribe_from_game/1`) and `list_games/1` are gone: screens read `RoomLobby` and `MatchView` through scoped functions. `GameServer` still publishes the full `GameSummary`, with schema structs and event payloads, on the `game:<id>` topic, which only tests subscribe to. [Games API](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games.ex#L144), [summary](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/game_summary.ex#L23) | Scoped commands landed in [MAX-15](https://linear.app/maxmaccari/issue/MAX-15/enforce-room-membership-and-owner-actions-on-the-server). Removing the `game:<id>` broadcast, which no screen reads, remains a separate follow-up. Define separate list and member projections. Test an unrelated player, owner-only commands, and the fields exposed to clients. |
 | Before room and match routes | Games maps the Players-owned `players` table and queries `Words.Word` directly. Cross-Context foreign keys can cascade or nullify game data when a player or word is deleted. [Player schema](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/schemas/player.ex#L17), [dictionary query](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/repository.ex#L45), [migrations](https://github.com/maxmaccari/forka/tree/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/priv/repo/migrations) | Give Players and Words public data APIs, declare the one-way dependencies, and keep Games-owned snapshots where history must survive. Review admin deletion, backfill affected records, and migrate foreign keys with deletion-behavior tests. |
 | Before relying on room recovery | Startup reads the aggregate on the supervisor's startup path and the facade checks process existence before dispatch. Timeout can archive a game. The aggregate update uses no optimistic lock. [Startup](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/game_server.ex#L31), [dispatch](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games.ex#L339), [timeout](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/game_server.ex#L258), [write path](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/repository.ex#L183) | Move loading into the child, make idle stop preserve persisted state, and test crash reload and concurrent start through the supervisor. Define stale-write handling before a multi-node rollout under [MAX-18](https://linear.app/maxmaccari/issue/MAX-18/choose-a-production-hosting-and-scaling-model-for-forka). |
 | Domain cleanup | Rules obtain timestamps and shuffled order internally. Save casts the event association on every write. [Shuffle](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/core.ex#L217), [guess timestamp](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/schemas/guess.ex#L42), [event timestamp](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/schemas/event.ex#L70), [association update](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games/schemas/game.ex#L134) | Pass in time and random choices. Append new events in the same transaction as the aggregate write and test a full save/load round trip. |
-| Web boundary cleanup | Player registration constructs a Players schema directly, and the Backpex category filter accesses a Words schema from outside the admin namespace. [Registration](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka_web/live/player_registration_live.ex), [filter](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka_web/filters/word_category_select.ex) | Let Players build the initial registration changeset and place Backpex-specific filter code inside the admin boundary. |
+| Web boundary cleanup | Player registration constructs a Players schema directly. [Registration](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka_web/live/player_registration_live.ex) | Let Players build the initial registration changeset. |
 
 `MIX_ENV=test mix xref graph --format cycles --label compile-connected` found zero cycles across 74 tracked files. The source scan covered runtime Context calls, schema and table ownership, foreign keys, and the gameplay write path. The existing audit fixes in `898b5da` and `8a665d1` already cover sibling survival on archive, concurrent reopening, turn-position persistence, and the admin game resource's edit restrictions.

@@ -12,7 +12,7 @@ defmodule ForkaWeb.PlayerConfirmationLiveTest do
   end
 
   describe "Confirm player" do
-    test "REQ-06: renders confirmation page in player shell with pt-BR copy", %{conn: conn} do
+    test "renders confirmation page in player shell with pt-BR copy", %{conn: conn} do
       {:ok, lv, html} = live(conn, ~p"/players/confirm/some-token")
 
       assert page_title(lv) =~ "Confirmar conta"
@@ -92,7 +92,7 @@ defmodule ForkaWeb.PlayerConfirmationLiveTest do
       refute Players.get_player!(player.id).confirmed_at
     end
 
-    test "REQ-02: redirects to safe return_to after confirmation and ignores unsafe return_to", %{
+    test "redirects to safe return_to after confirmation and ignores unsafe return_to", %{
       conn: conn,
       player: player
     } do

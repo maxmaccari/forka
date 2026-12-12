@@ -136,7 +136,7 @@ defmodule Forka.Games.CoreTest do
       assert %{1 => %{player: %{username: "Player 3"}}} = updated_game.game_players
     end
 
-    test "REQ-04 & EDGE-01: transfers ownership automatically to lowest remaining seat when owner leaves in lobby",
+    test "transfers ownership automatically to lowest remaining seat when owner leaves in lobby",
          %{owner: owner} do
       p1 = build_games_player("Bruno")
       p2 = build_games_player("Caio")
@@ -197,7 +197,7 @@ defmodule Forka.Games.CoreTest do
       assert {m0, m1} == {p1.id, p2.id}
     end
 
-    test "REQ-05: archives room when last player leaves in lobby", %{owner: owner} do
+    test "archives room when last player leaves in lobby", %{owner: owner} do
       {:ok, solo_owner_game} = Core.new(owner, "Sala Solo", 4) |> Core.join_game(owner)
 
       assert {:ok, archived} = Core.leave_game(solo_owner_game, owner.id)
@@ -212,7 +212,7 @@ defmodule Forka.Games.CoreTest do
              ])
     end
 
-    property "EDGE-01: owner leaving a 2..6 player lobby always transfers ownership to lowest remaining seat and preserves order" do
+    property "owner leaving a 2..6 player lobby always transfers ownership to lowest remaining seat and preserves order" do
       check all(
               roster_size <- integer(2..6),
               owner_seat <- integer(0..(roster_size - 1))
@@ -242,7 +242,7 @@ defmodule Forka.Games.CoreTest do
       end
     end
 
-    test "REQ-01: returns {:error, :not_a_participant} when non-member tries to leave in lobby or playing",
+    test "returns {:error, :not_a_participant} when non-member tries to leave in lobby or playing",
          %{game: game} do
       unknown_player = build_games_player("Unknown")
       assert {:error, :not_a_participant} = Core.leave_game(game, unknown_player.id)
@@ -261,7 +261,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_archived} = Core.leave_game(game_archived, player.id)
     end
 
-    test "REQ-04: leave_game/3 verifies confirmed consequence for current owner while allowing non-owner leave",
+    test "leave_game/3 verifies confirmed consequence for current owner while allowing non-owner leave",
          %{owner: owner, game: game, player: player} do
       {:ok, game_with_two} = Core.join_game(game, owner)
 
@@ -354,7 +354,7 @@ defmodule Forka.Games.CoreTest do
       assert ^game_archived = Core.set_words(game_archived, words)
     end
 
-    test "REQ-02 & EDGE-01: deduplicates case/accent variants across categories and drops unplayable words",
+    test "deduplicates case/accent variants across categories and drops unplayable words",
          %{game: game} do
       words = [
         Word.new("Café", "Bebidas", "Quente"),
@@ -521,7 +521,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_archived} = Core.start_game(game_archived, game_archived.owner.id)
     end
 
-    test "REQ-02: requires two distinct playable words per player for 2-player and 6-player matches",
+    test "requires two distinct playable words per player for 2-player and 6-player matches",
          %{owner: owner} do
       # 2 players need 4 distinct playable words
       game_2 = Core.new(owner, "Sala 2", 2)
@@ -572,7 +572,7 @@ defmodule Forka.Games.CoreTest do
       assert map_size(started_6.game_words) == 12
     end
 
-    test "REQ-03: rejects starting when roster exceeds 6-player limit or room max_players", %{
+    test "rejects starting when roster exceeds 6-player limit or room max_players", %{
       owner: owner
     } do
       game_7 =
@@ -591,7 +591,7 @@ defmodule Forka.Games.CoreTest do
                game_7 |> Core.set_words(words_14) |> Core.start_game(owner.id)
     end
 
-    test "REQ-02: required_words_for_players/1 and words_per_player/0 enforce 2 words per player" do
+    test "required_words_for_players/1 and words_per_player/0 enforce 2 words per player" do
       assert Core.words_per_player() == 2
       assert Core.required_words_for_players(0) == 4
       assert Core.required_words_for_players(1) == 4
@@ -601,7 +601,7 @@ defmodule Forka.Games.CoreTest do
     end
   end
 
-  describe "restart_game/2" do
+  describe "restart_game/4" do
     setup %{owner: owner} do
       game = Core.new(owner, "Test Game", 4)
       player1 = build_games_player("Player 1")
@@ -640,7 +640,8 @@ defmodule Forka.Games.CoreTest do
     end
 
     test "restarts game successfully when in finished status", %{game_finished: game} do
-      assert {:ok, restarted_game} = Core.restart_game(game, game.owner.id)
+      assert {:ok, restarted_game} =
+               Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
 
       # Check that game is back in lobby state
       assert restarted_game.status == :lobby
@@ -661,7 +662,7 @@ defmodule Forka.Games.CoreTest do
     end
 
     @tag audit_f08: true
-    test "F-08 restarting a finished round resets all player scores", %{game_finished: game} do
+    test "restarting a finished round resets all player scores", %{game_finished: game} do
       game = %{
         game
         | game_players:
@@ -670,19 +671,22 @@ defmodule Forka.Games.CoreTest do
             |> Map.update!(1, &%{&1 | score: 30})
       }
 
-      assert {:ok, restarted} = Core.restart_game(game, game.owner.id)
+      assert {:ok, restarted} = Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
       assert restarted.status == :lobby
       assert %{score: 0, lives: 6, status: :alive} = restarted.game_players[0]
       assert %{score: 0, lives: 6, status: :alive} = restarted.game_players[1]
     end
 
     test "restarts game successfully when in lobby status", %{game_lobby: game} do
-      assert {:ok, restarted_game} = Core.restart_game(game, game.owner.id)
+      assert {:ok, restarted_game} =
+               Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
+
       assert restarted_game.status == :lobby
     end
 
     test "returns error when game is in playing status", %{game_playing: game} do
-      assert {:error, :game_in_progress} = Core.restart_game(game, game.owner.id)
+      assert {:error, :game_in_progress} =
+               Core.restart_game(game, game.owner.id, %{}, DateTime.utc_now())
     end
 
     test "returns error when game is archived", %{game_finished: game} do
@@ -691,7 +695,173 @@ defmodule Forka.Games.CoreTest do
       assert archived_game.status == :archived
 
       # Then try to restart it
-      assert {:error, :game_archived} = Core.restart_game(archived_game, archived_game.owner.id)
+      assert {:error, :game_archived} =
+               Core.restart_game(archived_game, archived_game.owner.id, %{}, DateTime.utc_now())
+    end
+  end
+
+  describe "authorize_restart/2 and restart_game/4 one-room check" do
+    test "allows the owner to restart from lobby, finished, or all-out and refuses other callers and states" do
+      owner = build_games_player("Lia")
+      guest = build_games_player("Bruno")
+      {:ok, state} = Core.new(owner, "Sala", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+
+      assert :ok = Core.authorize_restart(%{state | status: :finished}, owner.id)
+      assert :ok = Core.authorize_restart(%{state | status: :game_over}, owner.id)
+      assert :ok = Core.authorize_restart(state, owner.id)
+
+      assert {:error, :game_in_progress} =
+               Core.authorize_restart(%{state | status: :playing}, owner.id)
+
+      assert {:error, :game_archived} =
+               Core.authorize_restart(%{state | status: :archived}, owner.id)
+
+      assert {:error, :unauthorized} =
+               Core.authorize_restart(%{state | status: :finished}, guest.id)
+
+      assert {:error, :unauthorized} =
+               Core.authorize_restart(%{state | owner: nil}, owner.id)
+    end
+
+    test "refuses restart when the owner already holds another active room" do
+      owner = build_games_player("Lia")
+      guest = build_games_player("Bruno")
+      other_room_id = Ecto.UUID.generate()
+
+      {:ok, state} = Core.new(owner, "Sala A", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      ended = %{state | status: :finished}
+
+      assert {:error, {:already_seated, ^other_room_id}} =
+               Core.restart_game(
+                 ended,
+                 owner.id,
+                 %{owner.id => other_room_id},
+                 DateTime.utc_now()
+               )
+
+      # Non-owner still gets :unauthorized even if owner holds another room
+      assert {:error, :unauthorized} =
+               Core.restart_game(
+                 ended,
+                 guest.id,
+                 %{owner.id => other_room_id},
+                 DateTime.utc_now()
+               )
+    end
+
+    test "drops non-owners seated elsewhere, compacts seats, resets scores/ropes, and records events" do
+      owner = build_games_player("Lia")
+      bruno = build_games_player("Bruno")
+      caio = build_games_player("Caio")
+      other_room_id = Ecto.UUID.generate()
+
+      {:ok, state} = Core.new(owner, "Sala A", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, bruno)
+      {:ok, state} = Core.join_game(state, caio)
+
+      ended = %{
+        state
+        | status: :finished,
+          current_game_player_index: 1,
+          current_game_word_index: 2,
+          game_players: %{
+            0 => %{state.game_players[0] | score: 120, lives: 3, status: :alive},
+            1 => %{state.game_players[1] | score: 80, lives: 0, status: :dead},
+            2 => %{state.game_players[2] | score: 50, lives: 0, status: :dead}
+          }
+      }
+
+      now = ~U[2026-01-02 03:04:05Z]
+
+      assert {:ok, restarted} =
+               Core.restart_game(ended, owner.id, %{bruno.id => other_room_id}, now)
+
+      assert restarted.status == :lobby
+      assert restarted.current_game_player_index == nil
+      assert restarted.current_game_word_index == nil
+      assert restarted.game_words == %{}
+      assert restarted.tick == ended.tick + 1
+      assert map_size(restarted.game_players) == 2
+
+      assert restarted.game_players[0].player.id == owner.id
+      assert restarted.game_players[0].score == 0
+      assert restarted.game_players[0].lives == 6
+      assert restarted.game_players[0].status == :alive
+
+      assert restarted.game_players[1].player.id == caio.id
+      assert restarted.game_players[1].score == 0
+      assert restarted.game_players[1].lives == 6
+      assert restarted.game_players[1].status == :alive
+
+      assert_last_events(restarted, [
+        %{type: :game_restarted},
+        %{type: :player_left, payload: %{player_id: bruno.id}}
+      ])
+
+      # F-03: the rules take the clock from the caller, so both new events carry `now`.
+      assert [%{at: ^now}, %{at: ^now}] = Enum.take(restarted.events, 2)
+    end
+
+    property "restart_game/4 keeps only free players, resets scores/ropes, and compacts positions" do
+      check all extra_count <- integer(1..5),
+                seated_flags <- list_of(boolean(), length: extra_count),
+                scores <- list_of(integer(0..500), length: extra_count + 1),
+                lives_list <- list_of(integer(0..6), length: extra_count + 1),
+                status <- member_of([:finished, :game_over]),
+                max_runs: 30 do
+        owner = build_games_player("Owner")
+        extras = for i <- 1..extra_count, do: build_games_player("P#{i}")
+
+        state =
+          Enum.reduce([owner | extras], Core.new(owner, "Prop", 6), fn p, acc ->
+            {:ok, next} = Core.join_game(acc, p)
+            next
+          end)
+
+        players =
+          state.game_players
+          |> Enum.sort_by(fn {pos, _} -> pos end)
+          |> Enum.zip(Enum.zip(scores, lives_list))
+          |> Map.new(fn {{pos, gp}, {score, lives}} ->
+            gp_status = if lives == 0, do: :dead, else: :alive
+            {pos, %{gp | score: score, lives: lives, status: gp_status}}
+          end)
+
+        ended = %{state | status: status, game_players: players}
+
+        seated_elsewhere =
+          extras
+          |> Enum.zip(seated_flags)
+          |> Enum.filter(fn {_p, seated?} -> seated? end)
+          |> Map.new(fn {p, true} -> {p.id, Ecto.UUID.generate()} end)
+
+        assert {:ok, restarted} =
+                 Core.restart_game(ended, owner.id, seated_elsewhere, DateTime.utc_now())
+
+        assert restarted.status == :lobby
+        assert restarted.game_words == %{}
+        assert restarted.current_game_player_index == nil
+        assert restarted.current_game_word_index == nil
+
+        kept_ids =
+          restarted.game_players
+          |> Enum.sort_by(fn {pos, _} -> pos end)
+          |> Enum.map(fn {_pos, gp} -> gp.player.id end)
+
+        assert owner.id in kept_ids
+        assert Enum.all?(kept_ids, &(not Map.has_key?(seated_elsewhere, &1)))
+
+        assert Map.keys(restarted.game_players) |> Enum.sort() ==
+                 Enum.to_list(0..(length(kept_ids) - 1))
+
+        Enum.each(restarted.game_players, fn {_pos, gp} ->
+          assert gp.score == 0
+          assert gp.lives == 6
+          assert gp.status == :alive
+        end)
+      end
     end
   end
 
@@ -753,7 +923,10 @@ defmodule Forka.Games.CoreTest do
       assert archived_game == Core.set_words(archived_game, [word])
       assert archived_game == Core.shuffle_players(archived_game, [archived_game.owner.id])
       assert {:error, :game_archived} = Core.start_game(archived_game, archived_game.owner.id)
-      assert {:error, :game_archived} = Core.guess(archived_game, "any_player_id", "a")
+
+      assert {:error, :game_archived} =
+               Core.guess(archived_game, "any_player_id", "a", ~U[2026-01-02 03:04:05Z])
+
       assert {:error, :game_archived} = Core.give_up_game(archived_game, "any_player_id")
     end
   end
@@ -822,7 +995,7 @@ defmodule Forka.Games.CoreTest do
         Core.transfer_ownership_to_player(game_archived, game_archived.owner.id, player2.id)
     end
 
-    test "STALE-01: transfer_ownership_to_player/4 with lobby_only: true rejects non-lobby phases while preserving archive and owner precedence",
+    test "transfer_ownership_to_player/4 with lobby_only: true rejects non-lobby phases while preserving archive and owner precedence",
          %{game: game, owner: owner, player1: player1, player2: player2} do
       assert {:ok, transferred} =
                Core.transfer_ownership_to_player(game, owner.id, player1.id, lobby_only: true)
@@ -857,7 +1030,7 @@ defmodule Forka.Games.CoreTest do
       {:ok, game: game}
     end
 
-    test "AC-04: authorize_settings_update/2 enforces owner and lobby state", %{
+    test "authorize_settings_update/2 enforces owner and lobby state", %{
       game: game,
       owner: owner
     } do
@@ -876,7 +1049,7 @@ defmodule Forka.Games.CoreTest do
                Core.authorize_settings_update(%{game | status: :archived}, owner.id)
     end
 
-    test "AC-04: updates settings when called by owner in lobby with validated RoomSettings",
+    test "updates settings when called by owner in lobby with validated RoomSettings",
          %{game: game, owner: owner} do
       cat_1 = Ecto.UUID.generate()
       cat_2 = Ecto.UUID.generate()
@@ -897,14 +1070,14 @@ defmodule Forka.Games.CoreTest do
       assert_last_events(updated_game, [%{type: :settings_updated}])
     end
 
-    test "AC-04: returns {:error, :unauthorized} when called by a non-owner", %{game: game} do
+    test "returns {:error, :unauthorized} when called by a non-owner", %{game: game} do
       other = build_games_player("Other")
       settings = %RoomSettings{name: "Hijacked", max_players: 4, word_options: %WordOptions{}}
 
       assert {:error, :unauthorized} = Core.update_settings(game, other.id, settings)
     end
 
-    test "AC-04: returns {:error, :invalid_name} for blank, whitespace-only, or over-60-char name",
+    test "returns {:error, :invalid_name} for blank, whitespace-only, or over-60-char name",
          %{game: game, owner: owner} do
       base = %RoomSettings{name: "Sala", max_players: 4, word_options: %WordOptions{}}
 
@@ -914,7 +1087,7 @@ defmodule Forka.Games.CoreTest do
                Core.update_settings(game, owner.id, %{base | name: String.duplicate("a", 61)})
     end
 
-    test "AC-04: returns {:error, :invalid_max_players} for max_players outside 2..6", %{
+    test "returns {:error, :invalid_max_players} for max_players outside 2..6", %{
       game: game,
       owner: owner
     } do
@@ -927,7 +1100,7 @@ defmodule Forka.Games.CoreTest do
                Core.update_settings(game, owner.id, %{base | max_players: 10})
     end
 
-    test "EDGE-01: returns {:error, :invalid_max_players} when max_players is below current occupancy",
+    test "returns {:error, :invalid_max_players} when max_players is below current occupancy",
          %{game: game, owner: owner} do
       p1 = build_games_player("P1")
       p2 = build_games_player("P2")
@@ -942,7 +1115,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :invalid_max_players} = Core.update_settings(game, owner.id, settings)
     end
 
-    test "EDGE-02: rejects nil word_options or unsupported language", %{
+    test "rejects nil word_options or unsupported language", %{
       game: game,
       owner: owner
     } do
@@ -958,7 +1131,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :invalid_word_options} = Core.update_settings(game, owner.id, bad_lang)
     end
 
-    test "AC-04: returns {:error, :game_not_in_lobby} when not in lobby state", %{
+    test "returns {:error, :game_not_in_lobby} when not in lobby state", %{
       game: game,
       owner: owner
     } do
@@ -969,6 +1142,34 @@ defmodule Forka.Games.CoreTest do
 
       assert {:error, :game_not_in_lobby} =
                Core.update_settings(%{game | status: :archived}, owner.id, settings)
+    end
+
+    test "applies the turn limit, no limit included, and records it in the event",
+         %{game: game, owner: owner} do
+      for seconds <- [30, 90, nil] do
+        settings = %RoomSettings{
+          name: "Sala",
+          max_players: 4,
+          word_options: %WordOptions{language: "pt", category_ids: []},
+          turn_seconds: seconds
+        }
+
+        assert {:ok, updated} = Core.update_settings(game, owner.id, settings)
+        assert updated.turn_seconds == seconds
+        assert [%{type: :settings_updated, payload: payload} | _] = updated.events
+        assert payload.turn_seconds == seconds
+      end
+    end
+
+    test "refuses a turn limit outside 30, 60 and 90", %{game: game, owner: owner} do
+      settings = %RoomSettings{
+        name: "Sala",
+        max_players: 4,
+        word_options: %WordOptions{language: "pt", category_ids: []},
+        turn_seconds: 45
+      }
+
+      assert Core.update_settings(game, owner.id, settings) == {:error, :invalid_turn_seconds}
     end
   end
 
@@ -996,7 +1197,7 @@ defmodule Forka.Games.CoreTest do
       {:ok, game: game, player1: player1, player2: player2, player3: player3}
     end
 
-    test "REQ-05: returns {:ok, :joined, state} for new player in lobby with open seat", %{
+    test "returns {:ok, :joined, state} for new player in lobby with open seat", %{
       game: game,
       player1: player1
     } do
@@ -1006,7 +1207,7 @@ defmodule Forka.Games.CoreTest do
       assert_last_events(updated, [%{type: :player_joined, payload: %{player_id: player1.id}}])
     end
 
-    test "REQ-05: returns {:ok, :already_joined, state} without duplicate event for existing lobby participant",
+    test "returns {:ok, :already_joined, state} without duplicate event for existing lobby participant",
          %{
            game: game,
            player1: player1
@@ -1020,7 +1221,7 @@ defmodule Forka.Games.CoreTest do
       assert map_size(returned.game_players) == 1
     end
 
-    test "REQ-04: returns {:error, :maximum_players} when lobby is full for a new player", %{
+    test "returns {:error, :maximum_players} when lobby is full for a new player", %{
       game: game,
       player1: player1,
       player2: player2,
@@ -1032,7 +1233,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :maximum_players} = Core.join_room(g2, player3)
     end
 
-    test "REQ-05: returns {:ok, :returning_participant, state} for existing participant in playing or ended match",
+    test "returns {:ok, :returning_participant, state} for existing participant in playing or ended match",
          %{
            game: game,
            player1: player1,
@@ -1049,7 +1250,7 @@ defmodule Forka.Games.CoreTest do
       end
     end
 
-    test "REQ-04: returns {:error, :game_already_started} or {:error, :game_ended} for non-participant",
+    test "returns {:error, :game_already_started} or {:error, :game_ended} for non-participant",
          %{
            game: game,
            player1: player1,
@@ -1064,14 +1265,14 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_ended} = Core.join_room(%{g2 | status: :game_over}, player3)
     end
 
-    test "REQ-04: returns {:error, :game_archived} when game is archived", %{
+    test "returns {:error, :game_archived} when game is archived", %{
       game: game,
       player1: player1
     } do
       assert {:error, :game_archived} = Core.join_room(%{game | status: :archived}, player1)
     end
 
-    property "REQ-05: repeat join_room/2 leaves existing participant membership, events, and tick unchanged" do
+    property "repeat join_room/2 leaves existing participant membership, events, and tick unchanged" do
       check all(
               max_players <- StreamData.integer(2..6),
               roster_size <- StreamData.integer(1..max_players),
@@ -1100,7 +1301,7 @@ defmodule Forka.Games.CoreTest do
     end
   end
 
-  describe "REQ-02: owner and phase authorization" do
+  describe "owner and phase authorization" do
     setup %{owner: owner} do
       game = Core.new(owner, "Sala Segura", 4)
       player1 = build_games_player("Player 1")
@@ -1122,7 +1323,7 @@ defmodule Forka.Games.CoreTest do
       }
     end
 
-    test "REQ-02: authorize_start/2 and start_game/2 enforce owner, lobby phase, and readiness",
+    test "authorize_start/2 and start_game/2 enforce owner, lobby phase, and readiness",
          %{
            owner: owner,
            player1: player1,
@@ -1160,7 +1361,7 @@ defmodule Forka.Games.CoreTest do
       assert {:error, :game_not_ready} = Core.start_game(one_player, owner.id)
     end
 
-    test "REQ-02: restart_game/2 enforces owner only and allows any non-playing, non-archived phase",
+    test "restart_game/2 enforces owner only and allows any non-playing, non-archived phase",
          %{
            owner: owner,
            player1: player1,
@@ -1171,19 +1372,31 @@ defmodule Forka.Games.CoreTest do
 
       for status <- [:lobby, :playing, :finished, :game_over] do
         state = %{playing | status: status}
-        assert {:error, :unauthorized} = Core.restart_game(state, player1.id)
-        assert {:error, :unauthorized} = Core.restart_game(state, outsider.id)
-        assert {:error, :unauthorized} = Core.restart_game(%{state | owner: nil}, owner.id)
+
+        assert {:error, :unauthorized} =
+                 Core.restart_game(state, player1.id, %{}, DateTime.utc_now())
+
+        assert {:error, :unauthorized} =
+                 Core.restart_game(state, outsider.id, %{}, DateTime.utc_now())
+
+        assert {:error, :unauthorized} =
+                 Core.restart_game(%{state | owner: nil}, owner.id, %{}, DateTime.utc_now())
       end
 
-      assert {:error, :game_in_progress} = Core.restart_game(playing, owner.id)
+      assert {:error, :game_in_progress} =
+               Core.restart_game(playing, owner.id, %{}, DateTime.utc_now())
 
       assert {:error, :game_archived} =
-               Core.restart_game(%{playing | status: :archived}, owner.id)
+               Core.restart_game(
+                 %{playing | status: :archived},
+                 owner.id,
+                 %{},
+                 DateTime.utc_now()
+               )
 
       for status <- [:lobby, :finished, :game_over] do
         state = %{playing | status: status}
-        assert {:ok, restarted} = Core.restart_game(state, owner.id)
+        assert {:ok, restarted} = Core.restart_game(state, owner.id, %{}, DateTime.utc_now())
         assert restarted.status == :lobby
         assert restarted.game_words == %{}
         assert restarted.current_game_player_index == nil
@@ -1191,7 +1404,7 @@ defmodule Forka.Games.CoreTest do
       end
     end
 
-    test "REQ-02: transfer_ownership_to_player/3 enforces owner in any non-archived phase and participant target",
+    test "transfer_ownership_to_player/3 enforces owner in any non-archived phase and participant target",
          %{
            owner: owner,
            player1: player1,
@@ -1229,7 +1442,7 @@ defmodule Forka.Games.CoreTest do
                )
     end
 
-    test "REQ-02: archive_game/2 enforces owner and non-playing while archive_game/1 remains for system timeout",
+    test "archive_game/2 enforces owner and non-playing while archive_game/1 remains for system timeout",
          %{
            owner: owner,
            player1: player1,
@@ -1250,7 +1463,7 @@ defmodule Forka.Games.CoreTest do
       assert sys_archived.status == :archived
     end
 
-    property "REQ-02: non-owners are always rejected with {:error, :unauthorized} on all owner commands in any non-archived phase" do
+    property "non-owners are always rejected with {:error, :unauthorized} on all owner commands in any non-archived phase" do
       check all(status <- StreamData.member_of([:lobby, :playing, :finished, :game_over])) do
         owner = build_games_player("Owner")
         seated = build_games_player("Seated")
@@ -1265,7 +1478,9 @@ defmodule Forka.Games.CoreTest do
 
         for actor <- [seated, outsider] do
           assert {:error, :unauthorized} = Core.start_game(state, actor.id)
-          assert {:error, :unauthorized} = Core.restart_game(state, actor.id)
+
+          assert {:error, :unauthorized} =
+                   Core.restart_game(state, actor.id, %{}, DateTime.utc_now())
 
           assert {:error, :unauthorized} =
                    Core.transfer_ownership_to_player(state, actor.id, seated.id)
@@ -1278,7 +1493,7 @@ defmodule Forka.Games.CoreTest do
   end
 
   describe "reconcile_missing_players/2" do
-    test "OWN-02: cold ownerless lobby promotes lowest seat and emits ownership_transferred_to" do
+    test "cold ownerless lobby promotes lowest seat and emits ownership_transferred_to" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
       p3 = build_games_player("caio")
@@ -1307,7 +1522,7 @@ defmodule Forka.Games.CoreTest do
              ]
     end
 
-    test "OWN-02: cold ownerless empty room archives with nil owner" do
+    test "cold ownerless empty room archives with nil owner" do
       owner = build_games_player("lia")
       ownerless_empty = %{Core.new(owner, "Vazia", 4) | owner: nil}
 
@@ -1326,7 +1541,7 @@ defmodule Forka.Games.CoreTest do
       assert tick_events == [:game_archived]
     end
 
-    test "OWN-02: running state with deleted owner drops owner, compacts seats, and promotes next seat" do
+    test "running state with deleted owner drops owner, compacts seats, and promotes next seat" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
       p3 = build_games_player("caio")
@@ -1353,7 +1568,7 @@ defmodule Forka.Games.CoreTest do
       assert {:ownership_transferred_to, %{from_player_id: owner.id, to_player_id: p2.id}} in tick_types
     end
 
-    test "OWN-02: running state with deleted solo owner drops owner and archives room" do
+    test "running state with deleted solo owner drops owner and archives room" do
       owner = build_games_player("lia")
       {:ok, g1} = Core.new(owner, "Solo", 4) |> Core.join_game(owner)
 
@@ -1372,7 +1587,7 @@ defmodule Forka.Games.CoreTest do
       assert :game_archived in tick_types
     end
 
-    test "OWN-02: running playing state with deleted owner compacts seats, promotes owner, and preserves or advances turn index" do
+    test "running playing state with deleted owner compacts seats, promotes owner, and preserves or advances turn index" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
       p3 = build_games_player("caio")
@@ -1426,7 +1641,7 @@ defmodule Forka.Games.CoreTest do
       assert healed.game_words[1].finished_by_id == p2.id
     end
 
-    test "OWN-02: running state with deleted non-owner drops only that player and keeps owner; healthy or archived state is unchanged" do
+    test "running state with deleted non-owner drops only that player and keeps owner; healthy or archived state is unchanged" do
       owner = build_games_player("lia")
       p2 = build_games_player("bruno")
 
@@ -1447,7 +1662,7 @@ defmodule Forka.Games.CoreTest do
       assert reconciled.game_players[0].player.id == owner.id
     end
 
-    property "OWN-02: after reconcile_missing_players/2, non-archived games always have an existing owner and only existing seated players" do
+    property "after reconcile_missing_players/2, non-archived games always have an existing owner and only existing seated players" do
       check all(
               status <- StreamData.member_of([:lobby, :playing, :finished, :game_over]),
               player_count <- StreamData.integer(1..4),
@@ -1468,7 +1683,8 @@ defmodule Forka.Games.CoreTest do
           | status: status,
             owner: if(owner_nil?, do: nil, else: owner),
             current_game_player_index: if(status == :playing, do: 0, else: nil),
-            current_game_word_index: if(status == :playing, do: 0, else: nil)
+            current_game_word_index: if(status == :playing, do: 0, else: nil),
+            current_word_opener_index: if(status == :playing, do: 0, else: nil)
         }
 
         existing_ids =
@@ -1593,6 +1809,185 @@ defmodule Forka.Games.CoreTest do
       assert archived.game_players == %{}
     end
 
+    test "removing last active player advances unsolved word" do
+      owner = build_games_player("lia")
+      p2 = build_games_player("bruno")
+      words = for text <- ~w(alfa bravo charlie delta), do: Word.new(text, "Geral")
+
+      {:ok, g1} = Core.new(owner, "Partida", 4) |> Core.join_game(owner)
+      {:ok, g2} = Core.join_game(g1, p2)
+      {:ok, playing} = g2 |> Core.set_words(words) |> Core.start_game(owner.id)
+
+      # Owner sits out word 0; removing last active player (p2) advances to word 1 with owner restored
+      sitting_owner = %{playing.game_players[0] | status: :out_for_word, lives: 0}
+
+      staged = %{
+        playing
+        | current_game_player_index: 1,
+          game_players: Map.put(playing.game_players, 0, sitting_owner)
+      }
+
+      assert {:changed, next_word} = Core.remove_player(staged, p2.id)
+      assert next_word.status == :playing
+      assert next_word.current_game_word_index == 1
+      assert next_word.current_game_player_index == 0
+      assert %{status: :alive, lives: 6} = next_word.game_players[0]
+      assert Enum.any?(next_word.events, &(&1.type == :word_unsolved))
+    end
+
+    test "removing turn player passes next word to next seat" do
+      p_a = build_games_player("ana")
+      p_b = build_games_player("bruno")
+      p_c = build_games_player("caio")
+
+      words =
+        for text <- ~w(alfa bravo charlie delta echo foxtrot), do: Word.new(text, "Geral")
+
+      {:ok, g1} = Core.new(p_a, "Partida", 4) |> Core.join_game(p_a)
+      {:ok, g2} = Core.join_game(g1, p_b)
+      {:ok, g3} = Core.join_game(g2, p_c)
+
+      {:ok, playing} =
+        g3
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p_a.id, p_b.id, p_c.id])
+        |> Core.start_game(p_a.id)
+
+      # Seats: [A (0, out_for_word), B (1, alive on turn), C (2, out_for_word)]
+      # Removing B must open word 1 for C (next seat after B), NOT A (lowest seat)
+      staged = %{
+        playing
+        | current_game_player_index: 1,
+          game_players: %{
+            0 => %{playing.game_players[0] | status: :out_for_word, lives: 0},
+            1 => playing.game_players[1],
+            2 => %{playing.game_players[2] | status: :out_for_word, lives: 0}
+          }
+      }
+
+      assert {:changed, next_word} = Core.remove_player(staged, p_b.id)
+      assert next_word.status == :playing
+      assert next_word.current_game_word_index == 1
+      # Compacted seats are 0 => A, 1 => C; next seat after removed B (orig 1) is C (compacted 1)
+      assert next_word.current_game_player_index == 1
+      assert Core.get_current_player(next_word).id == p_c.id
+      assert %{status: :alive, lives: 6} = next_word.game_players[0]
+      assert %{status: :alive, lives: 6} = next_word.game_players[1]
+    end
+
+    test "removing opener passes next word to next eligible seat" do
+      p_a = build_games_player("ana")
+      p_b = build_games_player("bruno")
+      p_c = build_games_player("caio")
+
+      words =
+        for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, g1} = Core.new(p_a, "Partida", 4) |> Core.join_game(p_a)
+      {:ok, g2} = Core.join_game(g1, p_b)
+      {:ok, g3} = Core.join_game(g2, p_c)
+
+      {:ok, playing} =
+        g3
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p_a.id, p_b.id, p_c.id])
+        |> Core.start_game(p_a.id)
+
+      # Complete word 1 ("sol") -> word 2 ("mar") opens with B (seat 1)
+      {:ok, s} = Core.guess(playing, p_a.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_a.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p_a.id, "l", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w2).id == p_b.id
+
+      # Remove B mid-word 2 -> compacted [A(0), C(1)]; cursor points at A(0) in :player_left,
+      # leaving earlier :moved_to_next_word untouched (append-only history)
+      assert {:changed, after_remove} = Core.remove_player(w2, p_b.id)
+      assert after_remove.current_word_opener_index == 0
+
+      assert Enum.any?(
+               after_remove.events,
+               &(&1.tick == after_remove.tick and &1.type == :player_left and
+                   &1.payload == %{player_id: p_b.id, opener_id: p_a.id, opener_index: 0})
+             )
+
+      assert Enum.any?(
+               after_remove.events,
+               &(&1.type == :moved_to_next_word and
+                   &1.payload == %{opener_id: p_b.id, opener_index: 1})
+             )
+
+      # Complete word 2 ("mar") -> word 3 ("lua") opens with C (first eligible after B's old seat 1)
+      actor = Core.get_current_player(after_remove)
+      {:ok, s} = Core.guess(after_remove, actor.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, actor.id, "r", ~U[2026-01-02 03:04:05Z])
+      assert w3.current_game_word_index == 2
+      assert Core.get_current_player(w3).id == p_c.id
+
+      # Removing seat 0 opener (A) on word 1 wraps cursor to last kept seat C(1) with no -1 or nil
+      assert {:changed, after_a_removed} = Core.remove_player(playing, p_a.id)
+      assert after_a_removed.current_word_opener_index == 1
+
+      assert Enum.any?(
+               after_a_removed.events,
+               &(&1.tick == after_a_removed.tick and &1.type == :player_left and
+                   &1.payload == %{player_id: p_a.id, opener_id: p_c.id, opener_index: 1})
+             )
+
+      assert Enum.any?(
+               after_a_removed.events,
+               &(&1.type == :game_started and
+                   &1.payload == %{opener_id: p_a.id, opener_index: 0})
+             )
+
+      actor_b = Core.get_current_player(after_a_removed)
+      {:ok, s} = Core.guess(after_a_removed, actor_b.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor_b.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2_after_a} = Core.guess(s, actor_b.id, "l", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w2_after_a).id == p_b.id
+    end
+
+    test "removing earlier seat keeps saved opener for next word" do
+      p_a = build_games_player("ana")
+      p_b = build_games_player("bruno")
+      p_c = build_games_player("caio")
+
+      words =
+        for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, g1} = Core.new(p_a, "Partida", 4) |> Core.join_game(p_a)
+      {:ok, g2} = Core.join_game(g1, p_b)
+      {:ok, g3} = Core.join_game(g2, p_c)
+
+      {:ok, playing} =
+        g3
+        |> Core.set_words(words)
+        |> Core.shuffle_players([p_a.id, p_b.id, p_c.id])
+        |> Core.start_game(p_a.id)
+
+      # Complete word 1 ("sol") -> word 2 ("mar") opens with B (seat 1)
+      {:ok, s} = Core.guess(playing, p_a.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_a.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p_a.id, "l", ~U[2026-01-02 03:04:05Z])
+
+      # Remove A (seat 0, before opener B) -> compacted [B(0), C(1)]; B's opener index shifts to 0
+      assert {:changed, after_remove} = Core.remove_player(w2, p_a.id)
+      assert after_remove.current_word_opener_index == 0
+      assert Core.get_current_player(after_remove).id == p_b.id
+
+      assert Enum.any?(
+               after_remove.events,
+               &(&1.tick == after_remove.tick and &1.type == :player_left and
+                   &1.payload == %{player_id: p_a.id, opener_id: p_b.id, opener_index: 0})
+             )
+
+      # Complete word 2 ("mar") -> word 3 ("lua") opens with C (seat 1), NOT B again
+      {:ok, s} = Core.guess(after_remove, p_b.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p_b.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, p_b.id, "r", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w3).id == p_c.id
+    end
+
     test "archives a room when removing or reconciling the last seated player leaves zero seated players even with a surviving unseated owner" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
@@ -1632,7 +2027,8 @@ defmodule Forka.Games.CoreTest do
           state
           | status: status,
             current_game_player_index: if(status == :playing, do: 0, else: nil),
-            current_game_word_index: if(status == :playing, do: 0, else: nil)
+            current_game_word_index: if(status == :playing, do: 0, else: nil),
+            current_word_opener_index: if(status == :playing, do: 0, else: nil)
         }
 
         assert {:changed, final} = Core.remove_player(state, target.id)

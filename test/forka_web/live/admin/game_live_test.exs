@@ -11,7 +11,7 @@ defmodule ForkaWeb.Admin.GameLiveTest do
   setup :register_and_log_in_admin
 
   @tag audit_f10: true
-  test "F-10 the archived filter excludes new lobbies and includes a game once archived", %{
+  test "the archived filter excludes new lobbies and includes a game once archived", %{
     conn: conn
   } do
     owner = insert(:player)
@@ -29,7 +29,7 @@ defmodule ForkaWeb.Admin.GameLiveTest do
   end
 
   @tag audit_f10: true
-  test "F-10 a game leaves the lobby filter when archived", %{conn: conn} do
+  test "a game leaves the lobby filter when archived", %{conn: conn} do
     owner = insert(:player)
     {:ok, game} = Repository.insert_game(owner.id, %{name: "Outgoing lobby", max_players: 2})
     {:ok, view, _html} = live(conn, ~p"/admin/games?filters[status]=lobby")
@@ -43,7 +43,7 @@ defmodule ForkaWeb.Admin.GameLiveTest do
   end
 
   @tag audit_f10: true
-  test "F-10 an insertion outside the active page leaves the visible page intact", %{conn: conn} do
+  test "an insertion outside the active page leaves the visible page intact", %{conn: conn} do
     owner = insert(:player)
 
     rooms =

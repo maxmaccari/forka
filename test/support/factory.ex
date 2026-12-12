@@ -1,6 +1,7 @@
 defmodule Forka.Factory do
   @moduledoc "ExMachina factories for Forka test records."
 
+  alias Forka.Games.RoomCode
   alias Forka.Games.Schemas.WordOptions
   use ExMachina.Ecto, repo: Forka.Repo
 
@@ -47,7 +48,9 @@ defmodule Forka.Factory do
 
     %Forka.Games.Schemas.Game{
       name: attrs[:name] || sequence(:game_name, &"Game #{&1}"),
+      code: room_code(attrs),
       max_players: attrs[:max_players] || 4,
+      turn_seconds: attrs[:turn_seconds],
       status: attrs[:status] || :lobby,
       owner_id: attrs[:owner_id] || owner.id,
       game_players: attrs[:game_player] || [],
@@ -100,5 +103,14 @@ defmodule Forka.Factory do
         number_to_letters(quotient - 1) <> letter
       end
     end
+  end
+
+  defp room_code(attrs), do: attrs[:code] || sequence(:room_code, &room_code_for/1)
+
+  # A unique, valid code per factory game: the sequence number in base 32, six digits.
+  defp room_code_for(n) do
+    RoomCode.from_bytes(
+      for i <- 5..0//-1, into: <<>>, do: <<rem(div(n, Integer.pow(32, i)), 32)>>
+    )
   end
 end

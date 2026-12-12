@@ -72,6 +72,55 @@ defmodule Forka.Games.GameServerTest do
       refute GameServer.exists?(non_existent_id)
       assert GameServer.whereis(non_existent_id) == nil
     end
+
+    test "registers in Forka.Games.Registry with :ready value and clears on stop", %{
+      game_state: game_state,
+      pid: pid
+    } do
+      assert Registry.lookup(Forka.Games.Registry, game_state.id) == [{pid, :ready}]
+      assert GenServer.whereis({:via, Registry, {Forka.Games.Registry, game_state.id}}) == pid
+      assert GameServer.whereis(game_state.id) == pid
+
+      ref = Process.monitor(pid)
+      :ok = GenServer.stop(pid, :normal)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+      for {_, partition_pid, :worker, _} <- Supervisor.which_children(Forka.Games.Registry) do
+        _ = :sys.get_state(partition_pid)
+      end
+
+      assert Registry.lookup(Forka.Games.Registry, game_state.id) == []
+      assert GameServer.whereis(game_state.id) == nil
+    end
+
+    test "starting a duplicate GameServer returns {:error, {:already_started, pid}}", %{
+      game_state: game_state,
+      pid: pid
+    } do
+      assert {:error, {:already_started, ^pid}} = GameServer.start_link(game_state.id)
+      assert Registry.lookup(Forka.Games.Registry, game_state.id) == [{pid, :ready}]
+    end
+
+    test "await_ready/2 returns {:error, :timeout} after a bounded wait when server does not reply" do
+      override_game_server_timeouts(ready_timeout_ms: 50)
+      task_supervisor = start_supervised!(Task.Supervisor)
+
+      blocker =
+        spawn_link(fn ->
+          receive do
+            :stop -> :ok
+          end
+        end)
+
+      on_exit(fn -> send(blocker, :stop) end)
+
+      task =
+        Task.Supervisor.async_nolink(task_supervisor, fn ->
+          GameServer.await_ready(blocker, UUID.uuid4())
+        end)
+
+      assert {:ok, {:error, :timeout}} = Task.yield(task, 500) || Task.shutdown(task)
+    end
   end
 
   describe "exists?/1" do
@@ -177,7 +226,7 @@ defmodule Forka.Games.GameServerTest do
              end)
     end
 
-    test "REQ-04: owner leaving persists automatic handoff to lowest seat and broadcasts updated owner",
+    test "owner leaving persists automatic handoff to lowest seat and broadcasts updated owner",
          %{game_state: game_state} do
       owner = game_state.owner
       p2 = insert(:player, username: "bruno")
@@ -208,7 +257,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.owner.id == p2.id
     end
 
-    test "REQ-05: last player leaving persists archival, broadcasts updates, and stops the server",
+    test "last player leaving persists archival, broadcasts updates, and stops the server",
          %{game_state: game_state, pid: pid} do
       owner = game_state.owner
       assert {:ok, :joined} = GameServer.join_room(game_state.id, owner.id)
@@ -228,7 +277,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.game_players == %{}
     end
 
-    test "REQ-04: leave_game/3 checks confirmed consequence and returns confirmation_required payload on mismatch without mutating or stopping server",
+    test "leave_game/3 checks confirmed consequence and returns confirmation_required payload on mismatch without mutating or stopping server",
          %{game_state: game_state, pid: pid} do
       owner = game_state.owner
       guest = insert(:player, username: "bruno")
@@ -382,10 +431,8 @@ defmodule Forka.Games.GameServerTest do
       assert map_size(persisted.game_words) == 4
       assert Enum.all?(Map.values(persisted.game_words), &(&1.word.language == "pt"))
 
-      # Get the current player
-      current_player_id = game_summary.current_player_id
-
       for idx <- 0..3 do
+        current_player_id = GameServer.get_game(game_state.id).current_player_id
         letters = persisted.game_words[idx].word.text |> String.graphemes() |> Enum.uniq()
 
         Enum.each(letters, fn letter ->
@@ -439,10 +486,8 @@ defmodule Forka.Games.GameServerTest do
                &(&1.word.category in [category_1.name, category_2.name])
              )
 
-      # Get the current player
-      current_player_id = game_summary.current_player_id
-
       for idx <- 0..3 do
+        current_player_id = GameServer.get_game(game_state.id).current_player_id
         letters = persisted.game_words[idx].word.text |> String.graphemes() |> Enum.uniq()
 
         Enum.each(letters, fn letter ->
@@ -476,7 +521,7 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _game_summary}
     end
 
-    test "REQ-04 & EDGE-01: keeps room in lobby with insufficient_words error and no broadcast when pool is too small",
+    test "keeps room in lobby with insufficient_words error and no broadcast when pool is too small",
          %{game_state: game_state} do
       player1 = insert(:player)
       player2 = insert(:player)
@@ -508,7 +553,7 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _}
     end
 
-    test "REQ-03 & REQ-05: validates 2-player and 6-player limits and re-validates as roster changes" do
+    test "validates 2-player and 6-player limits and re-validates as roster changes" do
       owner = insert(:player)
       pt_cat = insert(:category, name: "Limite", language: "pt")
 
@@ -559,7 +604,7 @@ defmodule Forka.Games.GameServerTest do
       assert map_size(started_state.game_words) == 4
     end
 
-    test "REQ-03: enforces 12 distinct playable words for 6-player match and blocks 7th player" do
+    test "enforces 12 distinct playable words for 6-player match and blocks 7th player" do
       owner = insert(:player)
       pt_cat = insert(:category, name: "Seis", language: "pt")
 
@@ -768,7 +813,7 @@ defmodule Forka.Games.GameServerTest do
       assert {:error, :not_player_turn} = GameServer.guess(game_state.id, inactive_player_id, "a")
     end
 
-    test "R-03: persists sixth-miss elimination with locked score and ends in game_over when all players fall" do
+    test "persists out_for_word and advances unsolved word" do
       category = insert(:category, name: "Deterministic", language: "en")
       for text <- ["cat", "act", "tac", "at"], do: insert(:word, text: text, category: category)
 
@@ -824,20 +869,20 @@ defmodule Forka.Games.GameServerTest do
       first_state =
         mid_summary.players |> Map.values() |> Enum.find(&(&1.player.id == first_id))
 
-      assert %{status: :dead, lives: 0, score: 10} = first_state
+      assert %{status: :out_for_word, lives: 0, score: 10} = first_state
       assert {:error, :not_player_turn} = GameServer.guess(dedicated_game.id, first_id, "c")
 
-      # Second player takes 6th miss -> all players out -> persisted :game_over with locked scores
+      # Second player takes 6th miss -> word 0 ends unsolved, advances to word 1 with fresh ropes
       assert :ok = GameServer.guess(dedicated_game.id, second_id, "s")
 
-      final_summary = GameServer.get_game(dedicated_game.id)
-      assert final_summary.game_status == :game_over
-      assert final_summary.current_player_id == nil
+      next_summary = GameServer.get_game(dedicated_game.id)
+      assert next_summary.game_status == :playing
+      assert next_summary.current_player_id == second_id
+      assert next_summary.remaining_words == 3
 
       {:ok, persisted} = Repository.get_game_state(dedicated_game.id)
-      assert persisted.status == :game_over
-      assert persisted.current_game_player_index == nil
-      assert persisted.current_game_word_index == nil
+      assert persisted.status == :playing
+      assert persisted.current_game_word_index == 1
 
       persisted_first =
         persisted.game_players |> Map.values() |> Enum.find(&(&1.player.id == first_id))
@@ -845,8 +890,8 @@ defmodule Forka.Games.GameServerTest do
       persisted_second =
         persisted.game_players |> Map.values() |> Enum.find(&(&1.player.id == second_id))
 
-      assert %{status: :dead, lives: 0, score: 10} = persisted_first
-      assert %{status: :dead, lives: 0, score: 0} = persisted_second
+      assert %{status: :alive, lives: 6, score: 10} = persisted_first
+      assert %{status: :alive, lives: 6, score: 0} = persisted_second
     end
   end
 
@@ -950,18 +995,17 @@ defmodule Forka.Games.GameServerTest do
 
   describe "archive_game/2" do
     test "archives the game, sends update via PubSub and terminates the server", %{
-      game_state: game_state
+      game_state: game_state,
+      pid: pid
     } do
+      ref = Process.monitor(pid)
       assert :ok = GameServer.archive_game(game_state.id, game_state.owner.id)
 
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
       # Verify the server was terminated
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
       refute GameServer.exists?(game_state.id)
     end
 
@@ -1004,10 +1048,7 @@ defmodule Forka.Games.GameServerTest do
       pid = GameServer.whereis(game_state.id)
       GenServer.stop(pid, :normal)
 
-      # Wait for the server to stop
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      # GenServer.stop/2 returns only after the server has terminated
       refute Process.alive?(pid)
 
       # Start the server again
@@ -1030,16 +1071,14 @@ defmodule Forka.Games.GameServerTest do
     } do
       # Send a timeout message directly to the server process
       # This simulates what would happen after 30 minutes of inactivity
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Verify we receive a game update with archived status
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1066,6 +1105,7 @@ defmodule Forka.Games.GameServerTest do
 
       # Send a timeout message directly to the server process
       # This simulates what would happen after 30 minutes of inactivity
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Verify we receive a game update with archived status
@@ -1073,10 +1113,7 @@ defmodule Forka.Games.GameServerTest do
       # and Core.archive_game/1 returns {:error, :game_in_progress}
       refute_receive {:game_updated, _}
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1093,16 +1130,14 @@ defmodule Forka.Games.GameServerTest do
 
       # Send a timeout message directly to the server process
       # This simulates what would happen after 30 minutes of inactivity
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Verify we receive a game update with archived status
       assert_receive {:game_updated, game_summary}
       assert game_summary.game_status == :archived
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1140,15 +1175,13 @@ defmodule Forka.Games.GameServerTest do
       flush_messages()
 
       # Send a timeout message directly to the server process
+      ref = Process.monitor(pid)
       send(pid, :timeout)
 
       # Don't receive nothing when the game halt
       refute_receive {:game_updated, _game_summary}
 
-      # Give time for the process to terminate
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      Process.sleep(100)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
 
       # Verify the server was terminated
       refute GameServer.exists?(game_state.id)
@@ -1168,8 +1201,8 @@ defmodule Forka.Games.GameServerTest do
     end
   end
 
-  describe "REQ-03: command boundary authorization" do
-    test "REQ-03: rejects unauthorized owner commands without saving or broadcasting", %{
+  describe "command boundary authorization" do
+    test "rejects unauthorized owner commands without saving or broadcasting", %{
       game_state: game_state
     } do
       player1 = insert(:player)
@@ -1195,7 +1228,7 @@ defmodule Forka.Games.GameServerTest do
       assert GameServer.get_game(game_state.id).owner.id == game_state.owner.id
     end
 
-    test "REQ-03: rejects non-member leave, give_up, and guess without saving or broadcasting", %{
+    test "rejects non-member leave, give_up, and guess without saving or broadcasting", %{
       game_state: game_state
     } do
       player1 = insert(:player)
@@ -1220,7 +1253,7 @@ defmodule Forka.Games.GameServerTest do
       refute_receive {:game_updated, _}
     end
 
-    test "REQ-03: rejects stale owner commands immediately after transfer_ownership/3", %{
+    test "rejects stale owner commands immediately after transfer_ownership/3", %{
       game_state: game_state
     } do
       player1 = insert(:player)
@@ -1250,8 +1283,8 @@ defmodule Forka.Games.GameServerTest do
     end
   end
 
-  describe "OWN-03: ownerless rooms and deleted players" do
-    test "OWN-03: cold room loaded after owner deletion promotes lowest seat and persists subsequent saves" do
+  describe "ownerless rooms and deleted players" do
+    test "cold room loaded after owner deletion promotes lowest seat and persists subsequent saves" do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
       p3 = insert(:player, username: "caio")
@@ -1290,7 +1323,7 @@ defmodule Forka.Games.GameServerTest do
                Enum.sort([p2.id, p3.id])
     end
 
-    test "OWN-03: cold room loaded after sole owner deletion archives cleanly without starting a server" do
+    test "cold room loaded after sole owner deletion archives cleanly without starting a server" do
       owner = insert(:player, username: "lia")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Solo Fria", max_players: 4})
 
@@ -1313,7 +1346,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.game_players == %{}
     end
 
-    test "OWN-03: running GameServer holding deleted owner promotes lowest seat and broadcasts without crashing",
+    test "running GameServer holding deleted owner promotes lowest seat and broadcasts without crashing",
          %{game_state: game_state} do
       owner = game_state.owner
       p2 = insert(:player, username: "bruno")
@@ -1342,7 +1375,7 @@ defmodule Forka.Games.GameServerTest do
       assert GameServer.get_game(game_state.id).name == "Do Bruno"
     end
 
-    test "OWN-03: running GameServer holding deleted sole owner archives room, stops server, and returns :game_archived",
+    test "running GameServer holding deleted sole owner archives room, stops server, and returns :game_archived",
          %{game_state: game_state, pid: pid} do
       owner = game_state.owner
       joiner = insert(:player, username: "bruno")
@@ -1363,7 +1396,7 @@ defmodule Forka.Games.GameServerTest do
       assert persisted.owner == nil
     end
 
-    test "OWN-03: running GameServer holding deleted non-owner drops deleted player and saves cleanly",
+    test "running GameServer holding deleted non-owner drops deleted player and saves cleanly",
          %{game_state: game_state} do
       owner = game_state.owner
       guest = insert(:player, username: "bruno")
@@ -1383,7 +1416,7 @@ defmodule Forka.Games.GameServerTest do
       assert summary.players[0].player.id == owner.id
     end
 
-    test "F-03: cold restart after deleting owner in seat 0 keeps seat 1 as active turn instead of shifting to seat 2" do
+    test "cold restart after deleting owner in seat 0 keeps seat 1 as active turn instead of shifting to seat 2" do
       owner = insert(:player, username: "lia")
       p1 = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")
@@ -1425,7 +1458,7 @@ defmodule Forka.Games.GameServerTest do
       assert Core.get_current_player(persisted).id == p1.id
     end
 
-    test "F-03: cold restart after deleting a non-owner in an earlier seat preserves the active turn player" do
+    test "cold restart after deleting a non-owner in an earlier seat preserves the active turn player" do
       p0 = insert(:player, username: "ana")
       owner = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")

@@ -24,6 +24,12 @@ defmodule ForkaWeb.RoomLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
+      {:error, :timeout} ->
+        {:ok,
+         socket
+         |> put_flash(:error, timeout_message())
+         |> push_navigate(to: ~p"/")}
+
       {:error, _reason} ->
         {:ok,
          socket
@@ -42,6 +48,12 @@ defmodule ForkaWeb.RoomLive do
           {:ok,
            socket
            |> put_flash(:error, "Esta sala foi arquivada.")
+           |> push_navigate(to: ~p"/")}
+
+        {:error, :timeout} ->
+          {:ok,
+           socket
+           |> put_flash(:error, timeout_message())
            |> push_navigate(to: ~p"/")}
 
         {:error, _reason} ->
@@ -171,6 +183,12 @@ defmodule ForkaWeb.RoomLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
+      {:error, :timeout} ->
+        {:noreply,
+         socket
+         |> assign(:transfer_target, nil)
+         |> put_flash(:error, timeout_message())}
+
       {:error, _reason} ->
         {:noreply,
          socket
@@ -230,6 +248,12 @@ defmodule ForkaWeb.RoomLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
+      {:error, :timeout} ->
+        {:noreply,
+         socket
+         |> assign(:confirm_leave?, false)
+         |> put_flash(:error, timeout_message())}
+
       {:error, _reason} ->
         {:noreply, push_navigate(socket, to: ~p"/")}
     end
@@ -287,6 +311,10 @@ defmodule ForkaWeb.RoomLive do
 
   defp start_error_message(:unauthorized),
     do: gettext("Only the room owner can start the match.")
+
+  defp start_error_message(:timeout), do: timeout_message()
+
+  defp timeout_message, do: gettext("The room took too long to respond. Try again.")
 
   @impl true
   def handle_info({:room_lobby_updated, payload}, socket) do
@@ -419,6 +447,7 @@ defmodule ForkaWeb.RoomLive do
           id="room-invite-card"
           invite_url={@invite_url}
           room_name={@lobby.name}
+          code={@lobby.code}
         />
 
         <.word_availability_alert
@@ -537,6 +566,7 @@ defmodule ForkaWeb.RoomLive do
       id="leave-room-confirm"
       show
       role="alertdialog"
+      focus_on_close="#leave-room-button"
       on_cancel={JS.push("cancel_leave_room")}
     >
       <:title>Sair da sala?</:title>

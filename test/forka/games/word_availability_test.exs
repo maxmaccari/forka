@@ -5,7 +5,7 @@ defmodule Forka.Games.WordAvailabilityTest do
   alias Forka.Games.WordAvailability
 
   describe "evaluate/1" do
-    test "REQ-02 & REQ-03: marks ready for 2..6 players when available_words >= player_count * 2" do
+    test "marks ready for 2..6 players when available_words >= player_count * 2" do
       two_players =
         WordAvailability.evaluate(%{
           available_words: 4,
@@ -38,7 +38,7 @@ defmodule Forka.Games.WordAvailabilityTest do
       assert six_players.status == :ready
     end
 
-    test "REQ-03: marks waiting_for_players when < 2 players but pool covers minimum 4 words" do
+    test "marks waiting_for_players when < 2 players but pool covers minimum 4 words" do
       result =
         WordAvailability.evaluate(%{
           available_words: 4,
@@ -56,7 +56,7 @@ defmodule Forka.Games.WordAvailabilityTest do
       assert result.status == :waiting_for_players
     end
 
-    test "REQ-03: marks too_many_players when roster exceeds 6 or max_players" do
+    test "marks too_many_players when roster exceeds 6 or max_players" do
       result =
         WordAvailability.evaluate(%{
           available_words: 20,
@@ -71,7 +71,7 @@ defmodule Forka.Games.WordAvailabilityTest do
       assert result.status == :too_many_players
     end
 
-    test "REQ-06: computes missing_words and broaden_actions when filtered categories are too small" do
+    test "computes missing_words and broaden_actions when filtered categories are too small" do
       result =
         WordAvailability.evaluate(%{
           available_words: 4,
@@ -90,7 +90,7 @@ defmodule Forka.Games.WordAvailabilityTest do
       assert result.broaden_actions == [:add_categories, :all_categories, :change_language]
     end
 
-    test "REQ-06: omits category actions when all categories are already selected" do
+    test "omits category actions when all categories are already selected" do
       with_fewer_option =
         WordAvailability.evaluate(%{
           available_words: 6,
@@ -122,7 +122,7 @@ defmodule Forka.Games.WordAvailabilityTest do
       assert below_minimum_match.broaden_actions == [:change_language]
     end
 
-    property "EDGE-04: ready? holds iff player_count is in 2..min(max_players, 6) and available_words >= player_count * 2" do
+    property "ready? holds iff player_count is in 2..min(max_players, 6) and available_words >= player_count * 2" do
       check all(
               available_words <- StreamData.integer(0..20),
               player_count <- StreamData.integer(0..8),

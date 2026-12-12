@@ -6,7 +6,12 @@ defmodule ForkaWeb.RoomFormLive do
   alias Forka.Games.RoomSettings
   alias Forka.Words
   alias ForkaWeb.Layouts
+  alias ForkaWeb.SeatComponents
+  alias ForkaWeb.SeatLoader
 
+  # The seat loads after the connected mount (`ForkaWeb.SeatLoader`). The form stays rendered,
+  # with no skeleton, while it loads, so LiveView can restore a typed draft when the socket
+  # rejoins; a submit in that window is still refused by `Games.create_room/2`.
   @impl true
   def mount(_params, _session, %{assigns: %{live_action: :new}} = socket) do
     initial = RoomSettings.new()
@@ -20,10 +25,12 @@ defmodule ForkaWeb.RoomFormLive do
      |> assign(:min_players, 2)
      |> assign(:name, initial.name)
      |> assign(:max_players, initial.max_players)
+     |> assign(:turn_seconds, initial.turn_seconds)
      |> assign(:language, initial.word_options.language)
      |> assign(:selected_category_ids, initial.word_options.category_ids)
      |> assign(:categories, categories)
-     |> assign(:form, build_form(initial, %{}, 2))}
+     |> assign(:form, build_form(initial, %{}, 2))
+     |> SeatLoader.mount(&Games.current_seat/1)}
   end
 
   def mount(%{"id" => game_id}, _session, %{assigns: %{live_action: :edit}} = socket) do
@@ -59,10 +66,12 @@ defmodule ForkaWeb.RoomFormLive do
     socket
     |> assign(:page_title, "Configurações da sala")
     |> assign(:mode, :edit)
+    |> SeatLoader.init()
     |> assign(:game_id, game_id)
     |> assign(:min_players, min_players)
     |> assign(:name, settings.name)
     |> assign(:max_players, settings.max_players)
+    |> assign(:turn_seconds, settings.turn_seconds)
     |> assign(:language, settings.word_options.language)
     |> assign(:selected_category_ids, settings.word_options.category_ids)
     |> assign(:categories, categories)
@@ -87,6 +96,12 @@ defmodule ForkaWeb.RoomFormLive do
     |> push_navigate(to: ~p"/rooms/#{game_id}")
   end
 
+  defp handle_edit_access_error(socket, _game_id, :timeout) do
+    socket
+    |> put_flash(:error, timeout_message())
+    |> push_navigate(to: ~p"/")
+  end
+
   defp handle_edit_access_error(socket, _game_id, _reason) do
     socket
     |> put_flash(:error, "Sala não encontrada.")
@@ -94,6 +109,13 @@ defmodule ForkaWeb.RoomFormLive do
   end
 
   @impl true
+  def handle_async(:load_seat, result, socket),
+    do: {:noreply, SeatLoader.apply_load(socket, result)}
+
+  @impl true
+  def handle_event("retry_seat", _params, socket),
+    do: {:noreply, SeatLoader.retry(socket, &Games.current_seat/1)}
+
   def handle_event("validate", %{"room_settings" => params}, socket) when is_map(params) do
     name =
       case Map.get(params, "name") do
@@ -106,6 +128,19 @@ defmodule ForkaWeb.RoomFormLive do
 
   def handle_event("validate", _params, socket) do
     {:noreply, socket}
+  end
+
+  def handle_event("select_turn_seconds", %{"option" => value}, socket) do
+    case parse_turn_seconds(value) do
+      {:ok, seconds} ->
+        {:noreply,
+         socket
+         |> assign(:turn_seconds, seconds)
+         |> assign_form(socket.assigns.name, :validate)}
+
+      :error ->
+        {:noreply, socket}
+    end
   end
 
   def handle_event("select_max_players", %{"option" => value}, socket) do
@@ -187,6 +222,13 @@ defmodule ForkaWeb.RoomFormLive do
 
       {:error, %Ecto.Changeset{} = cs} ->
         handle_save_error(socket, params, cs)
+
+      # The room and the owner's seat exist: the room page takes over from its normal load.
+      {:error, {:timeout, game_id}} ->
+        {:noreply, push_navigate(socket, to: ~p"/rooms/#{game_id}")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, timeout_message())}
     end
   end
 
@@ -194,90 +236,93 @@ defmodule ForkaWeb.RoomFormLive do
       when is_map(params) do
     submit_params = normalize_submit_params(params, socket.assigns)
 
-    case Games.update_room_settings(
-           socket.assigns.current_scope,
-           socket.assigns.game_id,
-           submit_params
-         ) do
-      :ok ->
-        {:noreply, push_navigate(socket, to: ~p"/rooms/#{socket.assigns.game_id}")}
-
-      {:error, :unauthorized} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Apenas quem criou a sala pode editar as configurações.")
-         |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
-
-      {:error, :game_not_in_lobby} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "As configurações só podem ser alteradas antes da partida começar.")
-         |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
-
-      {:error, :game_archived} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Esta sala foi arquivada.")
-         |> push_navigate(to: ~p"/")}
-
-      {:error, :not_found} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Sala não encontrada.")
-         |> push_navigate(to: ~p"/")}
-
-      {:error, %Ecto.Changeset{} = cs} ->
-        handle_save_error(socket, params, cs)
-    end
+    socket.assigns.current_scope
+    |> Games.update_room_settings(socket.assigns.game_id, submit_params)
+    |> handle_edit_save_result(socket, params)
   end
 
   def handle_event("save", _params, socket) do
     {:noreply, assign_form(socket, socket.assigns.name, :validate)}
   end
 
+  defp handle_edit_save_result(:ok, socket, _params) do
+    {:noreply, push_navigate(socket, to: ~p"/rooms/#{socket.assigns.game_id}")}
+  end
+
+  defp handle_edit_save_result({:error, :unauthorized}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "Apenas quem criou a sala pode editar as configurações.")
+     |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
+  end
+
+  defp handle_edit_save_result({:error, :game_not_in_lobby}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "As configurações só podem ser alteradas antes da partida começar.")
+     |> push_navigate(to: ~p"/rooms/#{socket.assigns.game_id}")}
+  end
+
+  defp handle_edit_save_result({:error, :game_archived}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "Esta sala foi arquivada.")
+     |> push_navigate(to: ~p"/")}
+  end
+
+  defp handle_edit_save_result({:error, :not_found}, socket, _params) do
+    {:noreply,
+     socket
+     |> put_flash(:error, "Sala não encontrada.")
+     |> push_navigate(to: ~p"/")}
+  end
+
+  defp handle_edit_save_result({:error, %Ecto.Changeset{} = cs}, socket, params) do
+    handle_save_error(socket, params, cs)
+  end
+
+  defp handle_edit_save_result({:error, :timeout}, socket, _params) do
+    {:noreply, put_flash(socket, :error, timeout_message())}
+  end
+
+  defp timeout_message, do: gettext("The room took too long to respond. Try again.")
+
   @impl true
-  # Above the size limit before the check existed; split in the cleanup ticket.
-  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def handle_info({:room_lobby_updated, payload}, %{assigns: %{mode: :edit}} = socket) do
     case Games.room_lobby_from_payload(socket.assigns.current_scope, payload) do
-      {:ok, %RoomLobby{status: :archived}} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Esta sala foi arquivada.")
-         |> push_navigate(to: ~p"/")}
-
-      {:ok, %RoomLobby{participant?: false}} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Você saiu da sala.")
-         |> push_navigate(to: ~p"/")}
-
-      {:ok, %RoomLobby{status: status, id: id}}
-      when status in [:playing, :finished, :game_over] ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "As configurações só podem ser alteradas antes da partida começar.")
-         |> push_navigate(to: ~p"/rooms/#{id}/match")}
-
-      {:ok, %RoomLobby{is_owner?: false, id: id, owner_username: owner_username}} ->
-        notice =
-          if owner_username != "" do
-            "Agora #{owner_username} comanda a sala."
-          else
-            "Você não comanda mais esta sala."
-          end
-
-        {:noreply,
-         socket
-         |> put_flash(:error, notice)
-         |> push_navigate(to: ~p"/rooms/#{id}")}
-
-      {:ok, %RoomLobby{player_count: count}} ->
-        {:noreply, assign(socket, :min_players, max(2, count))}
-
-      {:error, _reason} ->
-        {:noreply, socket}
+      {:ok, %RoomLobby{} = lobby} -> {:noreply, apply_lobby_update(lobby, socket)}
+      {:error, _reason} -> {:noreply, socket}
     end
+  end
+
+  defp apply_lobby_update(%RoomLobby{status: :archived}, socket),
+    do: leave_with_flash(socket, :error, "Esta sala foi arquivada.", ~p"/")
+
+  defp apply_lobby_update(%RoomLobby{participant?: false}, socket),
+    do: leave_with_flash(socket, :info, "Você saiu da sala.", ~p"/")
+
+  defp apply_lobby_update(%RoomLobby{status: status, id: id}, socket)
+       when status in [:playing, :finished, :game_over] do
+    message = "As configurações só podem ser alteradas antes da partida começar."
+    leave_with_flash(socket, :error, message, ~p"/rooms/#{id}/match")
+  end
+
+  defp apply_lobby_update(%RoomLobby{is_owner?: false, id: id} = lobby, socket),
+    do: leave_with_flash(socket, :error, lost_ownership_notice(lobby), ~p"/rooms/#{id}")
+
+  defp apply_lobby_update(%RoomLobby{player_count: count}, socket),
+    do: assign(socket, :min_players, max(2, count))
+
+  defp lost_ownership_notice(%RoomLobby{owner_username: ""}),
+    do: "Você não comanda mais esta sala."
+
+  defp lost_ownership_notice(%RoomLobby{owner_username: name}),
+    do: "Agora #{name} comanda a sala."
+
+  defp leave_with_flash(socket, kind, message, to) do
+    socket
+    |> put_flash(kind, message)
+    |> push_navigate(to: to)
   end
 
   @impl true
@@ -290,7 +335,15 @@ defmodule ForkaWeb.RoomFormLive do
         back_label="Voltar"
       />
 
-      <.card id="room-form-card" padding="lg" bordered>
+      <SeatComponents.seat_notice
+        :if={@seat}
+        seat={@seat}
+        switchable?={false}
+        hint={gettext("You can create another room once you are out of this one.")}
+      />
+      <SeatComponents.seat_read_state :if={@seat_state == :failed} state={@seat_state} />
+
+      <.card :if={is_nil(@seat) and @seat_state != :failed} id="room-form-card" padding="lg" bordered>
         <.simple_form for={@form} id="room-form" phx-change="validate" phx-submit="save">
           <.input
             field={@form[:name]}
@@ -303,6 +356,11 @@ defmodule ForkaWeb.RoomFormLive do
           />
 
           <input type="hidden" name="room_settings[max_players]" value={@max_players} />
+          <input
+            type="hidden"
+            name="room_settings[turn_seconds]"
+            value={turn_seconds_param(@turn_seconds)}
+          />
           <input type="hidden" name="room_settings[word_options][language]" value={@language} />
           <input
             :for={cat_id <- @selected_category_ids}
@@ -331,6 +389,29 @@ defmodule ForkaWeb.RoomFormLive do
             <p
               :for={msg <- field_errors(@form, :max_players)}
               id="room-max-players-error"
+              class="mt-2 text-sm font-semibold text-danger-ink"
+            >
+              {msg}
+            </p>
+          </div>
+
+          <div>
+            <p class="mb-2 text-sm font-semibold text-ink">{gettext("Time per turn")}</p>
+            <.segmented_control
+              id="room-turn-seconds"
+              label={gettext("Time per turn")}
+              value={turn_seconds_option(@turn_seconds)}
+              options={turn_seconds_options()}
+              on_select="select_turn_seconds"
+              cols={2}
+              class="sm:grid-cols-4"
+            />
+            <p id="room-turn-seconds-note" class="mt-2 text-xs font-semibold text-ink-subtle">
+              {gettext("When time runs out, the turn passes to the next player. Nobody loses rope.")}
+            </p>
+            <p
+              :for={msg <- field_errors(@form, :turn_seconds)}
+              id="room-turn-seconds-error"
               class="mt-2 text-sm font-semibold text-danger-ink"
             >
               {msg}
@@ -408,6 +489,7 @@ defmodule ForkaWeb.RoomFormLive do
     attrs = %{
       "name" => name,
       "max_players" => socket.assigns.max_players,
+      "turn_seconds" => turn_seconds_param(socket.assigns.turn_seconds),
       "word_options" => %{
         "language" => socket.assigns.language,
         "category_ids" => socket.assigns.selected_category_ids
@@ -452,6 +534,7 @@ defmodule ForkaWeb.RoomFormLive do
     %{
       "name" => Map.get(params, "name", assigns.name),
       "max_players" => Map.get(params, "max_players", assigns.max_players),
+      "turn_seconds" => Map.get(params, "turn_seconds", turn_seconds_param(assigns.turn_seconds)),
       "word_options" => word_options
     }
   end
@@ -459,6 +542,10 @@ defmodule ForkaWeb.RoomFormLive do
   defp handle_save_error(socket, params, changeset) do
     name = extract_string(Map.get(params, "name"), socket.assigns.name)
     max_players = parse_int(Map.get(params, "max_players"), socket.assigns.max_players)
+
+    turn_seconds =
+      submitted_turn_seconds(Map.get(params, "turn_seconds"), socket.assigns.turn_seconds)
+
     wo_params = extract_map(Map.get(params, "word_options"))
     language = extract_supported_language(Map.get(wo_params, "language"), socket.assigns.language)
     categories = Words.list_categories(language: language)
@@ -474,10 +561,40 @@ defmodule ForkaWeb.RoomFormLive do
      socket
      |> assign(:name, name)
      |> assign(:max_players, max_players)
+     |> assign(:turn_seconds, turn_seconds)
      |> assign(:language, language)
      |> assign(:categories, categories)
      |> assign(:selected_category_ids, selected_ids)
      |> assign(:form, to_form(%{changeset | action: :validate}, as: :room_settings))}
+  end
+
+  @turn_second_options ~w(30 60 90)
+
+  # Only the listed strings are accepted from the browser: "off" and "" mean no limit.
+  defp parse_turn_seconds(value) when value in ["off", ""], do: {:ok, nil}
+
+  defp parse_turn_seconds(value) when value in @turn_second_options,
+    do: {:ok, String.to_integer(value)}
+
+  defp parse_turn_seconds(_value), do: :error
+
+  # After a failed submit, keep the submitted choice only when it is a listed string.
+  defp submitted_turn_seconds(value, current) do
+    case parse_turn_seconds(value) do
+      {:ok, seconds} -> seconds
+      :error -> current
+    end
+  end
+
+  defp turn_seconds_option(nil), do: "off"
+  defp turn_seconds_option(seconds), do: Integer.to_string(seconds)
+
+  defp turn_seconds_param(nil), do: ""
+  defp turn_seconds_param(seconds), do: Integer.to_string(seconds)
+
+  defp turn_seconds_options do
+    Enum.map(@turn_second_options, &{&1, gettext("%{count} s", count: String.to_integer(&1))}) ++
+      [{"off", gettext("No limit")}]
   end
 
   defp extract_string(val, _default) when is_binary(val), do: val

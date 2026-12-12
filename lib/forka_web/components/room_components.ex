@@ -30,9 +30,9 @@ defmodule ForkaWeb.RoomComponents do
   defp status_tone(:playing), do: "warning"
   defp status_tone(_), do: "neutral"
 
-  defp status_label(:lobby), do: "Na sala"
-  defp status_label(:playing), do: "Jogando"
-  defp status_label(_), do: "Terminada"
+  defp status_label(:lobby), do: lobby_status_label()
+  defp status_label(:playing), do: playing_status_label()
+  defp status_label(_), do: finished_status_label()
 
   @doc "Renders a responsive room card for the live room directory."
   attr :id, :string, required: true
@@ -60,7 +60,7 @@ defmodule ForkaWeb.RoomComponents do
 
       <div class="flex items-center gap-3">
         <.avatar name={@owner_name} player_index={@owner_color} size="xs" />
-        <p class="min-w-0 flex-1 text-sm text-ink-subtle">
+        <p class="min-w-0 flex-1 text-sm text-ink-subtle wrap-anywhere">
           de <strong class="font-bold text-ink-muted">{@owner_name}</strong>
           · {@lang_code} · <span class="tabular-nums">{@room.player_count}/{@room.max_players}</span>
           jogadores
@@ -71,7 +71,7 @@ defmodule ForkaWeb.RoomComponents do
         {@categories_text}
       </p>
 
-      <:actions>
+      <:actions :if={@joinable? or not is_nil(@closed_note)}>
         <%= if @joinable? do %>
           <%= if @current_player do %>
             <.button
@@ -240,8 +240,8 @@ defmodule ForkaWeb.RoomComponents do
   end
 
   defp closed_note(:full), do: "Cheia"
-  defp closed_note(:playing), do: "Em andamento"
-  defp closed_note(:ended), do: "Acabou"
+  defp closed_note(:playing), do: nil
+  defp closed_note(:ended), do: nil
   defp closed_note(:open), do: nil
 
   @doc "Returns the badge tone for a room status."
@@ -249,12 +249,18 @@ defmodule ForkaWeb.RoomComponents do
   def room_status_tone(:playing), do: "brand"
   def room_status_tone(_status), do: "neutral"
 
-  @doc "Returns the human-readable Portuguese label for a room status."
-  def room_status_label(:lobby), do: "Aguardando jogadores"
-  def room_status_label(:playing), do: "Em andamento"
-  def room_status_label(:finished), do: "Finalizada"
-  def room_status_label(:game_over), do: "Encerrada"
+  @doc "Returns the human-readable label for a room status."
+  def room_status_label(:lobby), do: lobby_status_label()
+  def room_status_label(:playing), do: playing_status_label()
+
+  def room_status_label(status) when status in [:finished, :game_over],
+    do: finished_status_label()
+
   def room_status_label(_status), do: "Arquivada"
+
+  defp lobby_status_label, do: gettext("In the room")
+  defp playing_status_label, do: gettext("Playing")
+  defp finished_status_label, do: gettext("Finished")
 
   @doc "Returns the human-readable Portuguese label for a room language code."
   def room_language_label("pt"), do: "Português"
@@ -317,10 +323,11 @@ defmodule ForkaWeb.RoomComponents do
     "#{player_count} de #{max_players} · #{required_words} palavras (2 por jogador)"
   end
 
-  @doc "Renders the lobby invite link card with read-only URL, copy button, and progressive share button."
+  @doc "Renders the lobby invite card: the room code with a copy button (`Sala.dc.html` with `codigo`, six characters, no separator), then the read-only invite URL with copy and progressive share buttons."
   attr :id, :string, default: "room-invite-card"
   attr :invite_url, :string, required: true
   attr :room_name, :string, required: true
+  attr :code, :string, required: true
 
   def lobby_invite_card(assigns) do
     ~H"""
@@ -331,9 +338,29 @@ defmodule ForkaWeb.RoomComponents do
       phx-update="ignore"
       data-url={@invite_url}
       data-title={@room_name}
+      data-code={@code}
+      data-code-copied={gettext("Code copied! Read it out to the group.")}
+      data-code-copy-failed={gettext("Could not copy the code. Read it from the screen.")}
       class="rounded-lg bg-surface p-4 text-ink shadow-2 ring-1 ring-line dark:shadow-none sm:p-6"
     >
       <div class="flex flex-col gap-3">
+        <div
+          id={"#{@id}-code-row"}
+          class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="flex flex-col gap-1">
+            <p id="room-code-label" class="text-sm font-bold text-ink-subtle">
+              {gettext("Room code")}
+            </p>
+            <p id="room-code" class="font-display text-3xl font-bold tracking-widest text-ink">
+              {@code}
+            </p>
+          </div>
+          <.button id="copy-room-code" type="button" variant="secondary" size="sm" data-copy-code>
+            <.icon name="hero-clipboard-document-mini" class="size-5" /> {gettext("Copy code")}
+          </.button>
+        </div>
+
         <div class="flex flex-col gap-1">
           <h2 id={"#{@id}-heading"} class="text-base font-extrabold text-ink">
             Chame a turma pelo link

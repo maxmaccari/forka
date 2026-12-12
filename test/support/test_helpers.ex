@@ -3,6 +3,10 @@ defmodule Forka.TestHelpers do
   This module defines test helpers.
   """
   alias Forka.Games
+  alias Forka.Games.Clock
+  alias Forka.Games.Core.GameState
+  alias Forka.Games.GameServer
+  alias Forka.Games.Repository
 
   import ExUnit.Assertions
 
@@ -89,4 +93,102 @@ defmodule Forka.TestHelpers do
 
     Keyword.put(draw, :order_words, order_fn)
   end
+
+  @doc """
+  Overrides `GameServer` call/readiness timeouts in `async: false` tests and restores
+  the previous application env values on test exit.
+  """
+  def override_game_server_timeouts(opts) when is_list(opts) do
+    keys = [
+      call_timeout_ms: :game_server_call_timeout_ms,
+      ready_timeout_ms: :game_server_ready_timeout_ms
+    ]
+
+    previous =
+      for {opt_key, env_key} <- keys, Keyword.has_key?(opts, opt_key) do
+        prev = Application.fetch_env(:forka, env_key)
+        Application.put_env(:forka, env_key, Keyword.fetch!(opts, opt_key))
+        {env_key, prev}
+      end
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Enum.each(previous, fn {env_key, prev} -> restore_app_env(env_key, prev) end)
+    end)
+
+    :ok
+  end
+
+  @doc """
+  Archives a room the way the app does when its server sits idle: sends the room's server
+  its idle `:timeout`, waits for it to stop, and checks that the room is archived. Starts the
+  server first when it is not running. The room must not be `:playing`: an idle playing room
+  stops without archiving, and this helper then fails.
+  """
+  def archive_idle_room!(game_id) when is_binary(game_id) do
+    pid = running_room_server!(game_id)
+    ref = Process.monitor(pid)
+    send(pid, :timeout)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 5_000
+    assert {:ok, :archived} = Repository.get_game_status(game_id)
+    :ok
+  end
+
+  defp running_room_server!(game_id) do
+    case GameServer.whereis(game_id) do
+      pid when is_pid(pid) ->
+        pid
+
+      nil ->
+        {:ok, pid} = DynamicSupervisor.start_child(Forka.GamesSupervisor, {GameServer, game_id})
+        {:ok, ready_pid} = GameServer.await_ready(pid, game_id)
+        ready_pid
+    end
+  end
+
+  @doc "Fixes the Games clock at `now` for this test and restores the previous value on exit."
+  def set_games_clock(%DateTime{} = now) do
+    previous = Application.fetch_env(:forka, :games_clock_now)
+    Application.put_env(:forka, :games_clock_now, now)
+    ExUnit.Callbacks.on_exit(fn -> restore_app_env(:games_clock_now, previous) end)
+    now
+  end
+
+  @doc "Moves the fixed Games clock forward by `seconds` for this test."
+  def advance_games_clock(seconds) when is_integer(seconds) do
+    Clock.utc_now()
+    |> DateTime.add(seconds, :second)
+    |> set_games_clock()
+  end
+
+  @doc """
+  Returns the turn timer a room's server armed last, `%{deadline: DateTime.t(), delay_ms:
+  non_neg_integer()}`, or `nil`. Waits until the server handled earlier messages.
+  """
+  def armed_turn_timer(pid) when is_pid(pid) do
+    _ = :sys.get_state(pid)
+    {:dictionary, dictionary} = Process.info(pid, :dictionary)
+
+    case List.keyfind(dictionary, :forka_turn_timer, 0) do
+      {:forka_turn_timer, timer} -> timer
+      nil -> nil
+    end
+  end
+
+  @doc """
+  Ends the running turn's countdown of a room now. It moves the fixed Games clock to the
+  turn's deadline, delivers the deadline message the server armed, and waits until the server
+  handled it. Returns the deadline. Not for the timeout that pauses the room: the server stops
+  there.
+  """
+  def expire_turn!(game_id) when is_binary(game_id) do
+    pid = GameServer.whereis(game_id) || flunk("no running room server for #{game_id}")
+    %GameState{turn_deadline_at: %DateTime{} = deadline} = :sys.get_state(pid)
+    set_games_clock(deadline)
+    send(pid, {:turn_deadline, deadline})
+    _ = :sys.get_state(pid)
+    deadline
+  end
+
+  defp restore_app_env(env_key, {:ok, val}), do: Application.put_env(:forka, env_key, val)
+  defp restore_app_env(env_key, :error), do: Application.delete_env(:forka, env_key)
 end

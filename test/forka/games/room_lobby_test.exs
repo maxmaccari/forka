@@ -14,7 +14,24 @@ defmodule Forka.Games.RoomLobbyTest do
   end
 
   describe "from_game_summary/5 and from_payload/2" do
-    test "REQ-01 & REQ-04: projects owner_id, is_owner?, participant?, can_leave?, and empty_seats for owner, player, and outsider" do
+    test "projects a lobby without an owner as ownerless and empty of permissions" do
+      viewer = build_games_player("lia")
+      {:ok, state} = Core.new(viewer, "Sala", 4) |> Core.join_game(viewer)
+      state = %{state | owner: nil}
+
+      lobby =
+        RoomLobby.from_game_summary(scope_for(viewer), state.id, Core.to_game_summary(state), [])
+
+      assert lobby.owner_id == nil
+      assert lobby.owner_username == ""
+      assert lobby.is_owner? == false
+      assert lobby.can_edit_settings? == false
+      assert lobby.can_transfer_ownership? == false
+      assert lobby.participant? == true
+      assert lobby.can_leave? == true
+    end
+
+    test "projects owner_id, is_owner?, participant?, can_leave?, and empty_seats for owner, player, and outsider" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       outsider = build_games_player("caio")
@@ -70,7 +87,7 @@ defmodule Forka.Games.RoomLobbyTest do
       end
     end
 
-    test "EDGE-04 & REQ-08: reports zero empty_seats when full and disables leave/edit once playing" do
+    test "reports zero empty_seats when full and disables leave/edit once playing" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
 
@@ -107,7 +124,7 @@ defmodule Forka.Games.RoomLobbyTest do
       end
     end
 
-    test "UI-01: projects can_transfer_ownership? only for the owner while in lobby" do
+    test "projects can_transfer_ownership? only for the owner while in lobby" do
       owner = build_games_player("lia")
       guest = build_games_player("bruno")
       words = for word <- ~w(samba bossa frevo choro), do: Word.new(word, "Música", "Ritmo")
@@ -147,8 +164,29 @@ defmodule Forka.Games.RoomLobbyTest do
     end
   end
 
+  describe "code" do
+    test "both projections carry the room code" do
+      owner = build_games_player("lia")
+
+      {:ok, state} =
+        Core.new(owner, "Noite de palavras", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      state = %{state | code: "KX742Q"}
+      summary = Core.to_game_summary(state)
+      payload = RoomLobby.payload(state, [], 10)
+
+      assert payload.code == "KX742Q"
+      assert summary.code == "KX742Q"
+      assert RoomLobby.from_payload(scope_for(owner), payload).code == "KX742Q"
+
+      assert RoomLobby.from_game_summary(scope_for(owner), state.id, summary, [], 10).code ==
+               "KX742Q"
+    end
+  end
+
   describe "next_owner/2" do
-    test "AC-06: the owner's next owner is the first other player by seat; members get nil" do
+    test "the owner's next owner is the first other player by seat; members get nil" do
       lia_id = Ecto.UUID.generate()
       bruno = %{id: Ecto.UUID.generate(), username: "bruno", position: 1}
       lia = %{id: lia_id, username: "lia", position: 0}

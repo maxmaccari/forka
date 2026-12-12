@@ -1,14 +1,14 @@
 defmodule ForkaWeb.TidewaveTest do
   use ForkaWeb.ConnCase, async: false
 
-  test "AC-01: tidewave is declared as a dev-only dependency and not loaded in test" do
+  test "tidewave is declared as a dev-only dependency and not loaded in test" do
     deps = Mix.Project.config()[:deps]
 
     assert {:tidewave, "~> 0.6", only: :dev} in deps
     refute Code.ensure_loaded?(Tidewave)
   end
 
-  test "AC-02: endpoint mounts plug Tidewave with toolbar disabled in dev only, before code_reloading?" do
+  test "endpoint mounts plug Tidewave with toolbar disabled in dev only, before code_reloading?" do
     source =
       "../../lib/forka_web/endpoint.ex"
       |> Path.expand(__DIR__)
@@ -22,7 +22,7 @@ defmodule ForkaWeb.TidewaveTest do
     assert tidewave_idx < reload_idx
   end
 
-  test "AC-03: tidewave endpoint is unreachable in test and CSP stays strict", %{conn: conn} do
+  test "tidewave endpoint is unreachable in test and CSP stays strict", %{conn: conn} do
     conn =
       conn
       |> put_req_header("content-type", "application/json")
@@ -40,7 +40,7 @@ defmodule ForkaWeb.TidewaveTest do
   end
 
   @tag timeout: 180_000
-  test "AC-03 (dev): /tidewave/mcp answers 200 and GET / preserves strict CSP in dev" do
+  test "/tidewave/mcp answers 200 and GET / preserves strict CSP in dev" do
     script = """
     Application.put_env(:forka, :ecto_repos, [])
     {:ok, _} = Application.ensure_all_started(:forka)
@@ -82,7 +82,7 @@ defmodule ForkaWeb.TidewaveTest do
     assert status == 0, output
   end
 
-  test "AC-04: agent MCP configs register tidewave on the default dev URL" do
+  test "agent MCP configs register tidewave on the default dev URL" do
     mcp_json =
       "../../.mcp.json"
       |> Path.expand(__DIR__)

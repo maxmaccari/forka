@@ -4,6 +4,7 @@ defmodule Forka.Games.RepositoryTest do
   alias Forka.Games.Core
   alias Forka.Games.Core.GameState
   alias Forka.Games.Repository
+  alias Forka.Games.Schemas.Game
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.Player
   alias Forka.Games.Schemas.Word
@@ -17,7 +18,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   @tag audit_f05: true
-  test "F-05 reloading a saved game restores the exact turn order" do
+  test "reloading a saved game restores the exact turn order" do
     game = insert(:game)
     player_one = to_games_player(insert(:player))
     player_two = to_games_player(insert(:player))
@@ -93,7 +94,7 @@ defmodule Forka.Games.RepositoryTest do
       assert Enum.all?(category_words, fn word -> word.category == "Animals" end)
     end
 
-    test "REQ-01 & EDGE-01: returns distinct playable Word structs and ignores accent/case duplicates and empty text" do
+    test "returns distinct playable Word structs and ignores accent/case duplicates and empty text" do
       cat_a = insert(:category, name: "Comida", language: "pt")
       cat_b = insert(:category, name: "Bebidas", language: "pt")
 
@@ -118,7 +119,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "count_available_words/1" do
-    test "EDGE-03: normalizes legacy keyword word_options for get_random_words/2 and count_available_words/1" do
+    test "normalizes legacy keyword word_options for get_random_words/2 and count_available_words/1" do
       cat_pt = insert(:category, name: "Animais", language: "pt")
       insert(:word, text: "gato", category: cat_pt)
       insert(:word, text: "pato", category: cat_pt)
@@ -201,6 +202,70 @@ defmodule Forka.Games.RepositoryTest do
       assert inserted_game.current_game_player_index == nil
       refute Map.has_key?(inserted_game, :non_existent_field)
     end
+
+    test "gives each room a six-character code from the code alphabet" do
+      player = insert(:player)
+
+      assert {:ok, first} = Repository.insert_game(player.id, @valid_attrs)
+      assert {:ok, second} = Repository.insert_game(player.id, @valid_attrs)
+
+      assert first.code =~ ~r/\A[0-9A-HJKMNP-TV-Z]{6}\z/
+      assert second.code =~ ~r/\A[0-9A-HJKMNP-TV-Z]{6}\z/
+      assert first.code != second.code
+      assert Repo.get!(Game, first.id).code == first.code
+    end
+
+    test "tries the next code when the first one is taken" do
+      player = insert(:player)
+      insert(:game, code: "TAKEN0")
+
+      assert {:ok, game} =
+               Repository.insert_game(player.id, @valid_attrs,
+                 code_generator: code_sequence(["TAKEN0", "FRESH1"])
+               )
+
+      assert game.code == "FRESH1"
+      assert Repo.aggregate(from(g in Game, where: g.owner_id == ^player.id), :count) == 1
+    end
+
+    test "gives up with a code error after five taken codes" do
+      player = insert(:player)
+      insert(:game, code: "TAKEN0")
+      test_pid = self()
+
+      generator = fn ->
+        send(test_pid, :code_drawn)
+        "TAKEN0"
+      end
+
+      assert {:error, changeset} =
+               Repository.insert_game(player.id, @valid_attrs, code_generator: generator)
+
+      assert "has already been taken" in errors_on(changeset).code
+      for _ <- 1..5, do: assert_received(:code_drawn)
+      refute_received :code_drawn
+    end
+
+    test "retries a taken code inside a caller's transaction" do
+      player = insert(:player)
+      insert(:game, code: "TAKEN0")
+
+      assert {:ok, game} =
+               Repo.transact(fn ->
+                 Repository.insert_game(player.id, @valid_attrs,
+                   code_generator: code_sequence(["TAKEN0", "FRESH1"])
+                 )
+               end)
+
+      assert game.code == "FRESH1"
+      assert [%Game{id: room_id}] = Repo.all(from(g in Game, where: g.owner_id == ^player.id))
+      assert room_id == game.id
+
+      assert [%GamePlayer{player_id: seated_id}] =
+               Repo.all(from(gp in GamePlayer, where: gp.game_id == ^game.id))
+
+      assert seated_id == player.id
+    end
   end
 
   describe "get_game_state/1" do
@@ -280,7 +345,15 @@ defmodule Forka.Games.RepositoryTest do
       assert unchanged_game_state.max_players == game_state.max_players
     end
 
-    test "R-03: rejects saving a game state with an alive player at zero lives" do
+    test "returns not_found when the game row is gone" do
+      game = insert(:game)
+      {:ok, game_state} = Repository.get_game_state(game.id)
+      Repo.delete!(game)
+
+      assert Repository.save_game_state(%{game_state | name: "Renamed"}) == {:error, :not_found}
+    end
+
+    test "rejects saving a game state with an alive player at zero lives" do
       owner = to_games_player(insert(:player))
       player2 = to_games_player(insert(:player))
       game = insert(:game, owner_id: owner.id)
@@ -364,12 +437,12 @@ defmodule Forka.Games.RepositoryTest do
       {:ok, game_state} = Core.start_game(game_state, owner.id)
 
       # Make some guesses
-      {:ok, game_state} = Core.guess(game_state, player1.id, "a")
-      {:ok, game_state} = Core.guess(game_state, player1.id, "p")
-      {:ok, game_state} = Core.guess(game_state, player1.id, "z")
+      {:ok, game_state} = Core.guess(game_state, player1.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, game_state} = Core.guess(game_state, player1.id, "p", ~U[2026-01-02 03:04:05Z])
+      {:ok, game_state} = Core.guess(game_state, player1.id, "z", ~U[2026-01-02 03:04:05Z])
 
-      {:ok, game_state} = Core.guess(game_state, player2.id, "l")
-      {:ok, game_state} = Core.guess(game_state, player2.id, "e")
+      {:ok, game_state} = Core.guess(game_state, player2.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, game_state} = Core.guess(game_state, player2.id, "e", ~U[2026-01-02 03:04:05Z])
 
       # Save the complete game state
       assert {:ok, saved_game_state} = Repository.save_game_state(game_state)
@@ -483,7 +556,7 @@ defmodule Forka.Games.RepositoryTest do
       assert saved_playing_state.status == :playing
     end
 
-    test "OWN-01: allows saving an archived game with nil owner after owner deletion while still requiring owner_id for non-archived games" do
+    test "allows saving an archived game with nil owner after owner deletion while still requiring owner_id for non-archived games" do
       owner = insert(:player, username: "lia")
       game = insert(:game, owner: owner, status: :lobby)
 
@@ -502,44 +575,6 @@ defmodule Forka.Games.RepositoryTest do
       assert {:ok, saved} = Repository.save_game_state(archived_state)
       assert saved.status == :archived
       assert saved.owner == nil
-    end
-  end
-
-  describe "save_game_state!/1" do
-    test "successfully saves game state and returns the updated state" do
-      owner = insert(:player) |> to_games_player()
-      game = insert(:game, owner: owner, status: :lobby)
-
-      {:ok, game_state} = Repository.get_game_state(game.id)
-
-      # Make a change to the game state
-      updated_game_state = %{game_state | name: "Updated Game Name"}
-
-      # Save using save_game_state!
-      result = Repository.save_game_state!(updated_game_state)
-
-      # Verify it returns the updated game state
-      assert result.name == "Updated Game Name"
-      assert result.id == game.id
-
-      # Verify it was actually persisted
-      {:ok, reloaded_state} = Repository.get_game_state(game.id)
-      assert reloaded_state.name == "Updated Game Name"
-    end
-
-    test "raises an exception when game state cannot be saved" do
-      owner = insert(:player) |> to_games_player()
-      game = insert(:game, owner: owner, status: :lobby)
-
-      {:ok, game_state} = Repository.get_game_state(game.id)
-
-      # Create an invalid game state (nil id)
-      invalid_game_state = %{game_state | status: nil}
-
-      # Should raise an exception
-      assert_raise Ecto.InvalidChangesetError, fn ->
-        Repository.save_game_state!(invalid_game_state)
-      end
     end
   end
 
@@ -580,7 +615,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "existing_player_ids/1" do
-    test "OWN-01: returns only player IDs that still exist in persistence" do
+    test "returns only player IDs that still exist in persistence" do
       kept = insert(:player)
       deleted = insert(:player)
       missing_id = Ecto.UUID.generate()
@@ -670,7 +705,7 @@ defmodule Forka.Games.RepositoryTest do
   end
 
   describe "reconcile_game_state/2" do
-    test "F-01: locks and reconciles an ownerless game atomically, and treats archived or missing games cleanly" do
+    test "locks and reconciles an ownerless game atomically, and treats archived or missing games cleanly" do
       owner = insert(:player, username: "lia")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Orfa", max_players: 4})
       Repo.delete!(owner)
@@ -693,8 +728,8 @@ defmodule Forka.Games.RepositoryTest do
     end
   end
 
-  describe "F-03: persisted seat position turn resolution" do
-    test "F-03: deleting the active turn player in the last seat wraps turn to the next alive seat on reload" do
+  describe "persisted seat position turn resolution" do
+    test "deleting the active turn player in the last seat wraps turn to the next alive seat on reload" do
       owner = insert(:player, username: "lia")
       p1 = insert(:player, username: "bruno")
       p2 = insert(:player, username: "caio")
@@ -717,6 +752,331 @@ defmodule Forka.Games.RepositoryTest do
       assert reloaded.current_game_player_index == 0
       assert Core.get_current_player(reloaded).id == owner.id
     end
+
+    test "reload preserves order and next opener across words" do
+      owner = insert(:player, username: "lia")
+      p2 = insert(:player, username: "bruno")
+      p3 = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(owner.id, %{name: "Reload Ordem", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(p2.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(p3.id))
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, p2.id, p3.id])
+        |> Core.start_game(owner.id)
+
+      # p2 gives up on word 1; owner closes word 1 -> word 2 opens with p3 (seat 2)
+      {:ok, s} = Core.give_up_game(playing, p2.id)
+      {:ok, s} = Core.guess(s, owner.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, owner.id, "l", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, _saved} = Repository.save_game_state(w2)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_game_word_index == 1
+      assert reloaded.current_game_player_index == 2
+      assert reloaded.current_word_opener_index == 2
+      assert Core.get_current_player(reloaded).id == p3.id
+      assert Enum.map(0..2, &reloaded.game_players[&1].player_id) == [owner.id, p2.id, p3.id]
+
+      # After reload, completing word 2 wraps to owner (seat 0), skipping :dead p2
+      {:ok, s} = Core.guess(reloaded, p3.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p3.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, p3.id, "r", ~U[2026-01-02 03:04:05Z])
+      assert w3.current_game_player_index == 0
+      assert Core.get_current_player(w3).id == owner.id
+    end
+
+    test "reload after sit-out skip keeps the same word opener" do
+      ana = insert(:player, username: "ana")
+      hugo = insert(:player, username: "hugo")
+      caio = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(ana.id, %{name: "Reload SitOut", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(hugo.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(caio.id))
+
+      {:ok, w1} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([ana.id, hugo.id, caio.id])
+        |> Core.start_game(ana.id)
+
+      # Reach word 4 (opener ana, hugo at 1 life) so only hugo sits out word 4
+      {:ok, s} = Core.guess(w1, ana.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+
+      {:ok, s} = Core.guess(w2, hugo.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "x", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, ana.id, "r", ~U[2026-01-02 03:04:05Z])
+
+      w3_misses = [
+        {caio.id, "z"},
+        {ana.id, "x"},
+        {hugo.id, "v"},
+        {caio.id, "b"},
+        {ana.id, "n"},
+        {hugo.id, "m"},
+        {caio.id, "q"},
+        {ana.id, "w"},
+        {hugo.id, "e"},
+        {caio.id, "r"},
+        {ana.id, "y"},
+        {hugo.id, "i"},
+        {caio.id, "p"}
+      ]
+
+      s =
+        Enum.reduce(w3_misses, w3, fn {pid, l}, acc ->
+          {:ok, next} = Core.guess(acc, pid, l, ~U[2026-01-02 03:04:05Z])
+          next
+        end)
+
+      {:ok, s} = Core.guess(s, ana.id, "l", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, ana.id, "u", ~U[2026-01-02 03:04:05Z])
+      {:ok, w4} = Core.guess(s, ana.id, "a", ~U[2026-01-02 03:04:05Z])
+
+      # Word 4: ana misses 1, hugo sits out, caio closes -> word 5 skips hugo and opens with caio
+      {:ok, s} = Core.guess(w4, ana.id, "z", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, hugo.id, "x", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "c", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "e", ~U[2026-01-02 03:04:05Z])
+      {:ok, w5} = Core.guess(s, caio.id, "u", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, _saved} = Repository.save_game_state(w5)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_game_word_index == 4
+      assert reloaded.current_game_player_index == 2
+      assert reloaded.current_word_opener_index == 2
+      assert Core.get_current_player(reloaded).id == caio.id
+
+      # Completing word 5 after reload wraps to ana (seat 0)
+      {:ok, s} = Core.guess(reloaded, caio.id, "p", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, caio.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w6} = Core.guess(s, caio.id, "z", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w6).id == ana.id
+    end
+
+    test "reload preserves opener cursor after removing opener" do
+      owner = insert(:player, username: "lia")
+      p2 = insert(:player, username: "bruno")
+      p3 = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(owner.id, %{name: "Reload Remove", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(p2.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(p3.id))
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, p2.id, p3.id])
+        |> Core.start_game(owner.id)
+
+      # Complete word 1 ("sol") -> word 2 ("mar") opens with p2 (seat 1)
+      {:ok, s} = Core.guess(playing, owner.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, owner.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, owner.id, "l", ~U[2026-01-02 03:04:05Z])
+      assert {:ok, saved_w2} = Repository.save_game_state(w2)
+
+      # Remove opener p2 mid-word 2, save, and reload from Postgres
+      assert {:changed, after_remove} = Core.remove_player(saved_w2, p2.id)
+      assert {:ok, _saved_after_remove} = Repository.save_game_state(after_remove)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_word_opener_index == 0
+
+      # Completing word 2 after reload opens word 3 with p3 (first eligible after p2's old seat 1)
+      actor = Core.get_current_player(reloaded)
+      {:ok, s} = Core.guess(reloaded, actor.id, "m", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, actor.id, "a", ~U[2026-01-02 03:04:05Z])
+      {:ok, w3} = Core.guess(s, actor.id, "r", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w3).id == p3.id
+    end
+
+    test "reload after cascade delete of seat zero opener" do
+      owner = insert(:player, username: "lia")
+      p2 = insert(:player, username: "bruno")
+      p3 = insert(:player, username: "caio")
+
+      words = for text <- ~w(sol mar lua céu paz luz), do: Word.new(text, "Clima", nil, "pt")
+
+      {:ok, game} = Repository.insert_game(owner.id, %{name: "Cascade Seat0", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(p2.id))
+      {:ok, state} = Core.join_game(state, Repository.get_player(p3.id))
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, p2.id, p3.id])
+        |> Core.start_game(owner.id)
+
+      assert {:ok, _saved} = Repository.save_game_state(playing)
+
+      # Cascade-delete seat 0 opener directly in Postgres (no running GameServer / no :player_left)
+      Repo.delete!(owner)
+
+      {:ok, reloaded} = Repository.get_game_state(game.id)
+      assert reloaded.current_word_opener_index == 1
+      assert Core.get_current_player(reloaded).id == p2.id
+
+      # Completing word 1 wraps past seat 1 (p3) to seat 0 (p2, first eligible after owner's old seat 0)
+      {:ok, s} = Core.guess(reloaded, p2.id, "s", ~U[2026-01-02 03:04:05Z])
+      {:ok, s} = Core.guess(s, p2.id, "o", ~U[2026-01-02 03:04:05Z])
+      {:ok, w2} = Core.guess(s, p2.id, "l", ~U[2026-01-02 03:04:05Z])
+      assert Core.get_current_player(w2).id == p2.id
+    end
+  end
+
+  describe "seated_game_ids_for_players/2" do
+    test "returns newest active :lobby/:playing seat per player excluding except_game_id and ignoring ended/archived rooms" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      caio = insert(:player)
+      duda = insert(:player)
+
+      ended_room =
+        insert(:game,
+          owner: lia,
+          status: :finished,
+          game_player: [
+            %GamePlayer{player_id: lia.id, position: 0},
+            %GamePlayer{player_id: bruno.id, position: 1},
+            %GamePlayer{player_id: caio.id, position: 2},
+            %GamePlayer{player_id: duda.id, position: 3}
+          ]
+        )
+
+      bruno_lobby =
+        insert(:game,
+          owner: bruno,
+          status: :lobby,
+          game_player: [%GamePlayer{player_id: bruno.id, position: 0}]
+        )
+
+      caio_playing =
+        insert(:game,
+          owner: caio,
+          status: :playing,
+          game_player: [%GamePlayer{player_id: caio.id, position: 0}]
+        )
+
+      for status <- [:finished, :game_over, :archived] do
+        insert(:game,
+          owner: duda,
+          status: status,
+          game_player: [%GamePlayer{player_id: duda.id, position: 0}]
+        )
+      end
+
+      assert Repository.seated_game_ids_for_players([], ended_room.id) == %{}
+
+      assert Repository.seated_game_ids_for_players(
+               [lia.id, bruno.id, caio.id, duda.id],
+               ended_room.id
+             ) == %{
+               bruno.id => bruno_lobby.id,
+               caio.id => caio_playing.id
+             }
+
+      # Excluding bruno_lobby itself ignores that room
+      assert Repository.seated_game_ids_for_players([bruno.id], bruno_lobby.id) == %{}
+    end
+  end
+
+  describe "awaiting_rematch_game_id/2" do
+    test "returns the newest recent ended room the player sits in without owning it" do
+      lia = insert(:player)
+      bruno = insert(:player)
+      since = DateTime.add(DateTime.utc_now(), -3600)
+
+      seats = fn ->
+        [
+          %GamePlayer{player_id: lia.id, position: 0},
+          %GamePlayer{player_id: bruno.id, position: 1}
+        ]
+      end
+
+      old = insert(:game, owner: lia, status: :finished, game_player: seats.())
+      newer = insert(:game, owner: lia, status: :game_over, game_player: seats.())
+      insert(:game, owner: lia, status: :lobby, game_player: seats.())
+      insert(:game, owner: lia, status: :archived, game_player: seats.())
+      insert(:game, owner: bruno, status: :finished, game_player: seats.())
+      # owner of the newest ended room has the restart button, not a waiting pin
+
+      stale = DateTime.utc_now() |> DateTime.add(-7200) |> DateTime.truncate(:second)
+      old |> Ecto.Changeset.change(updated_at: stale) |> Forka.Repo.update!()
+
+      assert Repository.awaiting_rematch_game_id(bruno.id, since) == newer.id
+      assert Repository.awaiting_rematch_game_id(bruno.id, DateTime.add(since, 7200)) == nil
+    end
+  end
+
+  describe "turn time limit column" do
+    test "the database refuses a turn limit outside 30, 60 and 90" do
+      game = insert(:game)
+
+      assert {:error, changeset} =
+               game
+               |> Ecto.Changeset.change(turn_seconds: 45)
+               |> Ecto.Changeset.check_constraint(:turn_seconds,
+                 name: :turn_seconds_must_be_a_listed_limit
+               )
+               |> Repo.update()
+
+      assert %{turn_seconds: ["is invalid"]} = errors_on(changeset)
+    end
+
+    test "the database keeps no limit and each listed limit" do
+      for seconds <- [nil, 30, 60, 90] do
+        game = insert(:game)
+
+        assert {:ok, saved} =
+                 game |> Ecto.Changeset.change(turn_seconds: seconds) |> Repo.update()
+
+        assert Repo.reload!(saved).turn_seconds == seconds
+      end
+    end
+
+    test "saving a game state keeps its turn limit" do
+      game = insert(:game, turn_seconds: 90)
+
+      {:ok, :unchanged, state} =
+        Repository.reconcile_game_state(game.id, fn _state, _ids -> :unchanged end)
+
+      assert state.turn_seconds == 90
+      assert {:ok, saved} = Repository.save_game_state(%{state | turn_seconds: nil})
+      assert saved.turn_seconds == nil
+      assert Repo.reload!(game).turn_seconds == nil
+    end
+
+    test "saving a game state keeps its turn deadline" do
+      game = insert(:game, turn_seconds: 30)
+
+      {:ok, :unchanged, state} =
+        Repository.reconcile_game_state(game.id, fn _state, _ids -> :unchanged end)
+
+      assert {:ok, saved} =
+               Repository.save_game_state(%{state | turn_deadline_at: ~U[2030-01-01 12:00:30Z]})
+
+      assert saved.turn_deadline_at == ~U[2030-01-01 12:00:30Z]
+      assert Repo.reload!(game).turn_deadline_at == ~U[2030-01-01 12:00:30Z]
+    end
   end
 
   defp to_games_player(%Forka.Players.Player{} = player) do
@@ -724,5 +1084,11 @@ defmodule Forka.Games.RepositoryTest do
       id: player.id,
       username: player.username
     }
+  end
+
+  # A code generator that hands out `codes` in order, one per call.
+  defp code_sequence(codes) do
+    agent = start_supervised!({Agent, fn -> codes end})
+    fn -> Agent.get_and_update(agent, fn [code | rest] -> {code, rest} end) end
   end
 end

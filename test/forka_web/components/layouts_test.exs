@@ -1,6 +1,8 @@
 defmodule ForkaWeb.LayoutsTest do
   use ForkaWeb.ConnCase, async: false
 
+  require Phoenix.LiveViewTest
+
   setup do
     previous = Application.fetch_env(:forka, :worktree)
 
@@ -97,7 +99,7 @@ defmodule ForkaWeb.LayoutsTest do
     assert Enum.empty?(LazyHTML.query(admin_doc, "[data-theme-toggle]"))
   end
 
-  test "REQ-03: player header renders pt-BR register and login links when logged out", %{
+  test "player header renders pt-BR register and login links when logged out", %{
     conn: conn
   } do
     doc = home_document(conn)
@@ -109,7 +111,7 @@ defmodule ForkaWeb.LayoutsTest do
     refute LazyHTML.text(header) =~ "Log in"
   end
 
-  test "REQ-03: player header renders pt-BR account and logout links when logged in", %{
+  test "player header renders pt-BR account and logout links when logged in", %{
     conn: conn
   } do
     player = insert(:player)
@@ -123,7 +125,7 @@ defmodule ForkaWeb.LayoutsTest do
     refute LazyHTML.text(header) =~ "Log out"
   end
 
-  test "EDGE-02: app layout places sticky reserved #flash-group slot before main on player and headerless pages",
+  test "app layout places sticky reserved #flash-group slot before main on player and headerless pages",
        %{conn: conn} do
     player_doc = home_document(conn)
 
@@ -164,6 +166,23 @@ defmodule ForkaWeb.LayoutsTest do
     assert admin_group_class =~ "top-[var(--flash-slot-top,0px)]"
     assert admin_group_class =~ "pointer-events-none"
     refute admin_group_class =~ "top-16"
+  end
+
+  test "player_header/1 supports full_width and custom class for desktop-only full-bleed screens" do
+    html =
+      Phoenix.LiveViewTest.render_component(&ForkaWeb.Layouts.player_header/1, %{
+        current_player: %{email: "lia@example.com"},
+        full_width: true,
+        class: "hidden shrink-0 lg:block"
+      })
+
+    doc = LazyHTML.from_fragment(html)
+    header = LazyHTML.query(doc, "header[data-player-header]")
+    inner = LazyHTML.query(doc, "header[data-player-header] > div")
+    assert Enum.count(header) == 1
+    assert hd(LazyHTML.attribute(header, "class")) =~ "hidden"
+    assert hd(LazyHTML.attribute(header, "class")) =~ "lg:block"
+    refute hd(LazyHTML.attribute(inner, "class")) =~ "max-w-5xl"
   end
 
   defp home_document(conn) do

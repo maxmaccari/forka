@@ -49,7 +49,7 @@ defmodule ForkaWeb.Admin.WordLive do
   def filters do
     [
       category_id: %{
-        module: ForkaWeb.Filters.WordLanguageSelect,
+        module: ForkaWeb.Admin.Filters.WordCategorySelect,
         label: "Category"
       }
     ]

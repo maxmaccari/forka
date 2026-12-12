@@ -4,7 +4,7 @@ defmodule ForkaWeb.PlayerRegistrationLiveTest do
   import Phoenix.LiveViewTest
 
   describe "Registration page" do
-    test "REQ-05: renders registration page in player shell with pt-BR copy", %{conn: conn} do
+    test "renders registration page in player shell with pt-BR copy", %{conn: conn} do
       {:ok, lv, html} = live(conn, ~p"/players/register")
 
       assert page_title(lv) =~ "Criar conta"
@@ -25,7 +25,7 @@ defmodule ForkaWeb.PlayerRegistrationLiveTest do
       assert {:ok, _conn} = result
     end
 
-    test "REQ-05: renders accessible pt-BR validation errors for invalid data", %{conn: conn} do
+    test "renders accessible pt-BR validation errors for invalid data", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/players/register")
 
       result =
@@ -72,7 +72,7 @@ defmodule ForkaWeb.PlayerRegistrationLiveTest do
       assert response =~ "Sair"
     end
 
-    test "REQ-05: renders scoped alert and pt-BR error for duplicated email", %{conn: conn} do
+    test "renders scoped alert and pt-BR error for duplicated email", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/players/register")
 
       player = insert(:player, email: "test@email.com")
@@ -93,7 +93,7 @@ defmodule ForkaWeb.PlayerRegistrationLiveTest do
       assert result =~ "já está em uso"
     end
 
-    test "REQ-05: keeps reserved alert region mounted across empty, failed submit, and valid live edit",
+    test "keeps reserved alert region mounted across empty, failed submit, and valid live edit",
          %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/players/register")
 
@@ -137,7 +137,7 @@ defmodule ForkaWeb.PlayerRegistrationLiveTest do
       assert login_html =~ "Entrar na sua conta"
     end
 
-    test "REQ-02: carries safe return_to through registration form action, login link, and confirmation email",
+    test "carries safe return_to through registration form action, login link, and confirmation email",
          %{
            conn: conn
          } do

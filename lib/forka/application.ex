@@ -14,7 +14,8 @@ defmodule Forka.Application do
       {Phoenix.PubSub, name: Forka.PubSub},
       # Start the Finch HTTP client for sending emails
       {Finch, name: Forka.Finch},
-      # Forka Games Supervisor
+      # Forka Games Registry & Supervisor
+      {Registry, keys: :unique, name: Forka.Games.Registry},
       {DynamicSupervisor, strategy: :one_for_one, name: Forka.GamesSupervisor},
       # Start to serve requests, typically the last entry
       ForkaWeb.Endpoint

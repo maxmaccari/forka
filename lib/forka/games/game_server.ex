@@ -14,6 +14,7 @@ defmodule Forka.Games.GameServer do
 
   use GenServer, restart: :transient
 
+  alias Forka.Games.Clock
   alias Forka.Games.Core
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameListNotifier
@@ -27,16 +28,19 @@ defmodule Forka.Games.GameServer do
   alias Forka.Words
   alias Phoenix.PubSub
 
+  @registry Forka.Games.Registry
   @pubsub_topic_prefix "game"
   @message_tagger :game_updated
   # 30 minutes in milliseconds
   @timeout_ms 30 * 60 * 1000
+  @call_timeout_ms 5_000
+  @ready_timeout_ms 15_000
 
   # Public API
 
   @doc false
   def start_link(game_id) when is_binary(game_id) do
-    GenServer.start_link(__MODULE__, game_id, name: global_name(game_id))
+    GenServer.start_link(__MODULE__, game_id, name: via_name(game_id))
   end
 
   @doc false
@@ -44,12 +48,16 @@ defmodule Forka.Games.GameServer do
     if ready?(pid, game_id) do
       {:ok, pid}
     else
-      # Here before the check existed; removed in the cleanup ticket.
-      # credo:disable-for-next-line Forka.Checks.BannedCalls
-      :ok = GenServer.call(pid, :ensure_ready, :infinity)
+      :ok = GenServer.call(pid, :ensure_ready, ready_timeout_ms())
       {:ok, pid}
     end
   catch
+    :exit, {:timeout, _call} ->
+      {:error, :timeout}
+
+    :exit, :timeout ->
+      {:error, :timeout}
+
     :exit, {{:shutdown, {:load_error, reason}}, _call} ->
       {:error, reason}
 
@@ -80,26 +88,16 @@ defmodule Forka.Games.GameServer do
         reconcile_running_room(pid, game_id, retries)
 
       nil ->
-        reconcile_cold_room(game_id, retries)
+        reconcile_cold_room(game_id)
     end
   end
 
-  defp reconcile_cold_room(game_id, retries) do
-    case reconcile_cold_game(game_id) do
-      {:running, pid} -> reconcile_running_room(pid, game_id, retries)
+  defp reconcile_cold_room(game_id) do
+    case load_and_reconcile_game(game_id) do
       {:ok, %GameState{status: :archived}} -> {:error, :game_archived}
       {:ok, %GameState{} = state} -> {:ok, Core.to_game_summary(state)}
       {:error, _reason} = error -> error
     end
-  end
-
-  defp reconcile_cold_game(game_id) do
-    with_game_lifecycle_lock(game_id, fn ->
-      case whereis(game_id) do
-        pid when is_pid(pid) -> {:running, pid}
-        nil -> load_and_reconcile_game(game_id)
-      end
-    end)
   end
 
   defp reconcile_running_room(pid, game_id, retries) do
@@ -121,6 +119,12 @@ defmodule Forka.Games.GameServer do
       %GameSummary{} = summary -> {:ok, summary}
     end
   catch
+    :exit, {:timeout, _call} ->
+      {:error, :timeout}
+
+    :exit, :timeout ->
+      {:error, :timeout}
+
     :exit, {reason, _call} when reason in [:normal, :noproc] ->
       handle_reconcile_shutdown_race(game_id, retries)
 
@@ -134,26 +138,16 @@ defmodule Forka.Games.GameServer do
 
   defp handle_reconcile_shutdown_race(game_id, _retries), do: classify_stopped_game(game_id)
 
-  defp with_game_lifecycle_lock(game_id, fun) when is_binary(game_id) and is_function(fun, 0) do
-    # Here before the check existed; removed in the cleanup ticket.
-    # credo:disable-for-next-line Forka.Checks.BannedCalls
-    :global.trans({{__MODULE__, :lifecycle, game_id}, self()}, fun)
-  end
-
-  defp global_name(game_id) when is_binary(game_id) do
-    {:global, {__MODULE__, game_id}}
-  end
-
-  defp ready_key(game_id) when is_binary(game_id) do
-    {__MODULE__, :ready, game_id}
+  defp via_name(game_id) when is_binary(game_id) do
+    {:via, Registry, {@registry, game_id}}
   end
 
   defp ready?(pid, game_id) when is_pid(pid) and is_binary(game_id) do
-    GenServer.whereis({:global, ready_key(game_id)}) == pid
+    Registry.lookup(@registry, game_id) == [{pid, :ready}]
   end
 
   defp server_ref(pid) when is_pid(pid), do: pid
-  defp server_ref(game_id) when is_binary(game_id), do: global_name(game_id)
+  defp server_ref(game_id) when is_binary(game_id), do: via_name(game_id)
 
   @doc false
   def exists?(game_id) when is_binary(game_id) do
@@ -161,65 +155,75 @@ defmodule Forka.Games.GameServer do
   end
 
   @doc false
-  def whereis(game_id) do
+  def whereis(game_id) when is_binary(game_id) do
     game_id
-    |> global_name()
+    |> via_name()
     |> GenServer.whereis()
+  end
+
+  defp call_timeout_ms do
+    Application.get_env(:forka, :game_server_call_timeout_ms, @call_timeout_ms)
+  end
+
+  defp ready_timeout_ms do
+    Application.get_env(:forka, :game_server_ready_timeout_ms, @ready_timeout_ms)
   end
 
   @doc false
   def get_game(server, opts \\ []) when is_pid(server) or is_binary(server) do
-    GenServer.call(server_ref(server), {:get_game, opts})
+    GenServer.call(server_ref(server), {:get_game, opts}, call_timeout_ms())
   end
 
   @doc false
   def join_room(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:join_room, player_id})
+    GenServer.call(server_ref(server), {:join_room, player_id}, call_timeout_ms())
   end
 
   @doc false
   def check_join(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:check_join, player_id})
+    GenServer.call(server_ref(server), {:check_join, player_id}, call_timeout_ms())
   end
 
   @doc false
   def leave_game(server, player_id, opts \\ [])
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) and is_list(opts) do
-    GenServer.call(server_ref(server), {:leave_game, player_id, opts})
+    GenServer.call(server_ref(server), {:leave_game, player_id, opts}, call_timeout_ms())
   end
 
   @doc false
   def remove_player(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    # Here before the check existed; removed in the cleanup ticket.
-    # credo:disable-for-next-line Forka.Checks.BannedCalls
-    GenServer.call(server_ref(server), {:remove_player, player_id}, :infinity)
+    GenServer.call(server_ref(server), {:remove_player, player_id}, ready_timeout_ms())
   end
 
   @doc false
   def update_settings(server, actor_id, settings)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) and is_map(settings) do
-    GenServer.call(server_ref(server), {:update_settings, actor_id, settings})
+    GenServer.call(server_ref(server), {:update_settings, actor_id, settings}, call_timeout_ms())
   end
 
   @doc false
   def start_game(server, actor_id)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) do
-    GenServer.call(server_ref(server), {:start_game, actor_id})
+    GenServer.call(server_ref(server), {:start_game, actor_id}, call_timeout_ms())
   end
 
   @doc false
   def give_up_game(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:give_up, player_id})
+    GenServer.call(server_ref(server), {:give_up, player_id}, call_timeout_ms())
   end
 
   @doc false
-  def guess(server, player_id, letter)
+  def guess(server, player_id, letter, word_number \\ nil)
       when (is_pid(server) or is_binary(server)) and is_binary(letter) and is_binary(player_id) do
-    GenServer.call(server_ref(server), {:guess, letter, player_id})
+    GenServer.call(
+      server_ref(server),
+      {:guess, letter, player_id, word_number},
+      call_timeout_ms()
+    )
   end
 
   @doc false
@@ -228,20 +232,21 @@ defmodule Forka.Games.GameServer do
              is_binary(target_player_id) and is_list(opts) do
     GenServer.call(
       server_ref(server),
-      {:transfer_ownership, actor_id, target_player_id, opts}
+      {:transfer_ownership, actor_id, target_player_id, opts},
+      call_timeout_ms()
     )
   end
 
   @doc false
   def restart_game(server, actor_id)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) do
-    GenServer.call(server_ref(server), {:restart_game, actor_id})
+    GenServer.call(server_ref(server), {:restart_game, actor_id}, call_timeout_ms())
   end
 
   @doc false
   def archive_game(server, actor_id)
       when (is_pid(server) or is_binary(server)) and is_binary(actor_id) do
-    GenServer.call(server_ref(server), {:archive_game, actor_id})
+    GenServer.call(server_ref(server), {:archive_game, actor_id}, call_timeout_ms())
   end
 
   @doc false
@@ -272,26 +277,41 @@ defmodule Forka.Games.GameServer do
 
   @impl true
   def handle_continue(:load, {:loading, game_id}) do
-    result =
-      with_game_lifecycle_lock(game_id, fn ->
-        load_and_reconcile_game(game_id)
-      end)
-
-    case result do
+    case load_and_reconcile_game(game_id) do
       {:ok, %GameState{status: :archived} = archived} ->
         {:stop, :normal, archived}
 
       {:ok, %GameState{} = game_state} ->
-        # Here before the check existed; removed in the cleanup ticket.
-        # credo:disable-for-next-line Forka.Checks.BannedCalls
-        :global.re_register_name(ready_key(game_id), self())
-        {:noreply, game_state, @timeout_ms}
+        {:ready, _} = Registry.update_value(@registry, game_id, fn _ -> :ready end)
+        {:noreply, game_state, {:continue, :turn_timer}}
 
       {:error, :not_found} ->
         {:stop, :normal, {:loading, game_id}}
 
       {:error, reason} ->
         {:stop, {:shutdown, {:load_error, reason}}, {:loading, game_id}}
+    end
+  end
+
+  # A loaded match picks its countdown up where the saved deadline left it. A deadline
+  # that passed while no server ran times the turn out now (the streak goes on), so a
+  # restart never gives extra time. A paused match gets a new countdown.
+  def handle_continue(:turn_timer, %GameState{} = game) do
+    now = Clock.utc_now()
+
+    case Core.check_turn_timer(game, now) do
+      :off ->
+        {:noreply, game, @timeout_ms}
+
+      {:wait, _delay_ms} ->
+        :ok = arm_turn_timer(game)
+        {:noreply, game, @timeout_ms}
+
+      {:start, started} ->
+        save_turn_change(game, started)
+
+      :due ->
+        apply_turn_timeout(game, game.turn_deadline_at, now)
     end
   end
 
@@ -304,6 +324,7 @@ defmodule Forka.Games.GameServer do
     case reconcile_running_state(game) do
       {:archived, saved} -> {:stop, :normal, archived_reply(request, saved), saved}
       {:ok, reconciled} -> handle_reconciled_call(request, from, reconciled)
+      :gone -> stop_gone(game)
     end
   end
 
@@ -324,7 +345,7 @@ defmodule Forka.Games.GameServer do
   defp handle_reconciled_call({:join_room, player_id}, _from, game) do
     case attempt_join(game, player_id) do
       {:ok, :joined, new_game} ->
-        {:reply, {:ok, :joined}, save_and_publish!(game, new_game), @timeout_ms}
+        save_and_reply({:ok, new_game}, game, {:ok, :joined})
 
       {:ok, status, _unchanged} ->
         {:reply, {:ok, status}, game, @timeout_ms}
@@ -347,19 +368,11 @@ defmodule Forka.Games.GameServer do
 
   defp handle_reconciled_call({:leave_game, player_id, opts}, _from, game) do
     case Core.leave_game(game, player_id, opts) do
-      {:ok, %GameState{status: :archived} = new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:stop, :normal, :ok, saved_game}
-
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
       {:error, :confirmation_required} ->
         {:reply, {:error, {:confirmation_required, build_lobby_payload(game)}}, game, @timeout_ms}
 
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
+      result ->
+        save_and_reply(result, game)
     end
   end
 
@@ -368,64 +381,40 @@ defmodule Forka.Games.GameServer do
       :unchanged ->
         {:reply, :ok, game, @timeout_ms}
 
-      {:changed, %GameState{status: :archived} = archived} ->
-        case save_and_publish(game, archived) do
-          {:ok, saved_game} -> {:stop, :normal, :ok, saved_game}
-          {:error, reason} -> {:reply, {:error, reason}, game, @timeout_ms}
-        end
-
       {:changed, updated} ->
         case save_and_publish(game, updated) do
+          {:ok, %GameState{status: :archived} = saved_game} -> {:stop, :normal, :ok, saved_game}
           {:ok, saved_game} -> {:reply, :ok, saved_game, @timeout_ms}
+          {:error, :not_found} -> stop_gone(game)
           {:error, reason} -> {:reply, {:error, reason}, game, @timeout_ms}
         end
     end
   end
 
   defp handle_reconciled_call({:update_settings, actor_id, settings}, _from, game) do
-    with :ok <- Core.authorize_settings_update(game, actor_id),
-         {:ok, validated} <- validate_room_settings(game, settings),
-         {:ok, new_game} <- Core.update_settings(game, actor_id, validated) do
-      saved_game = save_and_publish!(game, new_game)
-      {:reply, :ok, saved_game, @timeout_ms}
-    else
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    result =
+      with :ok <- Core.authorize_settings_update(game, actor_id),
+           {:ok, validated} <- validate_room_settings(game, settings) do
+        Core.update_settings(game, actor_id, validated)
+      end
+
+    save_and_reply(result, game)
   end
 
   defp handle_reconciled_call({:start_game, actor_id}, _from, game) do
-    case do_start_game(game, actor_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game |> do_start_game(actor_id) |> save_and_reply(game)
   end
 
   defp handle_reconciled_call({:give_up, player_id}, _from, game) do
-    case Core.give_up_game(game, player_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game |> Core.give_up_game(player_id) |> save_and_reply(game)
   end
 
-  defp handle_reconciled_call({:guess, letter, player_id}, _from, game) do
-    case Core.guess(game, player_id, letter) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
+  defp handle_reconciled_call({:guess, letter, player_id, word_number}, _from, game) do
+    # One clock sample decides both the deadline and the guess. A guess after the deadline
+    # ends the turn instead and is refused, whoever gets the next turn.
+    case Core.guess_in_time(game, player_id, letter, word_number, Clock.utc_now()) do
+      {:timed_out, timed_out} -> save_and_reply({:ok, timed_out}, game, {:error, :turn_timed_out})
+      result -> save_and_reply(result, game)
     end
   end
 
@@ -434,54 +423,111 @@ defmodule Forka.Games.GameServer do
          _from,
          game
        ) do
-    case Core.transfer_ownership_to_player(game, actor_id, target_player_id, opts) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game
+    |> Core.transfer_ownership_to_player(actor_id, target_player_id, opts)
+    |> save_and_reply(game)
   end
 
   defp handle_reconciled_call({:restart_game, actor_id}, _from, game) do
-    case Core.restart_game(game, actor_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:reply, :ok, saved_game, @timeout_ms}
-
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
-    end
+    game |> do_restart_game(actor_id) |> save_and_reply(game)
   end
 
   defp handle_reconciled_call({:archive_game, actor_id}, _from, game) do
-    case Core.archive_game(game, actor_id) do
-      {:ok, new_game} ->
-        saved_game = save_and_publish!(game, new_game)
-        {:stop, :normal, :ok, saved_game}
+    game |> Core.archive_game(actor_id) |> save_and_reply(game)
+  end
 
-      {:error, error} ->
-        {:reply, {:error, error}, game, @timeout_ms}
+  # Answers a command from what it decided: a change is saved and published and answers
+  # `reply`, and an archived room then stops its server. A refusal leaves the game as it
+  # was. A game whose row is gone stops without an answer (`stop_gone/1`).
+  defp save_and_reply(result, game, reply \\ :ok)
+
+  defp save_and_reply({:ok, new_game}, game, reply) do
+    case save_change(game, new_game) do
+      {:ok, %GameState{status: :archived} = saved} -> {:stop, :normal, reply, saved}
+      {:ok, saved} -> {:reply, reply, saved, @timeout_ms}
+      :gone -> stop_gone(game)
     end
   end
+
+  defp save_and_reply({:error, error}, game, _reply),
+    do: {:reply, {:error, error}, game, @timeout_ms}
 
   @impl true
   def handle_info(:timeout, game) do
     case reconcile_running_state(game) do
       {:archived, saved} -> {:stop, :normal, saved}
       {:ok, reconciled} -> archive_idle_game(reconciled)
+      :gone -> stop_gone(game)
     end
   end
 
-  # Server has been inactive for the timeout period, archive the game and terminate.
-  # Even if archiving fails (a game in progress), the server still terminates.
-  defp archive_idle_game(game) do
-    case Core.archive_game(game) do
-      {:ok, new_game} -> {:stop, :normal, save_and_publish!(game, new_game)}
-      {:error, _error} -> {:stop, :normal, game}
+  def handle_info({:turn_deadline, %DateTime{} = deadline}, %GameState{} = game) do
+    now = Clock.utc_now()
+
+    case Core.time_out_turn(game, deadline, now) do
+      {:ok, _decided} -> run_turn_timeout(game, deadline, now)
+      {:error, reason} -> refuse_turn_timeout(game, reason)
     end
   end
+
+  def handle_info({:turn_deadline, _deadline}, state), do: {:noreply, state, @timeout_ms}
+
+  # Server has been inactive for the timeout period, archive the game and terminate.
+  # Even if archiving fails (a game in progress) or the game's row is gone, the server
+  # still terminates.
+  defp archive_idle_game(game) do
+    with {:ok, new_game} <- Core.archive_game(game),
+         {:ok, saved} <- save_change(game, new_game) do
+      {:stop, :normal, saved}
+    else
+      _refused_or_gone -> {:stop, :normal, game}
+    end
+  end
+
+  # The deadline passed. Check the seats against the database first, then decide again on
+  # the reconciled game with the same clock sample: a removed player may have moved the
+  # turn, and with it the deadline.
+  defp run_turn_timeout(game, deadline, now) do
+    case reconcile_running_state(game) do
+      {:archived, saved} -> {:stop, :normal, saved}
+      {:ok, reconciled} -> reconciled |> apply_turn_timeout(deadline, now) |> stop_if_paused()
+      :gone -> stop_gone(game)
+    end
+  end
+
+  defp apply_turn_timeout(game, deadline, now) do
+    case Core.time_out_turn(game, deadline, now) do
+      {:ok, timed_out} -> save_turn_change(game, timed_out)
+      {:error, reason} -> refuse_turn_timeout(game, reason)
+    end
+  end
+
+  defp save_turn_change(game, updated) do
+    case save_change(game, updated) do
+      {:ok, saved} -> {:noreply, saved, @timeout_ms}
+      :gone -> stop_gone(game)
+    end
+  end
+
+  defp refuse_turn_timeout(game, :not_due) do
+    :ok = arm_turn_timer(game)
+    {:noreply, game, @timeout_ms}
+  end
+
+  defp refuse_turn_timeout(game, :stale), do: {:noreply, game, @timeout_ms}
+
+  # Timer path only: a timeout that paused the countdown (half an hour of missed turns) stops
+  # the room like an idle one. Its broadcast already cleared every screen's countdown. A load
+  # or a command never stops here: someone is there.
+  defp stop_if_paused(
+         {:noreply,
+          %GameState{status: :playing, turn_seconds: seconds, turn_deadline_at: nil} = saved,
+          _timeout}
+       )
+       when is_integer(seconds),
+       do: {:stop, :normal, saved}
+
+  defp stop_if_paused(reply), do: reply
 
   # Private Helpers
 
@@ -518,10 +564,10 @@ defmodule Forka.Games.GameServer do
         {:ok, game_state}
 
       {:changed, %GameState{status: :archived} = archived} ->
-        {:archived, save_and_publish!(game_state, archived)}
+        with {:ok, saved} <- save_change(game_state, archived), do: {:archived, saved}
 
       {:changed, updated} ->
-        {:ok, save_and_publish!(game_state, updated)}
+        save_change(game_state, updated)
     end
   end
 
@@ -603,17 +649,54 @@ defmodule Forka.Games.GameServer do
   end
 
   defp save_and_publish(previous, updated) do
+    updated = Core.refresh_turn_deadline(previous, updated, Clock.utc_now())
+
     with {:ok, saved} <- Repository.save_game_state(updated) do
       publish_state!(previous, saved)
+      :ok = arm_new_deadline(previous, saved)
       {:ok, saved}
     end
   end
 
-  defp save_and_publish!(previous, updated) do
-    saved = Repository.save_game_state!(updated)
-    publish_state!(previous, saved)
-    saved
+  # A changed deadline gets its own timer. Earlier timers stay armed and are refused as
+  # stale (`Core.time_out_turn/3`), so they never need cancelling.
+  defp arm_new_deadline(%GameState{turn_deadline_at: deadline}, %GameState{
+         turn_deadline_at: deadline
+       }),
+       do: :ok
+
+  defp arm_new_deadline(_previous, %GameState{} = saved), do: arm_turn_timer(saved)
+
+  defp arm_turn_timer(%GameState{turn_deadline_at: nil}), do: :ok
+
+  # The last armed timer stays in the process dictionary: tests read it
+  # (`Forka.TestHelpers.armed_turn_timer/1`), and so can a remote shell.
+  defp arm_turn_timer(%GameState{turn_deadline_at: %DateTime{} = deadline}) do
+    delay_ms = max(DateTime.diff(deadline, Clock.utc_now(), :millisecond), 0)
+    _timer = Process.send_after(self(), {:turn_deadline, deadline}, delay_ms)
+    _previous = Process.put(:forka_turn_timer, %{deadline: deadline, delay_ms: delay_ms})
+    :ok
   end
+
+  # Saves a change Core decided and publishes it: `{:ok, saved}`, or `:gone` when the
+  # game's row no longer exists. An invalid changeset still raises: Core never decides one.
+  defp save_change(previous, updated) do
+    case save_and_publish(previous, updated) do
+      {:ok, saved} ->
+        {:ok, saved}
+
+      {:error, :not_found} ->
+        :gone
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        raise Ecto.InvalidChangesetError, action: :update, changeset: changeset
+    end
+  end
+
+  # The game's row was deleted while this server ran. Stop the way a load that finds no
+  # row stops (`handle_continue/2`): normally and without an answer. A caller sees the
+  # server stop under its call, reads the row's status and gets `{:error, :not_found}`.
+  defp stop_gone(game), do: {:stop, :normal, game}
 
   defp publish_state!(previous, saved) do
     category_names = resolve_category_names(saved)
@@ -638,6 +721,17 @@ defmodule Forka.Games.GameServer do
       |> Core.set_words(words)
       |> Core.shuffle_players(ordered_ids)
       |> Core.start_game(actor_id)
+    end
+  end
+
+  defp do_restart_game(game, actor_id) do
+    with :ok <- Core.authorize_restart(game, actor_id) do
+      seated_elsewhere =
+        game
+        |> referenced_player_ids()
+        |> Repository.seated_game_ids_for_players(game.id)
+
+      Core.restart_game(game, actor_id, seated_elsewhere, DateTime.utc_now())
     end
   end
 

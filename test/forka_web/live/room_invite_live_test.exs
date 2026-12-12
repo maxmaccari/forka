@@ -7,9 +7,12 @@ defmodule ForkaWeb.RoomInviteLiveTest do
   alias Forka.Games.Core
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
+  alias Forka.Scope
+
+  import Forka.TestHelpers, only: [override_game_server_timeouts: 1]
 
   describe "GET /rooms/:id/join" do
-    test "REQ-01: renders room details and sign-in/register links with return_to for unauthenticated guests",
+    test "renders room details and sign-in/register links with return_to for unauthenticated guests",
          %{
            conn: conn
          } do
@@ -43,7 +46,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
              )
     end
 
-    test "REQ-01 & REQ-05: authenticated new player previews without mutating on GET, then joins via protected action",
+    test "authenticated new player previews without mutating on GET, then joins via protected action",
          %{
            conn: conn
          } do
@@ -52,22 +55,22 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Aberta", max_players: 4})
 
       {:ok, lv, _html} =
-        conn |> log_in_player(joiner) |> live(~p"/rooms/#{game.id}/join")
+        conn |> log_in_player(joiner) |> live_loaded(~p"/rooms/#{game.id}/join")
 
       assert has_element?(lv, "#room-invite-card")
       assert has_element?(lv, "#invite-join-button")
 
-      before_summary = Games.get_game_summary(game.id)
-      refute Enum.any?(before_summary.players, fn {_pos, gp} -> gp.player.id == joiner.id end)
+      {:ok, before_lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+      refute Enum.any?(before_lobby.players, &(&1.id == joiner.id))
 
       lv |> element("#invite-join-button") |> render_click()
       assert_redirect(lv, ~p"/rooms/#{game.id}")
 
-      after_summary = Games.get_game_summary(game.id)
-      assert Enum.any?(after_summary.players, fn {_pos, gp} -> gp.player.id == joiner.id end)
+      {:ok, after_lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+      assert Enum.any?(after_lobby.players, &(&1.id == joiner.id))
     end
 
-    test "REQ-05: returning participant in playing match redirects back to /rooms/:id", %{
+    test "returning participant in playing match redirects back to /rooms/:id", %{
       conn: conn
     } do
       owner = insert(:player)
@@ -83,7 +86,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert redirect_to == "/rooms/#{game.id}"
     end
 
-    test "REQ-03: renders full, in-progress, missing, and archived states with room-list fallback link",
+    test "renders full, in-progress, missing, and archived states with room-list fallback link",
          %{
            conn: conn
          } do
@@ -106,7 +109,9 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       {:ok, lv_playing, html_playing} =
         conn |> log_in_player(outsider) |> live(~p"/rooms/#{full_game.id}/join")
 
-      assert visible_text(html_playing) =~ "Partida em andamento"
+      assert visible_text(html_playing) =~ "Já estão jogando"
+      assert visible_text(html_playing) =~ "Esta partida já começou e não aceita novos jogadores."
+      refute visible_text(html_playing) =~ "Partida em andamento"
       assert has_element?(lv_playing, ~s|#invite-directory-link[href="/"]|)
 
       {:ok, lv_missing, html_missing} = live(conn, ~p"/rooms/#{Ecto.UUID.generate()}/join")
@@ -124,7 +129,41 @@ defmodule ForkaWeb.RoomInviteLiveTest do
                conn |> log_in_player(outsider) |> live(~p"/rooms/#{archived.id}/join")
     end
 
-    test "REQ-03 & REQ-05: guest viewing full or playing room keeps sign-in link with return_to for returning participants",
+    test "invite page shows Terminada and Partida terminada", %{conn: conn} do
+      finished = insert(:game, status: :finished)
+      {:ok, lv_finished, html_finished} = live(conn, ~p"/rooms/#{finished.id}/join")
+      assert visible_text(html_finished) =~ "Terminada"
+      assert has_element?(lv_finished, "#room-invite-card h2", "Partida terminada")
+      assert visible_text(html_finished) =~ "Esta partida já terminou."
+
+      game_over = insert(:game, status: :game_over)
+      {:ok, lv_over, html_over} = live(conn, ~p"/rooms/#{game_over.id}/join")
+      assert visible_text(html_over) =~ "Terminada"
+      assert has_element?(lv_over, "#room-invite-card h2", "Partida terminada")
+      assert visible_text(html_over) =~ "Esta partida já terminou."
+    end
+
+    test "invite badge shows Na sala and Jogando", %{conn: conn} do
+      owner = insert(:player)
+      p2 = insert(:player)
+      insert_list(4, :word)
+
+      {:ok, game} =
+        Games.create_room(Forka.Scope.for_player(owner), %{name: "Sala Convite", max_players: 4})
+
+      {:ok, lv_lobby, _html} = live(conn, ~p"/rooms/#{game.id}/join")
+      assert has_element?(lv_lobby, "#room-invite-card span", "Na sala")
+      refute has_element?(lv_lobby, "#room-invite-card span", "Aguardando jogadores")
+
+      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(p2), game.id)
+      :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
+
+      {:ok, lv_playing, _html} = live(conn, ~p"/rooms/#{game.id}/join")
+      assert has_element?(lv_playing, "#room-invite-card span", "Jogando")
+      refute has_element?(lv_playing, "#room-invite-card span", "Em andamento")
+    end
+
+    test "guest viewing full or playing room keeps sign-in link with return_to for returning participants",
          %{conn: conn} do
       owner = insert(:player)
       p2 = insert(:player)
@@ -154,7 +193,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert has_element?(lv_playing, ~s|#invite-directory-link[href="/"]|)
     end
 
-    test "REQ-06: crafted player_id in invite join_room event joins only the authenticated actor",
+    test "crafted player_id in invite join_room event joins only the authenticated actor",
          %{conn: conn} do
       owner = insert(:player)
       actor = insert(:player)
@@ -173,13 +212,13 @@ defmodule ForkaWeb.RoomInviteLiveTest do
 
       assert redirect_to == ~p"/rooms/#{game.id}"
 
-      summary = Games.get_game_summary(game.id)
-      player_ids = summary.players |> Map.values() |> Enum.map(& &1.player.id)
+      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
+      player_ids = Enum.map(lobby.players, & &1.id)
       assert actor.id in player_ids
       refute victim.id in player_ids
     end
 
-    test "REQ-05: invite join queued behind final owner leave renders archived state instead of crashing",
+    test "invite join queued behind final owner leave renders archived state instead of crashing",
          %{conn: conn} do
       owner = insert(:player, username: "bia")
       joiner = insert(:player, username: "carlos")
@@ -187,7 +226,9 @@ defmodule ForkaWeb.RoomInviteLiveTest do
 
       {:ok, game} = Games.create_room(owner_scope, %{name: "Sala Encerrando", max_players: 4})
       join_conn = conn |> log_in_player(joiner)
-      {:ok, lv, _html} = live(join_conn, ~p"/rooms/#{game.id}/join")
+      # Join appears once the seat read the connected mount started has landed.
+      {:ok, lv, _html} = live_loaded(join_conn, ~p"/rooms/#{game.id}/join")
+      assert has_element?(lv, "#invite-join-button")
 
       game_pid = GameServer.whereis(game.id)
       ref = Process.monitor(game_pid)
@@ -234,7 +275,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert dir_html =~ "Esta sala foi arquivada."
     end
 
-    test "OWN-06: invite page heals ownerless room with members remaining and redirects archived when empty",
+    test "invite page heals ownerless room with members remaining and redirects archived when empty",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       member = insert(:player, username: "bruno")
@@ -255,7 +296,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
                live(conn, ~p"/rooms/#{solo.id}/join")
     end
 
-    test "F-13: anonymous preview of a cold populated orphan promotes survivor without starting a GameServer",
+    test "anonymous preview of a cold populated orphan promotes survivor without starting a GameServer",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       member = insert(:player, username: "bruno")
@@ -285,6 +326,40 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert persisted.owner.id == member.id
       assert Map.keys(persisted.game_players) == [0]
       assert persisted.game_players[0].player.id == member.id
+    end
+  end
+
+  describe "the static render while the player's own room is silent" do
+    setup do
+      override_game_server_timeouts(call_timeout_ms: 50, ready_timeout_ms: 50)
+      :ok
+    end
+
+    test "a timed-out seat read hides Join and offers a plain link back to the rooms",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+
+      {:ok, own} =
+        Games.create_room(Scope.for_player(lia), %{name: "Sala da Lia", max_players: 4})
+
+      {:ok, other} =
+        Games.create_room(Scope.for_player(bruno), %{name: "Sala do Bruno", max_players: 4})
+
+      pid = GameServer.whereis(own.id)
+      :ok = :sys.suspend(pid)
+
+      on_exit(fn ->
+        :ok = :sys.resume(pid)
+        _ = :sys.get_state(pid)
+      end)
+
+      html = conn |> log_in_player(lia) |> get(~p"/rooms/#{other.id}/join") |> html_response(200)
+      doc = LazyHTML.from_fragment(html)
+
+      assert LazyHTML.query(doc, "#invite-join-button") |> Enum.empty?()
+      assert LazyHTML.query(doc, ~s|#invite-directory-link[href="/"]|) |> Enum.count() == 1
+      assert html =~ "A sala demorou demais"
     end
   end
 end

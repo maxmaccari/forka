@@ -25,6 +25,7 @@ defmodule Forka.Games.Schemas.Game do
   import Ecto.Changeset
 
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.Schemas.Event
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
@@ -37,7 +38,10 @@ defmodule Forka.Games.Schemas.Game do
   @foreign_key_type :binary_id
   schema "games" do
     field :name, :string
+    field :code, :string
     field :max_players, :integer
+    field :turn_seconds, :integer, default: 60
+    field :turn_deadline_at, :utc_datetime
     embeds_one :word_options, WordOptions, on_replace: :delete
 
     belongs_to :owner, Player
@@ -73,7 +77,11 @@ defmodule Forka.Games.Schemas.Game do
   @type t :: %__MODULE__{
           id: Ecto.UUID.t() | nil,
           name: String.t() | nil,
+          code: String.t() | nil,
+          code: String.t() | nil,
           max_players: integer() | nil,
+          turn_seconds: pos_integer() | nil,
+          turn_deadline_at: DateTime.t() | nil,
           word_options: WordOptions.t() | keyword() | nil,
           owner_id: Ecto.UUID.t() | nil,
           owner: Player.t() | Ecto.Association.NotLoaded.t() | nil,
@@ -97,6 +105,7 @@ defmodule Forka.Games.Schemas.Game do
     changeset =
       game
       |> cast(attrs, [:name, :max_players, :tick])
+      |> cast_turn_seconds(attrs)
       |> update_change(:name, fn
         nil -> nil
         name when is_binary(name) -> String.trim(name)
@@ -109,6 +118,9 @@ defmodule Forka.Games.Schemas.Game do
         message: "must be between #{min_players_allowed()} and #{max_players_allowed()} players"
       )
       |> foreign_key_constraint(:owner_id)
+      |> unique_constraint(:code)
+      |> check_constraint(:code, name: :code_must_be_six_crockford_characters)
+      |> validate_turn_seconds()
       |> cast_embed(:word_options,
         with: fn wo, wo_attrs ->
           WordOptions.settings_changeset(wo, wo_attrs, wo_opts)
@@ -134,12 +146,19 @@ defmodule Forka.Games.Schemas.Game do
   def state_changeset(game, %GameState{} = state) do
     attrs = state |> from_game_state() |> to_map()
 
-    update_game_changeset(game, attrs, fn player, %{position: position} = player_attrs ->
+    game
+    |> update_game_changeset(attrs, fn player, %{position: position} = player_attrs ->
       player
       |> GamePlayer.changeset(player_attrs)
       |> put_change(:position, position)
     end)
+    |> put_change(:turn_deadline_at, state.turn_deadline_at)
   end
+
+  # The limit is cast on its own with no empty values: Ecto would turn a blank string into the
+  # default of 60. A no-limit input ("" or "off") is made nil first.
+  defp cast_turn_seconds(changeset, attrs),
+    do: cast(changeset, TurnTimer.normalize_no_limit(attrs), [:turn_seconds], empty_values: [])
 
   defp update_game_changeset(game, attrs, player_changeset) do
     game
@@ -152,6 +171,7 @@ defmodule Forka.Games.Schemas.Game do
       :current_game_player_index,
       :tick
     ])
+    |> cast_turn_seconds(attrs)
     |> validate_required([:status])
     |> common_changeset(player_changeset)
     |> validate_status_update(game.status)
@@ -161,6 +181,7 @@ defmodule Forka.Games.Schemas.Game do
     changeset
     |> validate_owner_required()
     |> validate_settings()
+    |> validate_turn_seconds()
     |> foreign_key_constraint(:owner_id)
     |> cast_assoc(:events)
     |> cast_assoc(:game_words)
@@ -187,6 +208,12 @@ defmodule Forka.Games.Schemas.Game do
     )
   end
 
+  defp validate_turn_seconds(changeset) do
+    changeset
+    |> validate_inclusion(:turn_seconds, TurnTimer.limits())
+    |> check_constraint(:turn_seconds, name: :turn_seconds_must_be_a_listed_limit)
+  end
+
   defp validate_status_update(changeset, current_status) do
     case current_status do
       :archived ->
@@ -205,8 +232,11 @@ defmodule Forka.Games.Schemas.Game do
     %__MODULE__{
       id: game_state.id,
       name: game_state.name,
+      code: game_state.code,
       status: game_state.status,
       max_players: game_state.max_players,
+      turn_seconds: game_state.turn_seconds,
+      turn_deadline_at: game_state.turn_deadline_at,
       tick: game_state.tick,
       current_game_word_index: game_state.current_game_word_index,
       current_game_player_index: game_state.current_game_player_index,
@@ -226,12 +256,16 @@ defmodule Forka.Games.Schemas.Game do
     %GameState{
       id: game.id,
       name: game.name,
+      code: game.code,
       status: game.status,
       max_players: game.max_players,
+      turn_seconds: game.turn_seconds,
+      turn_deadline_at: game.turn_deadline_at,
       tick: game.tick,
       current_game_word_index: game.current_game_word_index,
       current_game_player_index:
         resolve_current_player_index(game.current_game_player_index, sorted_players),
+      current_word_opener_index: resolve_word_opener_index(game, sorted_players),
       word_options: game.word_options,
       owner: game.owner,
       game_words: list_to_map(game.game_words),
@@ -308,6 +342,86 @@ defmodule Forka.Games.Schemas.Game do
     positions = Enum.map(sorted_players, & &1.position)
     Enum.all?(positions, &is_integer/1) and length(Enum.uniq(positions)) == length(positions)
   end
+
+  defp resolve_word_opener_index(%__MODULE__{status: :playing} = game, [_ | _] = sorted_players) do
+    case latest_word_opener_event(game.events) do
+      %{payload: %{} = payload} ->
+        resolve_opener_from_payload(payload, sorted_players, game.current_game_word_index)
+
+      _other ->
+        Integer.mod(game.current_game_word_index || 0, length(sorted_players))
+    end
+  end
+
+  defp resolve_word_opener_index(_game, _sorted_players), do: nil
+
+  defp resolve_opener_from_payload(payload, sorted_players, word_index) do
+    opener_id = event_field(payload, :opener_id, "opener_id")
+    opener_index = event_field(payload, :opener_index, "opener_index")
+
+    find_player_index_by_id(sorted_players, opener_id) ||
+      resolve_opener_by_position(opener_index, sorted_players) ||
+      Integer.mod(word_index || 0, length(sorted_players))
+  end
+
+  defp latest_word_opener_event(events) when is_list(events) do
+    start_tick =
+      events
+      |> Enum.filter(&(&1.type == :game_started and is_integer(&1.tick)))
+      |> Enum.map(& &1.tick)
+      |> Enum.max(fn -> nil end)
+
+    events
+    |> Enum.filter(&word_opener_event?(&1, start_tick))
+    |> Enum.max_by(
+      fn event -> {event.tick, opener_event_rank(event.type)} end,
+      fn -> nil end
+    )
+  end
+
+  defp latest_word_opener_event(_events), do: nil
+
+  defp word_opener_event?(event, start_tick) do
+    is_integer(event.tick) and
+      (is_nil(start_tick) or event.tick >= start_tick) and
+      (event.type in [:game_started, :moved_to_next_word] or
+         (event.type == :player_left and
+            is_integer(event_field(event.payload, :opener_index, "opener_index"))))
+  end
+
+  defp opener_event_rank(:moved_to_next_word), do: 2
+  defp opener_event_rank(:player_left), do: 1
+  defp opener_event_rank(_type), do: 0
+
+  defp event_field(%{} = payload, atom_key, string_key) do
+    Map.get(payload, atom_key, Map.get(payload, string_key))
+  end
+
+  defp event_field(_payload, _atom_key, _string_key), do: nil
+
+  defp find_player_index_by_id(sorted_players, opener_id) when is_binary(opener_id) do
+    Enum.find_index(sorted_players, fn gp ->
+      (gp.player_id || (gp.player && gp.player.id)) == opener_id
+    end)
+  end
+
+  defp find_player_index_by_id(_sorted_players, _opener_id), do: nil
+
+  defp resolve_opener_by_position(opener_index, sorted_players)
+       when is_integer(opener_index) and sorted_players != [] do
+    if distinct_positions?(sorted_players) do
+      count =
+        Enum.count(sorted_players, fn gp ->
+          is_integer(gp.position) and gp.position <= opener_index
+        end)
+
+      Integer.mod(count - 1, length(sorted_players))
+    else
+      if opener_index >= 0 and opener_index < length(sorted_players), do: opener_index
+    end
+  end
+
+  defp resolve_opener_by_position(_opener_index, _sorted_players), do: nil
 
   @doc """
   Converts a Game schema struct to a plain map.

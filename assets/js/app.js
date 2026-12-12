@@ -24,6 +24,10 @@ const Hooks = {
 
 let csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 let liveSocket = new LiveSocket("/live", Socket, {
+  // Join timeout in ms (default 10_000). The match, directory and invite pages load their slow
+  // reads after mount; the lobby and the room form still wait up to 15 s for a cold room's
+  // process in their mount, so the join must outlast that for the timeout flash to arrive.
+  timeout: 20_000,
   longPollFallbackMs: 2500,
   params: backpexParams({_csrf_token: csrfToken}),
   hooks: {...Hooks, ...BackpexHooks}

@@ -28,7 +28,7 @@ defmodule Forka.Games.Schemas.GamePlayer do
   schema "game_players" do
     belongs_to :game, Game
     belongs_to :player, Player
-    field :status, Ecto.Enum, values: [:alive, :dead], default: :alive
+    field :status, Ecto.Enum, values: [:alive, :out_for_word, :dead], default: :alive
     field :lives, :integer, default: @initial_lives
     field :score, :integer, default: 0
     field :position, :integer, default: 0
@@ -42,7 +42,7 @@ defmodule Forka.Games.Schemas.GamePlayer do
           game: Game.t() | Ecto.Association.NotLoaded.t(),
           player_id: Ecto.UUID.t() | nil,
           player: Player.t() | Ecto.Association.NotLoaded.t(),
-          status: :alive | :dead | nil,
+          status: :alive | :out_for_word | :dead | nil,
           lives: integer() | nil,
           score: integer() | nil,
           position: non_neg_integer() | nil,
@@ -74,7 +74,7 @@ defmodule Forka.Games.Schemas.GamePlayer do
   @doc false
   def decrement_lives(%__MODULE__{status: :alive, lives: lives} = game_player)
       when lives <= 1,
-      do: %{game_player | lives: 0, status: :dead}
+      do: %{game_player | lives: 0, status: :out_for_word}
 
   @doc false
   def decrement_lives(%__MODULE__{} = game_player), do: game_player
@@ -108,6 +108,16 @@ defmodule Forka.Games.Schemas.GamePlayer do
   def alive?(%__MODULE__{status: :alive}), do: true
   def alive?(%__MODULE__{}), do: false
 
+  @doc false
+  @spec out_for_word?(t()) :: boolean()
+  def out_for_word?(%__MODULE__{status: :out_for_word}), do: true
+  def out_for_word?(%__MODULE__{}), do: false
+
+  @doc false
+  @spec in_match?(t()) :: boolean()
+  def in_match?(%__MODULE__{status: status}) when status in [:alive, :out_for_word], do: true
+  def in_match?(%__MODULE__{}), do: false
+
   defp validate_rope_state(changeset) do
     status = get_field(changeset, :status)
     lives = get_field(changeset, :lives)
@@ -116,7 +126,7 @@ defmodule Forka.Games.Schemas.GamePlayer do
       status == :alive and lives == 0 ->
         add_error(changeset, :lives, "must be greater than 0 while player is alive")
 
-      status == :dead and is_integer(lives) and lives > 0 ->
+      status in [:dead, :out_for_word] and is_integer(lives) and lives > 0 ->
         add_error(changeset, :lives, "must be 0 when player is eliminated")
 
       true ->

@@ -5,7 +5,7 @@ defmodule Forka.WordTextTest do
   alias Forka.WordText
 
   describe "normalize_text/1 and playable_text?/1" do
-    test "REQ-01: folds case, accents, cedilla, extra whitespace, hyphens, and punctuation" do
+    test "folds case, accents, cedilla, extra whitespace, hyphens, and punctuation" do
       assert WordText.normalize_text("Café") == "cafe"
       assert WordText.normalize_text("cafe") == "cafe"
       assert WordText.normalize_text("CAFÉ") == "cafe"
@@ -21,7 +21,7 @@ defmodule Forka.WordTextTest do
       assert WordText.supported_letters() == Enum.map(?A..?Z, &<<&1>>)
     end
 
-    test "EDGE-01: treats empty, whitespace, digits, punctuation, hyphen-only, and unsupported-letter text as unplayable" do
+    test "treats empty, whitespace, digits, punctuation, hyphen-only, and unsupported-letter text as unplayable" do
       for unplayable <- [
             nil,
             "",
@@ -49,7 +49,7 @@ defmodule Forka.WordTextTest do
       end
     end
 
-    property "EDGE-04: normalize_text/1 is idempotent and playable_text?/1 requires every normalized letter to be supported" do
+    property "normalize_text/1 is idempotent and playable_text?/1 requires every normalized letter to be supported" do
       supported = MapSet.new(WordText.supported_letters(), &String.downcase/1)
 
       check all(text <- StreamData.string(:utf8, max_length: 30)) do
@@ -69,7 +69,7 @@ defmodule Forka.WordTextTest do
   end
 
   describe "normalize_letter/1" do
-    test "DW-04: folds case, accents, and cedilla into a single lowercase ASCII letter" do
+    test "folds case, accents, and cedilla into a single lowercase ASCII letter" do
       assert WordText.normalize_letter("a") == {:ok, "a"}
       assert WordText.normalize_letter("A") == {:ok, "a"}
       assert WordText.normalize_letter("z") == {:ok, "z"}
@@ -83,7 +83,7 @@ defmodule Forka.WordTextTest do
       assert WordText.normalize_letter("ô") == {:ok, "o"}
     end
 
-    test "SEC-S3: rejects empty, separators, digits, punctuation, multi-char, oversized, and unsupported inputs" do
+    test "rejects empty, separators, digits, punctuation, multi-char, oversized, and unsupported inputs" do
       for invalid <- [
             nil,
             123,
@@ -108,7 +108,7 @@ defmodule Forka.WordTextTest do
       end
     end
 
-    property "SEC-S3: every accepted result is a single supported lowercase ASCII letter" do
+    property "every accepted result is a single supported lowercase ASCII letter" do
       supported = MapSet.new(WordText.supported_letters(), &String.downcase/1)
 
       check all(input <- StreamData.string(:utf8, max_length: 10)) do

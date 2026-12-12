@@ -3,6 +3,7 @@ defmodule Forka.Games.Core do
 
   alias Forka.Games.Core.GameLogic
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.GameSummary
   alias Forka.Games.RoomSettings
   alias Forka.Games.Schemas.GamePlayer
@@ -16,7 +17,8 @@ defmodule Forka.Games.Core do
       increment_tick: 1,
       participant?: 2,
       push_event: 2,
-      push_event: 3
+      push_event: 3,
+      push_event_at: 4
     ]
 
   @min_players_allowed 2
@@ -409,15 +411,22 @@ defmodule Forka.Games.Core do
     with :ok <- authorize_start(game_state, actor_id),
          :ok <- validate_start_roster(game_state),
          :ok <- validate_start_words(game_state) do
+      first_opener_id =
+        case Map.get(game_state.game_players, 0) do
+          %{player: %{id: id}} -> id
+          _ -> nil
+        end
+
       new_game_state =
         %{
           game_state
           | current_game_word_index: 0,
             current_game_player_index: 0,
+            current_word_opener_index: 0,
             status: :playing
         }
         |> increment_tick()
-        |> push_event(:game_started)
+        |> push_event(:game_started, %{opener_id: first_opener_id, opener_index: 0})
 
       {:ok, new_game_state}
     end
@@ -468,6 +477,8 @@ defmodule Forka.Games.Core do
     - game_state: The GameState struct representing the current state of the game
     - player_id: The ID of the player making the guess (not the Player struct)
     - letter: A single character string representing the letter being guessed
+    - word_number: The 1-based number of the word the guess was made on; `nil` skips the check
+    - now: The explicit `DateTime` timestamp supplied by the caller
 
   ## Returns
     - `{:ok, updated_game}`: If the guess is processed successfully
@@ -476,17 +487,28 @@ defmodule Forka.Games.Core do
       - `:not_player_turn`: The player attempting to guess is not the current player
       - `:game_not_playing`: The game is not in playing state
       - `:letter_already_guessed`: The letter has already been guessed for this word
+      - `:word_changed`: The guess names a word that is no longer the current one
       - `:game_archived`: The game is archived and cannot be modified
   """
-  @spec guess(GameState.t(), Ecto.UUID.t(), String.t()) ::
+  @spec guess(GameState.t(), Ecto.UUID.t(), String.t(), DateTime.t()) ::
           {:ok, GameState.t()}
           | {:error,
              :not_a_participant
              | :not_player_turn
              | :game_archived
              | :game_not_playing
+             | :word_changed
              | :letter_already_guessed}
-  defdelegate guess(game_state, player_id, letter), to: GameLogic
+  @spec guess(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil, DateTime.t()) ::
+          {:ok, GameState.t()}
+          | {:error,
+             :not_a_participant
+             | :not_player_turn
+             | :game_archived
+             | :game_not_playing
+             | :word_changed
+             | :letter_already_guessed}
+  defdelegate guess(game_state, player_id, letter, word_number \\ nil, now), to: GameLogic
 
   @doc """
   Makes a player give up in the game state, updating their status to :dead and setting lives to 0.
@@ -498,12 +520,33 @@ defmodule Forka.Games.Core do
   ## Returns
     - `{:ok, updated_game_state}` if player successfully gave up
     - `{:error, :not_a_participant}` if player is not seated in the game state
+    - `{:error, :player_already_out}` if the player is already out
     - `{:error, :game_not_playing}` if the game is not in playing state
     - `{:error, :game_archived}` if the game is archived and cannot be modified
   """
   @spec give_up_game(GameState.t(), Ecto.UUID.t()) ::
-          {:ok, GameState.t()} | {:error, :not_a_participant | :game_archived | :game_not_playing}
+          {:ok, GameState.t()}
+          | {:error,
+             :not_a_participant | :game_archived | :game_not_playing | :player_already_out}
   defdelegate give_up_game(game_state, player_id), to: GameLogic
+
+  @doc "Sets, keeps, pauses or clears the running turn's deadline after a change. See `TurnTimer.refresh_deadline/3`."
+  @spec refresh_turn_deadline(GameState.t(), GameState.t(), DateTime.t()) :: GameState.t()
+  defdelegate refresh_turn_deadline(previous, updated, now), to: TurnTimer, as: :refresh_deadline
+
+  @doc "Ends a turn whose countdown ran out. See `GameLogic.time_out_turn/3`."
+  @spec time_out_turn(GameState.t(), DateTime.t() | nil, DateTime.t()) ::
+          {:ok, GameState.t()} | {:error, :stale | :not_due}
+  defdelegate time_out_turn(game_state, deadline, now), to: GameLogic
+
+  @doc "Decides a guess against the running turn's deadline. See `GameLogic.guess_in_time/5`."
+  @spec guess_in_time(GameState.t(), Ecto.UUID.t(), String.t(), pos_integer() | nil, DateTime.t()) ::
+          {:ok, GameState.t()} | {:timed_out, GameState.t()} | {:error, atom()}
+  defdelegate guess_in_time(game_state, player_id, letter, word_number, now), to: GameLogic
+
+  @doc "Says what a loaded room does with its countdown. See `TurnTimer.check/2`."
+  @spec check_turn_timer(GameState.t(), DateTime.t()) :: TurnTimer.check_result()
+  defdelegate check_turn_timer(game_state, now), to: TurnTimer, as: :check
 
   @doc """
   Gets the current player in the game.
@@ -582,28 +625,65 @@ defmodule Forka.Games.Core do
     end
   end
 
-  @doc "Restarts a non-playing, non-archived game back to lobby when requested by its owner."
-  @spec restart_game(GameState.t(), Ecto.UUID.t()) ::
-          {:ok, GameState.t()} | {:error, :game_archived | :unauthorized | :game_in_progress}
-  def restart_game(%GameState{status: :archived}, actor_id) when is_binary(actor_id),
+  @doc "Checks whether `actor_id` is allowed to restart `game_state`."
+  @spec authorize_restart(GameState.t(), Ecto.UUID.t()) ::
+          :ok | {:error, :game_archived | :unauthorized | :game_in_progress}
+  def authorize_restart(%GameState{status: :archived}, actor_id) when is_binary(actor_id),
     do: {:error, :game_archived}
 
-  def restart_game(%GameState{} = game_state, actor_id) when is_binary(actor_id) do
+  def authorize_restart(%GameState{} = game_state, actor_id) when is_binary(actor_id) do
     with :ok <- authorize_owner(game_state, actor_id) do
-      do_restart_game(game_state)
+      if game_state.status == :playing, do: {:error, :game_in_progress}, else: :ok
     end
   end
 
-  defp do_restart_game(%GameState{status: :playing}), do: {:error, :game_in_progress}
+  @doc """
+  Restarts a non-playing, non-archived game back to lobby when requested by its owner,
+  applying the one-room check against `seated_elsewhere` (`player_id => active_game_id`).
+  `now` stamps every event the restart pushes: the rules never read the clock.
 
-  defp do_restart_game(%GameState{} = game_state) do
-    # Reset player lives and status
-    updated_players =
+  Refuses with `{:error, {:already_seated, game_id}}` if the owner holds another active room.
+  Drops any non-owner participant present in `seated_elsewhere`, compacts remaining seats,
+  resets scores to `0` and ropes to `6` (`:alive`), clears words and indices, and pushes
+  `:player_left` (for dropped players) plus `:game_restarted` on the new tick.
+  """
+  @spec restart_game(
+          GameState.t(),
+          Ecto.UUID.t(),
+          %{Ecto.UUID.t() => Ecto.UUID.t()},
+          DateTime.t()
+        ) ::
+          {:ok, GameState.t()}
+          | {:error,
+             :game_archived
+             | :unauthorized
+             | :game_in_progress
+             | {:already_seated, Ecto.UUID.t()}}
+  def restart_game(%GameState{} = game_state, actor_id, seated_elsewhere, %DateTime{} = now)
+      when is_binary(actor_id) and is_map(seated_elsewhere) do
+    with :ok <- authorize_restart(game_state, actor_id),
+         :ok <- ensure_owner_free_seat(game_state.owner.id, seated_elsewhere) do
+      do_restart_game(game_state, seated_elsewhere, now)
+    end
+  end
+
+  defp ensure_owner_free_seat(owner_id, seated_elsewhere) do
+    case Map.fetch(seated_elsewhere, owner_id) do
+      {:ok, seat_id} -> {:error, {:already_seated, seat_id}}
+      :error -> :ok
+    end
+  end
+
+  defp do_restart_game(%GameState{} = game_state, seated_elsewhere, now) do
+    {dropped_entries, kept_entries} =
       game_state.game_players
-      |> Enum.map(fn {idx, game_player} ->
-        {idx, %{GamePlayer.reset_lives(game_player) | score: 0}}
-      end)
-      |> Map.new()
+      |> Enum.sort_by(fn {pos, _gp} -> pos end)
+      |> Enum.split_with(fn {_pos, gp} -> Map.has_key?(seated_elsewhere, gp.player.id) end)
+
+    updated_players =
+      kept_entries
+      |> Enum.map(fn {_pos, gp} -> %{GamePlayer.reset_lives(gp) | score: 0} end)
+      |> indexed_map()
 
     new_game_state =
       %GameState{
@@ -612,12 +692,13 @@ defmodule Forka.Games.Core do
           game_players: updated_players,
           current_game_player_index: nil,
           current_game_word_index: nil,
+          current_word_opener_index: nil,
           game_words: %{}
       }
       |> increment_tick()
-      |> push_event(:game_restarted)
+      |> push_dropped_player_events(dropped_entries, now)
+      |> push_event_at(:game_restarted, nil, now)
 
-    # Return to lobby state
     {:ok, new_game_state}
   end
 
@@ -716,6 +797,7 @@ defmodule Forka.Games.Core do
              | :game_not_in_lobby
              | :invalid_name
              | :invalid_max_players
+             | :invalid_turn_seconds
              | :invalid_word_options}
   def update_settings(%GameState{} = game_state, actor_id, %RoomSettings{} = settings)
       when is_binary(actor_id) do
@@ -726,6 +808,7 @@ defmodule Forka.Games.Core do
         |> put_name(settings.name)
         |> put_max_players(settings.max_players)
         |> put_word_options(settings.word_options)
+        |> put_turn_seconds(settings.turn_seconds)
         |> increment_tick()
         |> push_event(:settings_updated, settings_event_payload(settings))
 
@@ -735,9 +818,16 @@ defmodule Forka.Games.Core do
 
   defp validate_settings_invariants(game_state, settings) do
     with :ok <- validate_name(settings.name),
-         :ok <- validate_max_players(settings.max_players, game_state.game_players) do
+         :ok <- validate_max_players(settings.max_players, game_state.game_players),
+         :ok <- validate_turn_seconds(settings.turn_seconds) do
       validate_word_options(settings.word_options)
     end
+  end
+
+  defp validate_turn_seconds(seconds) do
+    if is_nil(seconds) or seconds in TurnTimer.limits(),
+      do: :ok,
+      else: {:error, :invalid_turn_seconds}
   end
 
   defp validate_name(name) when is_binary(name) do
@@ -775,10 +865,14 @@ defmodule Forka.Games.Core do
   defp put_word_options(%GameState{} = game_state, %WordOptions{} = word_options),
     do: %GameState{game_state | word_options: word_options}
 
+  defp put_turn_seconds(%GameState{} = game_state, seconds),
+    do: %GameState{game_state | turn_seconds: seconds}
+
   defp settings_event_payload(%RoomSettings{} = settings) do
     %{
       name: String.trim(settings.name),
       max_players: settings.max_players,
+      turn_seconds: settings.turn_seconds,
       word_options: %{
         language: settings.word_options.language,
         category_ids: settings.word_options.category_ids
@@ -819,45 +913,72 @@ defmodule Forka.Games.Core do
       when is_list(existing_player_ids),
       do: :unchanged
 
-  # Above the size limit before the check existed; split in the cleanup ticket.
-  # credo:disable-for-next-line Credo.Check.Refactor.ABCSize
   def reconcile_missing_players(%GameState{} = game_state, existing_player_ids)
       when is_list(existing_player_ids) do
     existing_set = MapSet.new(existing_player_ids)
-
-    {kept_entries, removed_entries} =
-      game_state.game_players
-      |> Enum.sort_by(fn {pos, _gp} -> pos end)
-      |> Enum.split_with(fn {_pos, gp} -> MapSet.member?(existing_set, gp.player.id) end)
-
-    owner_missing? =
-      is_nil(game_state.owner) or not MapSet.member?(existing_set, game_state.owner.id)
+    {kept_entries, removed_entries} = split_seats(game_state, existing_set)
+    owner_missing? = owner_missing?(game_state, existing_set)
 
     if removed_entries == [] and not owner_missing? do
       :unchanged
     else
-      remaining_players = kept_entries |> Enum.map(&elem(&1, 1)) |> indexed_map()
-      removed_ids = Enum.map(removed_entries, fn {_pos, gp} -> gp.player.id end)
-      previous_turn_player_id = current_turn_player_id(game_state)
-      previous_owner_id = game_state.owner && game_state.owner.id
-
-      removed_finisher_ids =
-        if owner_missing? and is_binary(previous_owner_id) do
-          Enum.uniq([previous_owner_id | removed_ids])
-        else
-          removed_ids
-        end
-
-      updated =
-        %{game_state | game_players: remaining_players}
-        |> clear_removed_word_finishers(removed_finisher_ids)
-        |> increment_tick()
-        |> push_removed_player_events(removed_entries)
-        |> reconcile_owner_and_status(owner_missing?, previous_owner_id, previous_turn_player_id)
-
-      {:changed, updated}
+      {:changed, apply_reconciliation(game_state, kept_entries, removed_entries, owner_missing?)}
     end
   end
+
+  defp split_seats(%GameState{game_players: game_players}, existing_set) do
+    game_players
+    |> Enum.sort_by(fn {pos, _gp} -> pos end)
+    |> Enum.split_with(fn {_pos, gp} -> MapSet.member?(existing_set, gp.player.id) end)
+  end
+
+  defp owner_missing?(%GameState{owner: owner}, existing_set),
+    do: is_nil(owner) or not MapSet.member?(existing_set, owner.id)
+
+  defp apply_reconciliation(game_state, kept_entries, removed_entries, owner_missing?) do
+    removed_ids = Enum.map(removed_entries, fn {_pos, gp} -> gp.player.id end)
+    previous_owner_id = game_state.owner && game_state.owner.id
+    turn_ctx = %{player_id: current_turn_player_id(game_state)}
+    finisher_ids = removed_finisher_ids(removed_ids, owner_missing?, previous_owner_id)
+    opener_cursor = remapped_word_opener(game_state, kept_entries)
+
+    %{
+      game_state
+      | game_players: kept_entries |> Enum.map(&elem(&1, 1)) |> indexed_map(),
+        current_word_opener_index:
+          if(opener_cursor,
+            do: opener_cursor.opener_index,
+            else: game_state.current_word_opener_index
+          )
+    }
+    |> clear_removed_word_finishers(finisher_ids)
+    |> increment_tick()
+    |> push_removed_player_events(removed_entries, opener_cursor)
+    |> reconcile_owner_and_status(owner_missing?, previous_owner_id, turn_ctx)
+  end
+
+  defp remapped_word_opener(%GameState{status: :playing}, []), do: nil
+
+  defp remapped_word_opener(
+         %GameState{status: :playing, current_word_opener_index: old_opener_idx},
+         [_ | _] = kept_entries
+       )
+       when is_integer(old_opener_idx) do
+    count = Enum.count(kept_entries, fn {pos, _gp} -> pos <= old_opener_idx end)
+    new_idx = Integer.mod(count - 1, length(kept_entries))
+    {_old_pos, gp} = Enum.at(kept_entries, new_idx)
+    %{opener_id: gp.player.id, opener_index: new_idx}
+  end
+
+  defp remapped_word_opener(%GameState{status: status}, _kept_entries)
+       when status != :playing,
+       do: nil
+
+  defp removed_finisher_ids(removed_ids, true, previous_owner_id)
+       when is_binary(previous_owner_id),
+       do: Enum.uniq([previous_owner_id | removed_ids])
+
+  defp removed_finisher_ids(removed_ids, _owner_missing?, _previous_owner_id), do: removed_ids
 
   @doc """
   Removes `player_id` from `game_state` in any non-archived phase, reusing
@@ -905,9 +1026,31 @@ defmodule Forka.Games.Core do
     %{game_state | game_words: cleared}
   end
 
-  defp push_removed_player_events(game_state, removed_entries) do
+  defp push_dropped_player_events(game_state, dropped_entries, now) do
+    Enum.reduce(
+      dropped_entries,
+      game_state,
+      &push_event_at(&2, :player_left, elem(&1, 1).player, now)
+    )
+  end
+
+  defp push_removed_player_events(game_state, removed_entries, nil) do
     Enum.reduce(removed_entries, game_state, fn {_pos, gp}, acc ->
       push_event(acc, :player_left, gp.player)
+    end)
+  end
+
+  defp push_removed_player_events(
+         game_state,
+         removed_entries,
+         %{opener_id: opener_id, opener_index: opener_index}
+       ) do
+    Enum.reduce(removed_entries, game_state, fn {_pos, gp}, acc ->
+      push_event(acc, :player_left, %{
+        player_id: gp.player.id,
+        opener_id: opener_id,
+        opener_index: opener_index
+      })
     end)
   end
 
@@ -915,14 +1058,15 @@ defmodule Forka.Games.Core do
          %GameState{game_players: remaining_players} = game_state,
          owner_missing?,
          _previous_owner_id,
-         _previous_turn_player_id
+         _turn_ctx
        )
        when map_size(remaining_players) == 0 do
     %{
       game_state
       | owner: if(owner_missing?, do: nil, else: game_state.owner),
         current_game_word_index: nil,
-        current_game_player_index: nil
+        current_game_player_index: nil,
+        current_word_opener_index: nil
     }
     |> do_archive()
   end
@@ -931,7 +1075,7 @@ defmodule Forka.Games.Core do
          %GameState{game_players: remaining_players} = game_state,
          true,
          previous_owner_id,
-         previous_turn_player_id
+         turn_ctx
        ) do
     %{player: new_owner} = Map.fetch!(remaining_players, 0)
 
@@ -940,16 +1084,16 @@ defmodule Forka.Games.Core do
       from_player_id: previous_owner_id,
       to_player_id: new_owner.id
     })
-    |> realign_playing_turn(previous_turn_player_id)
+    |> realign_playing_turn(turn_ctx)
   end
 
   defp reconcile_owner_and_status(
          %GameState{} = game_state,
          false,
          _previous_owner_id,
-         previous_turn_player_id
+         turn_ctx
        ) do
-    realign_playing_turn(game_state, previous_turn_player_id)
+    realign_playing_turn(game_state, turn_ctx)
   end
 
   defp current_turn_player_id(%GameState{
@@ -966,7 +1110,10 @@ defmodule Forka.Games.Core do
 
   defp current_turn_player_id(_game_state), do: nil
 
-  defp realign_playing_turn(%GameState{status: :playing} = game_state, previous_turn_player_id) do
+  defp realign_playing_turn(
+         %GameState{status: :playing} = game_state,
+         %{player_id: previous_turn_player_id}
+       ) do
     preserved_index =
       if is_binary(previous_turn_player_id) do
         case find_game_player_by_id(game_state, previous_turn_player_id) do
@@ -986,18 +1133,12 @@ defmodule Forka.Games.Core do
 
     case next_alive_index do
       nil ->
-        %{
-          game_state
-          | status: :game_over,
-            current_game_word_index: nil,
-            current_game_player_index: nil
-        }
-        |> push_event(:game_over)
+        GameLogic.resolve_no_alive_players(game_state)
 
       idx ->
         %{game_state | current_game_player_index: idx}
     end
   end
 
-  defp realign_playing_turn(game_state, _previous_turn_player_id), do: game_state
+  defp realign_playing_turn(game_state, _turn_ctx), do: game_state
 end

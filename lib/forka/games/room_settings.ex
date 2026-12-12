@@ -7,6 +7,7 @@ defmodule Forka.Games.RoomSettings do
   import Ecto.Changeset
 
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.GameSummary
   alias Forka.Games.Schemas.WordOptions
 
@@ -16,12 +17,14 @@ defmodule Forka.Games.RoomSettings do
   embedded_schema do
     field :name, :string, default: ""
     field :max_players, :integer, default: 4
+    field :turn_seconds, :integer, default: 60
     embeds_one :word_options, WordOptions, on_replace: :update
   end
 
   @type t :: %__MODULE__{
           name: String.t() | nil,
           max_players: integer() | nil,
+          turn_seconds: pos_integer() | nil,
           word_options: WordOptions.t() | nil
         }
 
@@ -42,6 +45,7 @@ defmodule Forka.Games.RoomSettings do
     %__MODULE__{
       name: state.name || "",
       max_players: state.max_players || 4,
+      turn_seconds: state.turn_seconds,
       word_options: WordOptions.normalize(state.word_options)
     }
   end
@@ -52,6 +56,7 @@ defmodule Forka.Games.RoomSettings do
     %__MODULE__{
       name: summary.name || "",
       max_players: summary.max_players || 4,
+      turn_seconds: summary.turn_seconds,
       word_options: WordOptions.normalize(summary.word_options)
     }
   end
@@ -68,6 +73,7 @@ defmodule Forka.Games.RoomSettings do
 
     normalized_settings
     |> cast(attrs, [:name, :max_players])
+    |> cast(TurnTimer.normalize_no_limit(attrs), [:turn_seconds], empty_values: [])
     |> update_change(:name, fn
       nil -> nil
       name when is_binary(name) -> String.trim(name)
@@ -80,6 +86,7 @@ defmodule Forka.Games.RoomSettings do
       message: "deve ser entre 2 e 6 jogadores"
     )
     |> validate_occupancy(Keyword.get(opts, :min_players))
+    |> validate_inclusion(:turn_seconds, TurnTimer.limits())
     |> cast_embed(:word_options,
       required: true,
       with: fn wo, wo_attrs ->

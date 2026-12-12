@@ -14,7 +14,7 @@ defmodule ForkaWeb.E2E.AccountTest do
 
   setup :set_swoosh_global
 
-  test "AC-01: a new player registers, lands signed in, and confirms the account from email", %{
+  test "a new player registers, lands signed in, and confirms the account from email", %{
     conn: conn
   } do
     email = "nova_jogadora@example.com"
@@ -53,7 +53,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     refute is_nil(player.confirmed_at)
   end
 
-  test "AC-02: a player signs in, signs out, and returns to the public room directory", %{
+  test "a player signs in, signs out, and returns to the public room directory", %{
     conn: conn
   } do
     player = insert(:player, username: "lia")
@@ -84,7 +84,7 @@ defmodule ForkaWeb.E2E.AccountTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 390, height: 844}, is_mobile: true]
-  test "AC-06: a player signs in and signs out on the mobile viewport", %{conn: conn} do
+  test "a player signs in and signs out on the mobile viewport", %{conn: conn} do
     player = insert(:player, username: "bruno")
 
     conn
@@ -112,7 +112,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has("header a", text: "Entrar")
   end
 
-  test "AC-03: wrong password and invalid registration fields show pt-BR error messages", %{
+  test "wrong password and invalid registration fields show pt-BR error messages", %{
     conn: conn
   } do
     player = insert(:player, email: "existente@example.com")
@@ -147,7 +147,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has("#player_password-feedback", text: "deve ter no mínimo 12 caracteres")
   end
 
-  test "AC-04: a player requests a password reset, follows the email link, and signs in with the new password",
+  test "a player requests a password reset, follows the email link, and signs in with the new password",
        %{conn: conn} do
     player = insert(:player, email: "recuperar@example.com")
     new_password = "NovaSenhaForte123!"
@@ -191,7 +191,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has(~s|summary[aria-label="Conta"]|)
   end
 
-  test "EDGE-01: expired and already-used reset links show a clear pt-BR error and a way to request a new link",
+  test "expired and already-used reset links show a clear pt-BR error and a way to request a new link",
        %{conn: conn} do
     player = insert(:player)
     expired_token = create_reset_token!(player)
@@ -222,7 +222,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has("#reset_password_form button", text: "Enviar instruções")
   end
 
-  test "MAX-57: submitting an open reset form after its link expires or is used in another tab keeps the password and lets the player request a new link",
+  test "submitting an open reset form after its link expires or is used in another tab keeps the password and lets the player request a new link",
        %{conn: conn} = context do
     player = insert(:player, email: "open-reset@example.com")
     expired_token = create_reset_token!(player)
@@ -295,7 +295,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     refute new_reset_path == ~p"/players/reset_password/#{shared_token}"
   end
 
-  test "AC-05: a player changes their password on the account settings screen and sees the success message",
+  test "a player changes their password on the account settings screen and sees the success message",
        %{conn: conn} do
     player = insert(:player)
     new_password = "NovaSenhaConta123!"
@@ -324,7 +324,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     assert Players.get_player_by_email_and_password(player.email, new_password)
   end
 
-  test "MAX-60: player changes e-mail and rejects reused link", %{conn: conn} do
+  test "player changes e-mail and rejects reused link", %{conn: conn} do
     old_email = "antigo@example.com"
     new_email = "novo@example.com"
     player = insert(:player, email: old_email, confirmed_at: ~U[2026-01-01 00:00:00Z])
@@ -384,7 +384,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     refute Players.get_player_by_email(old_email)
   end
 
-  test "MAX-60: invalid e-mail change link shows pt-BR error", %{conn: conn} do
+  test "invalid e-mail change link shows pt-BR error", %{conn: conn} do
     player = insert(:player, email: "manter@example.com", confirmed_at: ~U[2026-01-01 00:00:00Z])
 
     conn
@@ -398,7 +398,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     assert Players.get_player!(player.id).email == player.email
   end
 
-  test "MAX-60: protected page redirects and returns after sign-in", %{conn: conn} do
+  test "protected page redirects and returns after sign-in", %{conn: conn} do
     player = insert(:player, email: "retorno@example.com", confirmed_at: ~U[2026-01-01 00:00:00Z])
 
     conn
@@ -411,7 +411,7 @@ defmodule ForkaWeb.E2E.AccountTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 390, height: 844}, is_mobile: true]
-  test "MAX-60: protected page returns after sign-in on mobile", %{conn: conn} do
+  test "protected page returns after sign-in on mobile", %{conn: conn} do
     player =
       insert(:player,
         email: "retorno-mobile@example.com",

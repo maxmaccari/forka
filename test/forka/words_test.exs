@@ -19,7 +19,7 @@ defmodule Forka.WordsTest do
       assert Words.list_categories(language: "EN") == [en_category]
     end
 
-    test "AC-01: list_categories_by_ids/1 returns matching categories sorted by name and handles empty list" do
+    test "list_categories_by_ids/1 returns matching categories sorted by name and handles empty list" do
       music = insert(:category, name: "Música", language: "pt")
       games = insert(:category, name: "Jogos", language: "pt")
       _other = insert(:category, name: "Cinema", language: "pt")
@@ -31,7 +31,7 @@ defmodule Forka.WordsTest do
       assert Enum.map(result, & &1.name) == ["Jogos", "Música"]
     end
 
-    test "AC-01: list_categories/1 orders results alphabetically by name" do
+    test "list_categories/1 orders results alphabetically by name" do
       z = insert(:category, name: "Zoologia", language: "pt")
       a = insert(:category, name: "Animais", language: "pt")
       m = insert(:category, name: "Música", language: "pt")
@@ -41,7 +41,7 @@ defmodule Forka.WordsTest do
       assert Enum.map(result, & &1.id) == [a.id, m.id, z.id]
     end
 
-    test "AC-01: list_category_ids_for_language/2 returns only existing IDs belonging to that language" do
+    test "list_category_ids_for_language/2 returns only existing IDs belonging to that language" do
       pt_a = insert(:category, name: "Animais", language: "pt")
       pt_b = insert(:category, name: "Filmes", language: "pt")
       en_a = insert(:category, name: "Animals", language: "en")
@@ -193,8 +193,47 @@ defmodule Forka.WordsTest do
     end
   end
 
+  describe "import_words/1 edge cases" do
+    test "returns an empty list when there is nothing to import" do
+      assert {:ok, []} = Words.import_words([])
+    end
+
+    test "creates a category with the language of its first word and the first spelling of its name" do
+      words_data = [
+        %{"category" => "Comida", "name" => "Pão", "hint" => nil, "language" => "pt"},
+        %{"category" => "comida", "name" => "Arroz", "language" => "en"}
+      ]
+
+      assert {:ok, imported} = Words.import_words(words_data)
+
+      assert [%{name: "Comida", language: "pt"}] = Words.list_categories()
+      assert imported |> Enum.map(& &1.text) |> Enum.sort() == ["arroz", "pão"]
+      assert Enum.all?(imported, &(&1.category.name == "Comida"))
+    end
+
+    test "defaults the category language to English and keeps the hint" do
+      assert {:ok, [word]} =
+               Words.import_words([%{category: "Tools", name: "Hammer", hint: "Hits nails"}])
+
+      assert word.text == "hammer"
+      assert word.hint == "Hits nails"
+      assert word.category.language == "en"
+    end
+
+    test "adds new words to the existing category of the same name and language" do
+      existing = insert(:category, name: "Color", language: "pt")
+
+      assert {:ok, [word]} =
+               Words.import_words([%{"category" => "Color", "name" => "red", "language" => "pt"}])
+
+      assert word.category_id == existing.id
+      assert [%{id: id, language: "pt"}] = Words.list_categories()
+      assert id == existing.id
+    end
+  end
+
   describe "count_distinct_playable_words/1 and sample_distinct_playable_words/2" do
-    test "REQ-01 & EDGE-01: counts only distinct playable words by language and categories" do
+    test "counts only distinct playable words by language and categories" do
       pt_food = insert(:category, name: "Comida", language: "pt")
       pt_drinks = insert(:category, name: "Bebidas", language: "pt")
       en_food = insert(:category, name: "Food", language: "en")
@@ -235,7 +274,7 @@ defmodule Forka.WordsTest do
       assert Words.count_distinct_playable_words(language: "pt", category_ids: [en_food.id]) == 0
     end
 
-    test "REQ-01 & EDGE-01: samples up to count distinct playable entries without duplicate starvation" do
+    test "samples up to count distinct playable entries without duplicate starvation" do
       pt_a = insert(:category, name: "A", language: "pt")
       pt_b = insert(:category, name: "B", language: "pt")
 

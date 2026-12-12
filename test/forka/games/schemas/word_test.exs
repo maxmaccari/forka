@@ -116,7 +116,7 @@ defmodule Forka.Games.Schemas.WordTest do
     assert Word.letters_count(Word.new("hello-world", "")) == 10
   end
 
-  test "REQ-01: playable?/1 and normalized_key/1 delegate consistently to WordText normalization" do
+  test "playable?/1 and normalized_key/1 delegate consistently to WordText normalization" do
     assert Word.playable?(Word.new("café", "food"))
     assert Word.playable?(Word.new("beija-flor", "animals"))
     refute Word.playable?(Word.new("", "food"))
@@ -133,7 +133,7 @@ defmodule Forka.Games.Schemas.WordTest do
     assert Word.normalized_key(Word.new("Coração", "pt")) == "coracao"
   end
 
-  test "AC-03 & AC-04: preserves pt-BR accents, Ç, NFC form, and shows separators from the start" do
+  test "preserves pt-BR accents, Ç, NFC form, and shows separators from the start" do
     # Decomposed NFD input ("corac\u0327a\u0303o") is stored as NFC and preserves accents and ç
     decomposed = "corac\u0327a\u0303o-de-lea\u0303o e\u0301 o\u0302"
     word = Word.new(decomposed, "Expressões", nil, "pt")

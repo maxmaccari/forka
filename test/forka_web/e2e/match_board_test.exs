@@ -3,13 +3,14 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   # because rooms run under `Forka.GamesSupervisor` and fix `:match_draw`.
   use ForkaWeb.E2ECase, async: false
 
-  import Forka.TestHelpers, only: [fix_match_draw: 1]
+  import ForkaWeb.E2E.NoSideScroll
+  import Forka.TestHelpers, only: [archive_idle_room!: 1, fix_match_draw: 1]
 
   alias Forka.Games
   alias Forka.Scope
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-27: phone and desktop live match board", %{conn: conn} = context do
+  test "phone and desktop live match board", %{conn: conn} = context do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Tecnologia", language: "pt")
@@ -73,7 +74,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
         fn html ->
           refute html =~ "computação"
           refute html =~ "quântica"
-          refute html =~ "física avançada"
+          assert html =~ "física avançada"
         end
       )
     end
@@ -128,17 +129,17 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-27: 18-letter word wraps as one at 320px", %{conn: conn} do
+  test "18-letter word wraps as one at 320px", %{conn: conn} do
     assert_wrapped_single_word(conn, "desenvolvimentista", 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-27: 18-letter word wraps as one at 375px", %{conn: conn} do
+  test "18-letter word wraps as one at 375px", %{conn: conn} do
     assert_wrapped_single_word(conn, "desenvolvimentista", 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1024, height: 768}]
-  test "MAX-27: 12, 14, 16 fit one row and 18 wraps at 1024px", %{conn: conn} do
+  test "12, 14, 16 fit one row and 18 wraps at 1024px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Ciência", language: "pt")
@@ -223,7 +224,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
 
           :ok = Games.give_up_game(Scope.for_player(owner), game.id)
           :ok = Games.give_up_game(Scope.for_player(guest), game.id)
-          :ok = Games.archive_game(Scope.for_player(owner), game.id)
+          :ok = archive_idle_room!(game.id)
           sess
         end
       )
@@ -232,7 +233,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-27: long one-word room name fits at 320px", %{conn: conn} do
+  test "long one-word room name fits at 320px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     for text <- ~w(alfa bravo charlie delta), do: insert(:word, text: text)
@@ -251,18 +252,11 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#match-room-name", text: "Supercalifragilisticexpialidocious")
-    |> evaluate(
-      "() => ({ innerWidth: window.innerWidth, docScrollWidth: document.documentElement.scrollWidth })",
-      [is_function: true],
-      fn m ->
-        assert m["innerWidth"] == 320
-        assert m["docScrollWidth"] <= 320, "overflow at 320px: #{inspect(m)}"
-      end
-    )
+    |> assert_no_side_scroll(screen: "match board, one-word room name", widths: [320])
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-27: 10-letter word fits one row at 375px", %{conn: conn} do
+  test "10-letter word fits one row at 375px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Tech", language: "pt")
@@ -308,27 +302,27 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "MAX-27: long category fits header at 320px", %{conn: conn} do
-    assert_long_category_header(conn, 320)
+  test "long names fit the match header at 320px", %{conn: conn} do
+    assert_long_names_header(conn, 320)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "MAX-27: long category fits header at 375px", %{conn: conn} do
-    assert_long_category_header(conn, 375)
+  test "long names fit the match header at 375px", %{conn: conn} do
+    assert_long_names_header(conn, 375)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1024, height: 800}]
-  test "MAX-27: on-turn card full name at 1024px", %{conn: conn} do
+  test "on-turn card full name at 1024px", %{conn: conn} do
     assert_desktop_on_turn_card_names(conn, 1024)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
-  test "MAX-27: on-turn card full name at 1280px", %{conn: conn} do
+  test "on-turn card full name at 1280px", %{conn: conn} do
     assert_desktop_on_turn_card_names(conn, 1280)
   end
 
   @tag browser_context_opts: [viewport: %{width: 1110, height: 800}]
-  test "MAX-27: 18-letter word fits one row at 1110px", %{conn: conn} do
+  test "18-letter word fits one row at 1110px", %{conn: conn} do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
     cat = insert(:category, name: "Ciência", language: "pt")
@@ -379,7 +373,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
     )
   end
 
-  defp assert_long_category_header(conn, width) do
+  defp assert_long_names_header(conn, width) do
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
 
@@ -415,7 +409,6 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
         const header = document.querySelector('header[data-match-header]');
         const title = document.querySelector('#match-room-name');
         const progress = document.querySelector('#match-word-progress');
-        const category = document.querySelector('#match-word-category');
         const toggle = document.querySelector('[data-theme-toggle]');
         const rect = (el) => {
           const r = el.getBoundingClientRect();
@@ -427,7 +420,6 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
           headerHeight: Math.round(header.getBoundingClientRect().height),
           title: rect(title),
           progress: rect(progress),
-          category: rect(category),
           toggle: rect(toggle)
         };
       }
@@ -438,7 +430,7 @@ defmodule ForkaWeb.E2E.MatchBoardTest do
         assert m["docScrollWidth"] <= width, "horizontal overflow at #{width}px: #{inspect(m)}"
         assert m["headerHeight"] <= 140, "header too tall at #{width}px: #{inspect(m)}"
 
-        for key <- ~w(title progress category toggle) do
+        for key <- ~w(title progress toggle) do
           box = m[key]
           assert box["width"] > 0 and box["height"] > 0, "#{key} collapsed: #{inspect(m)}"
           assert box["left"] >= 0 and box["right"] <= width, "#{key} out of bounds: #{inspect(m)}"

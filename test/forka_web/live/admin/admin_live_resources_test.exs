@@ -15,7 +15,7 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
 
   setup :register_and_log_in_admin
 
-  describe "AC-01: admin layout shell and Backpex 0.24 preferences wiring" do
+  describe "admin layout shell and Backpex 0.24 preferences wiring" do
     test "renders a single #backpex-app-shell with preferences manifest on LiveResources and settings",
          %{
            conn: conn
@@ -45,7 +45,7 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
     end
   end
 
-  describe "AC-02: CategoryLive new, show, and edit views" do
+  describe "CategoryLive new, show, and edit views" do
     test "mounts new, show, and edit views and creates/updates a category with inline words", %{
       conn: conn
     } do
@@ -89,7 +89,7 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
     end
   end
 
-  describe "AC-03: WordLive, PlayerLive, AdminLive, and GameLive views" do
+  describe "WordLive, PlayerLive, AdminLive, and GameLive views" do
     test "WordLive new, show, and edit views work end to end", %{conn: conn} do
       category = insert(:category, name: "Science", language: "en")
       other_category = insert(:category, name: "History", language: "en")
@@ -162,7 +162,7 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
     end
   end
 
-  describe "F-01: GameLive index receives gameplay broadcasts" do
+  describe "GameLive index receives gameplay broadcasts" do
     test "a game inserted by Repository appears on the open index without reload", %{
       conn: conn
     } do

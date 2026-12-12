@@ -44,4 +44,17 @@ defmodule Forka.Games.Core.Helpers do
 
     %{game | events: [event | events]}
   end
+
+  @doc false
+  @spec push_event_at(GameState.t(), atom(), map() | nil, DateTime.t()) :: GameState.t()
+  def push_event_at(
+        %GameState{tick: tick, events: events} = game,
+        event_type,
+        data,
+        %DateTime{} = at
+      ) do
+    event = Event.new(event_type, tick, data, at)
+
+    %{game | events: [event | events]}
+  end
 end

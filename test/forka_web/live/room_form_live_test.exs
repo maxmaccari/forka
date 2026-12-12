@@ -5,13 +5,44 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
   alias Forka.Games
   alias Forka.Games.GameServer
+  alias Forka.Games.Repository
+
+  import Forka.TestHelpers, only: [archive_idle_room!: 1, override_game_server_timeouts: 1]
+
+  describe "creating a room whose process is slow to start" do
+    test "a readiness timeout takes the owner to the room that was created", %{conn: conn} do
+      override_game_server_timeouts(ready_timeout_ms: 0)
+      owner = insert(:player, username: "lia")
+      insert_list(6, :word)
+      :ok = Games.subscribe_to_game_list()
+
+      {:ok, lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/new")
+
+      _ = render_async(lv)
+
+      assert {:error, {:live_redirect, %{to: "/rooms/" <> game_id}}} =
+               lv
+               |> form("#room-form", room_settings: %{name: "Sala Lenta"})
+               |> render_submit()
+
+      on_exit(fn ->
+        if pid = GameServer.whereis(game_id) do
+          DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+        end
+      end)
+
+      assert Repository.seated_game_id(owner.id) == game_id
+      assert_receive {:game_list_updated, %{id: ^game_id, action: :created}}
+      _ = :sys.get_state(GameServer.whereis(game_id))
+    end
+  end
 
   describe "GET /rooms/new (:new)" do
-    test "AC-06: redirects unauthenticated visitor to login", %{conn: conn} do
+    test "redirects unauthenticated visitor to login", %{conn: conn} do
       assert {:error, {:redirect, %{to: "/players/log_in"}}} = live(conn, ~p"/rooms/new")
     end
 
-    test "AC-06: renders defaults (PT, 4 players, all categories), switches language, and creates a room",
+    test "renders defaults (PT, 4 players, all categories), switches language, and creates a room",
          %{conn: conn} do
       player = insert(:player, username: "lia")
       pt_animals = insert(:category, name: "Animais", language: "pt")
@@ -19,7 +50,8 @@ defmodule ForkaWeb.RoomFormLiveTest do
       en_movies = insert(:category, name: "Movies", language: "en")
 
       conn = log_in_player(conn, player)
-      {:ok, lv, html} = live(conn, ~p"/rooms/new")
+      {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      html = render_async(lv)
 
       assert page_title(lv) =~ "Criar sala"
       assert has_element?(lv, "#room-form")
@@ -61,7 +93,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
   end
 
   describe "GET /rooms/:id/settings (:edit)" do
-    test "AC-07: prefills existing lobby settings, updates them, and returns to the lobby", %{
+    test "prefills existing lobby settings, updates them, and returns to the lobby", %{
       conn: conn
     } do
       owner = insert(:player, username: "lia")
@@ -102,7 +134,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert text =~ "Science"
     end
 
-    test "AC-08: blocks non-owner from mounting edit form and redirects to lobby", %{conn: conn} do
+    test "blocks non-owner from mounting edit form and redirects to lobby", %{conn: conn} do
       owner = insert(:player)
       other = insert(:player)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala da Lia", max_players: 4})
@@ -116,7 +148,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
                conn |> log_in_player(other) |> live(~p"/rooms/#{game.id}/settings")
     end
 
-    test "AC-08: blocks editing once the game is no longer in lobby", %{conn: conn} do
+    test "blocks editing once the game is no longer in lobby", %{conn: conn} do
       owner = insert(:player)
       guest = insert(:player)
       {:ok, game} = Games.create_game(owner.id, %{name: "Em jogo", max_players: 4})
@@ -135,7 +167,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
                conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/settings")
     end
 
-    test "UI-03: former owner with settings page open is redirected back to lobby with a notice on ownership transfer",
+    test "former owner with settings page open is redirected back to lobby with a notice on ownership transfer",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -151,7 +183,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert flash["error"] == "Agora bruno comanda a sala."
     end
 
-    test "AC-08: submit raced behind ownership transfer redirects back to lobby with error flash",
+    test "submit raced behind ownership transfer redirects back to lobby with error flash",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -204,7 +236,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert lobby_html =~ "Apenas quem criou a sala pode editar as configurações."
     end
 
-    test "ARCH-01: redirects to directory immediately when room is archived while settings page is open and on reopen",
+    test "redirects to directory immediately when room is archived while settings page is open and on reopen",
          %{conn: conn} do
       owner = insert(:player)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Arquivada", max_players: 4})
@@ -212,10 +244,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       conn = log_in_player(conn, owner)
       {:ok, lv, _html} = live(conn, ~p"/rooms/#{game.id}/settings")
 
-      pid = GameServer.whereis(game.id)
-      ref = Process.monitor(pid)
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      :ok = archive_idle_room!(game.id)
 
       flash = assert_redirect(lv, ~p"/")
       assert flash["error"] == "Esta sala foi arquivada."
@@ -225,7 +254,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
                live(conn, ~p"/rooms/#{game.id}/settings")
     end
 
-    test "UI-03: redirects owner from open settings page to match when game starts", %{
+    test "redirects owner from open settings page to match when game starts", %{
       conn: conn
     } do
       owner = insert(:player, username: "lia")
@@ -244,7 +273,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert flash["error"] == "As configurações só podem ser alteradas antes da partida começar."
     end
 
-    test "MAX-51 E3: removing a category so the word pool becomes too small blocks start while keeping other settings",
+    test "removing a category so the word pool becomes too small blocks start while keeping other settings",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -284,7 +313,8 @@ defmodule ForkaWeb.RoomFormLiveTest do
         |> follow_redirect(conn, ~p"/rooms/#{game.id}")
 
       assert lobby_lv.module == ForkaWeb.RoomLive
-      assert visible_text(lobby_html) =~ "Aguardando jogadores"
+      assert visible_text(lobby_html) =~ "Na sala"
+      refute visible_text(lobby_html) =~ "Aguardando jogadores"
 
       # Other settings are preserved
       assert has_element?(lobby_lv, "h1", "Noite da Turma")
@@ -318,17 +348,18 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert {:error, {:insufficient_words, %{available: 2, required: 4}}} =
                Games.start_game(Forka.Scope.for_player(owner), game.id)
 
-      summary = Games.get_game_summary(game.id)
-      assert summary.game_status == :lobby
-      assert summary.name == "Noite da Turma"
-      assert summary.max_players == 5
-      assert summary.word_options.language == "en"
-      assert summary.word_options.category_ids == [cat_keep.id]
+      assert {:ok, %{settings: settings}} =
+               Games.get_room_settings_for_edit(Forka.Scope.for_player(owner), game.id)
+
+      assert settings.name == "Noite da Turma"
+      assert settings.max_players == 5
+      assert settings.word_options.language == "en"
+      assert settings.word_options.category_ids == [cat_keep.id]
     end
   end
 
   describe "validation errors, stale selections, and capacity below occupancy" do
-    test "AC-09: preserves entered values when create submit fails server-side validation", %{
+    test "preserves entered values when create submit fails server-side validation", %{
       conn: conn
     } do
       player = insert(:player)
@@ -336,6 +367,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       conn = log_in_player(conn, player)
       {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
 
       lv |> element(~s|#room-max-players button[phx-value-option="5"]|) |> render_click()
       lv |> element("#category-chip-#{pt_cat.id}") |> render_click()
@@ -350,7 +382,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert has_element?(lv, "#category-chip-#{pt_cat.id}[aria-pressed='true']")
     end
 
-    test "EDGE-02: rejects deleted/stale category on submit, preserves form inputs, and refreshes category chips",
+    test "rejects deleted/stale category on submit, preserves form inputs, and refreshes category chips",
          %{conn: conn} do
       player = insert(:player)
       keep_cat = insert(:category, name: "Animais", language: "pt")
@@ -358,6 +390,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       conn = log_in_player(conn, player)
       {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
 
       lv |> element(~s|#room-max-players button[phx-value-option="5"]|) |> render_click()
       lv |> element("#category-chip-#{keep_cat.id}") |> render_click()
@@ -390,7 +423,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert visible_text(lobby_html) =~ "Animais"
     end
 
-    test "EDGE-01: rejects lowering capacity below current occupancy on edit while preserving entered name",
+    test "rejects lowering capacity below current occupancy on edit while preserving entered name",
          %{conn: conn} do
       owner = insert(:player)
       p2 = insert(:player)
@@ -414,10 +447,12 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert html =~ "não pode ser menor que o número atual de jogadores (3)"
       assert has_element?(lv, ~s|#room-name[value="Novo Nome"]|)
       assert has_element?(lv, ~s|#room-max-players button[aria-checked="true"]|, "2")
-      assert Games.get_game_summary(game.id).name == "Sala Cheia"
+
+      assert {:ok, %{name: "Sala Cheia"}} =
+               Games.get_room_lobby(Forka.Scope.for_player(owner), game.id)
     end
 
-    test "AC-06: re-selecting the already active language preserves selected categories", %{
+    test "re-selecting the already active language preserves selected categories", %{
       conn: conn
     } do
       player = insert(:player)
@@ -425,6 +460,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       conn = log_in_player(conn, player)
       {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
 
       lv |> element("#category-chip-#{pt_cat.id}") |> render_click()
       assert has_element?(lv, "#category-chip-#{pt_cat.id}[aria-pressed='true']")
@@ -433,7 +469,7 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert has_element?(lv, "#category-chip-#{pt_cat.id}[aria-pressed='true']")
     end
 
-    test "EDGE-02: handles malformed submit and validate payloads without crashing", %{
+    test "handles malformed submit and validate payloads without crashing", %{
       conn: conn
     } do
       owner = insert(:player)
@@ -489,9 +525,10 @@ defmodule ForkaWeb.RoomFormLiveTest do
   end
 
   describe "match-size note" do
-    test "REQ-07: displays live wordsNote matching the selected capacity", %{conn: conn} do
+    test "displays live wordsNote matching the selected capacity", %{conn: conn} do
       player = insert(:player, username: "lia")
       {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/rooms/new")
+      _ = render_async(lv)
 
       # Default max_players is 4 -> 8 words
       assert has_element?(
@@ -515,6 +552,163 @@ defmodule ForkaWeb.RoomFormLiveTest do
                "#room-words-note",
                "Cada jogador traz 2 palavras: com 6 jogadores, são 12 palavras. Mínimo de 2 para começar."
              )
+    end
+  end
+
+  describe "lobby updates while the settings page is open" do
+    setup %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala Aberta", max_players: 5})
+      {:ok, lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/settings")
+
+      payload = %{
+        id: game.id,
+        name: "Sala Aberta",
+        status: :lobby,
+        max_players: 5,
+        player_count: 1,
+        language: "pt",
+        category_names: [],
+        owner_id: owner.id,
+        owner_username: "lia",
+        players: [%{id: owner.id, username: "lia"}]
+      }
+
+      %{lv: lv, game: game, owner: owner, payload: payload}
+    end
+
+    test "raises the minimum capacity to the number of seated players", %{
+      lv: lv,
+      payload: payload,
+      owner: owner
+    } do
+      guests = for name <- ~w(bruno caio), do: %{id: Ecto.UUID.generate(), username: name}
+
+      send(
+        lv.pid,
+        {:room_lobby_updated,
+         %{payload | player_count: 3, players: [%{id: owner.id, username: "lia"} | guests]}}
+      )
+
+      assert %{min_players: 3} = :sys.get_state(lv.pid).socket.assigns
+    end
+
+    test "keeps the minimum capacity at two while fewer players are seated", %{
+      lv: lv,
+      payload: payload
+    } do
+      send(lv.pid, {:room_lobby_updated, payload})
+
+      assert %{min_players: 2} = :sys.get_state(lv.pid).socket.assigns
+    end
+
+    test "sends the owner to the directory when they are no longer seated", %{
+      lv: lv,
+      payload: payload
+    } do
+      send(lv.pid, {:room_lobby_updated, %{payload | player_count: 0, players: []}})
+
+      flash = assert_redirect(lv, ~p"/")
+      assert flash["info"] == "Você saiu da sala."
+    end
+
+    test "tells the former owner the room has no owner when no username is known", %{
+      lv: lv,
+      game: game,
+      payload: payload
+    } do
+      send(lv.pid, {:room_lobby_updated, %{payload | owner_id: nil, owner_username: ""}})
+
+      flash = assert_redirect(lv, ~p"/rooms/#{game.id}")
+      assert flash["error"] == "Você não comanda mais esta sala."
+    end
+  end
+
+  describe "time per turn" do
+    test "a new room starts at 60 seconds, says what a timeout does, and Sem limite saves no limit",
+         %{conn: conn} do
+      player = insert(:player, username: "lia")
+      conn = log_in_player(conn, player)
+      {:ok, lv, _html} = live(conn, ~p"/rooms/new")
+      _ = render_async(lv)
+
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "60 s")
+
+      assert has_element?(
+               lv,
+               "#room-turn-seconds-note",
+               "Quando o tempo acaba, a vez passa para o próximo jogador. Ninguém perde corda."
+             )
+
+      lv |> element(~s|#room-turn-seconds button[phx-value-option="off"]|) |> render_click()
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "Sem limite")
+
+      render_hook(lv, "select_turn_seconds", %{"option" => "45"})
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "Sem limite")
+
+      {:ok, _lobby_lv, _html} =
+        lv
+        |> form("#room-form", room_settings: %{name: "Sem Pressa"})
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      game_id = Repository.seated_game_id(player.id)
+
+      on_exit(fn ->
+        if pid = GameServer.whereis(game_id),
+          do: DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+      end)
+
+      assert {:ok, %{settings: %{turn_seconds: nil}}} =
+               Games.get_room_settings_for_edit(Forka.Scope.for_player(player), game_id)
+    end
+
+    test "keeps the picked limit after a failed submit and refuses forged values without crashing",
+         %{conn: conn} do
+      player = insert(:player, username: "lia")
+      {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/rooms/new")
+      _ = render_async(lv)
+
+      lv |> element(~s|#room-turn-seconds button[phx-value-option="90"]|) |> render_click()
+      lv |> form("#room-form", room_settings: %{name: ""}) |> render_submit()
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "90 s")
+
+      render_submit(lv, "save", %{
+        "room_settings" => %{"name" => "Forjada", "turn_seconds" => "45"}
+      })
+
+      assert has_element?(lv, "#room-turn-seconds-error")
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "90 s")
+
+      render_submit(lv, "save", %{
+        "room_settings" => %{"name" => "Forjada", "turn_seconds" => %{"x" => "1"}}
+      })
+
+      assert has_element?(lv, "#room-turn-seconds-error")
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "90 s")
+      assert Repository.seated_game_id(player.id) == nil
+    end
+
+    test "the edit form shows the room's limit and saves a new one", %{conn: conn} do
+      owner = insert(:player, username: "lia")
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{name: "Sala Original", max_players: 4, turn_seconds: 30})
+
+      conn = log_in_player(conn, owner)
+      {:ok, lv, _html} = live(conn, ~p"/rooms/#{game.id}/settings")
+
+      assert has_element?(lv, ~s|#room-turn-seconds button[aria-checked="true"]|, "30 s")
+      lv |> element(~s|#room-turn-seconds button[phx-value-option="90"]|) |> render_click()
+
+      {:ok, _lobby_lv, _html} =
+        lv
+        |> form("#room-form")
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/rooms/#{game.id}")
+
+      assert {:ok, %{settings: %{turn_seconds: 90}}} =
+               Games.get_room_settings_for_edit(Forka.Scope.for_player(owner), game.id)
     end
   end
 end

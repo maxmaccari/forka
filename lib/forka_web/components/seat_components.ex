@@ -15,7 +15,7 @@ defmodule ForkaWeb.SeatComponents do
   alias ForkaWeb.RoomComponents
   alias Phoenix.LiveView.JS
 
-  @doc "Renders the pinned card for the room the viewer is seated in."
+  @doc "Renders the pinned card for the room the viewer is seated in, or waits on in results."
   attr :seat, RoomLobby, required: true
 
   def seat_card(assigns) do
@@ -37,7 +37,15 @@ defmodule ForkaWeb.SeatComponents do
         <p id="seat-card-occupancy" class="text-sm text-ink-subtle tabular-nums">
           {gettext("%{count}/%{max} players", count: @seat.player_count, max: @seat.max_players)}
         </p>
-        <:actions>
+        <p
+          :if={@seat.status in [:finished, :game_over]}
+          id="seat-card-waiting"
+          role="status"
+          class="text-sm font-extrabold text-ink-muted wrap-anywhere"
+        >
+          {seat_waiting_label(@seat.owner_username)}
+        </p>
+        <:actions :if={@seat.status not in [:finished, :game_over]}>
           <%= if @seat.status == :playing do %>
             <.button id="seat-card-return" navigate={~p"/rooms/#{@seat.id}/match"}>
               {gettext("Back to the match")}
@@ -61,12 +69,54 @@ defmodule ForkaWeb.SeatComponents do
     """
   end
 
+  defp seat_waiting_label(name) when is_binary(name) and name != "",
+    do: gettext("Waiting for %{name} to restart the room", name: name)
+
+  defp seat_waiting_label(_name), do: gettext("Waiting for the host to restart the room")
+
+  @doc """
+  Renders the seat while it is not known: a skeleton while the read runs, and a retry when the
+  room did not answer. Never shown for a seat that has loaded.
+  """
+  attr :state, :atom, required: true, values: [:loading, :failed]
+
+  def seat_read_state(%{state: :loading} = assigns) do
+    ~H"""
+    <div
+      id="seat-loading"
+      role="status"
+      aria-busy="true"
+      class="flex min-w-0 flex-col gap-2 rounded-lg bg-sunken p-4 motion-safe:animate-pulse"
+    >
+      <div class="h-5 w-48 rounded-sm bg-line" />
+      <div class="h-4 w-32 rounded-sm bg-line" />
+      <span class="sr-only">{gettext("Checking your room…")}</span>
+    </div>
+    """
+  end
+
+  def seat_read_state(%{state: :failed} = assigns) do
+    ~H"""
+    <div id="seat-read-failed">
+      <.alert tone="warning" role="alert" title={gettext("Your room did not answer")}>
+        {gettext("We could not check whether you are in a room. Try again.")}
+        <:actions>
+          <.button id="seat-retry" type="button" variant="secondary" size="sm" phx-click="retry_seat">
+            {gettext("Try again")}
+          </.button>
+        </:actions>
+      </.alert>
+    </div>
+    """
+  end
+
   @doc """
   Tells a seated player, on another room's invite page, which room holds their seat.
   `switchable?` is false when that other room cannot be joined: only the way back is offered.
   """
   attr :seat, RoomLobby, required: true
   attr :switchable?, :boolean, default: true
+  attr :hint, :string, default: nil, doc: "replaces the invite page's hint"
 
   def seat_notice(assigns) do
     ~H"""
@@ -80,7 +130,11 @@ defmodule ForkaWeb.SeatComponents do
           {gettext("You are already in the room")}
           <span class="wrap-anywhere">{@seat.name}</span>
         </h2>
-        <p :if={@switchable? or @seat.status == :playing} class="mt-1 text-sm text-ink-muted">
+        <p :if={@hint} class="mt-1 text-sm text-ink-muted">{@hint}</p>
+        <p
+          :if={is_nil(@hint) and (@switchable? or @seat.status == :playing)}
+          class="mt-1 text-sm text-ink-muted"
+        >
           {seat_notice_hint(@seat.status)}
         </p>
       </div>
@@ -109,7 +163,7 @@ defmodule ForkaWeb.SeatComponents do
   end
 
   defp seat_notice_hint(:playing),
-    do: gettext("Your match is in progress. You can join another room when it ends.")
+    do: gettext("You're already playing a match. You can join another room when it ends.")
 
   defp seat_notice_hint(_status), do: gettext("To join this room, leave yours first.")
 
@@ -123,12 +177,19 @@ defmodule ForkaWeb.SeatComponents do
   attr :confirm_event, :string, required: true
   attr :cancel_event, :string, required: true
   attr :confirm_label, :string, required: true
+  attr :focus_on_close, :string, default: nil
 
   def seat_leave_modal(assigns) do
     assigns = assign(assigns, :next_owner, RoomLobby.next_owner(assigns.seat, assigns.viewer_id))
 
     ~H"""
-    <.modal id={@id} show role="alertdialog" on_cancel={JS.push(@cancel_event)}>
+    <.modal
+      id={@id}
+      show
+      role="alertdialog"
+      focus_on_close={@focus_on_close}
+      on_cancel={JS.push(@cancel_event)}
+    >
       <:title>{gettext("Leave the room?")}</:title>
       <:description>
         {gettext("You will leave")} <strong class="wrap-anywhere text-ink">{@seat.name}</strong>.

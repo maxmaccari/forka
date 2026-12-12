@@ -7,7 +7,7 @@ defmodule Forka.Games.RoomListItemTest do
   alias Forka.Games.Schemas.WordOptions
 
   describe "visible_status?/1" do
-    test "AC-02: treats lobby, playing, finished, and game_over as visible and hides archived" do
+    test "treats lobby, playing, finished, and game_over as visible and hides archived" do
       assert RoomListItem.visible_status?(:lobby)
       assert RoomListItem.visible_status?(:playing)
       assert RoomListItem.visible_status?(:finished)
@@ -17,7 +17,7 @@ defmodule Forka.Games.RoomListItemTest do
   end
 
   describe "availability_state/1 and joinable?/1" do
-    test "AC-02: classifies open lobby, full lobby, playing, and finished/game_over rooms" do
+    test "classifies open lobby, full lobby, playing, and finished/game_over rooms" do
       open_room = %RoomListItem{
         id: Ecto.UUID.generate(),
         name: "Noite de palavras",
@@ -47,7 +47,7 @@ defmodule Forka.Games.RoomListItemTest do
       refute RoomListItem.joinable?(game_over_room)
     end
 
-    property "EDGE-01: a room is joinable if and only if it is in lobby with free capacity" do
+    property "a room is joinable if and only if it is in lobby with free capacity" do
       check all status <- member_of([:lobby, :playing, :finished, :game_over, :archived]),
                 max_players <- integer(2..6),
                 player_count <- integer(0..8) do
@@ -72,7 +72,7 @@ defmodule Forka.Games.RoomListItemTest do
   end
 
   describe "from_game/4 and from_event/1" do
-    test "AC-02: projects a Game schema and category map into a RoomListItem" do
+    test "projects a Game schema and category map into a RoomListItem" do
       cat_a = Ecto.UUID.generate()
       cat_b = Ecto.UUID.generate()
       missing_cat = Ecto.UUID.generate()
@@ -100,7 +100,7 @@ defmodule Forka.Games.RoomListItemTest do
              }
     end
 
-    test "EDGE-01: defaults nil word_options and nil owner gracefully" do
+    test "defaults nil word_options and nil owner gracefully" do
       game = %Game{
         id: Ecto.UUID.generate(),
         name: "Sala sem dono",
@@ -116,7 +116,7 @@ defmodule Forka.Games.RoomListItemTest do
       assert item.category_names == []
     end
 
-    test "AC-02: projects a game_list_updated payload into a RoomListItem" do
+    test "projects a game_list_updated payload into a RoomListItem" do
       id = Ecto.UUID.generate()
 
       payload = %{

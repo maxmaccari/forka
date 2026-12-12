@@ -4,7 +4,9 @@ defmodule ForkaWeb.RoomDirectoryLive do
   alias Forka.Games
   alias Forka.Games.RoomListItem
   alias Forka.Games.RoomLobby
+  alias Forka.Scope
   alias ForkaWeb.SeatComponents
+  alias ForkaWeb.SeatLoader
 
   @impl true
   def mount(_params, _session, socket) do
@@ -21,21 +23,18 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> assign(:pending_events, [])
       |> stream(:rooms, [])
       |> assign(:confirm_leave_seat?, false)
-      |> assign_current_seat()
+      |> assign(:seat_topic_id, nil)
 
-    socket =
-      if connected?(socket) do
-        :ok = Games.subscribe_to_game_list()
+    {:ok, socket |> SeatLoader.mount(&read_seat/1) |> maybe_load_rooms()}
+  end
 
-        socket
-        |> subscribe_to_seat()
-        |> assign_current_seat()
-        |> start_async(:load_rooms, fn -> Games.list_directory_rooms_page() end)
-      else
-        socket
-      end
-
-    {:ok, socket}
+  defp maybe_load_rooms(socket) do
+    if connected?(socket) do
+      :ok = Games.subscribe_to_game_list()
+      start_async(socket, :load_rooms, fn -> Games.list_directory_rooms_page() end)
+    else
+      socket
+    end
   end
 
   @impl true
@@ -47,6 +46,17 @@ defmodule ForkaWeb.RoomDirectoryLive do
     {page_rooms, extra} = Enum.split(rooms, socket.assigns.directory_limit)
     finish_load_rooms(socket, page_rooms, extra != [])
   end
+
+  def handle_async(:load_seat, result, socket),
+    do: {:noreply, socket |> SeatLoader.apply_load(result) |> maybe_subscribe_seat()}
+
+  def handle_async(:refresh_seat, {:ok, {:error, :timeout}}, socket), do: {:noreply, socket}
+
+  def handle_async(:refresh_seat, {:ok, result}, socket) do
+    {:noreply, socket |> SeatLoader.apply_result(result) |> maybe_subscribe_seat()}
+  end
+
+  def handle_async(:refresh_seat, _exit, socket), do: {:noreply, socket}
 
   def handle_async(:load_rooms, {:exit, _reason}, socket) do
     {:noreply,
@@ -112,22 +122,27 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   def handle_info({:room_lobby_updated, _payload}, socket), do: {:noreply, socket}
 
-  defp assign_current_seat(%{assigns: %{current_scope: nil}} = socket),
-    do: assign(socket, :seat, nil)
-
-  defp assign_current_seat(socket) do
-    case Games.current_seat(socket.assigns.current_scope) do
-      {:ok, seat} -> assign(socket, :seat, seat)
-      {:error, _reason} -> assign(socket, :seat, nil)
+  # An active seat is authoritative; without one, an ended room awaiting its restart is pinned.
+  defp read_seat(scope) do
+    case Games.current_seat(scope) do
+      {:error, :not_seated} -> Games.pending_rematch(scope)
+      result -> result
     end
   end
 
-  defp subscribe_to_seat(%{assigns: %{seat: %RoomLobby{id: id}, current_scope: scope}} = socket) do
-    _ = Games.subscribe_to_room_lobby(scope, id)
-    socket
+  defp assign_current_seat(socket),
+    do: SeatLoader.apply_result(socket, read_seat(socket.assigns.current_scope))
+
+  defp maybe_subscribe_seat(
+         %{assigns: %{seat: %RoomLobby{id: id, status: status} = seat, seat_topic_id: topic_id}} =
+           socket
+       )
+       when id != topic_id and status in [:lobby, :playing] do
+    :ok = Games.subscribe_to_seat(socket.assigns.current_scope, seat)
+    assign(socket, :seat_topic_id, id)
   end
 
-  defp subscribe_to_seat(socket), do: socket
+  defp maybe_subscribe_seat(socket), do: socket
 
   defp apply_room_event(payload, socket) do
     item = Games.room_list_item_from_event(payload)
@@ -135,12 +150,39 @@ defmodule ForkaWeb.RoomDirectoryLive do
     %{room_ids: room_ids, room_order: room_order, capped?: capped?, directory_limit: limit} =
       socket.assigns
 
-    if RoomListItem.visible_status?(item.status) do
-      apply_visible_room_event(socket, item, payload, room_ids, room_order, capped?, limit)
-    else
-      apply_hidden_room_event(socket, item, room_ids, room_order)
-    end
+    socket =
+      if RoomListItem.visible_status?(item.status) do
+        apply_visible_room_event(socket, item, payload, room_ids, room_order, capped?, limit)
+      else
+        apply_hidden_room_event(socket, item, room_ids, room_order)
+      end
+
+    maybe_refresh_seat(socket, payload)
   end
+
+  # Any update to a pinned ended room (rematch, archive, owner change) re-reads the pin from
+  # the source of truth. Without a pin, a rematch from an ended room checks whether the viewer
+  # returned with it. Updates for other rooms are ignored.
+  defp maybe_refresh_seat(
+         %{
+           assigns: %{
+             current_scope: %Scope{} = scope,
+             seat: %RoomLobby{id: game_id, status: status}
+           }
+         } = socket,
+         %{id: game_id}
+       )
+       when status in [:finished, :game_over],
+       do: start_async(socket, :refresh_seat, fn -> read_seat(scope) end)
+
+  defp maybe_refresh_seat(
+         %{assigns: %{current_scope: %Scope{} = scope, seat: nil}} = socket,
+         %{status: :lobby, previous_status: prev}
+       )
+       when prev in [:finished, :game_over],
+       do: start_async(socket, :refresh_seat, fn -> read_seat(scope) end)
+
+  defp maybe_refresh_seat(socket, _payload), do: socket
 
   defp apply_visible_room_event(socket, item, payload, room_ids, room_order, capped?, limit) do
     cond do
@@ -238,6 +280,14 @@ defmodule ForkaWeb.RoomDirectoryLive do
              )
              |> put_flash(:error, "Esta sala foi arquivada.")}
 
+          {:error, :timeout} ->
+            {:noreply,
+             put_flash(
+               socket,
+               :error,
+               gettext("The room took too long to respond. Try again.")
+             )}
+
           {:error, _reason} ->
             {:noreply, push_navigate(socket, to: ~p"/rooms/#{valid_id}/join")}
         end
@@ -257,6 +307,9 @@ defmodule ForkaWeb.RoomDirectoryLive do
         %{assigns: %{seat: %RoomLobby{status: :lobby}}} = socket
       ),
       do: {:noreply, assign(socket, :confirm_leave_seat?, true)}
+
+  def handle_event("retry_seat", _params, socket),
+    do: {:noreply, SeatLoader.retry(socket, &read_seat/1)}
 
   def handle_event("ask_leave_seat", _params, socket), do: {:noreply, socket}
 
@@ -287,6 +340,15 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
       {:error, {:confirmation_required, %RoomLobby{} = seat}} ->
         {:noreply, assign(socket, :seat, seat)}
+
+      {:error, :timeout} ->
+        {:noreply,
+         socket
+         |> assign(:confirm_leave_seat?, false)
+         |> put_flash(
+           :error,
+           gettext("The room took too long to respond. Try again.")
+         )}
 
       {:error, _reason} ->
         {:noreply, socket |> assign_current_seat() |> assign(:confirm_leave_seat?, false)}
@@ -344,6 +406,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
       </div>
 
       <.seat_card :if={@seat} seat={@seat} />
+      <.seat_read_state :if={is_nil(@seat) and @seat_state != :loaded} state={@seat_state} />
       <.seat_leave_modal
         :if={@seat && @confirm_leave_seat?}
         id="seat-leave-confirm"
@@ -352,6 +415,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
         confirm_event="confirm_leave_seat"
         cancel_event="cancel_leave_seat"
         confirm_label={gettext("Leave the room")}
+        focus_on_close="#seat-card-leave"
       />
 
       <%= cond do %>

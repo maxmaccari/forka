@@ -4,7 +4,7 @@ defmodule ForkaWeb.PlayerLoginLiveTest do
   import Phoenix.LiveViewTest
 
   describe "Log in page" do
-    test "REQ-04: renders log in page in player shell with pt-BR copy", %{conn: conn} do
+    test "renders log in page in player shell with pt-BR copy", %{conn: conn} do
       {:ok, lv, html} = live(conn, ~p"/players/log_in")
 
       assert page_title(lv) =~ "Entrar"
@@ -61,7 +61,7 @@ defmodule ForkaWeb.PlayerLoginLiveTest do
       assert redirected_to(conn) == ~p"/"
     end
 
-    test "REQ-04: redirects to login page with localized flash error and preserves identifier on invalid credentials",
+    test "redirects to login page with localized flash error and preserves identifier on invalid credentials",
          %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/players/log_in")
 
@@ -112,7 +112,7 @@ defmodule ForkaWeb.PlayerLoginLiveTest do
       assert has_element?(forgot_live, "#reset_password_form")
     end
 
-    test "REQ-02: carries safe return_to to login form action and register link, ignoring unsafe values",
+    test "carries safe return_to to login form action and register link, ignoring unsafe values",
          %{
            conn: conn
          } do

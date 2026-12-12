@@ -19,9 +19,12 @@ defmodule Forka.Games.Schemas.Event do
     :player_gave_up,
     :player_lost_life,
     :player_died,
+    :player_out_for_word,
     :player_scored,
     :next_player_turn,
+    :turn_timed_out,
     :word_completed,
+    :word_unsolved,
     :moved_to_next_word,
     :ownership_transferred_to,
     :settings_updated,
@@ -66,13 +69,13 @@ defmodule Forka.Games.Schemas.Event do
   end
 
   @doc false
-  @spec new(atom(), non_neg_integer(), map() | nil) :: t()
-  def new(type, tick, data \\ nil) do
+  @spec new(atom(), non_neg_integer(), map() | nil, DateTime.t()) :: t()
+  def new(type, tick, data \\ nil, at \\ DateTime.utc_now()) do
     %__MODULE__{
       type: type,
       payload: to_payload(data),
       tick: tick,
-      at: DateTime.utc_now()
+      at: at
     }
   end
 

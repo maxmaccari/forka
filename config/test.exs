@@ -26,11 +26,20 @@ config :forka, ForkaWeb.Endpoint,
 
 config :phoenix_test,
   otp_app: :forka,
-  # CI sets PW_TRACE=true and uploads the traces when an e2e test fails.
-  playwright: [trace: System.get_env("PW_TRACE") == "true"]
+  playwright: [
+    # CI sets PW_TRACE=true and uploads the traces when an e2e test fails.
+    trace: System.get_env("PW_TRACE") == "true",
+    # The CI runner can take longer than the 4 s default to start Chromium.
+    browser_launch_timeout: 10_000,
+    # The library default pool, listed so it picks up browser_launch_timeout above.
+    browser_pools: [[id: :default_pool]]
+  ]
 
 # In test we don't send emails
 config :forka, Forka.Mailer, adapter: Swoosh.Adapters.Test
+
+# Turn deadlines read this fixed clock in tests (Forka.Games.Clock); tests move it.
+config :forka, :games_clock_now, ~U[2030-01-01 12:00:00Z]
 
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false

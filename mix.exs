@@ -47,7 +47,9 @@ defmodule Forka.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
-  defp plt_add_apps(:test), do: [:mix, :ex_unit, :phoenix_test, :phoenix_test_playwright]
+  defp plt_add_apps(:test),
+    do: [:mix, :ex_unit, :phoenix_test, :phoenix_test_playwright, :playwright_ex]
+
   defp plt_add_apps(_), do: [:mix, :ex_unit]
 
   # Specifies your project dependencies.
@@ -123,8 +125,10 @@ defmodule Forka.MixProject do
         "compile --warnings-as-errors",
         "deps.unlock --unused",
         "xref graph --format cycles --label compile-connected --fail-above 0",
-        # Templates only. `--merge` would delete the hand-written entries in pt_BR/errors.po.
-        "gettext.extract",
+        # Refreshes the templates only; run `mix gettext.extract --merge` to update the pt_BR catalogs.
+        # Own VM: run after "compile" in the same VM, it force-recompiles and leaves the build
+        # stale, so the next `mix precommit` fails at compile --warnings-as-errors.
+        "cmd env MIX_ENV=test mix gettext.extract",
         "credo --strict",
         "sobelow --config",
         "deps.audit",

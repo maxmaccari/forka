@@ -21,7 +21,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
   end
 
   describe "Reset password page" do
-    test "REQ-07: renders reset password page in player shell with pt-BR copy", %{
+    test "renders reset password page in player shell with pt-BR copy", %{
       conn: conn,
       token: token
     } do
@@ -34,7 +34,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       assert html =~ "Redefinir senha"
     end
 
-    test "MAX-58: reset form posts to /players/reset_password with hidden token and only binds LiveView events when connected",
+    test "reset form posts to /players/reset_password with hidden token and only binds LiveView events when connected",
          %{
            conn: conn,
            token: token
@@ -86,7 +86,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
              }
     end
 
-    test "EDGE-01: redirects expired reset link to request-a-new-link page with pt-BR error", %{
+    test "redirects expired reset link to request-a-new-link page with pt-BR error", %{
       conn: conn,
       player: player,
       token: token
@@ -107,7 +107,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
              }
     end
 
-    test "EDGE-01: redirects already-used reset link to request-a-new-link page with pt-BR error",
+    test "redirects already-used reset link to request-a-new-link page with pt-BR error",
          %{
            conn: conn,
            token: token
@@ -126,7 +126,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
              }
     end
 
-    test "REQ-07: does not show form alert or untouched confirmation error while typing password",
+    test "does not show form alert or untouched confirmation error while typing password",
          %{conn: conn, token: token} do
       {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
 
@@ -146,7 +146,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       refute result =~ "não confere com a senha"
     end
 
-    test "REQ-07: renders pt-BR field validation errors without form alert during live validation",
+    test "renders pt-BR field validation errors without form alert during live validation",
          %{conn: conn, token: token} do
       {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
 
@@ -189,7 +189,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       assert Players.get_player_by_email_and_password(player.email, "new valid password")
     end
 
-    test "REQ-07: shows scoped form alert and pt-BR errors on invalid submit", %{
+    test "shows scoped form alert and pt-BR errors on invalid submit", %{
       conn: conn,
       token: token
     } do
@@ -216,7 +216,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       assert result =~ "não confere com a senha"
     end
 
-    test "REQ-07: keeps reserved alert region mounted across empty, failed submit, and valid live edit",
+    test "keeps reserved alert region mounted across empty, failed submit, and valid live edit",
          %{conn: conn, token: token} do
       {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
 
@@ -252,7 +252,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       refute has_element?(lv, ~s|#reset_password_form-alert [role="alert"]|)
     end
 
-    test "MAX-57: redirects to request-a-new-link page and keeps password when open form's link expired before submit",
+    test "redirects to request-a-new-link page and keeps password when open form's link expired before submit",
          %{conn: conn, player: player, token: token} do
       {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
 
@@ -283,7 +283,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       refute Players.get_player_by_email_and_password(player.email, "new valid password")
     end
 
-    test "MAX-57: redirects to request-a-new-link page and keeps password when open form's link was already used in another tab",
+    test "redirects to request-a-new-link page and keeps password when open form's link was already used in another tab",
          %{conn: conn, player: player, token: token} do
       {:ok, first_lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
       {:ok, second_lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
@@ -318,7 +318,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       refute Players.get_player_by_email_and_password(player.email, "second tab password")
     end
 
-    test "MAX-57: invalid fields on a still-valid link keep form errors and do not consume the token",
+    test "invalid fields on a still-valid link keep form errors and do not consume the token",
          %{conn: conn, player: player, token: token} do
       {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
 

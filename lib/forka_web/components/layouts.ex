@@ -64,12 +64,15 @@ defmodule ForkaWeb.Layouts do
   end
 
   @doc "Renders the compact 3-state theme toggle button (System -> Light -> Dark)."
+  attr :id, :string, default: "player-theme-toggle"
   attr :class, :string, default: nil
 
   def theme_toggle(assigns) do
     ~H"""
     <button
+      id={@id}
       type="button"
+      phx-update="ignore"
       data-theme-toggle
       aria-label="Tema: sistema. Trocar tema"
       class={[
@@ -94,16 +97,22 @@ defmodule ForkaWeb.Layouts do
   @doc "Renders the player top navigation bar."
   attr :current_player, :any, default: nil
   attr :current_path, :string, default: nil
+  attr :full_width, :boolean, default: false
+  attr :class, :string, default: nil
   slot :nav
 
   def player_header(assigns) do
     ~H"""
     <header
       data-player-header
-      class="@container sticky top-0 z-30 h-16 border-b border-line bg-surface px-4 sm:px-6"
+      class={[
+        "@container sticky top-0 z-30 h-16 border-b border-line bg-surface px-4 sm:px-6",
+        @class
+      ]}
     >
       <div class={[
-        "mx-auto flex h-full max-w-5xl items-center justify-between gap-4",
+        "flex h-full items-center justify-between gap-4",
+        !@full_width && "mx-auto max-w-5xl",
         !@current_player && "@max-xs:gap-2"
       ]}>
         <div class="flex items-center gap-6">

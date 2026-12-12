@@ -11,7 +11,7 @@ defmodule ForkaWeb.PlayerConfirmationInstructionsLiveTest do
   end
 
   describe "Resend confirmation" do
-    test "REQ-06: renders resend confirmation page in player shell with accessible label and pt-BR copy",
+    test "renders resend confirmation page in player shell with accessible label and pt-BR copy",
          %{conn: conn} do
       {:ok, lv, html} = live(conn, ~p"/players/confirm")
 
@@ -24,7 +24,7 @@ defmodule ForkaWeb.PlayerConfirmationInstructionsLiveTest do
       assert html =~ "Entrar"
     end
 
-    test "MAX-58: resend form emits POST action with safe return_to and only binds phx-submit when connected",
+    test "resend form emits POST action with safe return_to and only binds phx-submit when connected",
          %{conn: conn} do
       return_to = "/rooms/#{Ecto.UUID.generate()}/join"
       safe_action = "/players/confirm?return_to=#{URI.encode_www_form(return_to)}"

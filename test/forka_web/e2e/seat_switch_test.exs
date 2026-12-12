@@ -3,19 +3,21 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
   # `Forka.Games.GameServer` children and broadcast on room topics.
   use ForkaWeb.E2ECase, async: false
 
+  import ForkaWeb.E2E.NoSideScroll
+
   alias Forka.Games
   alias Forka.Scope
 
-  test("MAX-48 J-01 desktop", %{conn: conn}, do: journey(conn))
+  test("switching seats hands off the old room on desktop", %{conn: conn}, do: journey(conn))
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test("MAX-48 J-01 phone", %{conn: conn}, do: journey(conn))
+  test("switching seats hands off the old room on phone", %{conn: conn}, do: journey(conn))
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test("MAX-48 F-01 long names 320", %{conn: conn}, do: long_names_fit(conn, 320))
+  test("long names fit at 320px", %{conn: conn}, do: long_names_fit(conn, 320))
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test("MAX-48 F-02 long names 375", %{conn: conn}, do: long_names_fit(conn, 375))
+  test("long names fit at 375px", %{conn: conn}, do: long_names_fit(conn, 375))
 
   defp journey(conn) do
     lia = insert(:player, username: "lia")
@@ -31,13 +33,6 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#seat-card-heading", text: "Sua sala")
     |> assert_has("#seat-card-room", text: "Sala A")
-    |> visit(~p"/rooms/new")
-    |> assert_has("[data-phx-main].phx-connected")
-    |> fill_in("Nome da sala", with: "Outra")
-    |> click_button("#room-form-submit", "Criar sala")
-    |> assert_has("body", text: "Você já está em uma sala. Saia dela antes de criar outra.")
-    |> assert_path(~p"/")
-    |> assert_has("[data-phx-main].phx-connected")
     |> click_button("Entrar na sala Sala B")
     |> assert_path(~p"/rooms/#{b.id}/join")
     |> assert_has("[data-phx-main].phx-connected")
@@ -59,7 +54,8 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
     |> assert_has("body", text: "Você saiu da sala.")
     |> refute_has("#seat-card")
 
-    assert Games.get_game_summary(a.id).owner.id == bruno.id
+    bruno_id = bruno.id
+    assert {:ok, %{owner_id: ^bruno_id}} = Games.get_room_lobby(Scope.for_player(bruno), a.id)
   end
 
   defp long_names_fit(conn, width) do
@@ -96,20 +92,6 @@ defmodule ForkaWeb.E2E.SeatSwitchTest do
     |> assert_fits(width)
   end
 
-  defp assert_fits(session, width) do
-    evaluate(
-      session,
-      """
-      () => ({
-        innerWidth: window.innerWidth,
-        docScrollWidth: document.documentElement.scrollWidth
-      })
-      """,
-      [is_function: true],
-      fn m ->
-        assert m["innerWidth"] == width
-        assert m["docScrollWidth"] <= m["innerWidth"], "page overflows: #{inspect(m)}"
-      end
-    )
-  end
+  defp assert_fits(session, width),
+    do: assert_no_side_scroll(session, screen: "seat switch", widths: [width])
 end

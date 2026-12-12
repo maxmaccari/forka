@@ -2,20 +2,22 @@ defmodule ForkaWeb.RoomLiveTest do
   use ForkaWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Forka.TestHelpers, only: [archive_idle_room!: 1, override_game_server_timeouts: 1]
 
   alias Forka.Games
   alias Forka.Games.GameServer
+  alias Forka.Scope
   alias Phoenix.LiveView.Utils
 
   describe "GET /rooms/:id" do
-    test "AC-05: redirects unauthenticated visitor to login", %{conn: conn} do
+    test "redirects unauthenticated visitor to login", %{conn: conn} do
       owner = insert(:player)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Privada", max_players: 4})
 
       assert {:error, {:redirect, %{to: "/players/log_in"}}} = live(conn, ~p"/rooms/#{game.id}")
     end
 
-    test "AC-05: renders room lobby details and owner settings link for owner in lobby", %{
+    test "renders room lobby details and owner settings link for owner in lobby", %{
       conn: conn
     } do
       owner = insert(:player, username: "lia")
@@ -40,7 +42,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert has_element?(lv, ~s|#edit-room-settings[href="/rooms/#{game.id}/settings"]|)
     end
 
-    test "AC-05: renders room created without word_options using safe defaults", %{conn: conn} do
+    test "renders room created without word_options using safe defaults", %{conn: conn} do
       owner = insert(:player, username: "lia")
       {:ok, game} = Games.create_game(owner.id, %{name: "Sem opções", max_players: 4})
 
@@ -53,7 +55,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert text =~ "Todas as categorias"
     end
 
-    test "AC-05: hides owner settings link for non-owner players", %{conn: conn} do
+    test "hides owner settings link for non-owner players", %{conn: conn} do
       owner = insert(:player, username: "lia")
       other = insert(:player, username: "bruno")
 
@@ -71,7 +73,7 @@ defmodule ForkaWeb.RoomLiveTest do
       refute has_element?(lv, "#edit-room-settings")
     end
 
-    test "REQ-07: redirects seated participants to match page when opening room URL after start",
+    test "redirects seated participants to match page when opening room URL after start",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -89,7 +91,7 @@ defmodule ForkaWeb.RoomLiveTest do
       end
     end
 
-    test "AC-05: redirects to directory with flash when room does not exist or ID is invalid",
+    test "redirects to directory with flash when room does not exist or ID is invalid",
          %{conn: conn} do
       player = insert(:player)
       missing_id = Ecto.UUID.generate()
@@ -101,23 +103,20 @@ defmodule ForkaWeb.RoomLiveTest do
                conn |> log_in_player(player) |> live(~p"/rooms/not-a-uuid")
     end
 
-    test "AC-05: redirects to directory with flash when reopening an archived room", %{
+    test "redirects to directory with flash when reopening an archived room", %{
       conn: conn
     } do
       owner = insert(:player)
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Arquivada", max_players: 4})
 
-      pid = GameServer.whereis(game.id)
-      ref = Process.monitor(pid)
-      :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+      :ok = archive_idle_room!(game.id)
 
       assert {:error,
               {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =
                conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
     end
 
-    test "AC-05: receives live room lobby updates after mounting", %{conn: conn} do
+    test "receives live room lobby updates after mounting", %{conn: conn} do
       owner = insert(:player, username: "lia")
       viewer = insert(:player, username: "bruno")
       owner_scope = Forka.Scope.for_player(owner)
@@ -142,7 +141,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert text =~ "Cinema"
     end
 
-    test "REQ-02 & REQ-06: invite card keeps ShareInvite DOM under phx-update=ignore and updates data-title on rename",
+    test "invite card keeps ShareInvite DOM under phx-update=ignore and updates data-title on rename",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       owner_scope = Forka.Scope.for_player(owner)
@@ -188,7 +187,7 @@ defmodule ForkaWeb.RoomLiveTest do
              )
     end
 
-    test "REQ-05 & REQ-06: shows word requirement and updates broadening alert live on join, leave, and settings change",
+    test "shows word requirement and updates broadening alert live on join, leave, and settings change",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
@@ -252,7 +251,7 @@ defmodule ForkaWeb.RoomLiveTest do
       refute has_element?(lv, "#room-word-availability-alert")
     end
 
-    test "REQ-06: hides owner settings action inside word alert for non-owner viewers", %{
+    test "hides owner settings action inside word alert for non-owner viewers", %{
       conn: conn
     } do
       owner = insert(:player, username: "lia")
@@ -299,7 +298,8 @@ defmodule ForkaWeb.RoomLiveTest do
       {:ok, lv, html} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
       text = visible_text(html)
 
-      assert text =~ "Aguardando jogadores"
+      assert text =~ "Na sala"
+      refute text =~ "Aguardando jogadores"
       assert text =~ "2 de 4 · 4 palavras (2 por jogador)"
       assert has_element?(lv, "#room-word-availability-alert")
       assert text =~ "Poucas palavras para começar"
@@ -312,7 +312,7 @@ defmodule ForkaWeb.RoomLiveTest do
              )
     end
 
-    test "REQ-08: redirects signed-in non-seated visitor to the join page", %{conn: conn} do
+    test "redirects signed-in non-seated visitor to the join page", %{conn: conn} do
       owner = insert(:player, username: "lia")
       outsider = insert(:player, username: "caio")
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Aberta", max_players: 4})
@@ -323,7 +323,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}/join"
     end
 
-    test "REQ-01 & REQ-02 & REQ-03 & EDGE-04: renders full lobby for owner with invite link, empty seats, settings, waiting status, leave button, and no start button",
+    test "renders full lobby for owner with invite link, empty seats, settings, waiting status, leave button, and no start button",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -375,7 +375,7 @@ defmodule ForkaWeb.RoomLiveTest do
       refute has_element?(lv, "#start-match-button[disabled]")
     end
 
-    test "REQ-01 & REQ-03: renders non-owner lobby with waiting message, invite link, leave button, and no edit settings link",
+    test "renders non-owner lobby with waiting message, invite link, leave button, and no edit settings link",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -404,7 +404,7 @@ defmodule ForkaWeb.RoomLiveTest do
       refute text =~ "Começar partida"
     end
 
-    test "MAX-51 E2: fresh mount and cold reload of the lobby keep the owner's edited settings",
+    test "fresh mount and cold reload of the lobby keep the owner's edited settings",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       pt_cat = insert(:category, name: "Filmes", language: "pt")
@@ -460,7 +460,7 @@ defmodule ForkaWeb.RoomLiveTest do
   end
 
   describe "pre-match leave and live lobby transitions" do
-    test "REQ-04 & REQ-06: non-owner leaves live, redirects to directory, and updates remaining lobby",
+    test "non-owner leaves live, redirects to directory, and updates remaining lobby",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -489,7 +489,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert owner_text =~ "1 de 4 · 4 palavras (2 por jogador)"
     end
 
-    test "REQ-04 & REQ-06: owner leaves live, hands ownership to lowest seat, and switches controls on connected clients",
+    test "owner leaves live, hands ownership to lowest seat, and switches controls on connected clients",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
@@ -546,7 +546,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert p3_text =~ "2/4 jogadores"
     end
 
-    test "REQ-05: last player leaving archives room, stops GameServer, and redirects to directory",
+    test "last player leaving archives room, stops GameServer, and redirects to directory",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala Último", max_players: 4})
@@ -582,7 +582,7 @@ defmodule ForkaWeb.RoomLiveTest do
                Games.get_room_lobby(Forka.Scope.for_player(owner), game.id)
     end
 
-    test "REQ-07: routes every connected lobby participant live to match page when game starts",
+    test "routes every connected lobby participant live to match page when game starts",
          %{
            conn: conn
          } do
@@ -602,7 +602,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert_redirect(guest_lv, ~p"/rooms/#{game.id}/match")
     end
 
-    test "EDGE-03: mounted lobby client redirects to directory when room is archived", %{
+    test "mounted lobby client redirects to directory when room is archived", %{
       conn: conn
     } do
       owner = insert(:player, username: "lia")
@@ -613,11 +613,11 @@ defmodule ForkaWeb.RoomLiveTest do
 
       {:ok, guest_lv, _html} = conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}")
 
-      assert :ok = Games.archive_game(Forka.Scope.for_player(owner), game.id)
+      assert :ok = archive_idle_room!(game.id)
       assert_redirect(guest_lv, ~p"/")
     end
 
-    test "EDGE-05: mounted lobby client redirects to directory if viewer leaves from another session",
+    test "mounted lobby client redirects to directory if viewer leaves from another session",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -631,7 +631,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert_redirect(tab1_lv, ~p"/")
     end
 
-    test "REQ-08: forged leave_room payload cannot remove another player or affect another room",
+    test "forged leave_room payload cannot remove another player or affect another room",
          %{
            conn: conn
          } do
@@ -659,7 +659,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert lobby.owner_id == owner.id
     end
 
-    test "REQ-04: stale guest unconfirmed leave after owner leaves prompts archival confirmation instead of archiving room",
+    test "stale guest unconfirmed leave after owner leaves prompts archival confirmation instead of archiving room",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -734,7 +734,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert {:error, :game_archived} = Games.get_room_lobby(guest_scope, game.id)
     end
 
-    test "REQ-04: owner confirming handoff when other player leaves re-prompts for archival instead of archiving",
+    test "owner confirming handoff when other player leaves re-prompts for archival instead of archiving",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -808,7 +808,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert_receive {:DOWN, ^ref, :process, ^game_pid, :normal}
     end
 
-    test "REQ-04: owner confirming handoff to departed player when third player remains re-prompts with new target",
+    test "owner confirming handoff to departed player when third player remains re-prompts with new target",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       p2 = insert(:player, username: "bruno")
@@ -881,7 +881,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert after_lobby.owner_id == p3.id
     end
 
-    test "REQ-04: owner confirming archive when another player joins re-prompts for handoff instead of leaving",
+    test "owner confirming archive when another player joins re-prompts for handoff instead of leaving",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -952,7 +952,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert after_lobby.owner_id == guest.id
     end
 
-    test "REQ-04: stale in-flight handoff confirmation arriving after LiveView PubSub update re-prompts for archival",
+    test "stale in-flight handoff confirmation arriving after LiveView PubSub update re-prompts for archival",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -983,7 +983,7 @@ defmodule ForkaWeb.RoomLiveTest do
   end
 
   describe "manual ownership transfer and stale target handling" do
-    test "UI-02: owner confirms transfer via sheet and switches edit, transfer, badge, waiting status, notice, and directory live across all clients",
+    test "owner confirms transfer via sheet and switches edit, transfer, badge, waiting status, notice, and directory live across all clients",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       target = insert(:player, username: "bruno")
@@ -1067,7 +1067,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert visible_text(render(dir_lv)) =~ "de bruno"
     end
 
-    test "STALE-02: rejects forged non-owner and self-target transfer events", %{conn: conn} do
+    test "rejects forged non-owner and self-target transfer events", %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
 
@@ -1100,7 +1100,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert lobby.owner_id == owner.id
     end
 
-    test "STALE-02: closes sheet with notice when chosen target leaves while sheet is open or before confirm",
+    test "closes sheet with notice when chosen target leaves while sheet is open or before confirm",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       target = insert(:player, username: "bruno")
@@ -1137,7 +1137,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert has_element?(owner_lv, "#room-lobby-notice", "Agora caio comanda a sala.")
     end
 
-    test "MAX-53 EDGE-01: confirm after target left shows notice and changes nothing",
+    test "confirm after target left shows notice and changes nothing",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       target = insert(:player, username: "bruno")
@@ -1216,11 +1216,11 @@ defmodule ForkaWeb.RoomLiveTest do
       assert lobby.owner_id == owner.id
       assert Enum.map(lobby.players, & &1.id) == [owner.id, third.id]
 
-      summary = Games.get_game_summary(game.id, load_all_events: true)
+      summary = GameServer.get_game(game.id, load_all_events: true)
       refute Enum.any?(summary.last_events, &(&1.type == :ownership_transferred_to))
     end
 
-    test "STALE-02: confirm raced behind start_game does not transfer during match and redirects to match; confirm raced behind archive redirects to directory",
+    test "confirm raced behind start_game does not transfer during match and redirects to match; confirm raced behind the idle archive redirects to directory",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       target = insert(:player, username: "bruno")
@@ -1272,9 +1272,9 @@ defmodule ForkaWeb.RoomLiveTest do
       assert :ok = Task.await(start_task, 5_000)
       assert {:error, {:live_redirect, %{to: redirect_to}}} = Task.await(confirm_task, 5_000)
       assert redirect_to == ~p"/rooms/#{game.id}/match"
-      assert Games.get_game_summary(game.id).owner.id == owner.id
+      assert {:ok, %{owner_id: ^owner_id}} = Games.get_room_lobby(owner_scope, game.id)
 
-      # Second room: confirm raced behind archive_game redirects to directory with unified flash
+      # Second room: confirm raced behind the idle archive redirects to directory with unified flash
       {:ok, archived_game} =
         Games.create_game(owner.id, %{name: "Sala Corrida Arch", max_players: 4})
 
@@ -1288,17 +1288,12 @@ defmodule ForkaWeb.RoomLiveTest do
       arch_ref = Process.monitor(arch_pid)
       :ok = :sys.suspend(arch_pid)
 
-      {arch_task, confirm_arch_task} =
+      confirm_arch_task =
         try do
           :erlang.trace(arch_pid, true, [:receive])
 
-          arch_task =
-            Task.Supervisor.async_nolink(task_supervisor, fn ->
-              Games.archive_game(owner_scope, archived_game.id)
-            end)
-
-          assert_receive {:trace, ^arch_pid, :receive, {:"$gen_call", _, msg}}, 1_000
-          assert elem(msg, 0) == :archive_game
+          send(arch_pid, :timeout)
+          assert_receive {:trace, ^arch_pid, :receive, :timeout}, 1_000
 
           confirm_arch_task =
             Task.Supervisor.async_nolink(task_supervisor, fn ->
@@ -1308,13 +1303,12 @@ defmodule ForkaWeb.RoomLiveTest do
           assert_receive {:trace, ^arch_pid, :receive, {:"$gen_call", _, tmsg}}, 1_000
           assert elem(tmsg, 0) == :transfer_ownership
 
-          {arch_task, confirm_arch_task}
+          confirm_arch_task
         after
           :erlang.trace(arch_pid, false, [:receive])
           :sys.resume(arch_pid)
         end
 
-      assert :ok = Task.await(arch_task, 5_000)
       assert_receive {:DOWN, ^arch_ref, :process, ^arch_pid, :normal}
 
       {:ok, _dir_lv, dir_html} =
@@ -1325,7 +1319,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert dir_html =~ "Esta sala foi arquivada."
     end
 
-    test "OWN-05: opening an ownerless room in RoomLive promotes next seat or redirects archived when empty",
+    test "opening an ownerless room in RoomLive promotes next seat or redirects archived when empty",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       member = insert(:player, username: "bruno")
@@ -1350,8 +1344,8 @@ defmodule ForkaWeb.RoomLiveTest do
     end
   end
 
-  describe "start_match event (MAX-25)" do
-    test "AC-01: owner starts match from lobby and routes both owner and guest with draw flash",
+  describe "start_match event" do
+    test "owner starts match from lobby and routes both owner and guest with draw flash",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -1371,7 +1365,7 @@ defmodule ForkaWeb.RoomLiveTest do
       assert guest_flash["show_draw"] == "1"
     end
 
-    test "SEC-02 & errors: forged guest start_match and domain start errors show flashes without leaving lobby (except already started)",
+    test "forged guest start_match and domain start errors show flashes without leaving lobby (except already started)",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -1444,6 +1438,67 @@ defmodule ForkaWeb.RoomLiveTest do
       flash = Utils.verify_flash(ForkaWeb.Endpoint, flash_token)
       assert flash["info"] == "A partida já começou."
       refute Map.has_key?(flash, "show_draw")
+    end
+  end
+
+  describe "timeout handling" do
+    test "start_match timeout flashes an error and keeps the lobby usable", %{
+      conn: conn
+    } do
+      override_game_server_timeouts(call_timeout_ms: 50)
+      owner = insert(:player, username: "lia_lobby_to")
+      guest = insert(:player, username: "bruno_lobby_to")
+      for text <- ~w(gato pato rato sapo), do: insert(:word, text: text)
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Lobby Lento", max_players: 4})
+
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      {:ok, lv, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
+
+      game_pid = GameServer.whereis(game.id)
+      :ok = :sys.suspend(game_pid)
+
+      try do
+        lv |> element("#start-match-button") |> render_click()
+
+        assert Process.alive?(lv.pid)
+
+        assert has_element?(
+                 lv,
+                 "#flash-error",
+                 "A sala demorou demais para responder. Tente novamente."
+               )
+
+        assert has_element?(lv, "#start-match-button")
+      after
+        :sys.resume(game_pid)
+      end
+    end
+  end
+
+  describe "room code" do
+    test "the lobby shows the room code to the owner and to players", %{conn: conn} do
+      owner = insert(:player)
+      guest = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      for player <- [owner, guest] do
+        {:ok, lv, _html} = conn |> log_in_player(player) |> live(~p"/rooms/#{game.id}")
+
+        shown =
+          lv
+          |> element("#room-code")
+          |> render()
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.text()
+          |> String.trim()
+
+        assert shown == game.code
+        assert has_element?(lv, ~s|#room-invite-card[data-code="#{game.code}"]|)
+        assert has_element?(lv, "#copy-room-code", "Copiar código")
+      end
     end
   end
 end

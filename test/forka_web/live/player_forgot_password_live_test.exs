@@ -7,7 +7,7 @@ defmodule ForkaWeb.PlayerForgotPasswordLiveTest do
   alias Forka.Repo
 
   describe "Forgot password page" do
-    test "REQ-07: renders forgot password page in player shell with accessible label and pt-BR copy",
+    test "renders forgot password page in player shell with accessible label and pt-BR copy",
          %{conn: conn} do
       {:ok, lv, html} = live(conn, ~p"/players/reset_password")
 
@@ -20,7 +20,7 @@ defmodule ForkaWeb.PlayerForgotPasswordLiveTest do
       assert has_element?(lv, ~s|a[href="#{~p"/players/log_in"}"]|, "Entrar")
     end
 
-    test "MAX-58: forgot password form emits POST action and only binds phx-submit when connected",
+    test "forgot password form emits POST action and only binds phx-submit when connected",
          %{
            conn: conn
          } do

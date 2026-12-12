@@ -50,7 +50,8 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.confirm_item_action()
 
       refute Repo.get(Player, owner.id)
-      assert Games.get_game_summary(game.id).owner.id == p2.id
+      assert {:ok, %{owner_id: p2_owner}} = Games.get_room_lobby(Scope.for_player(p2), game.id)
+      assert p2_owner == p2.id
 
       # Live room client immediately receives ownership and edit controls
       _ = :sys.get_state(room_lv.pid)
@@ -142,12 +143,13 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert GameServer.whereis(cold_solo.id) == nil
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(cold_solo.id)
 
-      assert Games.get_game_summary(cold_shared.id).owner.id == p2.id
+      assert {:ok, cold_lobby} = Games.get_room_lobby(Scope.for_player(p2), cold_shared.id)
+      assert cold_lobby.owner_id == p2.id
 
-      playing_summary = Games.get_game_summary(playing.id)
-      assert playing_summary.game_status == :playing
-      assert playing_summary.owner.id in [p2.id, p3.id]
-      refute Enum.any?(playing_summary.players, fn {_, gp} -> gp.player.id == target.id end)
+      {:ok, playing_lobby} = Games.get_room_lobby(Scope.for_player(p2), playing.id)
+      assert playing_lobby.status == :playing
+      assert playing_lobby.owner_id in [p2.id, p3.id]
+      refute Enum.any?(playing_lobby.players, &(&1.id == target.id))
 
       assert GameServer.whereis(archived_room.id) == nil
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(archived_room.id)
@@ -197,11 +199,10 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert {:ok, %{status: :archived, owner: nil, game_players: %{}}} =
                Repository.get_game_state(both_deleted_room.id)
 
-      survivor_summary = Games.get_game_summary(survivor_room.id)
-      assert survivor_summary.game_status == :lobby
-      assert survivor_summary.owner.id == p3.id
-      assert Map.keys(survivor_summary.players) == [0]
-      assert survivor_summary.players[0].player.id == p3.id
+      {:ok, survivor_lobby} = Games.get_room_lobby(Scope.for_player(p3), survivor_room.id)
+      assert survivor_lobby.status == :lobby
+      assert survivor_lobby.owner_id == p3.id
+      assert Enum.map(survivor_lobby.players, & &1.id) == [p3.id]
     end
 
     test "refuses deletion with an error message instead of crashing when removing from a room fails",
@@ -336,10 +337,14 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
 
       assert {:error, message} = PlayerLive.on_item_deleting(%{assigns: %{}}, owner)
       assert is_binary(message)
-      assert Games.get_game_summary(game.id).owner.id == owner.id
+
+      assert {:ok, %{owner_id: kept_owner}} =
+               Games.get_room_lobby(Scope.for_player(owner), game.id)
+
+      assert kept_owner == owner.id
     end
 
-    test "F-14: waits past 5s when a room is busy instead of cancelling and leaving a queued removal behind",
+    test "waits past 5s when a room is busy instead of cancelling and leaving a queued removal behind",
          %{conn: admin_conn} do
       owner = insert(:player, username: "f14_lia")
       p2 = insert(:player, username: "f14_bruno")
@@ -399,12 +404,13 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       Task.await(confirm_task, 5_000)
 
       refute Repo.get(Player, owner.id)
-      assert Games.get_game_summary(game.id).owner.id == p2.id
+      assert {:ok, %{owner_id: p2_owner}} = Games.get_room_lobby(Scope.for_player(p2), game.id)
+      assert p2_owner == p2.id
       assert {:ok, %{owner: %{id: p2_id}}} = Repository.get_game_state(game.id)
       assert p2_id == p2.id
     end
 
-    test "F-14: distinguishes uncertain removal outcome from an explicit refusal in on_item_deleting/2",
+    test "distinguishes uncertain removal outcome from an explicit refusal in on_item_deleting/2",
          %{admin: admin} do
       owner = insert(:player, username: "f14_unc_lia")
       p2 = insert(:player, username: "f14_unc_bruno")
@@ -452,7 +458,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert {:ok, %{owner: %{id: ^owner_id}}} = Repository.get_game_state(game.id)
     end
 
-    test "F-15: discloses partial room changes when a player's first room commits before a later room fails",
+    test "discloses partial room changes when a player's first room commits before a later room fails",
          %{conn: admin_conn} do
       owner = insert(:player, username: "f15_lia")
       p2 = insert(:player, username: "f15_bruno")
@@ -557,7 +563,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
              |> Enum.sort() == Enum.sort([owner.id, p2.id])
     end
 
-    test "F-15: batch delete handler discloses partial room changes when an earlier player commits before a later player fails",
+    test "batch delete handler discloses partial room changes when an earlier player commits before a later player fails",
          %{admin: admin} do
       p1 = insert(:player, username: "f15_batch_ana")
       p2 = insert(:player, username: "f15_batch_bruno")

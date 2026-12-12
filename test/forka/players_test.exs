@@ -554,7 +554,7 @@ defmodule Forka.PlayersTest do
       refute Repo.get_by(PlayerToken, player_id: player.id)
     end
 
-    test "MAX-57: returns {:error, :invalid_token} and keeps password when token is invalid", %{
+    test "returns {:error, :invalid_token} and keeps password when token is invalid", %{
       player: player
     } do
       unknown_token = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
@@ -577,7 +577,7 @@ defmodule Forka.PlayersTest do
       assert Repo.get_by(PlayerToken, player_id: player.id, context: "reset_password")
     end
 
-    test "MAX-57: returns {:error, :invalid_token} and keeps password when token expired", %{
+    test "returns {:error, :invalid_token} and keeps password when token expired", %{
       player: player,
       token: token
     } do
@@ -593,7 +593,7 @@ defmodule Forka.PlayersTest do
       refute Players.get_player_by_email_and_password(player.email, "new valid password")
     end
 
-    test "MAX-57: returns {:error, :invalid_token} and keeps password when token was already used",
+    test "returns {:error, :invalid_token} and keeps password when token was already used",
          %{player: player, token: token} do
       assert {:ok, _updated_player} =
                Players.reset_player_password(token, %{
@@ -611,7 +611,7 @@ defmodule Forka.PlayersTest do
       refute Players.get_player_by_email_and_password(player.email, "second new password")
     end
 
-    test "MAX-57: returns {:error, :invalid_token} and keeps password when player email changed",
+    test "returns {:error, :invalid_token} and keeps password when player email changed",
          %{player: player, token: token} do
       {1, nil} =
         from(p in Player, where: p.id == ^player.id)
@@ -631,7 +631,7 @@ defmodule Forka.PlayersTest do
              )
     end
 
-    test "MAX-57: keeps reset token usable when password validation fails", %{
+    test "keeps reset token usable when password validation fails", %{
       player: player,
       token: token
     } do
@@ -664,7 +664,7 @@ defmodule Forka.PlayersTest do
 
   describe "reset_player_password/2 concurrency" do
     @tag sandbox: :auto
-    test "MAX-57: concurrent submits of one reset link succeed only once" do
+    test "concurrent submits of one reset link succeed only once" do
       player = insert(:player)
 
       on_exit(fn ->
@@ -728,7 +728,7 @@ defmodule Forka.PlayersTest do
     end
 
     @tag sandbox: :auto
-    test "MAX-57: rejects reset when token expires while waiting for player lock" do
+    test "rejects reset when token expires while waiting for player lock" do
       player = insert(:player)
 
       on_exit(fn ->
@@ -781,7 +781,7 @@ defmodule Forka.PlayersTest do
     end
 
     @tag sandbox: :auto
-    test "MAX-57: concurrent settings password change and reset link submit do not deadlock" do
+    test "concurrent settings password change and reset link submit do not deadlock" do
       player = insert(:player)
 
       on_exit(fn ->
