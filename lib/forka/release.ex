@@ -55,7 +55,7 @@ defmodule Forka.Release do
          password when is_binary(password) and password != "" <-
            System.get_env("ADMIN_PASSWORD"),
          nil <- Repo.get_by(Admin, email: email) do
-      {:ok, _admin} = Backoffice.register_admin(%{email: email, password: password})
+      {:ok, _admin} = Backoffice.register_confirmed_admin(%{email: email, password: password})
       :created
     else
       _ -> :skipped
