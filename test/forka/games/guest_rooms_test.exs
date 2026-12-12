@@ -75,6 +75,25 @@ defmodule Forka.Games.GuestRoomsTest do
     assert id != second_id
   end
 
+  test "a name that differs only by runs of spaces is taken, and the shown name has single spaces" do
+    {_, game} = room()
+    {id, _} = guest!(game, "Ana Paula")
+    other_key = key()
+
+    assert {:error, :guest_name_taken} =
+             Games.join_room_as_guest(nil, game.id, other_key, "Ana  Paula")
+
+    assert {:ok, second} = Games.join_room_as_guest(nil, game.id, other_key, "João   Pedro")
+    assert {:ok, state} = Repository.get_game_state(game.id)
+
+    names =
+      for {_, %{player: %{guest?: true} = p}} <- state.game_players,
+          into: %{},
+          do: {p.id, p.username}
+
+    assert names == %{id => "Ana Paula", second => "João Pedro"}
+  end
+
   property "case and canonical encoding preserve the room key" do
     check all pieces <-
                 list_of(member_of(["Á", "é", "Ç", "z", "2", " "]), min_length: 3, max_length: 20) do
