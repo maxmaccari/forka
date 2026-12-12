@@ -111,6 +111,27 @@ defmodule Forka.BackofficeTest do
     end
   end
 
+  describe "register_confirmed_admin/1" do
+    test "registers an admin with a confirmed email" do
+      attrs = params_for(:admin)
+      {:ok, admin} = Backoffice.register_confirmed_admin(attrs)
+
+      assert admin.email == attrs.email
+      assert %DateTime{} = admin.confirmed_at
+      assert Backoffice.get_admin_by_email_and_password(attrs.email, attrs.password)
+    end
+
+    test "validates like register_admin/1" do
+      {:error, changeset} =
+        Backoffice.register_confirmed_admin(%{email: "not valid", password: "short"})
+
+      assert %{
+               email: ["must have the @ sign and no spaces"],
+               password: ["should be at least 12 character(s)"]
+             } = errors_on(changeset)
+    end
+  end
+
   describe "change_admin_registration/2" do
     test "returns a changeset" do
       assert %Ecto.Changeset{} = changeset = Backoffice.change_admin_registration(%Admin{})
