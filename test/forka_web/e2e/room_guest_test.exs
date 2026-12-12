@@ -42,7 +42,7 @@ defmodule ForkaWeb.E2E.RoomGuestTest do
       |> assert_has("#guest-name:focus")
       |> fill_in("Como a turma vai te chamar?", with: "LIA")
       |> click_button("#guest-join-submit", "Entrar na sala")
-      |> assert_has("#guest-name-error", text: "Esse nome já está em uso nesta sala.")
+      |> assert_has("#guest-name-feedback", text: "Esse nome já está em uso nesta sala.")
       |> assert_has("#guest-name:focus")
       |> fill_in("Como a turma vai te chamar?", with: @guest)
       |> assert_phone_fit("guest-join", "#guest-join-form")

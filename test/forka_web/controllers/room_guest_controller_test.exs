@@ -113,7 +113,7 @@ defmodule ForkaWeb.RoomGuestControllerTest do
     refused = prepared |> recycle() |> post(url, %{"guest" => %{"name" => "LIA"}})
     assert redirected_to(refused) == form
     assert {:ok, view, _} = refused |> recycle() |> live(form)
-    assert has_element?(view, "#guest-name-error", "Esse nome já está em uso nesta sala.")
+    assert has_element?(view, "#guest-name-feedback", "Esse nome já está em uso nesta sala.")
     assert has_element?(view, ~s|#guest-name[aria-invalid="true"][autofocus]|)
     assert {:ok, %{player_count: 1}} = Games.get_room_invite(room.id)
 

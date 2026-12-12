@@ -267,6 +267,29 @@ defmodule ForkaWeb.CoreComponentsTest do
     end
   end
 
+  describe "input/1 with several errors" do
+    test "every DOM id is unique and aria-describedby points at the feedback group" do
+      html =
+        render_component(&input/1, %{
+          id: "field-many",
+          name: "player[username]",
+          label: "Usuário",
+          errors: ["é muito curto", "tem caracteres não permitidos"],
+          value: "a!"
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      ids = doc |> LazyHTML.query("[id]") |> Enum.flat_map(&LazyHTML.attribute(&1, "id"))
+      assert ids == Enum.uniq(ids)
+
+      input = LazyHTML.query(doc, "input#field-many")
+      assert LazyHTML.attribute(input, "aria-describedby") == ["field-many-feedback"]
+      feedback = LazyHTML.text(LazyHTML.query(doc, "#field-many-feedback"))
+      assert feedback =~ "é muito curto"
+      assert feedback =~ "tem caracteres não permitidos"
+    end
+  end
+
   describe "switch/1 and segmented_control/1" do
     test "switch renders role=switch, aria-checked, label, and description" do
       html =
