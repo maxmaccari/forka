@@ -11,7 +11,7 @@
 msgid ""
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1333
+#: lib/forka_web/components/core_components.ex:1332
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
