@@ -181,6 +181,12 @@ defmodule Forka.Games.GameServer do
   end
 
   @doc false
+  @spec join_guest(
+          pid() | Ecto.UUID.t(),
+          binary(),
+          Ecto.UUID.t(),
+          {:ok, String.t()} | {:error, :invalid_guest_name}
+        ) :: {:ok, Ecto.UUID.t()} | {:error, Forka.Games.guest_join_error()}
   def join_guest(server, browser_hash, guest_id, name)
       when (is_pid(server) or is_binary(server)) and is_binary(browser_hash) and
              is_binary(guest_id) do
