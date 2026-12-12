@@ -416,6 +416,50 @@ defmodule Forka.Games do
     end
   end
 
+  @doc """
+  Joins the room a typed short code names: `find_room_by_code/1`, then `join_room/2`, whose
+  refusals come back unchanged. Returns the room's id. A player seated in another room gets
+  `{:seated_elsewhere, id}` with the id of the room they asked for, so they can be offered
+  to switch.
+  """
+  @spec join_room_by_code(Scope.t() | nil, term()) ::
+          {:ok, Ecto.UUID.t()}
+          | {:error,
+             :invalid_code
+             | :unauthorized
+             | :not_found
+             | :game_archived
+             | :maximum_players
+             | :game_already_started
+             | :game_ended
+             | :player_not_found
+             | :timeout
+             | {:seated_elsewhere, Ecto.UUID.t()}}
+  def join_room_by_code(scope, input) do
+    with {:ok, game_id} <- find_room_by_code(input) do
+      case join_room(scope, game_id) do
+        {:ok, _status} -> {:ok, game_id}
+        {:error, {:already_seated, _seat_id}} -> {:error, {:seated_elsewhere, game_id}}
+        {:error, reason} -> {:error, reason}
+      end
+    end
+  end
+
+  @doc """
+  Reads a room code as it is being typed, as `Forka.Games.RoomCode.clean/1` does: upper
+  case, separators dropped. For showing the code while the player types it.
+  """
+  @spec clean_room_code(String.t()) :: String.t()
+  defdelegate clean_room_code(input), to: RoomCode, as: :clean
+
+  @doc "The longest typed code, in bytes, that is read. Longer input names no room."
+  @spec room_code_max_input_bytes() :: pos_integer()
+  defdelegate room_code_max_input_bytes(), to: RoomCode, as: :max_input_bytes
+
+  @doc "The number of characters in a room code."
+  @spec room_code_length() :: pos_integer()
+  defdelegate room_code_length(), to: RoomCode, as: :code_length
+
   defp heal_ownerless_row(%{game: %Game{id: id, status: status, owner_id: nil}})
        when status != :archived do
     with {:ok, %GameSummary{}} <- GameServer.reconcile_ownerless_room(id) do

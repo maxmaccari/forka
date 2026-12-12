@@ -24,6 +24,10 @@ defmodule Forka.Games.RoomCode do
   @spec code_length() :: pos_integer()
   def code_length, do: @code_length
 
+  @doc "The longest typed input, in bytes, that `clean/1` reads."
+  @spec max_input_bytes() :: pos_integer()
+  def max_input_bytes, do: @max_input_bytes
+
   @doc "Draws a new code from strong random bytes."
   @spec generate() :: t()
   def generate, do: from_bytes(:crypto.strong_rand_bytes(@code_length))
