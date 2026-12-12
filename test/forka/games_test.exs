@@ -1622,6 +1622,43 @@ defmodule Forka.GamesTest do
     end
   end
 
+  describe "find_room_by_code/1" do
+    setup do
+      owner = insert(:player)
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala do código", max_players: 4})
+      %{game: game}
+    end
+
+    test "finds the room by its code in any case, with spaces or a separator", %{game: game} do
+      {head, tail} = String.split_at(game.code, 3)
+
+      for typed <- [
+            game.code,
+            String.downcase(game.code),
+            " #{head}·#{tail} ",
+            "#{String.downcase(head)}-#{tail}"
+          ] do
+        assert Games.find_room_by_code(typed) == {:ok, game.id}
+      end
+    end
+
+    test "returns not_found for a well-formed code no room has", %{game: game} do
+      wrong_code = if game.code == "ZZZZZZ", do: "YYYYYY", else: "ZZZZZZ"
+      assert Games.find_room_by_code(wrong_code) == {:error, :not_found}
+    end
+
+    test "returns invalid_code for anything that does not read as six characters" do
+      for typed <- ["", "AB12C", "AB12CD3", nil] do
+        assert Games.find_room_by_code(typed) == {:error, :invalid_code}
+      end
+    end
+
+    test "finds an archived room too, so joining can say why it is closed" do
+      archived = insert(:game, status: :archived, code: "ARC4VD")
+      assert Games.find_room_by_code("arc4vd") == {:ok, archived.id}
+    end
+  end
+
   describe "scoped owner commands and stale command rejection" do
     setup do
       owner = insert(:player, username: "dona")

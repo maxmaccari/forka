@@ -357,7 +357,8 @@ defmodule ForkaWeb.RoomComponentsTest do
         render_component(&lobby_invite_card/1, %{
           id: "room-invite-card",
           invite_url: "http://localhost:4000/rooms/room-1/join",
-          room_name: "Noite de palavras"
+          room_name: "Noite de palavras",
+          code: "KX742Q"
         })
 
       doc = LazyHTML.from_fragment(html)
@@ -392,6 +393,38 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert visible_text(doc) =~ "Copiar link"
       assert Enum.count(LazyHTML.query(doc, "#share-invite-link[data-share-invite].hidden")) == 1
       assert Enum.count(LazyHTML.query(doc, ~s|#copy-invite-status[aria-live="polite"]|)) == 1
+    end
+
+    test "lobby_invite_card/1 shows the room code with its own copy button and no separator" do
+      html =
+        render_component(&lobby_invite_card/1, %{
+          id: "room-invite-card",
+          invite_url: "http://localhost:4000/rooms/room-1/join",
+          room_name: "Noite de palavras",
+          code: "KX742Q"
+        })
+
+      doc = LazyHTML.from_fragment(html)
+      card = LazyHTML.query(doc, "#room-invite-card")
+
+      assert LazyHTML.attribute(card, "data-code") == ["KX742Q"]
+
+      assert LazyHTML.attribute(card, "data-code-copied") == [
+               "Código copiado! Passe para a turma."
+             ]
+
+      assert LazyHTML.attribute(card, "data-code-copy-failed") == [
+               "Não foi possível copiar o código. Leia na tela."
+             ]
+
+      assert doc |> LazyHTML.query("#room-code") |> LazyHTML.text() |> String.trim() == "KX742Q"
+
+      assert doc |> LazyHTML.query("#room-code-label") |> LazyHTML.text() |> String.trim() ==
+               "Código da sala"
+
+      assert Enum.count(LazyHTML.query(doc, "#copy-room-code[data-copy-code]")) == 1
+      assert visible_text(doc) =~ "Copiar código"
+      refute visible_text(doc) =~ "·"
     end
 
     test "lobby_roster/1 renders seated players, viewer marker, owner badge, word requirement, and exact empty seats" do
