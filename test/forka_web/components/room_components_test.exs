@@ -185,7 +185,8 @@ defmodule ForkaWeb.RoomComponentsTest do
       assert LazyHTML.text(doc) =~ "EN"
       assert LazyHTML.text(doc) =~ "Todas as categorias"
 
-      link = LazyHTML.query(doc, ~s|#rooms-room-2 a[href="/rooms/room-2/join"]|)
+      login = "/players/log_in?return_to=#{URI.encode_www_form("/rooms/room-2/join")}"
+      link = LazyHTML.query(doc, ~s|#rooms-room-2 a[href="#{login}"]|)
       assert Enum.count(link) == 1
       assert LazyHTML.attribute(link, "aria-label") == ["Entrar na sala Friday words"]
     end

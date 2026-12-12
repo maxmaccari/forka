@@ -87,7 +87,7 @@ defmodule ForkaWeb.RoomComponents do
             <.button
               variant="secondary"
               size="sm"
-              navigate={~p"/rooms/#{@room.id}/join"}
+              navigate={~p"/players/log_in?return_to=#{~p"/rooms/#{@room.id}/join"}"}
               aria-label={"Entrar na sala #{@room.name}"}
             >
               Entrar

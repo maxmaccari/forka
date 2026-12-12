@@ -488,7 +488,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
 
       assert has_element?(lv, ~s|#create-room-desktop[href="/players/log_in"]|)
       assert has_element?(lv, ~s|#create-room-mobile[href="/players/log_in"]|)
-      assert has_element?(lv, ~s|#rooms-#{game.id} a[href="/rooms/#{game.id}/join"]|, "Entrar")
+      login = ~p"/players/log_in?return_to=#{~p"/rooms/#{game.id}/join"}"
+      assert has_element?(lv, ~s|#rooms-#{game.id} a[href="#{login}"]|, "Entrar")
 
       # Security S2: forged socket events from an unauthenticated visitor redirect to login
       assert {:error, {:live_redirect, %{to: "/players/log_in"}}} =
@@ -868,8 +869,10 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       invite = ~p"/rooms/#{game.id}/join"
       {:ok, cards, _} = live(conn, ~p"/")
       render_async(cards)
-      render_click(cards, "join_room", %{"id" => game.id})
-      assert_redirect(cards, ~p"/players/log_in?return_to=#{invite}")
+      card_link = element(cards, ~s|#rooms-#{game.id} a[aria-label="Entrar na sala Noite"]|)
+      login = ~p"/players/log_in?return_to=#{invite}"
+      assert render(card_link) =~ ~s|href="#{login}"|
+      assert {:error, {:live_redirect, %{to: ^login}}} = render_click(card_link)
 
       {:ok, sheet, _} = live(conn, ~p"/")
       render_async(sheet)
