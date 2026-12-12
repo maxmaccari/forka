@@ -80,7 +80,11 @@ if env == :prod do
   # Generate a value with mix phx.gen.secret.
   secret_key_base = env!("SECRET_KEY_BASE", :string!)
 
-  host = env!("PHX_HOST", :string, "example.com")
+  # Render sets RENDER_EXTERNAL_HOSTNAME (forka.onrender.com). Set PHX_HOST
+  # only when a custom domain points at the service.
+  host =
+    env!("PHX_HOST", :string?, nil) || env!("RENDER_EXTERNAL_HOSTNAME", :string, "example.com")
+
   port = env!("PORT", :integer, 4000)
 
   config :forka, :dns_cluster_query, env!("DNS_CLUSTER_QUERY", :string?, nil)

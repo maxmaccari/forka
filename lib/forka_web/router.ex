@@ -35,6 +35,12 @@ defmodule ForkaWeb.Router do
     plug :accepts, ["json"]
   end
 
+  # Render's health check. No session or CSRF; config/prod.exs keeps it out
+  # of the HTTPS redirect so the probe reaches the database check.
+  scope "/", ForkaWeb do
+    get "/health", HealthController, :show
+  end
+
   # Other scopes may use custom stacks.
   # scope "/api", ForkaWeb do
   #   pipe_through :api

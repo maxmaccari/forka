@@ -1,0 +1,7 @@
+#!/bin/sh
+# Render runs this on every deploy and restart: prepare the database, then serve.
+set -eu
+
+cd -P -- "$(dirname -- "$0")"
+./forka eval "Forka.Release.setup()"
+exec ./server
