@@ -5,6 +5,7 @@ defmodule Forka.Games.Core.GameState do
   A GameState holds all information about an ongoing game including:
   - Unique identifier
   - Game name
+  - Short room code (`code`), set when the room is created and never changed
   - Words being played (as a map of GameWord structs in the game_words field)
   - Players participating (as a map of GamePlayer structs in the game_players field)
   - Current word and player indices
@@ -26,6 +27,7 @@ defmodule Forka.Games.Core.GameState do
   @type t :: %__MODULE__{
           id: Ecto.UUID.t() | nil,
           name: String.t() | nil,
+          code: String.t() | nil,
           game_words: %{non_neg_integer() => GameWord.t()},
           game_players: %{non_neg_integer() => GamePlayer.t()},
           owner: Player.t() | Ecto.Association.NotLoaded.t() | nil,
@@ -43,6 +45,7 @@ defmodule Forka.Games.Core.GameState do
 
   defstruct id: nil,
             name: nil,
+            code: nil,
             game_words: %{},
             game_players: %{},
             owner: nil,

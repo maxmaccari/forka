@@ -63,12 +63,12 @@ msgstr ""
 msgid "Only the room owner can start the match."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:519
+#: lib/forka_web/components/room_components.ex:540
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:515
+#: lib/forka_web/components/room_components.ex:536
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr ""
@@ -78,7 +78,7 @@ msgstr ""
 msgid "The match has already started."
 msgstr ""
 
-#: lib/forka_web/components/room_components.ex:522
+#: lib/forka_web/components/room_components.ex:543
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr ""
@@ -1065,4 +1065,24 @@ msgstr ""
 #: lib/forka_web/components/game_components.ex:378
 #, elixir-autogen, elixir-format
 msgid "Hint:"
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:342
+#, elixir-autogen, elixir-format
+msgid "Code copied! Read it out to the group."
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:360
+#, elixir-autogen, elixir-format
+msgid "Copy code"
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:343
+#, elixir-autogen, elixir-format
+msgid "Could not copy the code. Read it from the screen."
+msgstr ""
+
+#: lib/forka_web/components/room_components.ex:353
+#, elixir-autogen, elixir-format
+msgid "Room code"
 msgstr ""

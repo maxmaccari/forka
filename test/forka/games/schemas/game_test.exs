@@ -68,6 +68,7 @@ defmodule Forka.Games.Schemas.GameTest do
           status: :lobby,
           owner: nil,
           owner_id: nil,
+          code: "KX742Q",
           turn_seconds: seconds,
           game_players: [],
           game_words: [],
@@ -77,6 +78,8 @@ defmodule Forka.Games.Schemas.GameTest do
         state = Game.to_game_state(game)
         assert state.turn_seconds == seconds
         assert Game.from_game_state(state).turn_seconds == seconds
+        assert state.code == game.code
+        assert Game.from_game_state(state).code == game.code
       end
     end
 

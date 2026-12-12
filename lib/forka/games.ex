@@ -29,6 +29,7 @@ defmodule Forka.Games do
   alias Forka.Games.GameSummary
   alias Forka.Games.MatchView
   alias Forka.Games.Repository
+  alias Forka.Games.RoomCode
   alias Forka.Games.RoomInvite
   alias Forka.Games.RoomListItem
   alias Forka.Games.RoomLobby
@@ -396,6 +397,22 @@ defmodule Forka.Games do
       {:error, :game_archived} -> {:error, :game_archived}
       {:error, :timeout} -> {:error, :timeout}
       _ -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Finds the room a typed short code names, for joining by code. The code is read as
+  `Forka.Games.RoomCode.normalize/1` reads it: any case, spaces and separators ignored, O
+  read as 0, I and L as 1. Returns the room's id in any phase: `join_room/2` decides
+  whether the player can join. Public like `get_room_invite/1`: it returns only the id.
+  """
+  @spec find_room_by_code(term()) :: {:ok, Ecto.UUID.t()} | {:error, :invalid_code | :not_found}
+  def find_room_by_code(input) do
+    with {:ok, code} <- RoomCode.normalize(input) do
+      case Repository.game_id_by_code(code) do
+        nil -> {:error, :not_found}
+        game_id -> {:ok, game_id}
+      end
     end
   end
 

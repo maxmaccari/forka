@@ -15,6 +15,7 @@ defmodule Forka.Games.RoomLobby do
   @type t :: %__MODULE__{
           id: Ecto.UUID.t(),
           name: String.t(),
+          code: String.t() | nil,
           status: GameState.status(),
           max_players: integer(),
           player_count: non_neg_integer(),
@@ -35,6 +36,7 @@ defmodule Forka.Games.RoomLobby do
   defstruct [
     :id,
     :name,
+    :code,
     :status,
     :max_players,
     :player_count,
@@ -61,6 +63,7 @@ defmodule Forka.Games.RoomLobby do
     %{
       id: state.id,
       name: state.name,
+      code: state.code,
       status: state.status,
       max_players: state.max_players,
       player_count: map_size(state.game_players),
@@ -85,6 +88,7 @@ defmodule Forka.Games.RoomLobby do
     %__MODULE__{
       id: payload.id,
       name: payload.name,
+      code: Map.get(payload, :code),
       status: payload.status,
       max_players: payload.max_players,
       player_count: payload.player_count,
@@ -134,6 +138,7 @@ defmodule Forka.Games.RoomLobby do
     %__MODULE__{
       id: game_id,
       name: summary.name,
+      code: summary.code,
       status: summary.game_status,
       max_players: summary.max_players,
       player_count: map_size(summary.players),
