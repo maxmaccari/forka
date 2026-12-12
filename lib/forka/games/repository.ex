@@ -420,15 +420,16 @@ defmodule Forka.Games.Repository do
   end
 
   defp referenced_player_ids(%GameState{owner: owner, game_players: game_players}) do
-    seated_ids = Enum.map(game_players, fn {_idx, gp} -> gp.player.id end)
+    seated_ids = for {_idx, %{player: %{guest?: false} = p}} <- game_players, do: p.id
 
     case owner do
-      %{id: owner_id} when is_binary(owner_id) -> [owner_id | seated_ids]
+      %{id: owner_id, guest?: false} when is_binary(owner_id) -> [owner_id | seated_ids]
       _ -> seated_ids
     end
   end
 
+  # The seats stay out of the broadcast: guest seats carry their browser key hash.
   defp broadcast_backoffice!(game, tagger) do
-    PubSub.broadcast!(@pubsub, @topic, {tagger, game})
+    PubSub.broadcast!(@pubsub, @topic, {tagger, %{game | game_players: %Game{}.game_players}})
   end
 end

@@ -120,7 +120,7 @@ defmodule Forka.Games.GameSummary do
     current_word_letters = GameWord.display_word_letters(game_word)
 
     %__MODULE__{
-      players: game_players,
+      players: public_seats(game_players),
       owner: owner,
       current_player_id: current_player && current_player.id,
       guesses: guesses,
@@ -158,7 +158,7 @@ defmodule Forka.Games.GameSummary do
         opts
       ) do
     %__MODULE__{
-      players: game_players,
+      players: public_seats(game_players),
       owner: owner,
       total_words: map_size(game_words),
       game_status: status,
@@ -175,6 +175,11 @@ defmodule Forka.Games.GameSummary do
       code: code,
       name: name
     }
+  end
+
+  # A guest seat's browser key hash never leaves the room process.
+  defp public_seats(game_players) do
+    Map.new(game_players, fn {pos, gp} -> {pos, %{gp | guest_browser_hash: nil}} end)
   end
 
   defp get_last_events(events, tick, opts) do
