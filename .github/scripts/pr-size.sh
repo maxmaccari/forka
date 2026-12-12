@@ -10,7 +10,7 @@ set -euo pipefail
 
 base="${1:-origin/main}"
 warn="${PR_SIZE_WARN:-400}"
-fail="${PR_SIZE_FAIL:-800}"
+fail="${PR_SIZE_FAIL:-600}"
 
 lines=$(git diff --numstat "$base...HEAD" -- . \
   ':(exclude)test/**' ':(exclude)docs/**' ':(exclude)**/*.md' \
