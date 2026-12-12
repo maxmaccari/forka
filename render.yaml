@@ -8,7 +8,7 @@ services:
     region: virginia
     branch: main
     autoDeployTrigger: checksPass
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
         fromDatabase:
