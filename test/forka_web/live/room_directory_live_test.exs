@@ -488,7 +488,8 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
 
       assert has_element?(lv, ~s|#create-room-desktop[href="/players/log_in"]|)
       assert has_element?(lv, ~s|#create-room-mobile[href="/players/log_in"]|)
-      assert has_element?(lv, ~s|#rooms-#{game.id} a[href="/rooms/#{game.id}/join"]|, "Entrar")
+      login = ~p"/players/log_in?return_to=#{~p"/rooms/#{game.id}/join"}"
+      assert has_element?(lv, ~s|#rooms-#{game.id} a[href="#{login}"]|, "Entrar")
 
       # Security S2: forged socket events from an unauthenticated visitor redirect to login
       assert {:error, {:live_redirect, %{to: "/players/log_in"}}} =
@@ -856,7 +857,32 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
                |> form("#join-code-form", room_code: %{code: String.downcase(game.code)})
                |> render_submit()
 
-      assert to == ~p"/players/log_in?return_to=#{~p"/rooms/#{game.id}/join"}"
+      assert to == ~p"/rooms/#{game.id}/join"
+    end
+
+    test "signed-out code opens guest choice while a card asks for login", %{conn: conn} do
+      owner = insert(:player)
+
+      {:ok, game} =
+        Games.create_room(Forka.Scope.for_player(owner), %{name: "Noite", max_players: 2})
+
+      invite = ~p"/rooms/#{game.id}/join"
+      {:ok, cards, _} = live(conn, ~p"/")
+      render_async(cards)
+      card_link = element(cards, ~s|#rooms-#{game.id} a[aria-label="Entrar na sala Noite"]|)
+      login = ~p"/players/log_in?return_to=#{invite}"
+      assert render(card_link) =~ ~s|href="#{login}"|
+      assert {:error, {:live_redirect, %{to: ^login}}} = render_click(card_link)
+
+      {:ok, sheet, _} = live(conn, ~p"/")
+      render_async(sheet)
+      sheet |> element("#join-by-code-button") |> render_click()
+
+      sheet
+      |> form("#join-code-form", %{"room_code" => %{"code" => game.code}})
+      |> render_submit()
+
+      assert_redirect(sheet, invite)
     end
 
     test "an over-limit value is refused and not kept, on change and on submit", %{conn: conn} do

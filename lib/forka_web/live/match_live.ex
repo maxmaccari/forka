@@ -3,6 +3,7 @@ defmodule ForkaWeb.MatchLive do
 
   alias Forka.Games
   alias Forka.Games.MatchView
+  alias Forka.Scope
   alias ForkaWeb.Layouts
 
   @impl true
@@ -480,7 +481,7 @@ defmodule ForkaWeb.MatchLive do
 
   defp apply_live_match_update(socket, %MatchView{} = match) do
     prev_assigns = socket.assigns
-    viewer_id = prev_assigns.current_scope.player.id
+    viewer_id = Scope.actor_id(prev_assigns.current_scope)
     overlays = next_overlay_states(match, viewer_id, prev_assigns)
 
     {:ok, updated} = assign_match(socket, match, overlays.show_draw?)
@@ -602,7 +603,7 @@ defmodule ForkaWeb.MatchLive do
   # Shown from the missed turn until the next move. Read from the match itself, so a screen
   # that mounts after the broadcast (a reload, a phone waking up) shows it too.
   defp assign_turn_timeout_notice(%{assigns: %{match: match, current_scope: scope}} = socket),
-    do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, scope.player.id))
+    do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, Scope.actor_id(scope)))
 
   defp turn_timeout_notice(
          %MatchView{status: :playing, turn_timer: %{timeout: %{player_id: viewer_id}}},
@@ -782,7 +783,7 @@ defmodule ForkaWeb.MatchLive do
     </p>
     <.match_results
       match={@match}
-      viewer_id={@current_scope.player.id}
+      viewer_id={Scope.actor_id(@current_scope)}
       current_player={@current_player}
     />
     <.word_complete_stage :if={@word_completion} completion={@word_completion} />
@@ -807,7 +808,7 @@ defmodule ForkaWeb.MatchLive do
     </p>
     <%= if @show_draw? do %>
       <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
-        <.turn_order_draw match={@match} viewer_id={@current_scope.player.id} />
+        <.turn_order_draw match={@match} viewer_id={Scope.actor_id(@current_scope)} />
       </main>
     <% else %>
       <.match_header match={@match} current_player={@current_player} match_menu={@match_menu} />
@@ -833,7 +834,7 @@ defmodule ForkaWeb.MatchLive do
               player={player}
               position={idx}
               is_current?={player.id == @match.current_player_id}
-              is_viewer?={player.id == @current_scope.player.id}
+              is_viewer?={player.id == Scope.actor_id(@current_scope)}
               playing?={@match.status == :playing}
             />
           </ol>
@@ -937,7 +938,7 @@ defmodule ForkaWeb.MatchLive do
         :if={@elimination}
         match={@match}
         elimination={@elimination}
-        viewer_id={@current_scope.player.id}
+        viewer_id={Scope.actor_id(@current_scope)}
         last_word?={@last_word?}
       />
       <.all_out_stage :if={@all_out?} match={@match} />

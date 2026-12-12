@@ -3,6 +3,8 @@ defmodule ForkaWeb.Router do
 
   import ForkaWeb.PlayerAuth
 
+  import ForkaWeb.GuestRoomAccess, only: [fetch_optional_guest: 2, require_participant: 2]
+
   import ForkaWeb.AdminAuth
 
   import Backpex.Router
@@ -20,6 +22,14 @@ defmodule ForkaWeb.Router do
     plug :put_player_locale
     plug :put_current_path
     plug ForkaWeb.Plugs.ContentSecurityPolicy
+  end
+
+  pipeline :room_participant do
+    plug :require_participant
+  end
+
+  pipeline :room_invite do
+    plug :fetch_optional_guest
   end
 
   pipeline :admin do
@@ -66,8 +76,6 @@ defmodule ForkaWeb.Router do
     live_session :require_authenticated_player,
       on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.PlayerAuth, :ensure_authenticated}] do
       live "/rooms/new", RoomFormLive, :new
-      live "/rooms/:id", RoomLive, :show
-      live "/rooms/:id/settings", RoomFormLive, :edit
       live "/players/settings", PlayerSettingsLive, :edit
       live "/players/settings/confirm_email/:token", PlayerSettingsLive, :confirm_email
     end
@@ -76,12 +84,49 @@ defmodule ForkaWeb.Router do
   end
 
   scope "/", ForkaWeb do
-    pipe_through [:browser, :require_authenticated_player, :hide_player_header]
+    pipe_through [:browser, :room_participant]
 
-    live_session :require_authenticated_match,
+    live_session :room_participant,
+      session: {ForkaWeb.GuestRoomAccess, :mount_session, []},
+      on_mount: [
+        ForkaWeb.LiveAcceptance,
+        {ForkaWeb.PlayerAuth, :mount_current_player},
+        {ForkaWeb.GuestRoomAccess, :required}
+      ] do
+      live "/rooms/:id", RoomLive, :show
+      live "/rooms/:id/settings", RoomFormLive, :edit
+    end
+  end
+
+  scope "/", ForkaWeb do
+    pipe_through [:browser, :room_participant, :hide_player_header]
+
+    live_session :room_participant_match,
       layout: {ForkaWeb.Layouts, :match},
-      on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.PlayerAuth, :ensure_authenticated}] do
+      session: {ForkaWeb.GuestRoomAccess, :mount_session, []},
+      on_mount: [
+        ForkaWeb.LiveAcceptance,
+        {ForkaWeb.PlayerAuth, :mount_current_player},
+        {ForkaWeb.GuestRoomAccess, :required}
+      ] do
       live "/rooms/:id/match", MatchLive, :show
+    end
+  end
+
+  scope "/", ForkaWeb do
+    pipe_through [:browser, :room_invite]
+
+    get "/rooms/:id/join/guest", RoomGuestController, :prepare
+    post "/rooms/:id/join/guest", RoomGuestController, :create
+
+    live_session :room_invite,
+      session: {ForkaWeb.GuestRoomAccess, :mount_session, []},
+      on_mount: [
+        ForkaWeb.LiveAcceptance,
+        {ForkaWeb.PlayerAuth, :mount_current_player},
+        {ForkaWeb.GuestRoomAccess, :optional}
+      ] do
+      live "/rooms/:id/join", RoomInviteLive, :show
     end
   end
 
@@ -94,7 +139,6 @@ defmodule ForkaWeb.Router do
     live_session :current_player,
       on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.PlayerAuth, :mount_current_player}] do
       live "/", RoomDirectoryLive, :index
-      live "/rooms/:id/join", RoomInviteLive, :show
       live "/players/confirm/:token", PlayerConfirmationLive, :edit
       live "/players/confirm", PlayerConfirmationInstructionsLive, :new
     end

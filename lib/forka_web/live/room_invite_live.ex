@@ -4,24 +4,32 @@ defmodule ForkaWeb.RoomInviteLive do
   alias Forka.Games
   alias Forka.Games.RoomInvite
   alias Forka.Games.RoomLobby
+  alias Forka.Scope
   alias ForkaWeb.Layouts
   alias ForkaWeb.SeatComponents
   alias ForkaWeb.SeatLoader
 
   @impl true
-  def mount(%{"id" => game_id}, _session, socket) do
+  def mount(%{"id" => game_id} = params, _session, socket) do
     socket =
       socket
       |> SeatLoader.init()
       |> assign(:confirm_switch?, false)
+      |> assign(:guest_form?, params["guest"] == "1")
+      |> assign(:guest_form, to_form(%{"name" => ""}, as: :guest))
 
     case socket.assigns.current_scope do
-      nil ->
-        mount_preview(game_id, socket)
-
-      scope ->
-        mount_authenticated(scope, game_id, socket)
+      nil -> mount_preview(game_id, socket)
+      %Scope{guest: %{}} = scope -> mount_guest(scope, game_id, socket)
+      scope -> mount_authenticated(scope, game_id, socket)
     end
+  end
+
+  # A guest who still holds a seat goes back to the room; a stale grant is a signed-out visitor.
+  defp mount_guest(scope, game_id, socket) do
+    if Games.room_participant?(scope, game_id),
+      do: {:ok, push_navigate(socket, to: ~p"/rooms/#{game_id}")},
+      else: mount_preview(game_id, assign(socket, :current_scope, nil))
   end
 
   defp mount_authenticated(scope, game_id, socket) do
@@ -282,14 +290,20 @@ defmodule ForkaWeb.RoomInviteLive do
 
       <.card id="room-invite-card" padding="lg" bordered>
         <div class="space-y-6">
-          <div :if={@invite} class="space-y-4">
+          <div
+            :if={@invite}
+            class={["space-y-4", stage?(assigns) && "rounded-lg bg-hero p-4"]}
+          >
             <div class="flex flex-wrap items-center justify-between gap-3">
               <.badge tone={ForkaWeb.RoomComponents.room_status_tone(@invite.status)}>
                 {ForkaWeb.RoomComponents.room_status_label(@invite.status)}
               </.badge>
               <span
                 id="room-invite-occupancy"
-                class="text-sm font-semibold text-ink-muted tabular-nums"
+                class={[
+                  "text-sm font-semibold tabular-nums",
+                  if(stage?(assigns), do: "text-hero-muted", else: "text-ink-muted")
+                ]}
               >
                 {@invite.player_count}/{@invite.max_players} jogadores
               </span>
@@ -297,26 +311,35 @@ defmodule ForkaWeb.RoomInviteLive do
 
             <dl class="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
-                <dt class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle">
+                <dt class={["text-xs font-extrabold uppercase tracking-wider", stage_muted(assigns)]}>
                   Idioma
                 </dt>
-                <dd id="room-invite-language" class="mt-1 text-base font-semibold text-ink">
+                <dd
+                  id="room-invite-language"
+                  class={["mt-1 text-base font-semibold [overflow-wrap:anywhere]", stage_ink(assigns)]}
+                >
                   {ForkaWeb.RoomComponents.room_language_label(@invite.language)}
                 </dd>
               </div>
               <div>
-                <dt class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle">
+                <dt class={["text-xs font-extrabold uppercase tracking-wider", stage_muted(assigns)]}>
                   Categorias
                 </dt>
-                <dd id="room-invite-categories" class="mt-1 text-base font-semibold text-ink">
+                <dd
+                  id="room-invite-categories"
+                  class={["mt-1 text-base font-semibold [overflow-wrap:anywhere]", stage_ink(assigns)]}
+                >
                   {ForkaWeb.RoomComponents.room_categories_label(@invite.category_names)}
                 </dd>
               </div>
               <div>
-                <dt class="text-xs font-extrabold uppercase tracking-wider text-ink-subtle">
+                <dt class={["text-xs font-extrabold uppercase tracking-wider", stage_muted(assigns)]}>
                   Anfitrião
                 </dt>
-                <dd id="room-invite-owner" class="mt-1 text-base font-semibold text-ink">
+                <dd
+                  id="room-invite-owner"
+                  class={["mt-1 text-base font-semibold [overflow-wrap:anywhere]", stage_ink(assigns)]}
+                >
                   {@invite.owner_username}
                 </dd>
               </div>
@@ -367,18 +390,26 @@ defmodule ForkaWeb.RoomInviteLive do
                   Voltar para as salas
                 </.button>
               </div>
+            <% @guest_form? -> %>
+              <.guest_name_form form={@guest_form} invite={@invite} flash={@flash} />
             <% true -> %>
-              <div class="flex flex-wrap items-center gap-3">
+              <div class="flex flex-col gap-3">
+                <.button id="invite-guest-link" href={~p"/rooms/#{@invite.id}/join/guest"} full>
+                  {gettext("Play as a guest")}
+                </.button>
                 <.button
                   id="invite-login-link"
                   navigate={~p"/players/log_in?return_to=#{~p"/rooms/#{@invite.id}/join"}"}
+                  variant="secondary"
+                  full
                 >
                   Entrar para jogar
                 </.button>
                 <.button
                   id="invite-register-link"
                   navigate={~p"/players/register?return_to=#{~p"/rooms/#{@invite.id}/join"}"}
-                  variant="secondary"
+                  variant="link"
+                  full
                 >
                   Criar conta
                 </.button>
@@ -397,6 +428,67 @@ defmodule ForkaWeb.RoomInviteLive do
         focus_on_close="#seat-notice-switch"
       />
     </div>
+    """
+  end
+
+  # The dark room stage of the guest choice and name screens: an open invite seen signed out.
+  defp stage?(%{current_scope: nil, error_state: nil, invite: %RoomInvite{}}), do: true
+  defp stage?(_assigns), do: false
+
+  defp stage_muted(assigns),
+    do: if(stage?(assigns), do: "text-hero-muted", else: "text-ink-subtle")
+
+  defp stage_ink(assigns), do: if(stage?(assigns), do: "text-hero-ink", else: "text-ink")
+
+  attr :form, :any, required: true
+  attr :invite, RoomInvite, required: true
+  attr :flash, :map, required: true
+
+  defp guest_name_form(assigns) do
+    assigns = assign(assigns, :error, Phoenix.Flash.get(assigns.flash, :guest_name_error))
+
+    ~H"""
+    <.form
+      for={@form}
+      id="guest-join-form"
+      action={~p"/rooms/#{@invite.id}/join/guest"}
+      class="flex flex-col gap-4"
+    >
+      <h2 class="text-lg font-bold text-ink">{gettext("Play as a guest")}</h2>
+      <.input
+        id="guest-name"
+        name="guest[name]"
+        value=""
+        label={gettext("What should everyone call you?")}
+        hint={
+          gettext(
+            "Just your name, no account. You can play this match and the next ones in this room."
+          )
+        }
+        errors={List.wrap(@error)}
+        autocomplete="nickname"
+        autofocus
+      />
+      <.button id="guest-join-submit" type="submit" full>{gettext("Enter the room")}</.button>
+      <p id="guest-account-links" class="text-center text-sm text-ink-muted">
+        {gettext("Want to keep your history?")}
+        <.link
+          id="invite-login-link"
+          navigate={~p"/players/log_in?return_to=#{~p"/rooms/#{@invite.id}/join"}"}
+          class="font-semibold text-brand-ink underline underline-offset-4"
+        >
+          {gettext("Sign in")}
+        </.link>
+        {gettext("or")}
+        <.link
+          id="invite-register-link"
+          navigate={~p"/players/register?return_to=#{~p"/rooms/#{@invite.id}/join"}"}
+          class="font-semibold text-brand-ink underline underline-offset-4"
+        >
+          {gettext("create an account")}
+        </.link>
+      </p>
+    </.form>
     """
   end
 
