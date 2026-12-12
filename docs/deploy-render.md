@@ -24,7 +24,14 @@ Render creates them from the repository (a "Blueprint").
 - runs pending migrations;
 - seeds the words from `priv/repo/seeds.exs` only while the `words` table is empty;
 - creates the admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` if both are set and it
-  does not exist yet.
+  does not exist yet. The admin's email is already confirmed, since nobody can
+  follow a confirmation link at boot. A password under 12 characters stops the
+  boot, so the deploy fails instead of running with no admin.
+
+Render's health check calls `/health`, which answers `200` only when the
+database responds (`503` otherwise). `config/prod.exs` keeps `/health` out of
+the HTTPS redirect, so Render's plain-HTTP probe gets the real answer instead
+of a redirect.
 
 This runs at boot, not as a pre-deploy command, because the free plan has no
 pre-deploy command and no shell.
@@ -33,8 +40,11 @@ pre-deploy command and no shell.
 
 Render deploys `main` after its GitHub checks pass (`autoDeployTrigger:
 checksPass`). The `Docker` workflow builds the image and boots it against
-PostgreSQL on every pull request that changes the build, so a broken image
-fails there first.
+PostgreSQL on every pull request that changes the build, the boot step
+(`lib/forka/release.ex`, `priv/repo/`) or the health check. It checks that the
+words were seeded, the admin was created confirmed, `/health` and `/` answer
+as Render would call them, and that a second boot changes nothing. A broken
+image fails there first.
 
 ## Plans and cost
 
