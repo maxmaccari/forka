@@ -46,8 +46,8 @@ defmodule Forka.Games.RoomLobbyTest do
 
       # Keep payload.players exact shape (no extra keys leaked)
       assert payload.players == [
-               %{id: owner.id, username: "lia"},
-               %{id: guest.id, username: "bruno"}
+               %{id: owner.id, username: "lia", guest?: false},
+               %{id: guest.id, username: "bruno", guest?: false}
              ]
 
       for lobby <- [
