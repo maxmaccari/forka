@@ -880,11 +880,12 @@ defmodule Forka.Games do
   defp uncertain_exit?({{:nodedown, _node}, _call}), do: true
   defp uncertain_exit?(_reason), do: false
 
-  @doc "Starts a lobby game for the scoped authenticated owner."
+  @doc "Starts a lobby game for the scoped owner, an account or a guest seated in the room."
   @spec start_game(Scope.t() | nil, Ecto.UUID.t()) ::
           :ok
           | {:error,
              :unauthorized
+             | :not_a_participant
              | :not_found
              | :game_archived
              | :game_already_initialized
@@ -959,7 +960,8 @@ defmodule Forka.Games do
   def guess(_invalid_scope, _game_id, _letter, _word_number), do: {:error, :unauthorized}
 
   @doc """
-  Transfers ownership of a non-archived game to a participating player for the scoped authenticated owner.
+  Transfers ownership of a non-archived game to a participating account for the scoped owner,
+  an account or a guest seated in the room.
 
   Pass `lobby_only: true` to reject transfers outside `:lobby` with `{:error, :game_not_in_lobby}`.
   """
@@ -967,6 +969,7 @@ defmodule Forka.Games do
           :ok
           | {:error,
              :unauthorized
+             | :not_a_participant
              | :not_found
              | :game_archived
              | :game_not_in_lobby
@@ -987,7 +990,8 @@ defmodule Forka.Games do
     do: {:error, :unauthorized}
 
   @doc """
-  Restarts a non-playing, non-archived game back to lobby for the scoped authenticated owner.
+  Restarts a non-playing, non-archived game back to lobby for the scoped owner, an account or
+  a guest seated in the room.
 
   Applies the one-seat rule to every returning player: refused with
   `{:error, {:already_seated, game_id}}` if the owner holds another active room, and drops
@@ -997,6 +1001,7 @@ defmodule Forka.Games do
           :ok
           | {:error,
              :unauthorized
+             | :not_a_participant
              | :not_found
              | :game_archived
              | :game_in_progress
