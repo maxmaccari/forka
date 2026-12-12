@@ -49,6 +49,22 @@ defmodule Forka.BackofficeTest do
   end
 
   describe "register_admin/1" do
+    test "counts the password minimum in graphemes, not code points" do
+      # Six accented letters, each a letter plus a combining mark: 12 code points.
+      password = String.duplicate("a\u0301", 6)
+
+      {:error, changeset} =
+        Backoffice.register_admin(%{email: "a@example.com", password: password})
+
+      assert "should be at least 12 character(s)" in errors_on(changeset).password
+    end
+
+    test "counts the email maximum in graphemes, not code points" do
+      email = String.duplicate("a\u0301", 100) <> "@example.com"
+      changeset = Backoffice.change_admin_registration(%Admin{}, %{email: email})
+      refute Map.has_key?(errors_on(changeset), :email)
+    end
+
     test "requires email and password to be set" do
       {:error, changeset} = Backoffice.register_admin(%{})
 
@@ -470,6 +486,12 @@ defmodule Forka.BackofficeTest do
   end
 
   describe "reset_admin_password/2" do
+    test "counts the password minimum in graphemes, not code points", %{admin: admin} do
+      password = String.duplicate("a\u0301", 6)
+      {:error, changeset} = Backoffice.reset_admin_password(admin, %{password: password})
+      assert "should be at least 12 character(s)" in errors_on(changeset).password
+    end
+
     setup do
       %{admin: insert(:admin)}
     end
