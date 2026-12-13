@@ -791,7 +791,7 @@ defmodule ForkaWeb.GameComponents do
           </span>
           <.avatar name={player.username} player_index={idx} size="md" />
           <div class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate font-display text-xl font-bold leading-tight text-hero-ink">
+            <span class="font-display [overflow-wrap:anywhere] text-xl font-bold leading-tight text-hero-ink">
               {player.username}
             </span>
             <span
@@ -876,7 +876,7 @@ defmodule ForkaWeb.GameComponents do
           size="sm"
           eliminated={@player.status != :alive}
         />
-        <span class="max-w-full max-lg:truncate text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:wrap-break-word lg:text-base">
+        <span class="max-w-full max-lg:[overflow-wrap:anywhere] text-sm font-extrabold leading-tight text-ink lg:min-w-0 lg:flex-1 lg:wrap-break-word lg:text-base">
           {@player.username}<span
             :if={@is_viewer?}
             class="hidden font-normal text-ink-subtle lg:inline"
@@ -1138,7 +1138,7 @@ defmodule ForkaWeb.GameComponents do
               class={if(idx == 0, do: "ring-3 ring-brand", else: nil)}
             />
             <span class={[
-              "max-w-full truncate text-xs leading-tight",
+              "max-w-full text-center text-xs leading-tight [overflow-wrap:anywhere]",
               if(idx == 0,
                 do: "font-extrabold text-hero-ink",
                 else: "font-bold text-hero-muted"

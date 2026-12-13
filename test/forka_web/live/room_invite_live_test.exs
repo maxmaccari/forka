@@ -362,4 +362,75 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       assert html =~ "A sala demorou demais"
     end
   end
+
+  describe "guest entry" do
+    test "open invites show all choices and the selected name form", %{conn: conn} do
+      owner = insert(:player)
+      {:ok, game} = Games.create_room(Scope.for_player(owner), %{name: "Noite", max_players: 2})
+      {:ok, view, _} = live(conn, ~p"/rooms/#{game.id}/join")
+      assert has_element?(view, "#invite-guest-link", "Jogar como convidado")
+      assert has_element?(view, "#invite-login-link")
+      assert has_element?(view, "#invite-register-link")
+      refute has_element?(view, "#guest-name")
+      {:ok, guest, _} = live(conn, ~p"/rooms/#{game.id}/join?guest=1")
+      assert has_element?(guest, "label[for='guest-name']", "Como a turma vai te chamar?")
+
+      assert has_element?(
+               guest,
+               "form#guest-join-form[method='post'] input[name='_csrf_token']"
+             )
+
+      encoded = URI.encode_www_form("/rooms/#{game.id}/join")
+
+      for candidate <- [view, guest] do
+        assert has_element?(
+                 candidate,
+                 ~s|#invite-login-link[href="/players/log_in?return_to=#{encoded}"]|
+               )
+
+        assert has_element?(
+                 candidate,
+                 ~s|#invite-register-link[href="/players/register?return_to=#{encoded}"]|
+               )
+      end
+
+      assert has_element?(guest, "#guest-account-links", "Quer guardar seu histórico?")
+    end
+
+    test "full invitations show the old error and no guest name", %{conn: conn} do
+      owner = insert(:player)
+      {:ok, game} = Games.create_room(Scope.for_player(owner), %{name: "Noite", max_players: 2})
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(insert(:player)), game.id)
+      {:ok, view, _} = live(conn, ~p"/rooms/#{game.id}/join?guest=1")
+      assert has_element?(view, "h2", "Sala cheia")
+      refute has_element?(view, "#guest-name")
+      refute has_element?(view, "#invite-guest-link")
+    end
+
+    test "playing, ended and gone invitations cannot show the guest form", %{conn: conn} do
+      for {status, heading} <- [
+            {:playing, "Já estão jogando"},
+            {:finished, "Partida terminada"},
+            {:game_over, "Partida terminada"}
+          ] do
+        room = insert(:game, status: status)
+        {:ok, view, _} = live(conn, ~p"/rooms/#{room.id}/join?guest=1")
+        assert has_element?(view, "#room-invite-card h2", heading)
+        refute has_element?(view, "#guest-name")
+        refute has_element?(view, "#invite-guest-link")
+      end
+
+      missing = Ecto.UUID.generate()
+      {:ok, view, _} = live(conn, ~p"/rooms/#{missing}/join?guest=1")
+      assert has_element?(view, "#room-invite-card h2", "Sala não encontrada")
+      refute has_element?(view, "#guest-name")
+      refute has_element?(view, "#invite-guest-link")
+
+      archived = insert(:game, status: :archived)
+
+      assert {:error,
+              {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =
+               live(conn, ~p"/rooms/#{archived.id}/join?guest=1")
+    end
+  end
 end
