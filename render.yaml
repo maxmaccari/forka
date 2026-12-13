@@ -1,5 +1,6 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
-# Creates the web service and its PostgreSQL database. See docs/deploy-render.md.
+# Creates the web service only. The PostgreSQL database is external (Neon),
+# because Render's free databases expire after 30 days. See docs/deploy-render.md.
 services:
   - type: web
     name: forka
@@ -10,10 +11,9 @@ services:
     autoDeployTrigger: checksPass
     healthCheckPath: /health
     envVars:
+      # Neon's direct (unpooled) connection string. TLS is on by default.
       - key: DATABASE_URL
-        fromDatabase:
-          name: forka-db
-          property: connectionString
+        sync: false
       # Must be at least 64 characters, so Render's generateValue is too short.
       # Generate with `mix phx.gen.secret` and paste it when Render asks.
       - key: SECRET_KEY_BASE
@@ -26,11 +26,3 @@ services:
       - key: POOL_SIZE
         value: "5"
 
-databases:
-  - name: forka-db
-    plan: free
-    region: virginia
-    databaseName: forka
-    user: forka
-    # Only services in this Render workspace can connect.
-    ipAllowList: []
