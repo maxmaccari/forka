@@ -1355,7 +1355,7 @@ defmodule Forka.GamesTest do
       assert payload.id == game.id
       assert payload.name == "Sala Atualizada"
       assert payload.owner_username == "lia"
-      assert payload.players == [%{id: owner.id, username: "lia"}]
+      assert payload.players == [%{id: owner.id, username: "lia", guest?: false}]
       refute Map.has_key?(payload, :guesses)
       refute Map.has_key?(payload, :current_word_summary)
       refute Map.has_key?(payload, :current_word_letters)

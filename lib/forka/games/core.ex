@@ -251,8 +251,8 @@ defmodule Forka.Games.Core do
   Removes a participating player from the game state while in lobby state.
 
   When the leaving player is the current owner and other players remain,
-  ownership transfers automatically to the remaining player with the lowest
-  seat position. When the last player leaves, the room is archived on the same tick.
+  ownership transfers automatically to the remaining account with the lowest seat
+  position, or to the lowest guest seat when only guests remain. When the last player leaves, the room is archived on the same tick.
 
   ## Parameters
     - game_state: The GameState struct
@@ -324,9 +324,18 @@ defmodule Forka.Games.Core do
   end
 
   defp owner_leave_consequence(remaining_players) do
-    case Map.get(remaining_players, 0) do
+    case next_owner(remaining_players) do
       nil -> :archive
-      %{player: next_owner} -> {:handoff, next_owner.id}
+      %{id: next_owner_id} -> {:handoff, next_owner_id}
+    end
+  end
+
+  # The first account seat, else the first guest seat: a guest never takes the room while an
+  # account remains.
+  defp next_owner(game_players) do
+    case Enum.min_by(game_players, fn {pos, gp} -> {gp.player.guest?, pos} end, fn -> nil end) do
+      {_pos, %{player: player}} -> player
+      nil -> nil
     end
   end
 
@@ -351,7 +360,7 @@ defmodule Forka.Games.Core do
          %{id: left_id}
        )
        when owner_id == left_id do
-    %{player: new_owner} = Map.fetch!(game_players, 0)
+    new_owner = next_owner(game_players)
 
     %{game_state | owner: new_owner}
     |> push_event(:ownership_transferred_to, %{
@@ -784,6 +793,7 @@ defmodule Forka.Games.Core do
              | :unauthorized
              | :game_not_in_lobby
              | :already_owner
+             | :ineligible_owner
              | :player_not_found}
   def transfer_ownership_to_player(game_state, actor_id, target_player_id, opts \\ [])
 
@@ -827,6 +837,9 @@ defmodule Forka.Games.Core do
     case find_game_player_by_id(game_state, target_player_id) do
       nil ->
         {:error, :player_not_found}
+
+      {_idx, %{player: %{guest?: true}}} ->
+        {:error, :ineligible_owner}
 
       {_idx, %{player: new_owner}} ->
         new_game_state =
@@ -1155,7 +1168,7 @@ defmodule Forka.Games.Core do
          previous_owner_id,
          turn_ctx
        ) do
-    %{player: new_owner} = Map.fetch!(remaining_players, 0)
+    new_owner = next_owner(remaining_players)
 
     %{game_state | owner: new_owner}
     |> push_event(:ownership_transferred_to, %{

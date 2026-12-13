@@ -152,7 +152,7 @@ defmodule Forka.Games.Repository do
       join: g in Game,
       on: g.id == gp.game_id,
       where:
-        gp.player_id == ^player_id and g.owner_id != ^player_id and
+        gp.player_id == ^player_id and (is_nil(g.owner_id) or g.owner_id != ^player_id) and
           g.status in [:finished, :game_over] and g.updated_at >= ^since,
       order_by: [desc: g.updated_at, desc: g.id],
       limit: 1,
@@ -202,6 +202,34 @@ defmodule Forka.Games.Repository do
       where:
         g.id == ^game_id and g.status != :archived and
           (g.owner_id == ^player_id or not is_nil(gp.id))
+    )
+    |> Repo.exists?()
+  end
+
+  @doc """
+  Returns the room actor id of the guest who holds `browser_hash` in the non-archived room
+  `game_id`, or `nil`.
+  """
+  @spec guest_actor_id(Ecto.UUID.t(), binary()) :: Ecto.UUID.t() | nil
+  def guest_actor_id(game_id, browser_hash) when is_binary(game_id) and is_binary(browser_hash) do
+    from(gp in GamePlayer,
+      join: g in Game,
+      on: g.id == gp.game_id,
+      where:
+        gp.game_id == ^game_id and gp.guest_browser_hash == ^browser_hash and
+          g.status != :archived,
+      select: gp.guest_id
+    )
+    |> Repo.one()
+  end
+
+  @doc "Returns `true` when `actor_id` is a guest seated in the non-archived room `game_id`."
+  @spec guest_member?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
+  def guest_member?(game_id, actor_id) when is_binary(game_id) and is_binary(actor_id) do
+    from(gp in GamePlayer,
+      join: g in Game,
+      on: g.id == gp.game_id,
+      where: gp.game_id == ^game_id and gp.guest_id == ^actor_id and g.status != :archived
     )
     |> Repo.exists?()
   end
