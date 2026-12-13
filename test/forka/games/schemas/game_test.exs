@@ -10,6 +10,14 @@ defmodule Forka.Games.Schemas.GameTest do
 
   import Forka.TestHelpers
 
+  describe "insert_changeset/3" do
+    test "counts the name maximum in graphemes, not code points" do
+      name = String.duplicate("a\u0301", 40)
+      changeset = Game.insert_changeset(%Game{owner_id: UUID.uuid4()}, %{name: name})
+      refute Keyword.has_key?(changeset.errors, :name)
+    end
+  end
+
   describe "to_game_state/1" do
     test "maps removed opener at 0 with seats 1 and 2 to predecessor" do
       removed_a = build_games_player("ana")

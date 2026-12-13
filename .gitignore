@@ -47,3 +47,4 @@ npm-debug.log
 # Playwright traces and screenshots from browser tests.
 /traces/
 /screenshots/
+.neon

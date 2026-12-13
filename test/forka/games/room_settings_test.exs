@@ -29,6 +29,12 @@ defmodule Forka.Games.RoomSettingsTest do
   end
 
   describe "RoomSettings.changeset/3" do
+    test "counts the name maximum in graphemes, not code points" do
+      name = String.duplicate("a\u0301", 40)
+      changeset = RoomSettings.changeset(RoomSettings.new(), %{"name" => name})
+      refute Keyword.has_key?(changeset.errors, :name)
+    end
+
     test "accepts valid name, capacity 2..6, normalized language, and allowed categories" do
       cat_1 = Ecto.UUID.generate()
       cat_2 = Ecto.UUID.generate()

@@ -117,7 +117,7 @@ defmodule Forka.Games.Schemas.Game do
         name when is_binary(name) -> String.trim(name)
       end)
       |> validate_required([:owner_id, :name, :max_players])
-      |> validate_length(:name, max: 60)
+      |> validate_length(:name, max: 60, count: :graphemes)
       |> validate_number(:max_players,
         greater_than_or_equal_to: min_players_allowed(),
         less_than_or_equal_to: max_players_allowed(),

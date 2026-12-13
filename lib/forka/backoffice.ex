@@ -94,6 +94,30 @@ defmodule Forka.Backoffice do
   end
 
   @doc """
+  Registers an admin whose email is already confirmed.
+
+  For the first admin, created by the release from its environment, where
+  nobody can follow a confirmation link.
+
+  ## Examples
+
+      iex> register_confirmed_admin(%{email: "admin@example.com", password: "a long password"})
+      {:ok, %Admin{confirmed_at: %DateTime{}}}
+
+      iex> register_confirmed_admin(%{email: "bad"})
+      {:error, %Ecto.Changeset{}}
+
+  """
+  @spec register_confirmed_admin(map()) ::
+          {:ok, Admin.t()} | {:error, Ecto.Changeset.t(Admin.t())}
+  def register_confirmed_admin(attrs) do
+    %Admin{}
+    |> Admin.registration_changeset(attrs)
+    |> Admin.confirm_changeset()
+    |> Repo.insert()
+  end
+
+  @doc """
   Returns an `%Ecto.Changeset{}` for tracking admin changes.
 
   ## Examples

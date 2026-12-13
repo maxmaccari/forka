@@ -1,0 +1,83 @@
+name: Docker
+
+# Builds the production image that Render deploys, so a broken Dockerfile or
+# release fails here and not on Render. Runs only when the build inputs, the
+# boot step (migrations, seeds, first admin) or the health check change.
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "rel/**"
+      - "config/**"
+      - "mix.exs"
+      - "mix.lock"
+      - "assets/package*.json"
+      - "priv/repo/**"
+      - "lib/forka/release.ex"
+      - "lib/forka/health.ex"
+      - "lib/forka_web/controllers/health_controller.ex"
+      - "render.yaml"
+      - ".github/workflows/docker.yml"
+      - ".github/scripts/wait-for-health.sh"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build --tag forka:ci .
+      - name: Start PostgreSQL
+        run: |
+          docker network create forka
+          docker run -d --name db --network forka \
+            -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=forka postgres:18
+          until docker exec db pg_isready -U postgres; do sleep 1; done
+      - name: First boot
+        run: |
+          docker run -d --name app --network forka -p 4000:4000 \
+            -e DATABASE_URL=ecto://postgres:postgres@db/forka \
+            -e DATABASE_SSL=false \
+            -e SECRET_KEY_BASE="$(openssl rand -base64 48)" \
+            -e RENDER_EXTERNAL_HOSTNAME=forka.onrender.com \
+            -e ADMIN_EMAIL=admin@example.com -e ADMIN_PASSWORD=ci-password-123456 \
+            forka:ci
+          .github/scripts/wait-for-health.sh app
+      - name: Check the boot step
+        run: |
+          words=$(docker exec db psql -U postgres -d forka -tAc "select count(*) from words")
+          admins=$(docker exec db psql -U postgres -d forka -tAc "select count(*) from admins where email = 'admin@example.com' and confirmed_at is not null")
+          echo "words=$words confirmed_admins=$admins"
+          [ "$words" -gt 0 ] || { echo "::error::No words were seeded"; exit 1; }
+          [ "$admins" = "1" ] || { echo "::error::The first admin was not created confirmed"; exit 1; }
+          echo "WORDS=$words" >> "$GITHUB_ENV"
+      - name: Check the pages Render serves
+        run: |
+          # Render's probe: plain HTTP, Render's host, no X-Forwarded-Proto.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: forka.onrender.com' http://localhost:4000/health)
+          [ "$code" = "200" ] || { echo "::error::/health answered $code"; exit 1; }
+          # A visitor, through Render's HTTPS proxy.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: forka.onrender.com' -H 'X-Forwarded-Proto: https' http://localhost:4000/)
+          [ "$code" = "200" ] || { echo "::error::/ answered $code"; exit 1; }
+      - name: Second boot changes nothing
+        run: |
+          docker restart app
+          .github/scripts/wait-for-health.sh app
+          words=$(docker exec db psql -U postgres -d forka -tAc "select count(*) from words")
+          admins=$(docker exec db psql -U postgres -d forka -tAc "select count(*) from admins")
+          [ "$words" = "$WORDS" ] || { echo "::error::Words went from $WORDS to $words on restart"; exit 1; }
+          [ "$admins" = "1" ] || { echo "::error::$admins admins after restart"; exit 1; }
+      - name: Release logs
+        if: failure()
+        run: docker logs app

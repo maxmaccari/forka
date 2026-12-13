@@ -1,0 +1,28 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Creates the web service only. The PostgreSQL database is external (Neon),
+# because Render's free databases expire after 30 days. See docs/deploy-render.md.
+services:
+  - type: web
+    name: forka
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    envVars:
+      # Neon's direct (unpooled) connection string. TLS is on by default.
+      - key: DATABASE_URL
+        sync: false
+      # Must be at least 64 characters, so Render's generateValue is too short.
+      # Generate with `mix phx.gen.secret` and paste it when Render asks.
+      - key: SECRET_KEY_BASE
+        sync: false
+      # Creates the first admin on boot. Delete both after the first deploy.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: POOL_SIZE
+        value: "5"
+
