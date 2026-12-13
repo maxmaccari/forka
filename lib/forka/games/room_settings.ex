@@ -79,7 +79,7 @@ defmodule Forka.Games.RoomSettings do
       name when is_binary(name) -> String.trim(name)
     end)
     |> validate_required([:name, :max_players])
-    |> validate_length(:name, max: @max_name_length)
+    |> validate_length(:name, max: @max_name_length, count: :graphemes)
     |> validate_number(:max_players,
       greater_than_or_equal_to: 2,
       less_than_or_equal_to: 6,
