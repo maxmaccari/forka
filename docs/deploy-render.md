@@ -15,9 +15,11 @@ creation, Neon's free plan does not.
    The app keeps its own pool (`POOL_SIZE=5`), so it doesn't need Neon's
    PgBouncer, and a direct connection avoids its transaction-mode limits on
    session state.
-3. Paste the string as is. Ecto ignores `sslmode` and `channel_binding`; the
-   app turns TLS on by itself (`DATABASE_SSL`, default `true`) and verifies
-   Neon's certificate against the image's CA store.
+3. Paste the string as is. The app turns TLS on by itself (`DATABASE_SSL`,
+   default `true`) and verifies Neon's certificate against the image's CA
+   store, so `sslmode` in the string has no effect. `channel_binding` (`prefer`,
+   `require` or `disable`) is applied: with `require`, the app connects only
+   over TLS with SCRAM channel binding (`Forka.Repo`).
 
 The first boot creates the tables, so the Neon database can start empty.
 
