@@ -73,7 +73,7 @@ GitHub Actions runs parallel checks (**Test**, **E2E**, **Lint**, **Security**,
 and **E2E** to pass (enforced by the `main` branch ruleset). Pull requests labelled
 only `documentation` (and docs-only pushes to `main`) skip CI.
 
-Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
+Ready to run in production? Forka deploys to Render: see [docs/deploy-render.md](docs/deploy-render.md).
 
 The production endpoint uses `X-Forwarded-Proto` for HTTPS redirects and HSTS.
 Run it behind a trusted TLS-terminating proxy that sets this header from the

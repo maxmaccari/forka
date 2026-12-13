@@ -76,6 +76,19 @@ defmodule Forka.PlayersTest do
   end
 
   describe "register_player/1" do
+    test "counts the password minimum in graphemes, not code points" do
+      # Six accented letters, each a letter plus a combining mark: 12 code points.
+      password = String.duplicate("a\u0301", 6)
+      {:error, changeset} = Players.register_player(%{email: "a@example.com", password: password})
+      assert "should be at least 12 character(s)" in errors_on(changeset).password
+    end
+
+    test "counts the email maximum in graphemes, not code points" do
+      email = String.duplicate("a\u0301", 100) <> "@example.com"
+      changeset = Players.change_player_registration(%Player{}, %{email: email})
+      refute Map.has_key?(errors_on(changeset), :email)
+    end
+
     test "requires email and password to be set" do
       {:error, changeset} = Players.register_player(%{})
 
@@ -505,6 +518,14 @@ defmodule Forka.PlayersTest do
   end
 
   describe "reset_player_password/2" do
+    test "counts the password minimum in graphemes, not code points",
+         %{player: player, token: token} do
+      password = String.duplicate("a\u0301", 6)
+      {:error, changeset} = Players.reset_player_password(token, %{password: password})
+      assert "should be at least 12 character(s)" in errors_on(changeset).password
+      assert Repo.get_by(PlayerToken, player_id: player.id, context: "reset_password")
+    end
+
     setup do
       player = insert(:player)
 

@@ -4,6 +4,12 @@ defmodule Forka.Words.CategoryTest do
   alias Forka.Words.Category
 
   describe "changeset/2" do
+    test "counts the name minimum in graphemes, not code points" do
+      # One accented letter written as a letter plus a combining mark.
+      changeset = Category.changeset(%Category{}, %{name: "a\u0301"})
+      assert %{name: ["must have at least 2 characters"]} = errors_on(changeset)
+    end
+
     test "validates required fields" do
       changeset = Category.changeset(%Category{}, %{})
       assert %{name: ["can't be blank"]} = errors_on(changeset)
