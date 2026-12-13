@@ -1,8 +1,25 @@
 # Deploying to Render
 
-Forka runs on [Render](https://render.com) as a Docker web service with a
-managed PostgreSQL database. [`render.yaml`](../render.yaml) describes both, so
-Render creates them from the repository (a "Blueprint").
+Forka runs on [Render](https://render.com) as a Docker web service.
+[`render.yaml`](../render.yaml) describes it, so Render creates it from the
+repository (a "Blueprint"). The PostgreSQL database lives outside Render, on
+[Neon](https://neon.tech): Render's free databases expire 30 days after
+creation, Neon's free plan does not.
+
+## The database (Neon)
+
+1. Create a Neon project. Pick an AWS region close to the Render service
+   (`us-east-1` for Render's `virginia`), and PostgreSQL 18 to match CI.
+2. In **Connect**, turn **Connection pooling off** and copy the direct
+   connection string (`postgresql://…@ep-….neon.tech/neondb?sslmode=require…`).
+   The app keeps its own pool (`POOL_SIZE=5`), so it doesn't need Neon's
+   PgBouncer, and a direct connection avoids its transaction-mode limits on
+   session state.
+3. Paste the string as is. Ecto ignores `sslmode` and `channel_binding`; the
+   app turns TLS on by itself (`DATABASE_SSL`, default `true`) and verifies
+   Neon's certificate against the image's CA store.
+
+The first boot creates the tables, so the Neon database can start empty.
 
 ## First deploy
 
@@ -10,12 +27,19 @@ Render creates them from the repository (a "Blueprint").
    own generated values are too short for Phoenix).
 2. In Render, choose **New > Blueprint**, pick this repository and confirm.
 3. Render asks for the variables marked `sync: false`:
+   - `DATABASE_URL`: Neon's direct connection string.
    - `SECRET_KEY_BASE`: the secret from step 1.
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters): the first `/admin`
      account. After the first deploy, delete both from the service's
      Environment page; the admin stays in the database.
 4. Wait for the build. The app answers at `https://forka.onrender.com`
    (or the name Render gives it).
+
+**Moving from a Blueprint that had a Render database:** syncing this
+`render.yaml` doesn't delete the old `forka-db`. Delete it in Render yourself
+(after copying anything you want to keep with `pg_dump`), and set
+`DATABASE_URL` on the service to the Neon string, since it was linked to the
+old database before.
 
 ## What happens on each boot
 
@@ -39,26 +63,29 @@ pre-deploy command and no shell.
 ## Deploys
 
 Render deploys `main` after its GitHub checks pass (`autoDeployTrigger:
-checksPass`). The `Docker` workflow builds the image and boots it against
-PostgreSQL on every pull request that changes the build, the boot step
-(`lib/forka/release.ex`, `priv/repo/`) or the health check. It checks that the
+checksPass`). The `Docker` workflow builds the image and boots it against a
+local PostgreSQL (with `DATABASE_SSL=false`) on every pull request that changes
+the build, the boot step (`lib/forka/release.ex`, `priv/repo/`) or the health
+check. It checks that the
 words were seeded, the admin was created confirmed, `/health` and `/` answer
 as Render would call them, and that a second boot changes nothing. A broken
 image fails there first.
 
 ## Plans and cost
 
-`render.yaml` starts on the free plans:
-
 | Piece | Free | Cheapest paid |
 | --- | --- | --- |
-| Web service | $0, 512 MB, sleeps after 15 min idle (~1 min to wake) | $7/month, 512 MB, always on |
-| PostgreSQL | $0, 1 GB, **expires 30 days after creation** | $6/month (256 MB RAM) + $0.30/GB storage |
+| Render web service | $0, 512 MB, sleeps after 15 min idle (~1 min to wake) | $7/month, 512 MB, always on |
+| Neon PostgreSQL | $0, 0.5 GB storage, compute scales to zero when idle | Usage-based (Launch plan) |
 
-Before the free database expires, change `forka-db` to `plan: basic-256mb`
-(about $6.30/month with 1 GB). Move the web service to `plan: starter` ($7) if
-the cold start or the dropped LiveView connections when it sleeps get in the
-way. Both together: about $13/month.
+Neon suspends its compute after a few idle minutes and wakes it on the next
+connection, which adds a short delay to the first query. Render's health check
+calls `/health` (a database query) while the service is awake, so the Neon
+compute stays up as long as the Render service does; both sleep when nobody
+plays. Move the web service to `plan: starter` ($7) if the cold start or the
+dropped LiveView connections when it sleeps get in the way, and check Neon's
+monthly compute allowance before doing so, since an always-on service keeps
+the database awake too.
 
 ## Email
 

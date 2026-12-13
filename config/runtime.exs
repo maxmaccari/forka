@@ -66,8 +66,11 @@ if env == :prod do
 
   maybe_ipv6 = if env!("ECTO_IPV6", :string, "false") in ~w(true 1), do: [:inet6], else: []
 
+  # The database is external (Neon), so the connection uses TLS and verifies
+  # the server's certificate against the OS CA store. Set DATABASE_SSL=false
+  # only for a database on a private network (the Docker CI job does).
   config :forka, Forka.Repo,
-    # ssl: true,
+    ssl: env!("DATABASE_SSL", :boolean, true),
     url: database_url,
     pool_size: env!("POOL_SIZE", :integer, 10),
     socket_options: maybe_ipv6
