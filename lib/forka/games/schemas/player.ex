@@ -16,6 +16,7 @@ defmodule Forka.Games.Schemas.Player do
   @foreign_key_type :binary_id
   schema "players" do
     field :username, :string
+    field :guest?, :boolean, default: false, virtual: true
 
     timestamps(type: :utc_datetime)
   end
@@ -23,9 +24,18 @@ defmodule Forka.Games.Schemas.Player do
   @type t :: %__MODULE__{
           id: Ecto.UUID.t() | nil,
           username: String.t() | nil,
+          guest?: boolean(),
           inserted_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
         }
+
+  @doc """
+  Builds the participant shape of a guest: the room actor id and display name, marked `guest?`.
+  It is never persisted as a player.
+  """
+  @spec guest(Ecto.UUID.t(), String.t()) :: t()
+  def guest(id, name) when is_binary(id) and is_binary(name),
+    do: %__MODULE__{id: id, username: name, guest?: true}
 
   @doc false
   @spec to_map(t()) :: %{id: Ecto.UUID.t() | nil, username: String.t() | nil}

@@ -28,6 +28,9 @@ defmodule Forka.Games.Schemas.GamePlayer do
   schema "game_players" do
     belongs_to :game, Game
     belongs_to :player, Player
+    field :guest_id, :binary_id
+    field :guest_name, :string
+    field :guest_browser_hash, :binary, redact: true
     field :status, Ecto.Enum, values: [:alive, :out_for_word, :dead], default: :alive
     field :lives, :integer, default: @initial_lives
     field :score, :integer, default: 0
@@ -42,6 +45,9 @@ defmodule Forka.Games.Schemas.GamePlayer do
           game: Game.t() | Ecto.Association.NotLoaded.t(),
           player_id: Ecto.UUID.t() | nil,
           player: Player.t() | Ecto.Association.NotLoaded.t(),
+          guest_id: Ecto.UUID.t() | nil,
+          guest_name: String.t() | nil,
+          guest_browser_hash: binary() | nil,
           status: :alive | :out_for_word | :dead | nil,
           lives: integer() | nil,
           score: integer() | nil,
@@ -54,17 +60,51 @@ defmodule Forka.Games.Schemas.GamePlayer do
   @spec changeset(t(), map()) :: Ecto.Changeset.t(t())
   def changeset(game_player, attrs) do
     game_player
-    |> cast(attrs, [:player_id, :status, :lives, :score])
-    |> validate_required([:player_id, :status, :lives, :score])
+    |> cast(attrs, [
+      :player_id,
+      :guest_id,
+      :guest_name,
+      :guest_browser_hash,
+      :status,
+      :lives,
+      :score
+    ])
+    |> validate_required([:status, :lives, :score])
+    |> validate_identity()
     |> validate_number(:lives, greater_than_or_equal_to: 0, less_than_or_equal_to: @initial_lives)
     |> validate_number(:score, greater_than_or_equal_to: 0)
     |> validate_rope_state()
     |> foreign_key_constraint(:player_id)
+    |> check_constraint(:player_id, name: :game_players_one_identity)
+    |> unique_constraint(:guest_id)
+    |> unique_constraint(:guest_browser_hash,
+      name: :game_players_game_id_guest_browser_hash_index
+    )
   end
 
   @doc false
   @spec new(Player.t()) :: t()
   def new(%Player{} = player), do: %__MODULE__{player: player, player_id: player.id}
+
+  @doc false
+  @spec new_guest(Ecto.UUID.t(), String.t(), binary()) :: t()
+  def new_guest(guest_id, name, browser_hash)
+      when is_binary(guest_id) and is_binary(name) and is_binary(browser_hash) do
+    %__MODULE__{
+      player: Player.guest(guest_id, name),
+      guest_id: guest_id,
+      guest_name: name,
+      guest_browser_hash: browser_hash
+    }
+  end
+
+  @doc "Fills the in-memory participant of a guest seat from its stored columns."
+  @spec restore_player(t()) :: t()
+  def restore_player(%__MODULE__{guest_id: guest_id, guest_name: name} = game_player)
+      when is_binary(guest_id) and is_binary(name),
+      do: %{game_player | player: Player.guest(guest_id, name)}
+
+  def restore_player(%__MODULE__{} = game_player), do: game_player
 
   @doc false
   @spec decrement_lives(t()) :: t()
@@ -117,6 +157,20 @@ defmodule Forka.Games.Schemas.GamePlayer do
   @spec in_match?(t()) :: boolean()
   def in_match?(%__MODULE__{status: status}) when status in [:alive, :out_for_word], do: true
   def in_match?(%__MODULE__{}), do: false
+
+  defp validate_identity(changeset) do
+    guest_fields = [:guest_id, :guest_name, :guest_browser_hash]
+
+    if Enum.all?(guest_fields, &is_nil(get_field(changeset, &1))) do
+      validate_required(changeset, [:player_id])
+    else
+      changeset
+      |> validate_required(guest_fields)
+      |> validate_change(:player_id, fn :player_id, _id ->
+        [player_id: "must be empty for a guest seat"]
+      end)
+    end
+  end
 
   defp validate_rope_state(changeset) do
     status = get_field(changeset, :status)

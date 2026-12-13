@@ -45,6 +45,11 @@ defmodule Forka.Games.Schemas.Game do
     embeds_one :word_options, WordOptions, on_replace: :delete
 
     belongs_to :owner, Player
+    field :owner_guest_id, :binary_id
+
+    has_one :guest_owner_seat, GamePlayer,
+      foreign_key: :guest_id,
+      references: :owner_guest_id
 
     field :status, Ecto.Enum,
       values: [:lobby, :playing, :finished, :archived, :game_over],
@@ -84,6 +89,7 @@ defmodule Forka.Games.Schemas.Game do
           turn_deadline_at: DateTime.t() | nil,
           word_options: WordOptions.t() | keyword() | nil,
           owner_id: Ecto.UUID.t() | nil,
+          owner_guest_id: Ecto.UUID.t() | nil,
           owner: Player.t() | Ecto.Association.NotLoaded.t() | nil,
           status: GameState.status() | nil,
           current_game_word_index: non_neg_integer() | nil,
@@ -166,6 +172,7 @@ defmodule Forka.Games.Schemas.Game do
       :name,
       :max_players,
       :owner_id,
+      :owner_guest_id,
       :status,
       :current_game_word_index,
       :current_game_player_index,
@@ -183,6 +190,7 @@ defmodule Forka.Games.Schemas.Game do
     |> validate_settings()
     |> validate_turn_seconds()
     |> foreign_key_constraint(:owner_id)
+    |> check_constraint(:owner_id, name: :games_at_most_one_owner)
     |> cast_assoc(:events)
     |> cast_assoc(:game_words)
     |> cast_assoc(:game_players, with: player_changeset)
@@ -194,8 +202,14 @@ defmodule Forka.Games.Schemas.Game do
     if get_field(changeset, :status) == :archived do
       changeset
     else
-      validate_required(changeset, [:owner_id])
+      validate_owner_present(changeset)
     end
+  end
+
+  defp validate_owner_present(changeset) do
+    if is_nil(get_field(changeset, :owner_guest_id)),
+      do: validate_required(changeset, [:owner_id]),
+      else: changeset
   end
 
   defp validate_settings(changeset) do
@@ -229,6 +243,9 @@ defmodule Forka.Games.Schemas.Game do
   @spec from_game_state(GameState.t()) :: t()
   def from_game_state(%GameState{} = game_state) do
     # Convert GameState to Game schema
+    {owner_id, owner_guest_id} = split_owner(game_state.owner)
+    guest_ids = guest_ids(game_state.game_players)
+
     %__MODULE__{
       id: game_state.id,
       name: game_state.name,
@@ -241,8 +258,10 @@ defmodule Forka.Games.Schemas.Game do
       current_game_word_index: game_state.current_game_word_index,
       current_game_player_index: game_state.current_game_player_index,
       word_options: game_state.word_options,
-      owner_id: game_state.owner && game_state.owner.id,
-      game_words: map_to_list_with_position(game_state.game_words),
+      owner_id: owner_id,
+      owner_guest_id: owner_guest_id,
+      game_words:
+        game_state.game_words |> map_to_list_with_position() |> split_finishers(guest_ids),
       game_players: map_to_list_with_position(game_state.game_players),
       events: game_state.events
     }
@@ -251,7 +270,10 @@ defmodule Forka.Games.Schemas.Game do
   @doc false
   @spec to_game_state(t()) :: GameState.t()
   def to_game_state(%__MODULE__{} = game) do
-    sorted_players = Enum.sort_by(game.game_players, &{&1.position, &1.id})
+    sorted_players =
+      game.game_players
+      |> Enum.map(&GamePlayer.restore_player/1)
+      |> Enum.sort_by(&{&1.position, &1.id})
 
     %GameState{
       id: game.id,
@@ -267,14 +289,49 @@ defmodule Forka.Games.Schemas.Game do
         resolve_current_player_index(game.current_game_player_index, sorted_players),
       current_word_opener_index: resolve_word_opener_index(game, sorted_players),
       word_options: game.word_options,
-      owner: game.owner,
-      game_words: list_to_map(game.game_words),
+      owner: resolve_owner(game, sorted_players),
+      game_words: game.game_words |> Enum.map(&overlay_finisher/1) |> list_to_map(),
       game_players: indexed_map(sorted_players),
       events: game.events
     }
   end
 
   # Helper functions for conversion
+  defp split_owner(%{guest?: true, id: id}), do: {nil, id}
+  defp split_owner(%{id: id}), do: {id, nil}
+  defp split_owner(_owner), do: {nil, nil}
+
+  defp guest_ids(game_players) do
+    for {_pos, %{player: %{guest?: true, id: id}}} <- game_players, into: MapSet.new(), do: id
+  end
+
+  defp split_finishers(words, guest_ids) do
+    Enum.map(words, fn
+      %{finished_by_id: id} = word when is_binary(id) ->
+        if MapSet.member?(guest_ids, id),
+          do: %{word | finished_by_id: nil, finished_by_guest_id: id},
+          else: %{word | finished_by_guest_id: nil}
+
+      word ->
+        %{word | finished_by_guest_id: nil}
+    end)
+  end
+
+  defp overlay_finisher(%{finished_by_guest_id: id} = word) when is_binary(id),
+    do: %{word | finished_by_id: id, finished_by_guest_id: nil}
+
+  defp overlay_finisher(word), do: word
+
+  defp resolve_owner(%__MODULE__{owner_guest_id: guest_id}, sorted_players)
+       when is_binary(guest_id) do
+    Enum.find_value(sorted_players, fn
+      %{player: %{id: ^guest_id} = player} -> player
+      _seat -> nil
+    end)
+  end
+
+  defp resolve_owner(%__MODULE__{owner: owner}, _sorted_players), do: owner
+
   defp map_to_list_with_position(map) when is_map(map) do
     Enum.map(map, fn {index, item} -> %{item | position: index} end)
   end
@@ -445,7 +502,7 @@ defmodule Forka.Games.Schemas.Game do
 
     # Clean up any virtual fields or associations that might cause issues
     game_params
-    |> Map.drop([:__meta__, :owner, :inserted_at, :updated_at])
+    |> Map.drop([:__meta__, :owner, :guest_owner_seat, :inserted_at, :updated_at])
     |> Map.update(:game_words, [], fn words -> Enum.map(words, &game_word_params/1) end)
     |> Map.update(:game_players, [], fn game_players ->
       Enum.map(game_players, fn game_player ->

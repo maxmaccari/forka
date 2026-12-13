@@ -181,6 +181,23 @@ defmodule Forka.Games.GameServer do
   end
 
   @doc false
+  @spec join_guest(
+          pid() | Ecto.UUID.t(),
+          binary(),
+          Ecto.UUID.t(),
+          {:ok, String.t()} | {:error, :invalid_guest_name}
+        ) :: {:ok, Ecto.UUID.t()} | {:error, Forka.Games.guest_join_error()}
+  def join_guest(server, browser_hash, guest_id, name)
+      when (is_pid(server) or is_binary(server)) and is_binary(browser_hash) and
+             is_binary(guest_id) do
+    GenServer.call(
+      server_ref(server),
+      {:join_guest, browser_hash, guest_id, name},
+      call_timeout_ms()
+    )
+  end
+
+  @doc false
   def check_join(server, player_id)
       when (is_pid(server) or is_binary(server)) and is_binary(player_id) do
     GenServer.call(server_ref(server), {:check_join, player_id}, call_timeout_ms())
@@ -352,6 +369,14 @@ defmodule Forka.Games.GameServer do
 
       {:error, error} ->
         {:reply, {:error, error}, game, @timeout_ms}
+    end
+  end
+
+  defp handle_reconciled_call({:join_guest, browser_hash, guest_id, name}, _from, game) do
+    case Core.join_guest(game, browser_hash, guest_id, name) do
+      {:ok, existing_id, ^game} -> {:reply, {:ok, existing_id}, game, @timeout_ms}
+      {:ok, new_id, new_game} -> save_and_reply({:ok, new_game}, game, {:ok, new_id})
+      {:error, error} -> {:reply, {:error, error}, game, @timeout_ms}
     end
   end
 
@@ -572,10 +597,10 @@ defmodule Forka.Games.GameServer do
   end
 
   defp referenced_player_ids(%GameState{owner: owner, game_players: game_players}) do
-    seated_ids = Enum.map(game_players, fn {_idx, gp} -> gp.player.id end)
+    seated_ids = for {_idx, %{player: %{guest?: false} = p}} <- game_players, do: p.id
 
     case owner do
-      %{id: owner_id} when is_binary(owner_id) -> [owner_id | seated_ids]
+      %{id: owner_id, guest?: false} when is_binary(owner_id) -> [owner_id | seated_ids]
       _ -> seated_ids
     end
   end
