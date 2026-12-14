@@ -3,7 +3,6 @@ defmodule ForkaWeb.PlayerSettingsLive do
 
   alias Forka.Players
   alias ForkaWeb.Layouts
-  alias ForkaWeb.PlayerAuth
 
   def render(assigns) do
     ~H"""
@@ -138,17 +137,15 @@ defmodule ForkaWeb.PlayerSettingsLive do
     {:ok, push_navigate(socket, to: ~p"/players/settings")}
   end
 
-  def mount(_params, session, socket) do
+  def mount(_params, _session, socket) do
     player = socket.assigns.current_player
     email_changeset = Players.change_player_email(player)
     password_changeset = Players.change_player_password(player)
-    token_hash = if token = session["player_token"], do: :crypto.hash(:sha256, token)
 
     socket =
       socket
       |> assign(:page_title, "Minha conta")
       |> assign(:current_password, nil)
-      |> assign(:current_token_hash, token_hash)
       |> assign(:email_form_current_password, nil)
       |> assign(:current_email, player.email)
       |> assign(:email_form, to_form(email_changeset))
@@ -208,13 +205,7 @@ defmodule ForkaWeb.PlayerSettingsLive do
     player = socket.assigns.current_player
 
     case Players.update_player_password(player, password, player_params) do
-      {:ok, {player, tokens}} ->
-        # Disconnect every other session right away; the submitting tab disconnects on POST
-        # so its native form trigger_submit still fires before the socket closes.
-        tokens
-        |> Enum.reject(&current_session_token?(&1, socket.assigns[:current_token_hash]))
-        |> PlayerAuth.disconnect_sessions()
-
+      {:ok, player} ->
         password_form =
           player
           |> Players.change_player_password(player_params)
@@ -226,9 +217,4 @@ defmodule ForkaWeb.PlayerSettingsLive do
         {:noreply, assign(socket, password_form: to_form(changeset))}
     end
   end
-
-  defp current_session_token?(%{context: "session", token: token}, hash) when is_binary(hash),
-    do: Plug.Crypto.secure_compare(:crypto.hash(:sha256, token), hash)
-
-  defp current_session_token?(_token, _hash), do: false
 end

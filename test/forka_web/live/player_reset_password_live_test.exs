@@ -194,11 +194,8 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       player: player,
       token: token
     } do
-      other_conn = build_conn() |> log_in_player(player)
-      other_token = get_session(other_conn, :player_token)
-      other_topic = "players_sessions:#{Base.url_encode64(other_token)}"
-      {:ok, _other_lv, _html} = live(other_conn, ~p"/rooms/new")
-      ForkaWeb.Endpoint.subscribe(other_topic)
+      topic = "players_sessions:#{player.id}"
+      ForkaWeb.Endpoint.subscribe(topic)
 
       {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
 
@@ -213,7 +210,7 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
         |> render_submit()
         |> follow_redirect(conn, ~p"/players/log_in")
 
-      assert_receive %Phoenix.Socket.Broadcast{topic: ^other_topic, event: "disconnect"}
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     end
 
     test "shows scoped form alert and pt-BR errors on invalid submit", %{

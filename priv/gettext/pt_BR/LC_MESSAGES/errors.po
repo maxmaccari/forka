@@ -103,17 +103,17 @@ msgstr "deve ser maior ou igual a %{number}"
 msgid "must be equal to %{number}"
 msgstr "deve ser igual a %{number}"
 
-#: lib/forka_web/components/core_components.ex:1555
+#: lib/forka_web/components/core_components.ex:1554
 #, elixir-autogen, elixir-format
 msgid "did not change"
 msgstr "não foi alterado"
 
-#: lib/forka_web/components/core_components.ex:1556
+#: lib/forka_web/components/core_components.ex:1555
 #, elixir-autogen, elixir-format
 msgid "does not match password"
 msgstr "não confere com a senha"
 
-#: lib/forka_web/components/core_components.ex:1557
+#: lib/forka_web/components/core_components.ex:1556
 #, elixir-autogen, elixir-format
 msgid "is not valid"
 msgstr "não é válida"
@@ -124,7 +124,7 @@ msgstr "não é válida"
 msgid "must have the @ sign and no spaces"
 msgstr "deve conter @ e não ter espaços"
 
-#: lib/forka_web/components/core_components.ex:1554
+#: lib/forka_web/components/core_components.ex:1553
 #, elixir-autogen, elixir-format
 msgid "only letters, numbers, and underscores allowed"
 msgstr "use apenas letras, números e underline (_)"
@@ -168,8 +168,3 @@ msgstr "A partida desta sala já terminou."
 #, elixir-autogen, elixir-format
 msgid "This room's match has already started."
 msgstr "A partida desta sala já começou."
-
-#: lib/forka_web/components/core_components.ex:1553
-#, elixir-autogen, elixir-format
-msgid "uses a reserved domain"
-msgstr "usa um domínio reservado"

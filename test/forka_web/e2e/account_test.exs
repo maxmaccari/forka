@@ -11,6 +11,9 @@ defmodule ForkaWeb.E2E.AccountTest do
   alias Forka.Players.Player
   alias Forka.Players.PlayerToken
   alias Forka.Repo
+  alias PhoenixTest.Playwright
+  alias PhoenixTest.Playwright.Config
+  alias PlaywrightEx.{BrowserContext, Page}
   alias Swoosh.Email
 
   setup :set_swoosh_global
@@ -429,25 +432,40 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> complete_protected_sign_in(player)
   end
 
-  test "password change disconnects open page before admin delete", %{conn: conn} = context do
+  test "admin delete disconnects revoked session and interrupted handoff",
+       %{conn: conn} = context do
     player = insert(:player, username: "lia_f01")
     admin = insert(:admin)
     new_password = "NovaSenhaF01!123"
 
-    # 1. Session 1 opens New Room in one browser.
-    open_page =
+    # 1. Separate session whose token row is deleted directly before admin delete.
+    revoked_session =
       conn
       |> log_in(player)
       |> visit(~p"/rooms/new")
       |> assert_has("[data-phx-main].phx-connected")
 
-    # 2. Session 2 changes password in another browser.
-    settings_page =
+    Repo.delete_all(PlayerToken.by_player_and_contexts_query(player, :all))
+
+    # 2. Submitting session with a second tab sharing its cookie; POST is interrupted after server revoke.
+    submitting_tab =
       context
       |> second_session()
       |> log_in(player)
       |> visit(~p"/players/settings")
       |> assert_has("[data-phx-main].phx-connected")
+
+    shared_tab =
+      submitting_tab
+      |> open_tab()
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    submitting_tab =
+      submitting_tab
+      |> evaluate(
+        "HTMLFormElement.prototype.submit = function() { this.dataset.interruptedSubmit = '1'; }"
+      )
       |> within("#password_form", fn session ->
         session
         |> fill_in("Nova senha", with: new_password)
@@ -455,18 +473,61 @@ defmodule ForkaWeb.E2E.AccountTest do
         |> fill_in("Senha atual", with: "Password1!456")
         |> click_button("Alterar senha")
       end)
-      |> assert_has("#flash-info", text: "Senha atualizada com sucesso!")
-      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has(~s|#password_form[data-interrupted-submit="1"]|)
 
-    # Session 1 is disconnected and signed out right at the password change.
-    open_page
-    |> refute_has("[data-phx-main].phx-connected")
-    |> assert_path(~p"/players/log_in", timeout: 12_000)
-    |> assert_has("[data-phx-main].phx-connected")
+    # Confirm the server processed the password change and removed all tokens while POST never ran.
+    assert Players.get_player_by_email_and_password(player.email, new_password)
+    assert Repo.all(PlayerToken.by_player_and_contexts_query(player, :all)) == []
 
-    # 3. Admin deletes the player; Session 2 is also disconnected.
+    # 3. Admin deletes the player: all three open sockets disconnect even with 0 token rows in DB.
     context
     |> second_session()
+    |> delete_player_as_admin(admin, player)
+
+    for open_page <- [revoked_session, shared_tab] do
+      open_page
+      |> assert_path(~p"/players/log_in", timeout: 12_000)
+      |> assert_has("[data-phx-main].phx-connected")
+    end
+
+    submitting_tab
+    |> visit(~p"/players/settings")
+    |> assert_path(~p"/players/log_in")
+
+    persisted = Repo.get!(Player, player.id)
+    assert %DateTime{} = persisted.deleted_at
+    assert is_nil(persisted.email)
+  end
+
+  defp open_tab(session) do
+    timeout = Config.global(:timeout)
+    {:ok, page} = BrowserContext.new_page(session.context_id, timeout: timeout)
+
+    {:ok, _} =
+      Page.update_subscription(page.guid,
+        event: :console,
+        enabled: true,
+        timeout: timeout
+      )
+
+    {:ok, _} =
+      Page.update_subscription(page.guid,
+        event: :dialog,
+        enabled: true,
+        timeout: timeout
+      )
+
+    Playwright.build(%{
+      context_id: session.context_id,
+      page_id: page.guid,
+      frame_id: page.main_frame.guid,
+      tracing_id: session.tracing_id,
+      config: []
+    })
+  end
+
+  defp delete_player_as_admin(session, admin, player) do
+    session
     |> visit(~p"/admin/log_in")
     |> assert_has("[data-phx-main].phx-connected")
     |> fill_in("Email", with: admin.email)
@@ -479,13 +540,6 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has("#action-confirm-modal form button", text: "Delete")
     |> within("#action-confirm-modal", &click_button(&1, "Delete"))
     |> assert_has("#flash-info", text: "has been deleted successfully.")
-
-    settings_page
-    |> refute_has("[data-phx-main].phx-connected")
-    |> assert_path(~p"/players/log_in", timeout: 12_000)
-    |> assert_has("[data-phx-main].phx-connected")
-
-    assert %Player{deleted_at: %DateTime{}} = Repo.get!(Player, player.id)
   end
 
   defp complete_protected_sign_in(conn, player) do
