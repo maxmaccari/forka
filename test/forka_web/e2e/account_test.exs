@@ -8,7 +8,6 @@ defmodule ForkaWeb.E2E.AccountTest do
   import Swoosh.TestAssertions
 
   alias Forka.Players
-  alias Forka.Players.Player
   alias Forka.Players.PlayerToken
   alias Forka.Repo
   alias PhoenixTest.Playwright
@@ -432,25 +431,12 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> complete_protected_sign_in(player)
   end
 
-  test "admin delete disconnects revoked session and interrupted handoff",
-       %{conn: conn} = context do
+  test "interrupted password change disconnects other open tab", %{conn: conn} do
     player = insert(:player, username: "lia_f01")
-    admin = insert(:admin)
     new_password = "NovaSenhaF01!123"
 
-    # 1. Separate session whose token row is deleted directly before admin delete.
-    revoked_session =
-      conn
-      |> log_in(player)
-      |> visit(~p"/rooms/new")
-      |> assert_has("[data-phx-main].phx-connected")
-
-    Repo.delete_all(PlayerToken.by_player_and_contexts_query(player, :all))
-
-    # 2. Submitting session with a second tab sharing its cookie; POST is interrupted after server revoke.
     submitting_tab =
-      context
-      |> second_session()
+      conn
       |> log_in(player)
       |> visit(~p"/players/settings")
       |> assert_has("[data-phx-main].phx-connected")
@@ -475,28 +461,99 @@ defmodule ForkaWeb.E2E.AccountTest do
       end)
       |> assert_has(~s|#password_form[data-interrupted-submit="1"]|)
 
-    # Confirm the server processed the password change and removed all tokens while POST never ran.
+    # Second tab disconnects right at server commit, before any admin action.
+    shared_tab
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+
     assert Players.get_player_by_email_and_password(player.email, new_password)
     assert Repo.all(PlayerToken.by_player_and_contexts_query(player, :all)) == []
-
-    # 3. Admin deletes the player: all three open sockets disconnect even with 0 token rows in DB.
-    context
-    |> second_session()
-    |> delete_player_as_admin(admin, player)
-
-    for open_page <- [revoked_session, shared_tab] do
-      open_page
-      |> assert_path(~p"/players/log_in", timeout: 12_000)
-      |> assert_has("[data-phx-main].phx-connected")
-    end
 
     submitting_tab
     |> visit(~p"/players/settings")
     |> assert_path(~p"/players/log_in")
+  end
 
-    persisted = Repo.get!(Player, player.id)
-    assert %DateTime{} = persisted.deleted_at
-    assert is_nil(persisted.email)
+  test "normal password change keeps submitting tab signed in", %{conn: conn} = context do
+    player = insert(:player, username: "lia_norm")
+    new_password = "NovaSenhaNorm!123"
+
+    submitting_tab =
+      conn
+      |> log_in(player)
+      |> visit(~p"/players/settings")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    other_tab =
+      context
+      |> second_session()
+      |> log_in(player)
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    submitting_tab
+    |> within("#password_form", fn session ->
+      session
+      |> fill_in("Nova senha", with: new_password)
+      |> fill_in("Confirmar nova senha", with: new_password)
+      |> fill_in("Senha atual", with: "Password1!456")
+      |> click_button("Alterar senha")
+    end)
+    |> assert_path(~p"/players/settings")
+    |> assert_has("#flash-info", text: "Senha atualizada com sucesso!")
+    |> assert_has("[data-phx-main].phx-connected")
+
+    other_tab
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+  end
+
+  test "pre-upgrade cookie moves to player id and disconnects", %{conn: conn} = context do
+    player = insert(:player, username: "lia_legacy")
+    admin = insert(:admin)
+    token = Players.generate_player_session_token(player)
+    legacy_socket_id = "players_sessions:#{Base.url_encode64(token)}"
+
+    legacy_tab =
+      conn
+      |> add_legacy_session_cookie(token, legacy_socket_id)
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    context
+    |> second_session()
+    |> delete_player_as_admin(admin, player)
+
+    legacy_tab
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+  end
+
+  defp add_legacy_session_cookie(session, player_token, legacy_socket_id) do
+    session_opts =
+      Plug.Session.init(
+        store: :cookie,
+        key: "_forka_key",
+        signing_salt: "+MDt+5Hm",
+        same_site: "Lax"
+      )
+
+    conn =
+      Phoenix.ConnTest.build_conn()
+      |> Map.put(:secret_key_base, ForkaWeb.Endpoint.config(:secret_key_base))
+      |> Plug.Session.call(session_opts)
+      |> Plug.Conn.fetch_session()
+      |> Plug.Conn.put_session(:player_token, player_token)
+      |> Plug.Conn.put_session(:live_socket_id, legacy_socket_id)
+      |> Plug.Conn.send_resp(200, "")
+
+    add_cookies(session, [
+      [
+        name: "_forka_key",
+        value: conn.resp_cookies["_forka_key"].value,
+        url: ForkaWeb.Endpoint.url()
+      ]
+    ])
   end
 
   defp open_tab(session) do

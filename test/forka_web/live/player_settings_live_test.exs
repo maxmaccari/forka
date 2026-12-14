@@ -168,29 +168,26 @@ defmodule ForkaWeb.PlayerSettingsLiveTest do
       assert Players.get_player_by_email_and_password(player.email, new_password)
     end
 
-    test "disconnects other open sessions when updating password", %{
+    test "disconnects other open sessions immediately when updating password", %{
       conn: conn,
       player: player,
       password: password
     } do
       topic = "players_sessions:#{player.id}"
-      session_conn = Plug.Conn.put_session(conn, :live_socket_id, topic)
       ForkaWeb.Endpoint.subscribe(topic)
 
-      {:ok, lv, _html} = live(session_conn, ~p"/players/settings")
+      {:ok, lv, _html} = live(conn, ~p"/players/settings")
 
-      form =
-        form(lv, "#password_form", %{
-          "current_password" => password,
-          "player" => %{
-            "email" => player.email,
-            "password" => "NovaSenhaSegura123!",
-            "password_confirmation" => "NovaSenhaSegura123!"
-          }
-        })
-
-      render_submit(form)
-      _new_conn = follow_trigger_action(form, session_conn)
+      lv
+      |> form("#password_form", %{
+        "current_password" => password,
+        "player" => %{
+          "email" => player.email,
+          "password" => "NovaSenhaSegura123!",
+          "password_confirmation" => "NovaSenhaSegura123!"
+        }
+      })
+      |> render_submit()
 
       assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     end

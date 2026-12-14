@@ -140,9 +140,20 @@ defmodule ForkaWeb.PlayerAuth do
   def player_socket_id(%Forka.Players.Player{id: player_id}), do: player_socket_id(player_id)
   def player_socket_id(player_id) when is_binary(player_id), do: "players_sessions:#{player_id}"
 
-  @doc "Disconnects every open live socket for `player`."
-  def disconnect_player(player) do
-    ForkaWeb.Endpoint.broadcast(player_socket_id(player), "disconnect", %{})
+  @doc """
+  Disconnects every open live socket for `player`.
+
+  Pass `except: pid` to skip the calling transport pid so the submitting tab
+  can finish its follow-up request before navigating away.
+  """
+  def disconnect_player(player, opts \\ []) do
+    topic = player_socket_id(player)
+
+    case Keyword.get(opts, :except) do
+      pid when is_pid(pid) -> ForkaWeb.Endpoint.broadcast_from(pid, topic, "disconnect", %{})
+      _ -> ForkaWeb.Endpoint.broadcast(topic, "disconnect", %{})
+    end
+
     :ok
   end
 
@@ -160,7 +171,10 @@ defmodule ForkaWeb.PlayerAuth do
 
   defp fetch_player_from_session_or_cookie(conn) do
     if token = get_session(conn, :player_token) do
-      {Players.get_player_by_session_token(token), conn}
+      case Players.get_player_by_session_token(token) do
+        %Forka.Players.Player{} = player -> {player, ensure_player_socket_id(conn, player)}
+        nil -> {nil, conn}
+      end
     else
       conn = fetch_cookies(conn, signed: [@remember_me_cookie])
 
@@ -170,6 +184,16 @@ defmodule ForkaWeb.PlayerAuth do
       else
         _ -> {nil, conn}
       end
+    end
+  end
+
+  defp ensure_player_socket_id(conn, player) do
+    expected = player_socket_id(player)
+
+    if get_session(conn, :live_socket_id) == expected do
+      conn
+    else
+      put_session(conn, :live_socket_id, expected)
     end
   end
 
