@@ -1045,4 +1045,74 @@ defmodule Forka.PlayersTest do
         end
     end
   end
+
+  describe "delete_player/1" do
+    test "AC-P1: marks the player deleted, frees the email, keeps the username and revokes every token" do
+      player = insert(:player, email: "lia@example.com", username: "lia")
+      session_token = Players.generate_player_session_token(player)
+
+      assert {:ok, {deleted, tokens}} = Players.delete_player(player)
+
+      assert %DateTime{} = deleted.deleted_at
+      assert deleted.email == "deleted-#{player.id}@deleted.invalid"
+      assert deleted.username == "lia"
+      assert Enum.map(tokens, & &1.token) == [session_token]
+      assert Repo.all(PlayerToken.by_player_and_contexts_query(player, :all)) == []
+      assert Repo.get!(Player, player.id).deleted_at == deleted.deleted_at
+
+      assert {:ok, %Player{username: "lia_nova"}} =
+               Players.register_player(%{
+                 email: "lia@example.com",
+                 username: "lia_nova",
+                 password: "Password1!456"
+               })
+
+      assert {:error, changeset} =
+               Players.register_player(%{
+                 email: "outra@example.com",
+                 username: "lia",
+                 password: "Password1!456"
+               })
+
+      assert "has already been taken" in errors_on(changeset).username
+    end
+
+    test "EDGE-P1: refuses a player who is already deleted" do
+      player = insert(:player)
+      {:ok, {deleted, _tokens}} = Players.delete_player(player)
+
+      assert Players.delete_player(deleted) == {:error, :already_deleted}
+    end
+  end
+
+  describe "lookups of a deleted player" do
+    test "AC-P2: no lookup finds a deleted player, so they cannot log in" do
+      player =
+        insert(:player, email: "lia@example.com", username: "lia", password: "Password1!456")
+
+      {:ok, _deleted} = Players.delete_player(player)
+      tombstone = "deleted-#{player.id}@deleted.invalid"
+
+      refute Players.get_player_by_credentials("lia", "Password1!456")
+      refute Players.get_player_by_credentials(tombstone, "Password1!456")
+      refute Players.get_player_by_email_and_password(tombstone, "Password1!456")
+      refute Players.get_player_by_email(tombstone)
+      assert_raise Ecto.NoResultsError, fn -> Players.get_player!(player.id) end
+    end
+
+    test "AC-P3: a session or reset token issued after the deletion resolves to no one" do
+      player = insert(:player)
+      {:ok, {deleted, _tokens}} = Players.delete_player(player)
+
+      session_token = Players.generate_player_session_token(deleted)
+      refute Players.get_player_by_session_token(session_token)
+
+      reset_token =
+        extract_token_from_email(fn url ->
+          Players.deliver_player_reset_password_instructions(deleted, url)
+        end)
+
+      refute Players.get_player_by_reset_password_token(reset_token)
+    end
+  end
 end

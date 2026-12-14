@@ -1,6 +1,11 @@
 defmodule Forka.Players do
   @moduledoc """
-  The Players context.
+  The Players context: accounts, credentials, sessions and their tokens.
+
+  Depends on: no other Context.
+
+  Deleting a player is a soft delete (ADR 0003): the row stays with `deleted_at` set and
+  every lookup below ignores it, so a deleted player cannot log in again.
   """
 
   import Ecto.Query, warn: false
@@ -18,6 +23,9 @@ defmodule Forka.Players do
 
   ## Database getters
 
+  # Every lookup reads only players who are not deleted (ADR 0003).
+  defp active_players, do: from(p in Player, where: is_nil(p.deleted_at))
+
   @doc """
   Gets a player by email.
 
@@ -32,7 +40,7 @@ defmodule Forka.Players do
   """
   @spec get_player_by_email(String.t()) :: Player.t() | nil
   def get_player_by_email(email) when is_binary(email) do
-    Repo.get_by(Player, email: email)
+    active_players() |> where([p], p.email == ^email) |> Repo.one()
   end
 
   @doc """
@@ -50,7 +58,7 @@ defmodule Forka.Players do
   @spec get_player_by_email_and_password(String.t(), String.t()) :: Player.t() | nil
   def get_player_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
-    player = Repo.get_by(Player, email: email)
+    player = active_players() |> where([p], p.email == ^email) |> Repo.one()
     if Player.valid_password?(player, password), do: player
   end
 
@@ -73,7 +81,11 @@ defmodule Forka.Players do
   def get_player_by_credentials(email_or_username, password)
       when is_binary(email_or_username) and is_binary(password) do
     query =
-      from(p in Player, where: p.username == ^email_or_username or p.email == ^email_or_username)
+      where(
+        active_players(),
+        [p],
+        p.username == ^email_or_username or p.email == ^email_or_username
+      )
 
     player = Repo.one(query)
     if Player.valid_password?(player, password), do: player
@@ -82,7 +94,7 @@ defmodule Forka.Players do
   @doc """
   Gets a single player.
 
-  Raises `Ecto.NoResultsError` if the Player does not exist.
+  Raises `Ecto.NoResultsError` if the Player does not exist. A deleted player raises too.
 
   ## Examples
 
@@ -94,7 +106,36 @@ defmodule Forka.Players do
 
   """
   @spec get_player!(Ecto.UUID.t()) :: Player.t()
-  def get_player!(id), do: Repo.get!(Player, id)
+  def get_player!(id), do: Repo.get!(active_players(), id)
+
+  ## Deletion
+
+  @doc """
+  Soft deletes `player` for the back office: sets `deleted_at` and frees the email
+  (`Player.delete_changeset/2`), and deletes every token of the player in the same
+  transaction. Returns the updated player and the deleted tokens, so the caller can
+  disconnect the sessions they opened. The back office calls it after
+  `Forka.Games.remove_player_from_games/1`.
+  """
+  @spec delete_player(Player.t()) ::
+          {:ok, {Player.t(), [PlayerToken.t()]}} | {:error, :already_deleted}
+  def delete_player(%Player{deleted_at: nil} = player) do
+    tokens_query = PlayerToken.by_player_and_contexts_query(player, :all)
+
+    Repo.transaction(fn ->
+      tokens = Repo.all(tokens_query)
+      Repo.delete_all(tokens_query)
+
+      deleted =
+        player
+        |> Player.delete_changeset(DateTime.utc_now(:second))
+        |> Repo.update!()
+
+      {deleted, tokens}
+    end)
+  end
+
+  def delete_player(%Player{}), do: {:error, :already_deleted}
 
   ## Player registration
 
