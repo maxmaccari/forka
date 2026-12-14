@@ -94,6 +94,23 @@ defmodule ForkaWeb.PlayerAuthTest do
       assert conn.assigns.current_player.id == player.id
     end
 
+    test "upgrades a pre-upgrade token-keyed live_socket_id to the player-keyed id", %{
+      conn: conn,
+      player: player
+    } do
+      player_token = Players.generate_player_session_token(player)
+      legacy_socket_id = "players_sessions:#{Base.url_encode64(player_token)}"
+
+      conn =
+        conn
+        |> put_session(:player_token, player_token)
+        |> put_session(:live_socket_id, legacy_socket_id)
+        |> PlayerAuth.fetch_current_player([])
+
+      assert conn.assigns.current_player.id == player.id
+      assert get_session(conn, :live_socket_id) == "players_sessions:#{player.id}"
+    end
+
     test "authenticates player from cookies", %{conn: conn, player: player} do
       logged_in_conn =
         conn |> fetch_cookies() |> PlayerAuth.log_in_player(player, %{"remember_me" => "true"})
@@ -384,7 +401,7 @@ defmodule ForkaWeb.PlayerAuthTest do
     end
   end
 
-  describe "disconnect_player/1" do
+  describe "disconnect_player/2" do
     test "AC-P4: broadcasts a disconnect to the player's stable live socket topic" do
       player = insert(:player)
       topic = "players_sessions:#{player.id}"
@@ -393,6 +410,16 @@ defmodule ForkaWeb.PlayerAuthTest do
       assert :ok = PlayerAuth.disconnect_player(player)
 
       assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
+    end
+
+    test "skips the sender pid when :except is given" do
+      player = insert(:player)
+      topic = "players_sessions:#{player.id}"
+      ForkaWeb.Endpoint.subscribe(topic)
+
+      assert :ok = PlayerAuth.disconnect_player(player, except: self())
+
+      refute_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     end
   end
 end

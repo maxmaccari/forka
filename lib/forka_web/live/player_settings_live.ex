@@ -3,6 +3,7 @@ defmodule ForkaWeb.PlayerSettingsLive do
 
   alias Forka.Players
   alias ForkaWeb.Layouts
+  alias ForkaWeb.PlayerAuth
 
   def render(assigns) do
     ~H"""
@@ -206,6 +207,8 @@ defmodule ForkaWeb.PlayerSettingsLive do
 
     case Players.update_player_password(player, password, player_params) do
       {:ok, player} ->
+        :ok = PlayerAuth.disconnect_player(player, except: socket.transport_pid)
+
         password_form =
           player
           |> Players.change_player_password(player_params)
