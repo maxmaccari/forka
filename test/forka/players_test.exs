@@ -371,23 +371,25 @@ defmodule Forka.PlayersTest do
       player_password = player.password
       player = Map.put(player, :password, nil)
 
-      {:ok, player} =
+      {:ok, {player, tokens}} =
         Players.update_player_password(player, player_password, %{
           password: "new valid password"
         })
 
+      assert tokens == []
       assert is_nil(player.password)
       assert Players.get_player_by_email_and_password(player.email, "new valid password")
     end
 
     test "deletes all tokens for the given player", %{player: player} do
-      _ = Players.generate_player_session_token(player)
+      session_token = Players.generate_player_session_token(player)
 
-      {:ok, _} =
+      {:ok, {_player, tokens}} =
         Players.update_player_password(player, player.password, %{
           password: "new valid password"
         })
 
+      assert Enum.map(tokens, & &1.token) == [session_token]
       refute Repo.get_by(PlayerToken, player_id: player.id)
     end
   end
@@ -588,7 +590,7 @@ defmodule Forka.PlayersTest do
     end
 
     test "updates the password", %{player: player, token: token} do
-      {:ok, updated_player} =
+      {:ok, {updated_player, _tokens}} =
         Players.reset_player_password(token, %{password: "new valid password"})
 
       assert updated_player.id == player.id
@@ -598,8 +600,12 @@ defmodule Forka.PlayersTest do
     end
 
     test "deletes all tokens for the given player", %{player: player, token: token} do
-      _ = Players.generate_player_session_token(player)
-      {:ok, _} = Players.reset_player_password(token, %{password: "new valid password"})
+      session_token = Players.generate_player_session_token(player)
+
+      {:ok, {_updated_player, tokens}} =
+        Players.reset_player_password(token, %{password: "new valid password"})
+
+      assert session_token in Enum.map(tokens, & &1.token)
       refute Repo.get_by(PlayerToken, player_id: player.id)
     end
 
@@ -644,7 +650,7 @@ defmodule Forka.PlayersTest do
 
     test "returns {:error, :invalid_token} and keeps password when token was already used",
          %{player: player, token: token} do
-      assert {:ok, _updated_player} =
+      assert {:ok, {_updated_player, _tokens}} =
                Players.reset_player_password(token, %{
                  password: "first new password",
                  password_confirmation: "first new password"
@@ -699,7 +705,7 @@ defmodule Forka.PlayersTest do
       player_id = player.id
       assert %Player{id: ^player_id} = Players.get_player_by_reset_password_token(token)
 
-      assert {:ok, updated_player} =
+      assert {:ok, {updated_player, _tokens}} =
                Players.reset_player_password(token, %{
                  password: "new valid password",
                  password_confirmation: "new valid password"
@@ -759,7 +765,7 @@ defmodule Forka.PlayersTest do
       results = Enum.map(outcomes, fn {_tag, result} -> result end)
 
       player_id = player.id
-      assert Enum.count(results, &match?({:ok, %Player{id: ^player_id}}, &1)) == 1
+      assert Enum.count(results, &match?({:ok, {%Player{id: ^player_id}, _tokens}}, &1)) == 1
       assert Enum.count(results, &(&1 == {:error, :invalid_token})) == 1
 
       {winner_password, loser_password} =
@@ -883,7 +889,7 @@ defmodule Forka.PlayersTest do
 
       assert :ok = Task.await(lock_holder, 5_000)
       player_id = player.id
-      assert {:ok, %Player{id: ^player_id}} = Task.await(settings_task, 5_000)
+      assert {:ok, {%Player{id: ^player_id}, _tokens}} = Task.await(settings_task, 5_000)
       assert {:error, :invalid_token} = Task.await(reset_task, 5_000)
 
       assert Players.get_player_by_email_and_password(player.email, settings_password)

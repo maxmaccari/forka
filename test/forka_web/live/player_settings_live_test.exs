@@ -168,6 +168,33 @@ defmodule ForkaWeb.PlayerSettingsLiveTest do
       assert Players.get_player_by_email_and_password(player.email, new_password)
     end
 
+    test "disconnects other open sessions when updating password", %{
+      conn: conn,
+      player: player,
+      password: password
+    } do
+      other_conn = build_conn() |> log_in_player(player)
+      other_token = get_session(other_conn, :player_token)
+      other_topic = "players_sessions:#{Base.url_encode64(other_token)}"
+      {:ok, _other_lv, _html} = live(other_conn, ~p"/rooms/new")
+      ForkaWeb.Endpoint.subscribe(other_topic)
+
+      {:ok, lv, _html} = live(conn, ~p"/players/settings")
+
+      lv
+      |> form("#password_form", %{
+        "current_password" => password,
+        "player" => %{
+          "email" => player.email,
+          "password" => "NovaSenhaSegura123!",
+          "password_confirmation" => "NovaSenhaSegura123!"
+        }
+      })
+      |> render_submit()
+
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^other_topic, event: "disconnect"}
+    end
+
     test "renders pt-BR errors with invalid data (phx-change)", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/players/settings")
 

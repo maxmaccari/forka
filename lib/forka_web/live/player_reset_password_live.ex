@@ -2,6 +2,7 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
   use ForkaWeb, :live_view
 
   alias Forka.Players
+  alias ForkaWeb.PlayerAuth
 
   def render(assigns) do
     ~H"""
@@ -93,7 +94,9 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
   # leaked token giving the player access to the account.
   def handle_event("reset_password", %{"player" => player_params}, socket) do
     case Players.reset_player_password(socket.assigns.token, player_params) do
-      {:ok, _} ->
+      {:ok, {_player, tokens}} ->
+        :ok = PlayerAuth.disconnect_sessions(tokens)
+
         {:noreply,
          socket
          |> put_flash(:info, "Senha redefinida com sucesso!")

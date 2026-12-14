@@ -9,6 +9,10 @@ defmodule ForkaWeb.PlayerSessionController do
   end
 
   def create(conn, %{"_action" => "password_updated"} = params) do
+    if live_socket_id = get_session(conn, :live_socket_id) do
+      ForkaWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
+    end
+
     conn
     |> put_session(:player_return_to, ~p"/players/settings")
     |> create(params, "Senha atualizada com sucesso!")

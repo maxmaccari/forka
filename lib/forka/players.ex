@@ -350,26 +350,28 @@ defmodule Forka.Players do
   ## Examples
 
       iex> update_player_password(player, "valid password", %{password: ...})
-      {:ok, %Player{}}
+      {:ok, {%Player{}, tokens}}
 
       iex> update_player_password(player, "invalid password", %{password: ...})
       {:error, %Ecto.Changeset{}}
 
   """
   @spec update_player_password(Player.t(), String.t(), map()) ::
-          {:ok, Player.t()} | {:error, Ecto.Changeset.t(Player.t())}
+          {:ok, {Player.t(), [PlayerToken.t()]}} | {:error, Ecto.Changeset.t(Player.t())}
   def update_player_password(player, password, attrs) do
     changeset =
       player
       |> Player.password_changeset(attrs)
       |> Player.validate_current_password(password)
 
+    tokens_query = select(PlayerToken.by_player_and_contexts_query(player, :all), [t], t)
+
     Ecto.Multi.new()
     |> Ecto.Multi.update(:player, changeset)
-    |> Ecto.Multi.delete_all(:tokens, PlayerToken.by_player_and_contexts_query(player, :all))
+    |> Ecto.Multi.delete_all(:tokens, tokens_query)
     |> Repo.transaction()
     |> case do
-      {:ok, %{player: player}} -> {:ok, player}
+      {:ok, %{player: player, tokens: {_count, tokens}}} -> {:ok, {player, tokens}}
       {:error, :player, changeset, _} -> {:error, changeset}
     end
   end
@@ -518,7 +520,7 @@ defmodule Forka.Players do
   ## Examples
 
       iex> reset_player_password(token, %{password: "new long password", password_confirmation: "new long password"})
-      {:ok, %Player{}}
+      {:ok, {%Player{}, tokens}}
 
       iex> reset_player_password(token, %{password: "valid", password_confirmation: "not the same"})
       {:error, %Ecto.Changeset{}}
@@ -528,7 +530,8 @@ defmodule Forka.Players do
 
   """
   @spec reset_player_password(String.t(), map()) ::
-          {:ok, Player.t()} | {:error, :invalid_token | Ecto.Changeset.t(Player.t())}
+          {:ok, {Player.t(), [PlayerToken.t()]}}
+          | {:error, :invalid_token | Ecto.Changeset.t(Player.t())}
   def reset_player_password(token, attrs) when is_binary(token) and is_map(attrs) do
     case PlayerToken.verify_email_token_query(token, "reset_password") do
       {:ok, discovery_query} ->
@@ -562,8 +565,13 @@ defmodule Forka.Players do
   defp apply_password_reset(player, attrs) do
     case player |> Player.password_changeset(attrs) |> Repo.update() do
       {:ok, updated_player} ->
-        Repo.delete_all(PlayerToken.by_player_and_contexts_query(updated_player, :all))
-        updated_player
+        {_count, tokens} =
+          updated_player
+          |> PlayerToken.by_player_and_contexts_query(:all)
+          |> select([t], t)
+          |> Repo.delete_all()
+
+        {updated_player, tokens}
 
       {:error, changeset} ->
         Repo.rollback(changeset)
