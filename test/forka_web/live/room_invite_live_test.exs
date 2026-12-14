@@ -281,7 +281,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
       member = insert(:player, username: "bruno")
       {:ok, shared} = Games.create_game(owner.id, %{name: "Convite Orfa", max_players: 4})
       {:ok, :joined} = Games.join_room(Forka.Scope.for_player(member), shared.id)
-      Forka.Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       {:ok, lv, html} = live(conn, ~p"/rooms/#{shared.id}/join")
       assert visible_text(html) =~ "bruno"
@@ -289,7 +289,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
 
       solo_owner = insert(:player, username: "caio")
       {:ok, solo} = Games.create_game(solo_owner.id, %{name: "Convite Solo", max_players: 4})
-      Forka.Repo.delete!(solo_owner)
+      Forka.TestHelpers.legacy_delete_player!(solo_owner)
 
       assert {:error,
               {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =
@@ -311,7 +311,7 @@ defmodule ForkaWeb.RoomInviteLiveTest do
 
       {:ok, _} = Repository.save_game_state(state)
 
-      Forka.Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
       assert GameServer.whereis(cold_shared.id) == nil
 
       {:ok, lv, html} = live(conn, ~p"/rooms/#{cold_shared.id}/join")

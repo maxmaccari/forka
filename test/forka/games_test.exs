@@ -2152,7 +2152,7 @@ defmodule Forka.GamesTest do
       {:ok, shared_state} = Core.join_game(shared_state, Repository.get_player(member.id))
       {:ok, _} = Repository.save_game_state(shared_state)
       set_inserted_at.(shared_orphan.id, 30)
-      Repo.delete!(shared_owner)
+      Forka.TestHelpers.legacy_delete_player!(shared_owner)
 
       # Ownerless empty rooms both ahead of and behind the healthy room
       solo_owner1 = insert(:player, username: "caio")
@@ -2161,7 +2161,7 @@ defmodule Forka.GamesTest do
         Repository.insert_game(solo_owner1.id, %{name: "Vazia 1", max_players: 4})
 
       set_inserted_at.(empty_ahead.id, 20)
-      Repo.delete!(solo_owner1)
+      Forka.TestHelpers.legacy_delete_player!(solo_owner1)
 
       solo_owner2 = insert(:player, username: "duda")
 
@@ -2169,7 +2169,7 @@ defmodule Forka.GamesTest do
         Repository.insert_game(solo_owner2.id, %{name: "Vazia 2", max_players: 4})
 
       set_inserted_at.(empty_behind.id, 5)
-      Repo.delete!(solo_owner2)
+      Forka.TestHelpers.legacy_delete_player!(solo_owner2)
 
       page = Games.list_directory_rooms_page(limit: 1)
       assert Enum.map(page.rooms, & &1.id) == [healthy.id]
@@ -2202,8 +2202,8 @@ defmodule Forka.GamesTest do
         end
       end)
 
-      Repo.delete!(owner1)
-      Repo.delete!(owner2)
+      Forka.TestHelpers.legacy_delete_player!(owner1)
+      Forka.TestHelpers.legacy_delete_player!(owner2)
 
       # Invite preview heals shared room in persistence without starting a GameServer
       assert GameServer.whereis(shared_game.id) == nil
@@ -2247,7 +2247,7 @@ defmodule Forka.GamesTest do
       pid = GameServer.whereis(game.id)
       ref = Process.monitor(pid)
 
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       assert {:error, :game_archived} = Games.get_room_lobby(Scope.for_player(outsider), game.id)
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
@@ -2267,7 +2267,7 @@ defmodule Forka.GamesTest do
         cleanup_unboxed_records([game.id], [owner.id])
       end)
 
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       task_supervisor = start_supervised!(Task.Supervisor)
       games_sup = Process.whereis(Forka.GamesSupervisor)
@@ -2346,7 +2346,7 @@ defmodule Forka.GamesTest do
         ])
       end)
 
-      Repo.delete!(owner_a)
+      Forka.TestHelpers.legacy_delete_player!(owner_a)
 
       task_supervisor = start_supervised!(Task.Supervisor)
       {lock_holder, holder_pid, holder_pg_pid} = hold_game_row_lock(task_supervisor, game_a.id)
@@ -2425,7 +2425,7 @@ defmodule Forka.GamesTest do
         cleanup_unboxed_records([game_a.id], [owner_a.id, member_a.id, joiner_a.id])
       end)
 
-      Repo.delete!(owner_a)
+      Forka.TestHelpers.legacy_delete_player!(owner_a)
 
       task_supervisor = start_supervised!(Task.Supervisor)
       {lock_holder, holder_pid, holder_pg_pid} = hold_game_row_lock(task_supervisor, game_a.id)
@@ -2503,7 +2503,7 @@ defmodule Forka.GamesTest do
       end)
 
       # Delete owner directly so DB row is ownerless while old GameServer pid is still registered
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
       :ok = :sys.suspend(pid)
 
       preview_result =
@@ -2708,7 +2708,7 @@ defmodule Forka.GamesTest do
       {:ok, brand_new} =
         Games.create_game(target.id, %{name: "Nova Antes Delete", max_players: 4})
 
-      Repo.delete!(target)
+      Forka.TestHelpers.legacy_delete_player!(target)
 
       # Public directory hides the ownerless brand_new room
       %{rooms: rooms} = Games.list_directory_rooms_page()
@@ -2920,7 +2920,7 @@ defmodule Forka.GamesTest do
         ])
       end)
 
-      Repo.delete!(orphan_owner)
+      Forka.TestHelpers.legacy_delete_player!(orphan_owner)
 
       task_supervisor = start_supervised!(Task.Supervisor)
       {lock_holder, holder_pid, holder_pg_pid} = hold_game_row_lock(task_supervisor, orphan.id)

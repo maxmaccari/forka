@@ -16,7 +16,11 @@ defmodule Forka.Games.GameServerTest do
     owner = insert(:player)
 
     # Create a new game using Game module
-    game = insert(:game, owner: owner) |> Repo.preload([:owner, :events])
+    game =
+      insert(:game, owner: owner)
+      |> Repo.preload([:game_players, :events])
+      |> Repository.put_players()
+
     game_state = Game.to_game_state(game)
 
     # Start the game server and wait for handle_continue/2 to finish loading
@@ -46,7 +50,7 @@ defmodule Forka.Games.GameServerTest do
     test "stops normally when the game is archived" do
       # Create an archived game
       owner = insert(:player)
-      archived_game_state = insert(:game, owner: owner, status: :archived) |> Repo.preload(:owner)
+      archived_game_state = insert(:game, owner: owner, status: :archived)
 
       # Child registers promptly and stops normally during handle_continue/2
       assert {:ok, pid} = GameServer.start_link(archived_game_state.id)
@@ -1295,7 +1299,7 @@ defmodule Forka.Games.GameServerTest do
       {:ok, _state} = Repository.save_game_state(state)
 
       # Owner deleted while no GameServer is running -> owner_id is nil in DB
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       # start_link/1 runs in the test process, which owns the sandbox connection
       {:ok, pid} = GameServer.start_link(game.id)
@@ -1327,7 +1331,7 @@ defmodule Forka.Games.GameServerTest do
       owner = insert(:player, username: "lia")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Solo Fria", max_players: 4})
 
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
       :ok = Forka.Games.subscribe_to_game_list()
       flush_messages()
 
@@ -1358,7 +1362,7 @@ defmodule Forka.Games.GameServerTest do
       flush_messages()
 
       # Delete owner while GameServer is still alive with owner in memory
-      Repo.delete!(Repo.get!(Forka.Players.Player, owner.id))
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       # Next operation must reconcile instead of raising FK InvalidChangesetError
       assert {:ok, :joined} = GameServer.join_room(game_state.id, p3.id)
@@ -1384,7 +1388,7 @@ defmodule Forka.Games.GameServerTest do
       :ok = GameServer.subscribe_lobby(game_state.id)
       flush_messages()
 
-      Repo.delete!(Repo.get!(Forka.Players.Player, owner.id))
+      Forka.TestHelpers.legacy_delete_player!(owner)
       ref = Process.monitor(pid)
 
       assert {:error, :game_archived} = GameServer.join_room(game_state.id, joiner.id)
@@ -1405,7 +1409,7 @@ defmodule Forka.Games.GameServerTest do
       assert {:ok, :joined} = GameServer.join_room(game_state.id, guest.id)
       flush_messages()
 
-      Repo.delete!(guest)
+      Forka.TestHelpers.legacy_delete_player!(guest)
 
       assert :ok = GameServer.update_settings(game_state.id, owner.id, %{name: "Ainda Viva"})
 
@@ -1434,7 +1438,7 @@ defmodule Forka.Games.GameServerTest do
       {:ok, _saved} = Repository.save_game_state(%{state | current_game_player_index: 1})
 
       # Owner in seat 0 is deleted while the room is cold (no GameServer running)
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       {:ok, pid} = GameServer.start_link(game.id)
       {:ok, ^pid} = GameServer.await_ready(pid, game.id)
@@ -1485,7 +1489,7 @@ defmodule Forka.Games.GameServerTest do
       # Seat 0 = p0 (non-owner), Seat 1 = owner (active turn), Seat 2 = p2
       {:ok, _saved} = Repository.save_game_state(%{playing | current_game_player_index: 1})
 
-      Repo.delete!(p0)
+      Forka.TestHelpers.legacy_delete_player!(p0)
 
       {:ok, pid} = GameServer.start_link(game.id)
       {:ok, ^pid} = GameServer.await_ready(pid, game.id)

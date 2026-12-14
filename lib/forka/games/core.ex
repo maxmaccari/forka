@@ -983,10 +983,12 @@ defmodule Forka.Games.Core do
   @doc """
   Reconciles a game state against the list of player IDs that still exist in persistence.
 
-  Drops seated players whose accounts were deleted, compacts remaining seats in seat
-  order, archives the room whenever a removal or missing owner leaves zero seated players,
-  and resolves an absent or deleted owner by promoting seat `0`. Returns `:unchanged`
-  when no repair is needed or the room is already `:archived`.
+  In a `:lobby` or `:playing` room, drops seated players whose accounts were deleted,
+  compacts remaining seats in seat order, archives the room whenever a removal or missing
+  owner leaves zero seated players, and resolves an absent or deleted owner by promoting
+  seat `0`. A `:finished` or `:game_over` room keeps every seat; only a missing owner is
+  resolved. Returns `:unchanged` when no repair is needed or the room is already
+  `:archived`.
   """
   @spec reconcile_missing_players(GameState.t(), [Ecto.UUID.t()]) ::
           :unchanged | {:changed, GameState.t()}
@@ -994,8 +996,17 @@ defmodule Forka.Games.Core do
       when is_list(existing_player_ids),
       do: :unchanged
 
+  # A finished Match keeps its players (MAX-88): no seat is dropped, only a room with no
+  # owner at all (old data) gets one.
+  def reconcile_missing_players(%GameState{status: status} = game_state, existing_player_ids)
+      when status in [:finished, :game_over] and is_list(existing_player_ids),
+      do: do_reconcile_missing_players(game_state, referenced_player_ids(game_state))
+
   def reconcile_missing_players(%GameState{} = game_state, existing_player_ids)
-      when is_list(existing_player_ids) do
+      when is_list(existing_player_ids),
+      do: do_reconcile_missing_players(game_state, existing_player_ids)
+
+  defp do_reconcile_missing_players(%GameState{} = game_state, existing_player_ids) do
     existing_set = MapSet.new(existing_player_ids)
     {kept_entries, removed_entries} = split_seats(game_state, existing_set)
     owner_missing? = owner_missing?(game_state, existing_set, kept_entries)
@@ -1069,16 +1080,17 @@ defmodule Forka.Games.Core do
   defp removed_finisher_ids(removed_ids, _owner_missing?, _previous_owner_id), do: removed_ids
 
   @doc """
-  Removes `player_id` from `game_state` in any non-archived phase, reusing
+  Removes `player_id` from `game_state` from a room in the lobby or in play, reusing
   `reconcile_missing_players/2` for seat compaction, ownership handoff, archival when
   empty, word finishers, turn realignment, and game over.
 
-  Returns `:unchanged` when the game is `:archived` or `player_id` is neither the
-  owner nor seated in the room.
+  Returns `:unchanged` when the room is `:finished`, `:game_over` or `:archived`, or
+  `player_id` is neither the owner nor seated in the room.
   """
   @spec remove_player(GameState.t(), Ecto.UUID.t()) :: :unchanged | {:changed, GameState.t()}
-  def remove_player(%GameState{status: :archived}, player_id) when is_binary(player_id),
-    do: :unchanged
+  def remove_player(%GameState{status: status}, player_id)
+      when status in [:archived, :finished, :game_over] and is_binary(player_id),
+      do: :unchanged
 
   def remove_player(%GameState{} = game_state, player_id) when is_binary(player_id) do
     remaining_ids =
@@ -1101,7 +1113,7 @@ defmodule Forka.Games.Core do
     end
   end
 
-  # game_words.finished_by_id references players; a deleted id would fail the next save.
+  # A player removed from a room in play no longer counts as a word's closer in that Match.
   defp clear_removed_word_finishers(%GameState{} = game_state, []), do: game_state
 
   defp clear_removed_word_finishers(%GameState{game_words: game_words} = game_state, removed_ids) do

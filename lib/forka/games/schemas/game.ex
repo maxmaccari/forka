@@ -44,7 +44,11 @@ defmodule Forka.Games.Schemas.Game do
     field :turn_deadline_at, :utc_datetime
     embeds_one :word_options, WordOptions, on_replace: :delete
 
-    belongs_to :owner, Player
+    # The owner's id references Players by id only; `owner` is filled on load by
+    # `Repository.put_players/1`, and `owner_username` only by the back office list.
+    field :owner_id, :binary_id
+    field :owner, :any, virtual: true
+    field :owner_username, :string, virtual: true
     field :owner_guest_id, :binary_id
 
     has_one :guest_owner_seat, GamePlayer,
@@ -69,8 +73,6 @@ defmodule Forka.Games.Schemas.Game do
       preload_order: [asc: :position],
       on_replace: :delete
 
-    has_many :players, through: [:game_players, :player]
-
     has_many :events, Event,
       foreign_key: :game_id,
       preload_order: [desc: :tick, desc: :at],
@@ -90,14 +92,14 @@ defmodule Forka.Games.Schemas.Game do
           word_options: WordOptions.t() | keyword() | nil,
           owner_id: Ecto.UUID.t() | nil,
           owner_guest_id: Ecto.UUID.t() | nil,
-          owner: Player.t() | Ecto.Association.NotLoaded.t() | nil,
+          owner: Player.t() | nil,
+          owner_username: String.t() | nil,
           status: GameState.status() | nil,
           current_game_word_index: non_neg_integer() | nil,
           current_game_player_index: non_neg_integer() | nil,
           tick: non_neg_integer(),
           game_words: [GameWord.t()] | Ecto.Association.NotLoaded.t(),
           game_players: [GamePlayer.t()] | Ecto.Association.NotLoaded.t(),
-          players: [Player.t()] | Ecto.Association.NotLoaded.t(),
           events: [Event.t()] | Ecto.Association.NotLoaded.t(),
           inserted_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil

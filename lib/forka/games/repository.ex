@@ -1,5 +1,5 @@
 defmodule Forka.Games.Repository do
-  @moduledoc "Loads and persists game state, players, and dictionary words for the Games context."
+  @moduledoc "Loads and persists game state and dictionary words for the Games context. Player names come from Forka.Players.list_players_by_ids/1, read outside any transaction."
 
   import Ecto.Query
 
@@ -10,6 +10,7 @@ defmodule Forka.Games.Repository do
   alias Forka.Games.Schemas.Player
   alias Forka.Games.Schemas.Word
   alias Forka.Games.Schemas.WordOptions
+  alias Forka.Players
   alias Forka.Repo
   alias Forka.Words
   alias Phoenix.PubSub
@@ -73,47 +74,37 @@ defmodule Forka.Games.Repository do
   end
 
   @doc """
-  Gets a player by ID.
-
-  ## Parameters
-
-    * `id` - The UUID of the player to retrieve
-
-  ## Examples
-
-      iex> get_player("123e4567-e89b-12d3-a456-426614174000")
-      %Player{}
-
-      iex> get_player("nonexistent-uuid")
-      nil
-
-  ## Returns
-
-  The Player struct if found, nil otherwise.
+  Returns the participant of the account player `id`, read through
+  `Forka.Players.list_players_by_ids/1`, or `nil` when no such player exists or the account
+  was deleted.
   """
   @spec get_player(Ecto.UUID.t()) :: Player.t() | nil
-  def get_player(id) do
-    Repo.get(Player, id)
+  def get_player(id) when is_binary(id) do
+    case Players.list_players_by_ids([id]) do
+      [%{deleted?: false, username: username}] -> %Player{id: id, username: username}
+      _missing_or_deleted -> nil
+    end
   end
 
-  @doc "Returns the subset of `player_ids` that still exist in persistence."
+  @doc "Returns the subset of `player_ids` whose accounts exist and are not deleted."
   @spec existing_player_ids([Ecto.UUID.t()]) :: [Ecto.UUID.t()]
   def existing_player_ids([]), do: []
 
   def existing_player_ids(player_ids) when is_list(player_ids) do
-    ids = Enum.uniq(player_ids)
-
-    from(p in Player, where: p.id in ^ids, select: p.id)
-    |> Repo.all()
+    player_ids
+    |> Enum.uniq()
+    |> Players.list_players_by_ids()
+    |> Enum.reject(& &1.deleted?)
+    |> Enum.map(& &1.id)
   end
 
-  @doc "Returns distinct IDs of non-archived games where `player_id` is the owner or a seated player."
+  @doc "Returns distinct IDs of :lobby and :playing games where player_id is the owner or a seated player."
   @spec list_active_game_ids_for_player(Ecto.UUID.t()) :: [Ecto.UUID.t()]
   def list_active_game_ids_for_player(player_id) when is_binary(player_id) do
     from(g in Game,
       left_join: gp in GamePlayer,
       on: gp.game_id == g.id and gp.player_id == ^player_id,
-      where: g.status != :archived and (g.owner_id == ^player_id or not is_nil(gp.id)),
+      where: g.status in [:lobby, :playing] and (g.owner_id == ^player_id or not is_nil(gp.id)),
       distinct: g.id,
       select: g.id
     )
@@ -190,7 +181,7 @@ defmodule Forka.Games.Repository do
   end
 
   @doc """
-  Returns `true` when `game_id` exists in persistence, is not `:archived`, and still
+  Returns `true` when `game_id` exists in persistence, is in the lobby or in play, and still
   references `player_id` as its owner or a seated player.
   """
   @spec player_active_in_game?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
@@ -200,7 +191,7 @@ defmodule Forka.Games.Repository do
       left_join: gp in GamePlayer,
       on: gp.game_id == g.id and gp.player_id == ^player_id,
       where:
-        g.id == ^game_id and g.status != :archived and
+        g.id == ^game_id and g.status in [:lobby, :playing] and
           (g.owner_id == ^player_id or not is_nil(gp.id))
     )
     |> Repo.exists?()
@@ -341,15 +332,48 @@ defmodule Forka.Games.Repository do
   - `{:ok, game_state}` with the game state if found
   - `{:error, :not_found}` if the game does not exist
   """
-  @game_preloads [{:game_players, :player}, :game_words, :owner, :events]
+  @game_preloads [:game_players, :game_words, :events]
   @spec get_game_state(Ecto.UUID.t()) :: {:ok, GameState.t()} | {:error, :not_found}
   def get_game_state(id) when is_binary(id) do
-    Repo.get(Game, id)
-    |> Repo.preload(@game_preloads)
-    |> case do
+    case Repo.get(Game, id) do
       nil -> {:error, :not_found}
-      game -> {:ok, Game.to_game_state(game)}
+      game -> {:ok, game |> Repo.preload(@game_preloads) |> put_players() |> Game.to_game_state()}
     end
+  end
+
+  @doc """
+  Fills `owner` and each account seat's `player` of `game` (its seats preloaded) from
+  `Forka.Players.list_players_by_ids/1`. A deleted player keeps their username. A guest
+  seat is left to `GamePlayer.restore_player/1`. It calls another Context, so never call it
+  inside a transaction.
+  """
+  @spec put_players(Game.t()) :: Game.t()
+  def put_players(%Game{} = game) do
+    put_players(game, game |> account_ids() |> Players.list_players_by_ids())
+  end
+
+  defp put_players(%Game{} = game, players) do
+    by_id = Map.new(players, &{&1.id, %Player{id: &1.id, username: &1.username}})
+
+    %{
+      game
+      | owner: participant(by_id, game.owner_id),
+        game_players: Enum.map(game.game_players, &put_seat_player(&1, by_id))
+    }
+  end
+
+  defp put_seat_player(%GamePlayer{player_id: id} = seat, by_id) when is_binary(id),
+    do: %{seat | player: participant(by_id, id)}
+
+  defp put_seat_player(%GamePlayer{} = seat, _by_id), do: seat
+
+  defp participant(_by_id, nil), do: nil
+  defp participant(by_id, id), do: Map.get(by_id, id, %Player{id: id})
+
+  defp account_ids(%Game{owner_id: owner_id, game_players: seats}) do
+    [owner_id | Enum.map(seats, & &1.player_id)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
   end
 
   @doc """
@@ -377,6 +401,7 @@ defmodule Forka.Games.Repository do
         new_game_state =
           game
           |> Repo.preload(@game_preloads)
+          |> put_players()
           |> Game.to_game_state()
 
         {:ok, new_game_state}
@@ -387,8 +412,13 @@ defmodule Forka.Games.Repository do
   end
 
   @doc """
-  Atomically locks `id` in persistence, loads its state, evaluates `reconcile_fun`
-  against the currently existing player IDs, and persists the reconciled state when changed.
+  Locks `id` in persistence, loads its state, evaluates `reconcile_fun` against the ids of
+  the players it references whose accounts exist and are not deleted, and persists the
+  reconciled state when changed.
+
+  The players are read through `Forka.Players.list_players_by_ids/1` before the
+  transaction opens, never inside it. An id that read did not see (a seat taken between
+  the read and the lock) counts as existing.
   """
   @spec reconcile_game_state(
           Ecto.UUID.t(),
@@ -399,52 +429,75 @@ defmodule Forka.Games.Repository do
           | {:error, :not_found | Ecto.Changeset.t(Game.t())}
   def reconcile_game_state(id, reconcile_fun)
       when is_binary(id) and is_function(reconcile_fun, 2) do
-    Repo.transaction(fn -> reconcile_locked_game(id, reconcile_fun) end)
-    |> handle_reconcile_result()
+    players = id |> referenced_account_ids() |> Players.list_players_by_ids()
+
+    Repo.transaction(fn -> reconcile_locked_game(id, players, reconcile_fun) end)
+    |> handle_reconcile_result(players)
   end
 
-  defp reconcile_locked_game(id, reconcile_fun) do
+  defp reconcile_locked_game(id, players, reconcile_fun) do
     case fetch_locked_game(id) do
       nil -> Repo.rollback(:not_found)
-      %Game{status: :archived} = archived -> {:unchanged, Game.to_game_state(archived)}
-      %Game{} = game -> apply_reconcile_fun(game, reconcile_fun)
+      %Game{status: :archived} = archived -> {:unchanged, archived}
+      %Game{} = game -> apply_reconcile_fun(game, players, reconcile_fun)
     end
   end
 
-  defp apply_reconcile_fun(%Game{} = game, reconcile_fun) do
-    loaded_state = Game.to_game_state(game)
-    existing_ids = loaded_state |> referenced_player_ids() |> existing_player_ids()
+  defp apply_reconcile_fun(%Game{} = game, players, reconcile_fun) do
+    loaded_state = game |> put_players(players) |> Game.to_game_state()
 
-    case reconcile_fun.(loaded_state, existing_ids) do
-      :unchanged -> {:unchanged, loaded_state}
+    case reconcile_fun.(loaded_state, existing_ids(loaded_state, players)) do
+      :unchanged -> {:unchanged, game}
       {:changed, updated_state} -> persist_reconciled_game(game, loaded_state, updated_state)
     end
   end
 
   defp persist_reconciled_game(game, loaded_state, updated_state) do
     case game |> Game.state_changeset(updated_state) |> Repo.update() do
-      {:ok, saved_game} ->
-        saved_state = saved_game |> Repo.preload(@game_preloads) |> Game.to_game_state()
-        {:reconciled, saved_game, loaded_state, saved_state}
-
-      {:error, changeset} ->
-        Repo.rollback(changeset)
+      {:ok, saved_game} -> {:reconciled, saved_game, loaded_state}
+      {:error, changeset} -> Repo.rollback(changeset)
     end
   end
 
-  defp handle_reconcile_result({:ok, {:unchanged, state}}), do: {:ok, :unchanged, state}
+  defp handle_reconcile_result({:ok, {:unchanged, game}}, players),
+    do: {:ok, :unchanged, game |> put_players(players) |> Game.to_game_state()}
 
-  defp handle_reconcile_result({:ok, {:reconciled, saved_game, previous_state, saved_state}}) do
+  defp handle_reconcile_result({:ok, {:reconciled, saved_game, previous_state}}, players) do
     broadcast_backoffice!(saved_game, "backpex:updated")
+
+    saved_state =
+      saved_game
+      |> Repo.preload(@game_preloads)
+      |> put_players(players)
+      |> Game.to_game_state()
+
     {:ok, :reconciled, previous_state, saved_state}
   end
 
-  defp handle_reconcile_result({:error, reason}), do: {:error, reason}
+  defp handle_reconcile_result({:error, reason}, _players), do: {:error, reason}
 
   defp fetch_locked_game(id) do
     from(g in Game, where: g.id == ^id, lock: "FOR UPDATE")
     |> Repo.one()
     |> Repo.preload(@game_preloads)
+  end
+
+  defp referenced_account_ids(game_id) do
+    from(g in Game,
+      left_join: gp in GamePlayer,
+      on: gp.game_id == g.id,
+      where: g.id == ^game_id,
+      select: [g.owner_id, gp.player_id]
+    )
+    |> Repo.all()
+    |> List.flatten()
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
+  defp existing_ids(%GameState{} = state, players) do
+    deleted = for %{id: id, deleted?: true} <- players, into: MapSet.new(), do: id
+    state |> referenced_player_ids() |> Enum.reject(&MapSet.member?(deleted, &1))
   end
 
   defp referenced_player_ids(%GameState{owner: owner, game_players: game_players}) do

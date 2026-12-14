@@ -398,7 +398,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       end
 
       orphan = insert(:game, owner: orphan_owner, status: :lobby, name: "Sala Orfa")
-      Forka.Repo.delete!(orphan_owner)
+      Forka.TestHelpers.legacy_delete_player!(orphan_owner)
 
       {:ok, lv, _html} = live(conn, ~p"/")
       text = lv |> render_async() |> visible_text()

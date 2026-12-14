@@ -560,7 +560,7 @@ defmodule Forka.Games.RepositoryTest do
       owner = insert(:player, username: "lia")
       game = insert(:game, owner: owner, status: :lobby)
 
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
       {:ok, ownerless_state} = Repository.get_game_state(game.id)
       assert ownerless_state.owner == nil
 
@@ -627,6 +627,20 @@ defmodule Forka.Games.RepositoryTest do
       result = Repository.existing_player_ids([kept.id, deleted.id, missing_id, kept.id])
       assert result == [kept.id]
     end
+
+    test "AC-G3: a deleted player is neither an existing player nor joinable" do
+      kept = insert(:player, username: "lia")
+      gone = insert(:player, username: "bruno")
+      {:ok, _deleted} = Forka.Players.delete_player(gone)
+
+      assert Repository.existing_player_ids([kept.id, gone.id]) == [kept.id]
+      assert Repository.get_player(gone.id) == nil
+
+      assert %Forka.Games.Schemas.Player{id: kept_id, username: "lia", guest?: false} =
+               Repository.get_player(kept.id)
+
+      assert kept_id == kept.id
+    end
   end
 
   describe "list_active_game_ids_for_player/1" do
@@ -665,6 +679,16 @@ defmodule Forka.Games.RepositoryTest do
                Enum.sort([owned_seated.id, owned_only.id, seated_non_owner.id])
 
       assert length(ids) == 3
+    end
+
+    test "EDGE-G2: finished and game_over rooms are not active for removal" do
+      player = insert(:player)
+      finished = insert(:game, owner: player, status: :finished)
+      over = insert(:game, owner: player, status: :game_over)
+
+      assert Repository.list_active_game_ids_for_player(player.id) == []
+      refute Repository.player_active_in_game?(finished.id, player.id)
+      refute Repository.player_active_in_game?(over.id, player.id)
     end
   end
 
@@ -708,7 +732,7 @@ defmodule Forka.Games.RepositoryTest do
     test "locks and reconciles an ownerless game atomically, and treats archived or missing games cleanly" do
       owner = insert(:player, username: "lia")
       {:ok, game} = Repository.insert_game(owner.id, %{name: "Orfa", max_players: 4})
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       assert {:ok, :reconciled, prev, saved} =
                Repository.reconcile_game_state(game.id, &Core.reconcile_missing_players/2)
@@ -725,6 +749,26 @@ defmodule Forka.Games.RepositoryTest do
 
       assert {:error, :not_found} =
                Repository.reconcile_game_state(UUID.uuid4(), &Core.reconcile_missing_players/2)
+    end
+
+    test "EDGE-G1: treats a deleted owner as gone and hands the room to the next seat" do
+      owner = insert(:player, username: "lia")
+      member = insert(:player, username: "bruno")
+      {:ok, game} = Repository.insert_game(owner.id, %{name: "Herança", max_players: 4})
+      {:ok, state} = Repository.get_game_state(game.id)
+      {:ok, state} = Core.join_game(state, Repository.get_player(member.id))
+      {:ok, _saved} = Repository.save_game_state(state)
+      {:ok, _deleted} = Forka.Players.delete_player(owner)
+
+      assert {:ok, :reconciled, _previous, saved} =
+               Repository.reconcile_game_state(game.id, &Core.reconcile_missing_players/2)
+
+      assert saved.status == :lobby
+      assert {saved.owner.id, saved.owner.username} == {member.id, "bruno"}
+
+      assert Enum.map(saved.game_players, fn {_pos, seat} -> seat.player.username end) == [
+               "bruno"
+             ]
     end
   end
 
@@ -746,7 +790,7 @@ defmodule Forka.Games.RepositoryTest do
 
       # Seat 2 (p2) is up when p2 is deleted from persistence
       {:ok, _saved} = Repository.save_game_state(%{playing | current_game_player_index: 2})
-      Repo.delete!(p2)
+      Forka.TestHelpers.legacy_delete_player!(p2)
 
       {:ok, reloaded} = Repository.get_game_state(game.id)
       assert reloaded.current_game_player_index == 0
@@ -929,7 +973,7 @@ defmodule Forka.Games.RepositoryTest do
       assert {:ok, _saved} = Repository.save_game_state(playing)
 
       # Cascade-delete seat 0 opener directly in Postgres (no running GameServer / no :player_left)
-      Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       {:ok, reloaded} = Repository.get_game_state(game.id)
       assert reloaded.current_word_opener_index == 1

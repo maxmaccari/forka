@@ -1325,11 +1325,26 @@ defmodule Forka.Games.MatchViewTest do
                {6, "luz", "Natureza", "bruno", 1}
              ]
 
-      # Removing a player after match keeps completed words intact with closer_username: nil
-      {:changed, after_remove} = Core.remove_player(finished, owner.id)
+      # A finished match keeps a removed player and their closer attribution (MAX-88)
+      assert Core.remove_player(finished, owner.id) == :unchanged
+
+      {:ok, kept_view} =
+        MatchView.from_payload(scope_for(guest), MatchView.payload(finished, ["Natureza"]))
+
+      assert Enum.find(kept_view.completed_words, &(&1.text == "mar")).closer_username == "lia"
+
+      # A legacy missing-seat closer still renders safely with closer_username: nil
+      without_closer_seat = %{
+        finished
+        | game_players:
+            Map.reject(finished.game_players, fn {_pos, gp} -> gp.player.id == owner.id end)
+      }
 
       {:ok, remaining_view} =
-        MatchView.from_payload(scope_for(guest), MatchView.payload(after_remove, ["Natureza"]))
+        MatchView.from_payload(
+          scope_for(guest),
+          MatchView.payload(without_closer_seat, ["Natureza"])
+        )
 
       mar_word = Enum.find(remaining_view.completed_words, &(&1.text == "mar"))
       assert mar_word.closer_username == nil
