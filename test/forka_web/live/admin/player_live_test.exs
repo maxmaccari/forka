@@ -10,6 +10,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
   alias Forka.Players.Player
+  alias Forka.Players.PlayerToken
   alias Forka.Repo
   alias Forka.Scope
   alias ForkaWeb.Admin.PlayerLive
@@ -49,7 +50,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete, owner)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, owner.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, owner.id)
       assert {:ok, %{owner_id: p2_owner}} = Games.get_room_lobby(Scope.for_player(p2), game.id)
       assert p2_owner == p2.id
 
@@ -81,7 +82,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete, owner)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, owner.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, owner.id)
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(game.id)
 
@@ -139,7 +140,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete, target)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, target.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, target.id)
       assert GameServer.whereis(cold_solo.id) == nil
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(cold_solo.id)
 
@@ -152,7 +153,10 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       refute Enum.any?(playing_lobby.players, &(&1.id == target.id))
 
       assert GameServer.whereis(archived_room.id) == nil
-      assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(archived_room.id)
+      target_id = target.id
+
+      assert {:ok, %{status: :archived, owner: %{id: ^target_id, username: "lia"}}} =
+               Repository.get_game_state(archived_room.id)
     end
 
     test "batch deleting several players archives a room when all its players are deleted and hands off when one remains",
@@ -190,8 +194,8 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, p1.id)
-      refute Repo.get(Player, p2.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, p1.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, p2.id)
       assert Repo.get(Player, p3.id)
 
       assert_receive {:DOWN, ^both_ref, :process, ^both_pid, :normal}
@@ -403,7 +407,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
 
       Task.await(confirm_task, 5_000)
 
-      refute Repo.get(Player, owner.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, owner.id)
       assert {:ok, %{owner_id: p2_owner}} = Games.get_room_lobby(Scope.for_player(p2), game.id)
       assert p2_owner == p2.id
       assert {:ok, %{owner: %{id: p2_id}}} = Repository.get_game_state(game.id)
@@ -645,6 +649,35 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
              |> Map.values()
              |> Enum.map(& &1.player.id)
              |> Enum.sort() == Enum.sort([p2.id, p3.id])
+    end
+
+    test "AC-P6: deleting a player disconnects their open sessions", %{conn: admin_conn} do
+      player = insert(:player, username: "zumbi")
+      token = Forka.Players.generate_player_session_token(player)
+      topic = "players_sessions:#{Base.url_encode64(token)}"
+      ForkaWeb.Endpoint.subscribe(topic)
+
+      {:ok, admin_lv, _html} = live(admin_conn, Testing.path(Router, PlayerLive, :index))
+
+      admin_lv
+      |> Testing.click_item_action(:delete, player)
+      |> Testing.confirm_item_action()
+
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
+      assert Repo.all(PlayerToken.by_player_and_contexts_query(player, :all)) == []
+    end
+
+    test "AC-P7: the players list leaves out deleted players", %{conn: admin_conn} do
+      alive = insert(:player, username: "viva")
+      gone = insert(:player, username: "zumbi")
+      {:ok, _deleted} = Forka.Players.delete_player(gone)
+
+      {:ok, admin_lv, _html} = live(admin_conn, Testing.path(Router, PlayerLive, :index))
+
+      assert has_element?(admin_lv, "#row-item-#{alive.id}")
+      refute has_element?(admin_lv, "#row-item-#{gone.id}")
+      refute PlayerLive.can?(%{}, :delete, Repo.get!(Player, gone.id))
+      assert PlayerLive.can?(%{}, :delete, alive)
     end
   end
 end

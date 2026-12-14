@@ -5,10 +5,13 @@ defmodule ForkaWeb.Admin.PlayerLive do
   alias Forka.Games
   alias Forka.Players.Player
 
+  import Ecto.Query, only: [where: 3]
+
   use Backpex.LiveResource,
     adapter_config: [
       schema: Player,
       repo: Forka.Repo,
+      item_query: &__MODULE__.item_query/3,
       update_changeset: &Player.email_changeset/3,
       create_changeset: &Player.registration_changeset/3
     ],
@@ -27,6 +30,14 @@ defmodule ForkaWeb.Admin.PlayerLive do
   def plural_name, do: "Players"
 
   @impl Backpex.LiveResource
+  def item_actions(default_actions) do
+    Enum.map(default_actions, fn
+      {:delete, action} -> {:delete, %{action | module: ForkaWeb.Admin.PlayerDeleteAction}}
+      other -> other
+    end)
+  end
+
+  @impl Backpex.LiveResource
   def fields do
     [
       username: %{
@@ -42,9 +53,14 @@ defmodule ForkaWeb.Admin.PlayerLive do
     ]
   end
 
+  # Deleted players keep their row (ADR 0003); the back office lists only active ones.
+  def item_query(query, _live_action, _assigns),
+    do: where(query, [player], is_nil(player.deleted_at))
+
   @impl Backpex.LiveResource
   def can?(_assigns, :show, _item), do: false
   def can?(_assigns, :new, _item), do: false
+  def can?(_assigns, :delete, %Player{deleted_at: %DateTime{}}), do: false
   def can?(_assigns, action, _item) when action in [:index, :edit, :delete], do: true
   def can?(_assigns, _action, _item), do: false
 

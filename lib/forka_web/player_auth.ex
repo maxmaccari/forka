@@ -136,6 +136,19 @@ defmodule ForkaWeb.PlayerAuth do
     |> redirect(to: ~p"/")
   end
 
+  @doc "Disconnects the live sockets opened with the given session tokens."
+  def disconnect_sessions(tokens) when is_list(tokens) do
+    for %{context: "session", token: token} <- tokens do
+      ForkaWeb.Endpoint.broadcast(
+        "players_sessions:#{Base.url_encode64(token)}",
+        "disconnect",
+        %{}
+      )
+    end
+
+    :ok
+  end
+
   @doc """
   Authenticates the player by looking into the session
   and remember me token.

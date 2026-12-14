@@ -385,4 +385,20 @@ defmodule ForkaWeb.PlayerAuthTest do
       assert redirected_to(conn_bad_session) == ~p"/"
     end
   end
+
+  describe "disconnect_sessions/1" do
+    test "AC-P4: broadcasts a disconnect to the live socket of every session token" do
+      player = insert(:player)
+      token = Players.generate_player_session_token(player)
+      topic = "players_sessions:#{Base.url_encode64(token)}"
+      ForkaWeb.Endpoint.subscribe(topic)
+
+      assert :ok =
+               PlayerAuth.disconnect_sessions([
+                 %Forka.Players.PlayerToken{token: token, context: "session"}
+               ])
+
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
+    end
+  end
 end
