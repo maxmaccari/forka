@@ -2,6 +2,7 @@ defmodule ForkaWeb.AdminAuthTest do
   use ForkaWeb.ConnCase, async: true
 
   alias Forka.Backoffice
+  alias Forka.Scope
   alias ForkaWeb.AdminAuth
   alias Phoenix.LiveView
 
@@ -86,7 +87,9 @@ defmodule ForkaWeb.AdminAuthTest do
     test "authenticates admin from session", %{conn: conn, admin: admin} do
       admin_token = Backoffice.generate_admin_session_token(admin)
       conn = conn |> put_session(:admin_token, admin_token) |> AdminAuth.fetch_current_admin([])
-      assert conn.assigns.current_admin.id == admin.id
+      admin_id = admin.id
+      assert conn.assigns.current_admin.id == admin_id
+      assert %Scope{admin: %{id: ^admin_id}, player: nil, guest: nil} = conn.assigns.current_scope
     end
 
     test "authenticates admin from cookies", %{conn: conn, admin: admin} do
@@ -101,7 +104,9 @@ defmodule ForkaWeb.AdminAuthTest do
         |> put_req_cookie(@remember_me_cookie, signed_token)
         |> AdminAuth.fetch_current_admin([])
 
-      assert conn.assigns.current_admin.id == admin.id
+      admin_id = admin.id
+      assert conn.assigns.current_admin.id == admin_id
+      assert %Scope{admin: %{id: ^admin_id}, player: nil, guest: nil} = conn.assigns.current_scope
       assert get_session(conn, :admin_token) == admin_token
 
       assert get_session(conn, :live_socket_id) ==
@@ -113,6 +118,7 @@ defmodule ForkaWeb.AdminAuthTest do
       conn = AdminAuth.fetch_current_admin(conn, [])
       refute get_session(conn, :admin_token)
       refute conn.assigns.current_admin
+      assert conn.assigns.current_scope == nil
     end
   end
 
@@ -124,7 +130,11 @@ defmodule ForkaWeb.AdminAuthTest do
       {:cont, updated_socket} =
         AdminAuth.on_mount(:mount_current_admin, %{}, session, %LiveView.Socket{})
 
-      assert updated_socket.assigns.current_admin.id == admin.id
+      admin_id = admin.id
+      assert updated_socket.assigns.current_admin.id == admin_id
+
+      assert %Scope{admin: %{id: ^admin_id}, player: nil, guest: nil} =
+               updated_socket.assigns.current_scope
     end
 
     test "assigns nil to current_admin assign if there isn't a valid admin_token", %{conn: conn} do
@@ -135,6 +145,7 @@ defmodule ForkaWeb.AdminAuthTest do
         AdminAuth.on_mount(:mount_current_admin, %{}, session, %LiveView.Socket{})
 
       assert updated_socket.assigns.current_admin == nil
+      assert updated_socket.assigns.current_scope == nil
     end
 
     test "assigns nil to current_admin assign if there isn't a admin_token", %{conn: conn} do
@@ -155,7 +166,11 @@ defmodule ForkaWeb.AdminAuthTest do
       {:cont, updated_socket} =
         AdminAuth.on_mount(:ensure_authenticated, %{}, session, %LiveView.Socket{})
 
-      assert updated_socket.assigns.current_admin.id == admin.id
+      admin_id = admin.id
+      assert updated_socket.assigns.current_admin.id == admin_id
+
+      assert %Scope{admin: %{id: ^admin_id}, player: nil, guest: nil} =
+               updated_socket.assigns.current_scope
     end
 
     test "redirects to login page if there isn't a valid admin_token", %{conn: conn} do

@@ -14,6 +14,11 @@ defmodule Forka.Players.PlayerGettextTest do
 
     [
       Player.registration_changeset(%Player{}, %{email: "a b", username: "bad name!"}, @opts),
+      Player.registration_changeset(
+        %Player{},
+        %{email: "a@deleted.invalid", username: "valid_name"},
+        @opts
+      ),
       Player.email_changeset(unchanged, %{email: "a@example.com"}, @opts),
       Player.password_changeset(
         %Player{},

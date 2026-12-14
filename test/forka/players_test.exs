@@ -2,9 +2,10 @@ defmodule Forka.PlayersTest do
   use Forka.DataCase
 
   alias Forka.Players
+  alias Forka.Players.{Player, PlayerToken}
+  alias Forka.Scope
 
   import Forka.TestHelpers
-  alias Forka.Players.{Player, PlayerToken}
 
   describe "get_player_by_email/1" do
     test "does not return the player if the email does not exist" do
@@ -132,6 +133,19 @@ defmodule Forka.PlayersTest do
       assert is_nil(player.confirmed_at)
       assert is_nil(player.password)
     end
+
+    test "rejects emails in the reserved tombstone domain" do
+      for reserved <- ["anyone@deleted.invalid", "USER@DELETED.INVALID"] do
+        assert {:error, changeset} =
+                 Players.register_player(%{
+                   email: reserved,
+                   username: "valid_user",
+                   password: "Password1!456"
+                 })
+
+        assert "uses a reserved domain" in errors_on(changeset).email
+      end
+    end
   end
 
   describe "change_player_registration/2" do
@@ -207,6 +221,13 @@ defmodule Forka.PlayersTest do
         Players.apply_player_email(player, "invalid", %{email: new_email})
 
       assert %{current_password: ["is not valid"]} = errors_on(changeset)
+    end
+
+    test "rejects emails in the reserved tombstone domain", %{player: player} do
+      {:error, changeset} =
+        Players.apply_player_email(player, player.password, %{email: "taken@deleted.invalid"})
+
+      assert "uses a reserved domain" in errors_on(changeset).email
     end
 
     test "applies the email without persisting it", %{player: player} do
@@ -337,6 +358,13 @@ defmodule Forka.PlayersTest do
         Players.update_player_password(player, "invalid", %{password: valid_player_password})
 
       assert %{current_password: ["is not valid"]} = errors_on(changeset)
+    end
+
+    test "rejects emails in the reserved tombstone domain", %{player: player} do
+      {:error, changeset} =
+        Players.apply_player_email(player, player.password, %{email: "taken@deleted.invalid"})
+
+      assert "uses a reserved domain" in errors_on(changeset).email
     end
 
     test "updates the password", %{player: player} do
@@ -1046,12 +1074,13 @@ defmodule Forka.PlayersTest do
     end
   end
 
-  describe "delete_player/1" do
+  describe "delete_player/2" do
     test "AC-P1: marks the player deleted, frees the email, keeps the username and revokes every token" do
+      admin_scope = Scope.for_admin(insert(:admin))
       player = insert(:player, email: "lia@example.com", username: "lia")
       session_token = Players.generate_player_session_token(player)
 
-      assert {:ok, {deleted, tokens}} = Players.delete_player(player)
+      assert {:ok, {deleted, tokens}} = Players.delete_player(admin_scope, player)
 
       assert %DateTime{} = deleted.deleted_at
       assert deleted.email == "deleted-#{player.id}@deleted.invalid"
@@ -1078,19 +1107,59 @@ defmodule Forka.PlayersTest do
     end
 
     test "EDGE-P1: refuses a player who is already deleted" do
+      admin_scope = Scope.for_admin(insert(:admin))
       player = insert(:player)
-      {:ok, {deleted, _tokens}} = Players.delete_player(player)
+      {:ok, {deleted, _tokens}} = Players.delete_player(admin_scope, player)
 
-      assert Players.delete_player(deleted) == {:error, :already_deleted}
+      assert Players.delete_player(admin_scope, deleted) == {:error, :already_deleted}
+      assert Players.delete_player(admin_scope, player) == {:error, :already_deleted}
+    end
+
+    test "refuses any scope without a back-office admin and changes nothing" do
+      player = insert(:player, email: "lia@example.com")
+      other = insert(:player)
+      token = Players.generate_player_session_token(player)
+
+      for bad_scope <- [
+            nil,
+            %Scope{},
+            Scope.for_player(player),
+            Scope.for_player(other),
+            Scope.for_room_guest(Ecto.UUID.generate(), Ecto.UUID.generate())
+          ] do
+        assert Players.delete_player(bad_scope, player) == {:error, :unauthorized}
+      end
+
+      persisted = Repo.get!(Player, player.id)
+      assert is_nil(persisted.deleted_at)
+      assert persisted.email == "lia@example.com"
+      assert Repo.get_by(PlayerToken, token: token)
+    end
+
+    test "returns a changeset error and rolls back when the tombstone email is occupied" do
+      admin_scope = Scope.for_admin(insert(:admin))
+      player = insert(:player, email: "lia@example.com")
+      token = Players.generate_player_session_token(player)
+      insert(:player, email: "deleted-#{player.id}@deleted.invalid")
+
+      assert {:error, changeset} = Players.delete_player(admin_scope, player)
+      assert "has already been taken" in errors_on(changeset).email
+
+      persisted = Repo.get!(Player, player.id)
+      assert is_nil(persisted.deleted_at)
+      assert persisted.email == "lia@example.com"
+      assert Repo.get_by(PlayerToken, token: token)
     end
   end
 
   describe "lookups of a deleted player" do
     test "AC-P2: no lookup finds a deleted player, so they cannot log in" do
+      admin_scope = Scope.for_admin(insert(:admin))
+
       player =
         insert(:player, email: "lia@example.com", username: "lia", password: "Password1!456")
 
-      {:ok, _deleted} = Players.delete_player(player)
+      {:ok, _deleted} = Players.delete_player(admin_scope, player)
       tombstone = "deleted-#{player.id}@deleted.invalid"
 
       refute Players.get_player_by_credentials("lia", "Password1!456")
@@ -1101,8 +1170,9 @@ defmodule Forka.PlayersTest do
     end
 
     test "AC-P3: a session or reset token issued after the deletion resolves to no one" do
+      admin_scope = Scope.for_admin(insert(:admin))
       player = insert(:player)
-      {:ok, {deleted, _tokens}} = Players.delete_player(player)
+      {:ok, {deleted, _tokens}} = Players.delete_player(admin_scope, player)
 
       session_token = Players.generate_player_session_token(deleted)
       refute Players.get_player_by_session_token(session_token)

@@ -313,6 +313,9 @@ defmodule ForkaWeb.PlayerAuthTest do
       assert ForkaWeb.CoreComponents.translate_error({"must have the @ sign and no spaces", []}) ==
                "deve conter @ e não ter espaços"
 
+      assert ForkaWeb.CoreComponents.translate_error({"uses a reserved domain", []}) ==
+               "usa um domínio reservado"
+
       assert ForkaWeb.CoreComponents.translate_error(
                {"only letters, numbers, and underscores allowed", []}
              ) == "use apenas letras, números e underline (_)"

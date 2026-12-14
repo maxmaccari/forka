@@ -1550,6 +1550,7 @@ defmodule ForkaWeb.CoreComponents do
   def player_error_messages do
     [
       dgettext_noop("errors", "must have the @ sign and no spaces"),
+      dgettext_noop("errors", "uses a reserved domain"),
       dgettext_noop("errors", "only letters, numbers, and underscores allowed"),
       dgettext_noop("errors", "did not change"),
       dgettext_noop("errors", "does not match password"),
