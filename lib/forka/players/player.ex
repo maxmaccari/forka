@@ -12,6 +12,7 @@ defmodule Forka.Players.Player do
     field :hashed_password, :string, redact: true
     field :current_password, :string, virtual: true, redact: true
     field :confirmed_at, :utc_datetime
+    field :deleted_at, :utc_datetime
 
     timestamps(type: :utc_datetime)
   end
@@ -24,6 +25,7 @@ defmodule Forka.Players.Player do
           hashed_password: String.t() | nil,
           current_password: String.t() | nil,
           confirmed_at: DateTime.t() | nil,
+          deleted_at: DateTime.t() | nil,
           inserted_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
         }
@@ -58,6 +60,16 @@ defmodule Forka.Players.Player do
     |> validate_email(opts)
     |> validate_username(opts)
     |> validate_password(opts)
+  end
+
+  @doc """
+  Marks the player deleted at `now` and frees their email for a new account: it becomes
+  `deleted-<id>@deleted.invalid`. The username stays: it is the name the player leaves in
+  Rooms and Matches, and its unique index keeps a new player from taking it (ADR 0003).
+  """
+  @spec delete_changeset(t(), DateTime.t()) :: Ecto.Changeset.t(t())
+  def delete_changeset(%__MODULE__{id: id} = player, %DateTime{} = now) when is_binary(id) do
+    change(player, deleted_at: now, email: "deleted-#{id}@deleted.invalid")
   end
 
   defp validate_email(changeset, opts) do

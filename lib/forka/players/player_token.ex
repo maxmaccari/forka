@@ -75,7 +75,8 @@ defmodule Forka.Players.PlayerToken do
     query =
       from token in by_token_and_context_query(token, "session"),
         join: player in assoc(token, :player),
-        where: token.inserted_at > ago(@session_validity_in_days, "day"),
+        where:
+          token.inserted_at > ago(@session_validity_in_days, "day") and is_nil(player.deleted_at),
         select: player
 
     {:ok, query}
@@ -135,7 +136,9 @@ defmodule Forka.Players.PlayerToken do
         query =
           from token in by_token_and_context_query(hashed_token, context),
             join: player in assoc(token, :player),
-            where: token.inserted_at > ago(^days, "day") and token.sent_to == player.email,
+            where:
+              token.inserted_at > ago(^days, "day") and token.sent_to == player.email and
+                is_nil(player.deleted_at),
             select: player
 
         {:ok, query}
