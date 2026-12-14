@@ -8,6 +8,7 @@ defmodule ForkaWeb.E2E.AccountTest do
   import Swoosh.TestAssertions
 
   alias Forka.Players
+  alias Forka.Players.Player
   alias Forka.Players.PlayerToken
   alias Forka.Repo
   alias Swoosh.Email
@@ -426,6 +427,65 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has("#flash-error", text: "Você precisa entrar para acessar esta página.")
     |> refute_has(~s|summary[aria-label="Conta"]|)
     |> complete_protected_sign_in(player)
+  end
+
+  test "password change disconnects open page before admin delete", %{conn: conn} = context do
+    player = insert(:player, username: "lia_f01")
+    admin = insert(:admin)
+    new_password = "NovaSenhaF01!123"
+
+    # 1. Session 1 opens New Room in one browser.
+    open_page =
+      conn
+      |> log_in(player)
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    # 2. Session 2 changes password in another browser.
+    settings_page =
+      context
+      |> second_session()
+      |> log_in(player)
+      |> visit(~p"/players/settings")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> within("#password_form", fn session ->
+        session
+        |> fill_in("Nova senha", with: new_password)
+        |> fill_in("Confirmar nova senha", with: new_password)
+        |> fill_in("Senha atual", with: "Password1!456")
+        |> click_button("Alterar senha")
+      end)
+      |> assert_has("#flash-info", text: "Senha atualizada com sucesso!")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    # Session 1 is disconnected and signed out right at the password change.
+    open_page
+    |> refute_has("[data-phx-main].phx-connected")
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+
+    # 3. Admin deletes the player; Session 2 is also disconnected.
+    context
+    |> second_session()
+    |> visit(~p"/admin/log_in")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> fill_in("Email", with: admin.email)
+    |> fill_in("Password", with: "Password1!456")
+    |> click_button("Log in")
+    |> assert_path(~p"/admin/categories")
+    |> visit(~p"/admin/players")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> click("#item-action-delete-#{player.id}")
+    |> assert_has("#action-confirm-modal form button", text: "Delete")
+    |> within("#action-confirm-modal", &click_button(&1, "Delete"))
+    |> assert_has("#flash-info", text: "has been deleted successfully.")
+
+    settings_page
+    |> refute_has("[data-phx-main].phx-connected")
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+
+    assert %Player{deleted_at: %DateTime{}} = Repo.get!(Player, player.id)
   end
 
   defp complete_protected_sign_in(conn, player) do

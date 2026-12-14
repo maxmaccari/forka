@@ -11,9 +11,9 @@ defmodule Forka.Players do
   """
 
   import Ecto.Query, warn: false
-  alias Forka.Repo
-
   alias Forka.Players.{Player, PlayerNotifier, PlayerToken}
+  alias Forka.Repo
+  alias Forka.Scope
 
   # Ecto.Multi.new/0 embeds an empty MapSet that Dialyzer sees as a literal on OTP 29.
   @dialyzer {:no_opaque,
@@ -135,31 +135,96 @@ defmodule Forka.Players do
   ## Deletion
 
   @doc """
-  Soft deletes `player` for the back office: sets `deleted_at` and frees the email
-  (`Player.delete_changeset/2`), and deletes every token of the player in the same
-  transaction. Returns the updated player and the deleted tokens, so the caller can
-  disconnect the sessions they opened. The back office calls it after
+  Checks whether `scope` may soft-delete every player in `players` and whether each player
+  is currently active with an unoccupied tombstone address.
+  """
+  @spec check_deletable(Scope.t() | nil, [Player.t()]) ::
+          :ok
+          | {:error, :unauthorized | {:already_deleted | :email_taken, Player.t()}}
+  def check_deletable(%Scope{} = scope, players) when is_list(players) do
+    if Scope.admin?(scope) do
+      do_check_deletable(players)
+    else
+      {:error, :unauthorized}
+    end
+  end
+
+  def check_deletable(_scope, players) when is_list(players), do: {:error, :unauthorized}
+
+  defp do_check_deletable([]), do: :ok
+
+  defp do_check_deletable(players) do
+    ids = Enum.map(players, & &1.id)
+    active_ids = active_players() |> where([p], p.id in ^ids) |> select([p], p.id) |> Repo.all()
+    active_set = MapSet.new(active_ids)
+
+    case Enum.find(players, &(not MapSet.member?(active_set, &1.id))) do
+      %Player{} = deleted_player -> {:error, {:already_deleted, deleted_player}}
+      nil -> check_tombstones_available(players)
+    end
+  end
+
+  defp check_tombstones_available(players) do
+    tombstone_by_id = Map.new(players, &{&1.id, Player.tombstone_email(&1.id)})
+    tombstones = Map.values(tombstone_by_id)
+
+    holders =
+      from(p in Player, where: p.email in ^tombstones, select: {p.email, p.id})
+      |> Repo.all()
+      |> Map.new(fn {email, id} -> {String.downcase(email), id} end)
+
+    case Enum.find(players, fn p ->
+           holder_id = Map.get(holders, String.downcase(Map.fetch!(tombstone_by_id, p.id)))
+           holder_id != nil and holder_id != p.id
+         end) do
+      %Player{} = blocked -> {:error, {:email_taken, blocked}}
+      nil -> :ok
+    end
+  end
+
+  @doc """
+  Soft deletes `player` for the back office: requires a back-office admin `scope`, sets
+  `deleted_at` and frees the email (`Player.delete_changeset/2`), and deletes every token of
+  the player in the same transaction. Returns the updated player and the deleted tokens, so
+  the caller can disconnect the sessions they opened. The back office calls it after
   `Forka.Games.remove_player_from_games/1`.
   """
-  @spec delete_player(Player.t()) ::
-          {:ok, {Player.t(), [PlayerToken.t()]}} | {:error, :already_deleted}
-  def delete_player(%Player{deleted_at: nil} = player) do
-    tokens_query = PlayerToken.by_player_and_contexts_query(player, :all)
+  @spec delete_player(Scope.t() | nil, Player.t()) ::
+          {:ok, {Player.t(), [PlayerToken.t()]}}
+          | {:error, :unauthorized | :already_deleted | Ecto.Changeset.t(Player.t())}
+  def delete_player(%Scope{} = scope, %Player{} = player) do
+    if Scope.admin?(scope) do
+      do_delete_player(player)
+    else
+      {:error, :unauthorized}
+    end
+  end
 
+  def delete_player(_scope, %Player{}), do: {:error, :unauthorized}
+
+  defp do_delete_player(%Player{deleted_at: nil, id: player_id}) when is_binary(player_id) do
     Repo.transaction(fn ->
-      tokens = Repo.all(tokens_query)
-      Repo.delete_all(tokens_query)
-
-      deleted =
-        player
-        |> Player.delete_changeset(DateTime.utc_now(:second))
-        |> Repo.update!()
-
-      {deleted, tokens}
+      case Repo.get(Player, player_id) do
+        %Player{deleted_at: nil} = current_player -> delete_active_player(current_player)
+        _other -> Repo.rollback(:already_deleted)
+      end
     end)
   end
 
-  def delete_player(%Player{}), do: {:error, :already_deleted}
+  defp do_delete_player(%Player{}), do: {:error, :already_deleted}
+
+  defp delete_active_player(player) do
+    tokens_query = PlayerToken.by_player_and_contexts_query(player, :all)
+    tokens = Repo.all(tokens_query)
+    Repo.delete_all(tokens_query)
+
+    case player
+         |> Player.delete_changeset(DateTime.utc_now(:second))
+         |> Repo.update() do
+      {:ok, deleted} -> {deleted, tokens}
+      {:error, changeset} -> Repo.rollback(changeset)
+    end
+  end
 
   ## Player registration
 
@@ -309,26 +374,28 @@ defmodule Forka.Players do
   ## Examples
 
       iex> update_player_password(player, "valid password", %{password: ...})
-      {:ok, %Player{}}
+      {:ok, {%Player{}, tokens}}
 
       iex> update_player_password(player, "invalid password", %{password: ...})
       {:error, %Ecto.Changeset{}}
 
   """
   @spec update_player_password(Player.t(), String.t(), map()) ::
-          {:ok, Player.t()} | {:error, Ecto.Changeset.t(Player.t())}
+          {:ok, {Player.t(), [PlayerToken.t()]}} | {:error, Ecto.Changeset.t(Player.t())}
   def update_player_password(player, password, attrs) do
     changeset =
       player
       |> Player.password_changeset(attrs)
       |> Player.validate_current_password(password)
 
+    tokens_query = select(PlayerToken.by_player_and_contexts_query(player, :all), [t], t)
+
     Ecto.Multi.new()
     |> Ecto.Multi.update(:player, changeset)
-    |> Ecto.Multi.delete_all(:tokens, PlayerToken.by_player_and_contexts_query(player, :all))
+    |> Ecto.Multi.delete_all(:tokens, tokens_query)
     |> Repo.transaction()
     |> case do
-      {:ok, %{player: player}} -> {:ok, player}
+      {:ok, %{player: player, tokens: {_count, tokens}}} -> {:ok, {player, tokens}}
       {:error, :player, changeset, _} -> {:error, changeset}
     end
   end
@@ -477,7 +544,7 @@ defmodule Forka.Players do
   ## Examples
 
       iex> reset_player_password(token, %{password: "new long password", password_confirmation: "new long password"})
-      {:ok, %Player{}}
+      {:ok, {%Player{}, tokens}}
 
       iex> reset_player_password(token, %{password: "valid", password_confirmation: "not the same"})
       {:error, %Ecto.Changeset{}}
@@ -487,7 +554,8 @@ defmodule Forka.Players do
 
   """
   @spec reset_player_password(String.t(), map()) ::
-          {:ok, Player.t()} | {:error, :invalid_token | Ecto.Changeset.t(Player.t())}
+          {:ok, {Player.t(), [PlayerToken.t()]}}
+          | {:error, :invalid_token | Ecto.Changeset.t(Player.t())}
   def reset_player_password(token, attrs) when is_binary(token) and is_map(attrs) do
     case PlayerToken.verify_email_token_query(token, "reset_password") do
       {:ok, discovery_query} ->
@@ -521,8 +589,13 @@ defmodule Forka.Players do
   defp apply_password_reset(player, attrs) do
     case player |> Player.password_changeset(attrs) |> Repo.update() do
       {:ok, updated_player} ->
-        Repo.delete_all(PlayerToken.by_player_and_contexts_query(updated_player, :all))
-        updated_player
+        {_count, tokens} =
+          updated_player
+          |> PlayerToken.by_player_and_contexts_query(:all)
+          |> select([t], t)
+          |> Repo.delete_all()
+
+        {updated_player, tokens}
 
       {:error, changeset} ->
         Repo.rollback(changeset)

@@ -95,7 +95,10 @@ defmodule ForkaWeb.AdminAuth do
   def fetch_current_admin(conn, _opts) do
     {admin_token, conn} = ensure_admin_token(conn)
     admin = admin_token && Backoffice.get_admin_by_session_token(admin_token)
-    assign(conn, :current_admin, admin)
+
+    conn
+    |> assign(:current_admin, admin)
+    |> assign(:current_scope, Forka.Scope.for_admin(admin))
   end
 
   defp ensure_admin_token(conn) do
@@ -177,10 +180,15 @@ defmodule ForkaWeb.AdminAuth do
   end
 
   defp mount_current_admin(socket, session) do
-    Phoenix.Component.assign_new(socket, :current_admin, fn ->
-      if admin_token = session["admin_token"] do
-        Backoffice.get_admin_by_session_token(admin_token)
-      end
+    socket =
+      Phoenix.Component.assign_new(socket, :current_admin, fn ->
+        if admin_token = session["admin_token"] do
+          Backoffice.get_admin_by_session_token(admin_token)
+        end
+      end)
+
+    Phoenix.Component.assign_new(socket, :current_scope, fn ->
+      Forka.Scope.for_admin(socket.assigns.current_admin)
     end)
   end
 

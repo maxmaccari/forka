@@ -62,6 +62,8 @@ defmodule Forka.Players.Player do
     |> validate_password(opts)
   end
 
+  @tombstone_domain "@deleted.invalid"
+
   @doc """
   Marks the player deleted at `now` and frees their email for a new account: it becomes
   `deleted-<id>@deleted.invalid`. The username stays: it is the name the player leaves in
@@ -69,15 +71,33 @@ defmodule Forka.Players.Player do
   """
   @spec delete_changeset(t(), DateTime.t()) :: Ecto.Changeset.t(t())
   def delete_changeset(%__MODULE__{id: id} = player, %DateTime{} = now) when is_binary(id) do
-    change(player, deleted_at: now, email: "deleted-#{id}@deleted.invalid")
+    player
+    |> change(deleted_at: now, email: tombstone_email(id))
+    |> unique_constraint(:email)
   end
+
+  @doc "Returns the deterministic tombstone email used when soft-deleting `player_id`."
+  @spec tombstone_email(Ecto.UUID.t()) :: String.t()
+  def tombstone_email(player_id) when is_binary(player_id),
+    do: "deleted-#{player_id}#{@tombstone_domain}"
 
   defp validate_email(changeset, opts) do
     changeset
     |> validate_required([:email])
     |> validate_format(:email, ~r/^[^\s]+@[^\s]+$/, message: "must have the @ sign and no spaces")
     |> validate_length(:email, max: 160, count: :graphemes)
+    |> validate_reserved_email_domain()
     |> maybe_validate_unique_email(opts)
+  end
+
+  defp validate_reserved_email_domain(changeset) do
+    validate_change(changeset, :email, fn :email, email ->
+      if String.ends_with?(String.downcase(email), @tombstone_domain) do
+        [email: "uses a reserved domain"]
+      else
+        []
+      end
+    end)
   end
 
   defp validate_username(changeset, opts) do

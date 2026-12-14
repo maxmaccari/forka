@@ -119,7 +119,7 @@ msgid "is not valid"
 msgstr "não é válida"
 
 ## From Forka.Players.Player
-#: lib/forka_web/components/core_components.ex:1553
+#: lib/forka_web/components/core_components.ex:1552
 #, elixir-autogen, elixir-format
 msgid "must have the @ sign and no spaces"
 msgstr "deve conter @ e não ter espaços"
@@ -168,3 +168,8 @@ msgstr "A partida desta sala já terminou."
 #, elixir-autogen, elixir-format
 msgid "This room's match has already started."
 msgstr "A partida desta sala já começou."
+
+#: lib/forka_web/components/core_components.ex:1553
+#, elixir-autogen, elixir-format
+msgid "uses a reserved domain"
+msgstr "usa um domínio reservado"

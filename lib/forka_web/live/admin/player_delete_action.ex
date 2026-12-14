@@ -4,7 +4,7 @@ defmodule ForkaWeb.Admin.PlayerDeleteAction do
   removes the row: a player is soft deleted (ADR 0003). It first runs
   `PlayerLive.on_item_deleting/2` for every selected player, which removes the player from
   the rooms in the lobby or in play, and stops at the first refusal with nothing deleted.
-  Then it soft deletes each player through `Forka.Players.delete_player/1` and disconnects the live sockets of their sessions.
+  Then it soft deletes each player through `Forka.Players.delete_player/2` and disconnects the live sockets of their sessions.
   """
 
   use BackpexWeb, :item_action
@@ -49,14 +49,17 @@ defmodule ForkaWeb.Admin.PlayerDeleteAction do
   @impl Backpex.ItemAction
   def handle(socket, players, _data) do
     live_resource = socket.assigns.live_resource
+    scope = socket.assigns[:current_scope]
 
-    with :ok <- remove_from_rooms(socket, players),
-         {:ok, deleted} <- soft_delete(players) do
+    with :ok <- Players.check_deletable(scope, players),
+         :ok <- remove_from_rooms(socket, players),
+         {:ok, deleted} <- soft_delete(scope, players) do
       Enum.each(deleted, &Backpex.Resource.broadcast({:ok, &1}, "deleted", live_resource))
 
       {:ok, socket |> clear_flash() |> put_flash(:info, success_message(socket.assigns, deleted))}
     else
-      {:error, message} -> {:ok, socket |> clear_flash() |> put_flash(:error, message)}
+      {:error, reason} ->
+        {:ok, socket |> clear_flash() |> put_flash(:error, format_error(reason))}
     end
   end
 
@@ -69,23 +72,38 @@ defmodule ForkaWeb.Admin.PlayerDeleteAction do
     end)
   end
 
-  defp soft_delete(players) do
+  defp soft_delete(scope, players) do
     players
     |> Enum.reduce_while({:ok, []}, fn player, {:ok, deleted} ->
-      case Players.delete_player(player) do
+      case Players.delete_player(scope, player) do
         {:ok, {deleted_player, tokens}} ->
           :ok = PlayerAuth.disconnect_sessions(tokens)
           {:cont, {:ok, [deleted_player | deleted]}}
 
+        {:error, :unauthorized} ->
+          {:halt, {:error, :unauthorized}}
+
         {:error, :already_deleted} ->
-          {:halt, {:error, "Player #{player.username} was already deleted."}}
+          {:halt, {:error, {:already_deleted, player}}}
+
+        {:error, %Ecto.Changeset{}} ->
+          {:halt, {:error, {:email_taken, player}}}
       end
     end)
     |> case do
       {:ok, deleted} -> {:ok, Enum.reverse(deleted)}
-      {:error, message} -> {:error, message}
+      {:error, reason} -> {:error, reason}
     end
   end
+
+  defp format_error(message) when is_binary(message), do: message
+  defp format_error(:unauthorized), do: "You are not authorized to delete players."
+
+  defp format_error({:already_deleted, player}),
+    do: "Player #{player.username} was already deleted."
+
+  defp format_error({:email_taken, player}),
+    do: "Cannot delete player #{player.username} because the tombstone email is already in use."
 
   defp success_message(assigns, [_player]) do
     Backpex.__(
