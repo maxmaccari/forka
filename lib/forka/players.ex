@@ -5,7 +5,9 @@ defmodule Forka.Players do
   Depends on: no other Context.
 
   Deleting a player is a soft delete (ADR 0003): the row stays with `deleted_at` set and
-  every lookup below ignores it, so a deleted player cannot log in again.
+  every lookup below ignores it, so a deleted player cannot log in again; only
+  `list_players_by_ids/1` returns deleted players, flagged, so other Contexts can still
+  show their name.
   """
 
   import Ecto.Query, warn: false
@@ -107,6 +109,28 @@ defmodule Forka.Players do
   """
   @spec get_player!(Ecto.UUID.t()) :: Player.t()
   def get_player!(id), do: Repo.get!(active_players(), id)
+
+  @typedoc "What other Contexts may read about a player: their id, username and whether the account was deleted."
+  @type player_summary :: %{id: Ecto.UUID.t(), username: String.t(), deleted?: boolean()}
+
+  @doc """
+  Returns the id, username and deleted flag of each player in `ids` that has a row,
+  deleted players included: other Contexts use it to show the name a deleted player left
+  in their history. Unknown ids are left out; duplicates count once; the order is not
+  guaranteed.
+  """
+  @spec list_players_by_ids([Ecto.UUID.t()]) :: [player_summary()]
+  def list_players_by_ids([]), do: []
+
+  def list_players_by_ids(ids) when is_list(ids) do
+    ids = Enum.uniq(ids)
+
+    from(p in Player,
+      where: p.id in ^ids,
+      select: %{id: p.id, username: p.username, deleted?: not is_nil(p.deleted_at)}
+    )
+    |> Repo.all()
+  end
 
   ## Deletion
 
