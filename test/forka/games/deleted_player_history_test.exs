@@ -1,14 +1,18 @@
 defmodule Forka.Games.DeletedPlayerHistoryTest do
   use Forka.DataCase, async: false
 
+  alias Forka.Backoffice.Admin
   alias Forka.Games
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
+  alias Forka.Games.RoomCode
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.GameWord
   alias Forka.Games.Schemas.Word
   alias Forka.Players
   alias Forka.Scope
+
+  @restrict_keys_version 20_261_214_164_907
 
   # What the back office does: remove the player from the rooms in play, then soft delete.
   defp delete_like_admin!(player) do
@@ -116,7 +120,107 @@ defmodule Forka.Games.DeletedPlayerHistoryTest do
     end
   end
 
-  test "CASE-4 rows from before the change: the three keys restrict and an old room keeps its history" do
+  @tag sandbox: :auto
+  test "CASE-4 pre-migration rooms keep history and restrict keys" do
+    migrations_path = Ecto.Migrator.migrations_path(Repo)
+    now = ~U[2030-01-01 12:00:00Z]
+    raw_player_id = Ecto.UUID.bingenerate()
+    raw_game_id = Ecto.UUID.bingenerate()
+    raw_seat_id = Ecto.UUID.bingenerate()
+    raw_word_id = Ecto.UUID.bingenerate()
+    player_id = Ecto.UUID.cast!(raw_player_id)
+    game_id = Ecto.UUID.cast!(raw_game_id)
+    suffix = System.unique_integer([:positive])
+    username = "lia_#{suffix}"
+
+    try do
+      migrated_down = Ecto.Migrator.run(Repo, migrations_path, :down, to: @restrict_keys_version)
+      assert @restrict_keys_version in migrated_down
+
+      Repo.query!(
+        """
+        INSERT INTO players (id, email, username, hashed_password, inserted_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $5)
+        """,
+        [raw_player_id, "case4_#{suffix}@example.com", username, "hash", now]
+      )
+
+      Repo.query!(
+        """
+        INSERT INTO games (id, name, code, status, owner_id, max_players, tick, inserted_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+        """,
+        [raw_game_id, "Sala Legada", RoomCode.generate(), "archived", raw_player_id, 4, 0, now]
+      )
+
+      Repo.query!(
+        """
+        INSERT INTO game_players (id, game_id, player_id, status, lives, score, position, inserted_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+        """,
+        [raw_seat_id, raw_game_id, raw_player_id, "alive", 6, 30, 0, now]
+      )
+
+      Repo.query!(
+        """
+        INSERT INTO game_words (id, game_id, word, finished_by_id, position, inserted_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $6)
+        """,
+        [
+          raw_word_id,
+          raw_game_id,
+          %{"text" => "mar", "category" => "Clima", "hint" => nil, "language" => "pt"},
+          raw_player_id,
+          0,
+          now
+        ]
+      )
+
+      assert [@restrict_keys_version] =
+               Ecto.Migrator.run(Repo, migrations_path, :up, to: @restrict_keys_version)
+
+      assert constraint_delete_types() == [
+               ["game_players_player_id_fkey", "r"],
+               ["game_words_finished_by_id_fkey", "r"],
+               ["games_owner_id_fkey", "r"]
+             ]
+
+      assert {:ok, state} = Repository.get_game_state(game_id)
+      assert state.owner.id == player_id
+      assert state.owner.username == username
+      assert %{score: 30, player: %{id: ^player_id, username: ^username}} = state.game_players[0]
+      assert state.game_words[0].finished_by_id == player_id
+
+      Ecto.Migrator.run(Repo, migrations_path, :up, all: true)
+
+      admin_scope = Scope.for_admin(%Admin{id: Ecto.UUID.generate()})
+      :ok = Games.remove_player_from_games(player_id)
+
+      assert {:ok, _deleted} =
+               Players.delete_player(admin_scope, Repo.get!(Forka.Players.Player, player_id))
+
+      assert {:ok, after_delete} = Repository.get_game_state(game_id)
+      assert after_delete.owner.id == player_id
+      assert after_delete.owner.username == username
+
+      assert %{score: 30, player: %{id: ^player_id, username: ^username}} =
+               after_delete.game_players[0]
+
+      assert after_delete.game_words[0].finished_by_id == player_id
+
+      assert_raise Ecto.ConstraintError, fn ->
+        Repo.delete!(Repo.get!(Forka.Players.Player, player_id))
+      end
+    after
+      Repo.query!("DELETE FROM game_words WHERE game_id = $1", [raw_game_id])
+      Repo.query!("DELETE FROM game_players WHERE game_id = $1", [raw_game_id])
+      Repo.query!("DELETE FROM games WHERE id = $1", [raw_game_id])
+      Repo.query!("DELETE FROM players WHERE id = $1", [raw_player_id])
+      Ecto.Migrator.run(Repo, migrations_path, :up, all: true)
+    end
+  end
+
+  defp constraint_delete_types do
     %{rows: rows} =
       Repo.query!("""
       SELECT conname::text, confdeltype::text FROM pg_constraint
@@ -124,33 +228,6 @@ defmodule Forka.Games.DeletedPlayerHistoryTest do
       ORDER BY conname COLLATE "C"
       """)
 
-    assert rows == [
-             ["game_players_player_id_fkey", "r"],
-             ["game_words_finished_by_id_fkey", "r"],
-             ["games_owner_id_fkey", "r"]
-           ]
-
-    lia = insert(:player, username: "lia")
-    word = %GameWord{word: Word.new("mar", "Clima"), position: 0, finished_by_id: lia.id}
-
-    game =
-      insert(:game,
-        owner: lia,
-        status: :archived,
-        game_player: [seat(lia, 0, 30)],
-        game_words: [word]
-      )
-
-    delete_like_admin!(lia)
-
-    assert {:ok, state} = Repository.get_game_state(game.id)
-    assert state.owner.username == "lia"
-    assert state.game_players[0].player.username == "lia"
-    assert state.game_players[0].score == 30
-    assert state.game_words[0].finished_by_id == lia.id
-
-    assert_raise Ecto.ConstraintError, fn ->
-      Repo.delete!(Repo.get!(Forka.Players.Player, lia.id))
-    end
+    rows
   end
 end
