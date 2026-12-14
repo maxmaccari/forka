@@ -76,8 +76,8 @@ defmodule ForkaWeb.Admin.PlayerDeleteAction do
     players
     |> Enum.reduce_while({:ok, []}, fn player, {:ok, deleted} ->
       case Players.delete_player(scope, player) do
-        {:ok, {deleted_player, tokens}} ->
-          :ok = PlayerAuth.disconnect_sessions(tokens)
+        {:ok, {deleted_player, _tokens}} ->
+          :ok = PlayerAuth.disconnect_player(deleted_player)
           {:cont, {:ok, [deleted_player | deleted]}}
 
         {:error, :unauthorized} ->
@@ -85,9 +85,6 @@ defmodule ForkaWeb.Admin.PlayerDeleteAction do
 
         {:error, :already_deleted} ->
           {:halt, {:error, {:already_deleted, player}}}
-
-        {:error, %Ecto.Changeset{}} ->
-          {:halt, {:error, {:email_taken, player}}}
       end
     end)
     |> case do
@@ -101,9 +98,6 @@ defmodule ForkaWeb.Admin.PlayerDeleteAction do
 
   defp format_error({:already_deleted, player}),
     do: "Player #{player.username} was already deleted."
-
-  defp format_error({:email_taken, player}),
-    do: "Cannot delete player #{player.username} because the tombstone email is already in use."
 
   defp success_message(assigns, [_player]) do
     Backpex.__(

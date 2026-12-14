@@ -36,7 +36,7 @@ defmodule ForkaWeb.PlayerAuth do
 
     conn
     |> renew_session()
-    |> put_token_in_session(token)
+    |> put_token_in_session(player, token)
     |> maybe_write_remember_me_cookie(token, params)
     |> redirect(to: player_return_to || signed_in_path(conn))
   end
@@ -136,16 +136,13 @@ defmodule ForkaWeb.PlayerAuth do
     |> redirect(to: ~p"/")
   end
 
-  @doc "Disconnects the live sockets opened with the given session tokens."
-  def disconnect_sessions(tokens) when is_list(tokens) do
-    for %{context: "session", token: token} <- tokens do
-      ForkaWeb.Endpoint.broadcast(
-        "players_sessions:#{Base.url_encode64(token)}",
-        "disconnect",
-        %{}
-      )
-    end
+  @doc "Returns the LiveSocket disconnect topic shared by all open pages of `player`."
+  def player_socket_id(%Forka.Players.Player{id: player_id}), do: player_socket_id(player_id)
+  def player_socket_id(player_id) when is_binary(player_id), do: "players_sessions:#{player_id}"
 
+  @doc "Disconnects every open live socket for `player`."
+  def disconnect_player(player) do
+    ForkaWeb.Endpoint.broadcast(player_socket_id(player), "disconnect", %{})
     :ok
   end
 
@@ -154,24 +151,24 @@ defmodule ForkaWeb.PlayerAuth do
   and remember me token.
   """
   def fetch_current_player(conn, _opts) do
-    {player_token, conn} = ensure_player_token(conn)
-    player = player_token && Players.get_player_by_session_token(player_token)
+    {player, conn} = fetch_player_from_session_or_cookie(conn)
 
     conn
     |> assign(:current_player, player)
     |> assign(:current_scope, Forka.Scope.for_player(player))
   end
 
-  defp ensure_player_token(conn) do
+  defp fetch_player_from_session_or_cookie(conn) do
     if token = get_session(conn, :player_token) do
-      {token, conn}
+      {Players.get_player_by_session_token(token), conn}
     else
       conn = fetch_cookies(conn, signed: [@remember_me_cookie])
 
-      if token = conn.cookies[@remember_me_cookie] do
-        {token, put_token_in_session(conn, token)}
+      with token when is_binary(token) <- conn.cookies[@remember_me_cookie],
+           %Forka.Players.Player{} = player <- Players.get_player_by_session_token(token) do
+        {player, put_token_in_session(conn, player, token)}
       else
-        {nil, conn}
+        _ -> {nil, conn}
       end
     end
   end
@@ -286,10 +283,10 @@ defmodule ForkaWeb.PlayerAuth do
     end
   end
 
-  defp put_token_in_session(conn, token) do
+  defp put_token_in_session(conn, player, token) do
     conn
     |> put_session(:player_token, token)
-    |> put_session(:live_socket_id, "players_sessions:#{Base.url_encode64(token)}")
+    |> put_session(:live_socket_id, player_socket_id(player))
   end
 
   defp maybe_store_return_to(%{method: "GET"} = conn) do

@@ -173,26 +173,26 @@ defmodule ForkaWeb.PlayerSettingsLiveTest do
       player: player,
       password: password
     } do
-      other_conn = build_conn() |> log_in_player(player)
-      other_token = get_session(other_conn, :player_token)
-      other_topic = "players_sessions:#{Base.url_encode64(other_token)}"
-      {:ok, _other_lv, _html} = live(other_conn, ~p"/rooms/new")
-      ForkaWeb.Endpoint.subscribe(other_topic)
+      topic = "players_sessions:#{player.id}"
+      session_conn = Plug.Conn.put_session(conn, :live_socket_id, topic)
+      ForkaWeb.Endpoint.subscribe(topic)
 
-      {:ok, lv, _html} = live(conn, ~p"/players/settings")
+      {:ok, lv, _html} = live(session_conn, ~p"/players/settings")
 
-      lv
-      |> form("#password_form", %{
-        "current_password" => password,
-        "player" => %{
-          "email" => player.email,
-          "password" => "NovaSenhaSegura123!",
-          "password_confirmation" => "NovaSenhaSegura123!"
-        }
-      })
-      |> render_submit()
+      form =
+        form(lv, "#password_form", %{
+          "current_password" => password,
+          "player" => %{
+            "email" => player.email,
+            "password" => "NovaSenhaSegura123!",
+            "password_confirmation" => "NovaSenhaSegura123!"
+          }
+        })
 
-      assert_receive %Phoenix.Socket.Broadcast{topic: ^other_topic, event: "disconnect"}
+      render_submit(form)
+      _new_conn = follow_trigger_action(form, session_conn)
+
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     end
 
     test "renders pt-BR errors with invalid data (phx-change)", %{conn: conn} do

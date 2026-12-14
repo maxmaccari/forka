@@ -20,7 +20,7 @@ defmodule ForkaWeb.PlayerAuthTest do
     test "stores the player token in the session", %{conn: conn, player: player} do
       conn = PlayerAuth.log_in_player(conn, player)
       assert token = get_session(conn, :player_token)
-      assert get_session(conn, :live_socket_id) == "players_sessions:#{Base.url_encode64(token)}"
+      assert get_session(conn, :live_socket_id) == "players_sessions:#{player.id}"
       assert redirected_to(conn) == ~p"/"
       assert Players.get_player_by_session_token(token)
     end
@@ -108,9 +108,7 @@ defmodule ForkaWeb.PlayerAuthTest do
 
       assert conn.assigns.current_player.id == player.id
       assert get_session(conn, :player_token) == player_token
-
-      assert get_session(conn, :live_socket_id) ==
-               "players_sessions:#{Base.url_encode64(player_token)}"
+      assert get_session(conn, :live_socket_id) == "players_sessions:#{player.id}"
     end
 
     test "does not authenticate if data is missing", %{conn: conn, player: player} do
@@ -313,9 +311,6 @@ defmodule ForkaWeb.PlayerAuthTest do
       assert ForkaWeb.CoreComponents.translate_error({"must have the @ sign and no spaces", []}) ==
                "deve conter @ e não ter espaços"
 
-      assert ForkaWeb.CoreComponents.translate_error({"uses a reserved domain", []}) ==
-               "usa um domínio reservado"
-
       assert ForkaWeb.CoreComponents.translate_error(
                {"only letters, numbers, and underscores allowed", []}
              ) == "use apenas letras, números e underline (_)"
@@ -389,17 +384,13 @@ defmodule ForkaWeb.PlayerAuthTest do
     end
   end
 
-  describe "disconnect_sessions/1" do
-    test "AC-P4: broadcasts a disconnect to the live socket of every session token" do
+  describe "disconnect_player/1" do
+    test "AC-P4: broadcasts a disconnect to the player's stable live socket topic" do
       player = insert(:player)
-      token = Players.generate_player_session_token(player)
-      topic = "players_sessions:#{Base.url_encode64(token)}"
+      topic = "players_sessions:#{player.id}"
       ForkaWeb.Endpoint.subscribe(topic)
 
-      assert :ok =
-               PlayerAuth.disconnect_sessions([
-                 %Forka.Players.PlayerToken{token: token, context: "session"}
-               ])
+      assert :ok = PlayerAuth.disconnect_player(player)
 
       assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     end

@@ -94,8 +94,8 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
   # leaked token giving the player access to the account.
   def handle_event("reset_password", %{"player" => player_params}, socket) do
     case Players.reset_player_password(socket.assigns.token, player_params) do
-      {:ok, {_player, tokens}} ->
-        :ok = PlayerAuth.disconnect_sessions(tokens)
+      {:ok, player} ->
+        :ok = PlayerAuth.disconnect_player(player)
 
         {:noreply,
          socket

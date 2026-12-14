@@ -652,10 +652,21 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
              |> Enum.sort() == Enum.sort([p2.id, p3.id])
     end
 
-    test "AC-P6: deleting a player disconnects their open sessions", %{conn: admin_conn} do
+    test "AC-P6: deleting a player disconnects their stable socket topic even after token revocation",
+         %{conn: admin_conn} do
       player = insert(:player, username: "zumbi")
-      token = Forka.Players.generate_player_session_token(player)
-      topic = "players_sessions:#{Base.url_encode64(token)}"
+      topic = ForkaWeb.PlayerAuth.player_socket_id(player)
+
+      revoked_conn =
+        ForkaWeb.PlayerAuth.log_in_player(init_test_session(build_conn(), %{}), player)
+
+      active_conn =
+        ForkaWeb.PlayerAuth.log_in_player(init_test_session(build_conn(), %{}), player)
+
+      assert get_session(revoked_conn, :live_socket_id) == topic
+      assert get_session(active_conn, :live_socket_id) == topic
+
+      :ok = Forka.Players.delete_player_session_token(get_session(revoked_conn, :player_token))
       ForkaWeb.Endpoint.subscribe(topic)
 
       {:ok, admin_lv, _html} = live(admin_conn, Testing.path(Router, PlayerLive, :index))
@@ -718,14 +729,14 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       assert owner_id == player.id
     end
 
-    test "refuses deletion before changing rooms when the tombstone email is already occupied",
+    test "deletes a player when another account holds a legacy tombstone email",
          %{conn: admin_conn} do
       owner = insert(:player, email: "lia@example.com", username: "lia")
       p2 = insert(:player, username: "bruno")
-      insert(:player, email: "deleted-#{owner.id}@deleted.invalid")
+      legacy = insert(:player, email: "deleted-#{owner.id}@deleted.invalid")
 
       {:ok, game} =
-        Games.create_room(Scope.for_player(owner), %{name: "Sala Intacta", max_players: 4})
+        Games.create_room(Scope.for_player(owner), %{name: "Sala Viva", max_players: 4})
 
       assert {:ok, :joined} = Games.join_room(Scope.for_player(p2), game.id)
 
@@ -742,18 +753,18 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.confirm_item_action()
 
       {path, flash} = assert_redirect(admin_lv)
-      assert flash["error"] =~ "tombstone email is already in use"
+      assert flash["info"] =~ "has been deleted successfully."
 
       persisted = Repo.get!(Player, owner.id)
-      assert is_nil(persisted.deleted_at)
-      assert persisted.email == "lia@example.com"
+      assert %DateTime{} = persisted.deleted_at
+      assert is_nil(persisted.email)
+      assert Repo.get!(Player, legacy.id).email == "deleted-#{owner.id}@deleted.invalid"
 
-      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(owner), game.id)
-      assert lobby.owner_id == owner.id
-      assert Enum.sort(Enum.map(lobby.players, & &1.id)) == Enum.sort([owner.id, p2.id])
+      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(p2), game.id)
+      assert lobby.owner_id == p2.id
 
       {:ok, refreshed_lv, _html} = live(admin_conn, path)
-      assert has_element?(refreshed_lv, "#row-item-#{owner.id}")
+      refute has_element?(refreshed_lv, "#row-item-#{owner.id}")
     end
   end
 end
