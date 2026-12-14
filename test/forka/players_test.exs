@@ -1196,7 +1196,9 @@ defmodule Forka.PlayersTest do
     test "AC-G1: returns id, username and the deleted flag, deleted players included" do
       lia = insert(:player, username: "lia")
       bruno = insert(:player, username: "bruno")
-      {:ok, _deleted} = Players.delete_player(bruno)
+
+      {:ok, _deleted} =
+        Players.delete_player(Forka.Scope.for_admin(Forka.Factory.insert(:admin)), bruno)
 
       result = Players.list_players_by_ids([lia.id, bruno.id, Ecto.UUID.generate(), lia.id])
 

@@ -631,7 +631,9 @@ defmodule Forka.Games.RepositoryTest do
     test "AC-G3: a deleted player is neither an existing player nor joinable" do
       kept = insert(:player, username: "lia")
       gone = insert(:player, username: "bruno")
-      {:ok, _deleted} = Forka.Players.delete_player(gone)
+
+      {:ok, _deleted} =
+        Forka.Players.delete_player(Forka.Scope.for_admin(Forka.Factory.insert(:admin)), gone)
 
       assert Repository.existing_player_ids([kept.id, gone.id]) == [kept.id]
       assert Repository.get_player(gone.id) == nil
@@ -758,7 +760,9 @@ defmodule Forka.Games.RepositoryTest do
       {:ok, state} = Repository.get_game_state(game.id)
       {:ok, state} = Core.join_game(state, Repository.get_player(member.id))
       {:ok, _saved} = Repository.save_game_state(state)
-      {:ok, _deleted} = Forka.Players.delete_player(owner)
+
+      {:ok, _deleted} =
+        Forka.Players.delete_player(Forka.Scope.for_admin(Forka.Factory.insert(:admin)), owner)
 
       assert {:ok, :reconciled, _previous, saved} =
                Repository.reconcile_game_state(game.id, &Core.reconcile_missing_players/2)

@@ -13,7 +13,10 @@ defmodule Forka.Games.DeletedPlayerHistoryTest do
   # What the back office does: remove the player from the rooms in play, then soft delete.
   defp delete_like_admin!(player) do
     :ok = Games.remove_player_from_games(player.id)
-    {:ok, {deleted, _tokens}} = Players.delete_player(player)
+
+    {:ok, {deleted, _tokens}} =
+      Players.delete_player(Forka.Scope.for_admin(Forka.Factory.insert(:admin)), player)
+
     deleted
   end
 
