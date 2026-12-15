@@ -76,12 +76,21 @@ defmodule ForkaWeb.MatchLive do
     {:ok,
      socket
      |> assign(:page_title, page_title)
-     |> assign(:match, match)
+     |> assign(:match, put_presence(socket.assigns.current_scope, match))
      |> assign(:last_word?, MatchView.last_word?(match))
      |> assign_defaults()
      |> assign_turn_timeout_notice()
      |> assign_countdown()
      |> assign(:show_draw?, show_draw? and match.status == :playing)}
+  end
+
+  # Who is offline comes from Presence, not from the persisted match: merge it into each
+  # projection. Before this screen is tracked (the static render) everyone shows online.
+  defp put_presence(scope, %MatchView{} = match) do
+    case Games.offline_players(scope, match) do
+      {:ok, offline} -> MatchView.put_offline(match, offline)
+      {:error, _reason} -> match
+    end
   end
 
   defp assign_defaults(socket) do
@@ -176,7 +185,11 @@ defmodule ForkaWeb.MatchLive do
   def handle_async(:load_match, {:ok, {:ok, %MatchView{} = match}}, socket) do
     # The read is the authorization: subscribe only now. An update that lands between the
     # read and the subscription is replaced by the next one, which carries the whole match.
-    :ok = Games.subscribe_to_match_view(socket.assigns.current_scope, match)
+    # Presence: listen first, then mark this screen open; it leaves when the process ends.
+    scope = socket.assigns.current_scope
+    :ok = Games.subscribe_to_match_view(scope, match)
+    :ok = Games.subscribe_to_match_presence(scope, match.id)
+    :ok = Games.track_match_presence(scope, match.id)
     {:ok, socket} = init_match(socket, match, socket.assigns.draw_requested?)
     {:noreply, assign(socket, :match_state, :ready)}
   end
@@ -449,6 +462,17 @@ defmodule ForkaWeb.MatchLive do
         end
     end
   end
+
+  # A screen opened or closed: re-read who is offline; the rest of the match is unchanged.
+  def handle_info(
+        %Phoenix.Socket.Broadcast{event: "presence_diff"},
+        %{assigns: %{match: %MatchView{} = match}} = socket
+      ) do
+    {:noreply, assign(socket, :match, put_presence(socket.assigns.current_scope, match))}
+  end
+
+  def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket),
+    do: {:noreply, socket}
 
   def handle_info(:countdown_tick, %{assigns: %{match: %MatchView{}}} = socket) do
     {:noreply,
@@ -836,6 +860,7 @@ defmodule ForkaWeb.MatchLive do
               is_current?={player.id == @match.current_player_id}
               is_viewer?={player.id == Scope.actor_id(@current_scope)}
               playing?={@match.status == :playing}
+              offline?={player.offline?}
             />
           </ol>
           <p id="match-players-order-rule" class="mt-auto hidden text-sm text-ink-subtle lg:block">

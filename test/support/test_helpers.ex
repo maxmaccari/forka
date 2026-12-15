@@ -215,6 +215,24 @@ defmodule Forka.TestHelpers do
     deadline
   end
 
+  @doc """
+  Waits for the presence diff that reports `key` in `kind` (`:joins` or `:leaves`) on a
+  match the test process subscribed to with `Forka.Games.subscribe_to_match_presence/2`,
+  then waits for the Presence shard to finish that broadcast, so every other subscriber
+  (an open LiveView) already has the diff in its mailbox when the test renders it.
+  """
+  def await_presence_diff(kind, key) when kind in [:joins, :leaves] and is_binary(key) do
+    receive do
+      %Phoenix.Socket.Broadcast{event: "presence_diff", payload: %{^kind => %{^key => _}}} ->
+        :ok
+    after
+      1_000 -> flunk("no presence #{kind} for #{key} within 1s")
+    end
+
+    _ = :sys.get_state(Phoenix.Tracker.Shard.name_for_number(Forka.Games.Presence, 0))
+    :ok
+  end
+
   defp restore_app_env(env_key, {:ok, val}), do: Application.put_env(:forka, env_key, val)
   defp restore_app_env(env_key, :error), do: Application.delete_env(:forka, env_key)
 end
