@@ -36,7 +36,7 @@ defmodule ForkaWeb.PlayerAuth do
 
     conn
     |> renew_session()
-    |> put_token_in_session(token)
+    |> put_token_in_session(player, token)
     |> maybe_write_remember_me_cookie(token, params)
     |> redirect(to: player_return_to || signed_in_path(conn))
   end
@@ -136,30 +136,64 @@ defmodule ForkaWeb.PlayerAuth do
     |> redirect(to: ~p"/")
   end
 
+  @doc "Returns the LiveSocket disconnect topic shared by all open pages of `player`."
+  def player_socket_id(%Forka.Players.Player{id: player_id}), do: player_socket_id(player_id)
+  def player_socket_id(player_id) when is_binary(player_id), do: "players_sessions:#{player_id}"
+
+  @doc """
+  Disconnects every open live socket for `player`.
+
+  Pass `except: pid` to skip the calling transport pid so the submitting tab
+  can finish its follow-up request before navigating away.
+  """
+  def disconnect_player(player, opts \\ []) do
+    topic = player_socket_id(player)
+
+    case Keyword.get(opts, :except) do
+      pid when is_pid(pid) -> ForkaWeb.Endpoint.broadcast_from(pid, topic, "disconnect", %{})
+      _ -> ForkaWeb.Endpoint.broadcast(topic, "disconnect", %{})
+    end
+
+    :ok
+  end
+
   @doc """
   Authenticates the player by looking into the session
   and remember me token.
   """
   def fetch_current_player(conn, _opts) do
-    {player_token, conn} = ensure_player_token(conn)
-    player = player_token && Players.get_player_by_session_token(player_token)
+    {player, conn} = fetch_player_from_session_or_cookie(conn)
 
     conn
     |> assign(:current_player, player)
     |> assign(:current_scope, Forka.Scope.for_player(player))
   end
 
-  defp ensure_player_token(conn) do
+  defp fetch_player_from_session_or_cookie(conn) do
     if token = get_session(conn, :player_token) do
-      {token, conn}
+      case Players.get_player_by_session_token(token) do
+        %Forka.Players.Player{} = player -> {player, ensure_player_socket_id(conn, player)}
+        nil -> {nil, conn}
+      end
     else
       conn = fetch_cookies(conn, signed: [@remember_me_cookie])
 
-      if token = conn.cookies[@remember_me_cookie] do
-        {token, put_token_in_session(conn, token)}
+      with token when is_binary(token) <- conn.cookies[@remember_me_cookie],
+           %Forka.Players.Player{} = player <- Players.get_player_by_session_token(token) do
+        {player, put_token_in_session(conn, player, token)}
       else
-        {nil, conn}
+        _ -> {nil, conn}
       end
+    end
+  end
+
+  defp ensure_player_socket_id(conn, player) do
+    expected = player_socket_id(player)
+
+    if get_session(conn, :live_socket_id) == expected do
+      conn
+    else
+      put_session(conn, :live_socket_id, expected)
     end
   end
 
@@ -273,10 +307,10 @@ defmodule ForkaWeb.PlayerAuth do
     end
   end
 
-  defp put_token_in_session(conn, token) do
+  defp put_token_in_session(conn, player, token) do
     conn
     |> put_session(:player_token, token)
-    |> put_session(:live_socket_id, "players_sessions:#{Base.url_encode64(token)}")
+    |> put_session(:live_socket_id, player_socket_id(player))
   end
 
   defp maybe_store_return_to(%{method: "GET"} = conn) do

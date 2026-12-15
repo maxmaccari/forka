@@ -2,9 +2,10 @@ defmodule Forka.PlayersTest do
   use Forka.DataCase
 
   alias Forka.Players
+  alias Forka.Players.{Player, PlayerToken}
+  alias Forka.Scope
 
   import Forka.TestHelpers
-  alias Forka.Players.{Player, PlayerToken}
 
   describe "get_player_by_email/1" do
     test "does not return the player if the email does not exist" do
@@ -353,9 +354,9 @@ defmodule Forka.PlayersTest do
     end
 
     test "deletes all tokens for the given player", %{player: player} do
-      _ = Players.generate_player_session_token(player)
+      _session_token = Players.generate_player_session_token(player)
 
-      {:ok, _} =
+      {:ok, _player} =
         Players.update_player_password(player, player.password, %{
           password: "new valid password"
         })
@@ -570,8 +571,11 @@ defmodule Forka.PlayersTest do
     end
 
     test "deletes all tokens for the given player", %{player: player, token: token} do
-      _ = Players.generate_player_session_token(player)
-      {:ok, _} = Players.reset_player_password(token, %{password: "new valid password"})
+      _session_token = Players.generate_player_session_token(player)
+
+      {:ok, _updated_player} =
+        Players.reset_player_password(token, %{password: "new valid password"})
+
       refute Repo.get_by(PlayerToken, player_id: player.id)
     end
 
@@ -1043,6 +1047,131 @@ defmodule Forka.PlayersTest do
         after
           10 -> do_wait_for_pg_blockers(expected_count, deadline)
         end
+    end
+  end
+
+  describe "delete_player/2" do
+    test "AC-P1: marks the player deleted, sets email to nil, keeps the username and revokes every token" do
+      admin_scope = Scope.for_admin(insert(:admin))
+      player = insert(:player, email: "lia@example.com", username: "lia")
+      second = insert(:player, email: "bruno@example.com", username: "bruno")
+      session_token = Players.generate_player_session_token(player)
+
+      assert {:ok, {deleted, tokens}} = Players.delete_player(admin_scope, player)
+
+      assert %DateTime{} = deleted.deleted_at
+      assert is_nil(deleted.email)
+      assert deleted.username == "lia"
+      assert Enum.map(tokens, & &1.token) == [session_token]
+      assert Repo.all(PlayerToken.by_player_and_contexts_query(player, :all)) == []
+      assert Repo.get!(Player, player.id).deleted_at == deleted.deleted_at
+
+      # Multiple NULL emails are allowed by the unique index.
+      assert {:ok, {deleted_second, _}} = Players.delete_player(admin_scope, second)
+      assert is_nil(deleted_second.email)
+
+      assert {:ok, %Player{username: "lia_nova"}} =
+               Players.register_player(%{
+                 email: "lia@example.com",
+                 username: "lia_nova",
+                 password: "Password1!456"
+               })
+
+      assert {:error, changeset} =
+               Players.register_player(%{
+                 email: "outra@example.com",
+                 username: "lia",
+                 password: "Password1!456"
+               })
+
+      assert "has already been taken" in errors_on(changeset).username
+    end
+
+    test "EDGE-P1: refuses a player who is already deleted" do
+      admin_scope = Scope.for_admin(insert(:admin))
+      player = insert(:player)
+      {:ok, {deleted, _tokens}} = Players.delete_player(admin_scope, player)
+
+      assert Players.delete_player(admin_scope, deleted) == {:error, :already_deleted}
+      assert Players.delete_player(admin_scope, player) == {:error, :already_deleted}
+    end
+
+    test "refuses any scope without a back-office admin and changes nothing" do
+      player = insert(:player, email: "lia@example.com")
+      other = insert(:player)
+      token = Players.generate_player_session_token(player)
+
+      for bad_scope <- [
+            nil,
+            %Scope{},
+            Scope.for_player(player),
+            Scope.for_player(other),
+            Scope.for_room_guest(Ecto.UUID.generate(), Ecto.UUID.generate())
+          ] do
+        assert Players.delete_player(bad_scope, player) == {:error, :unauthorized}
+      end
+
+      persisted = Repo.get!(Player, player.id)
+      assert is_nil(persisted.deleted_at)
+      assert persisted.email == "lia@example.com"
+      assert Repo.get_by(PlayerToken, token: token)
+    end
+
+    test "succeeds when another account already holds a legacy deleted-<id>@deleted.invalid email" do
+      admin_scope = Scope.for_admin(insert(:admin))
+      player = insert(:player, email: "lia@example.com")
+      _token = Players.generate_player_session_token(player)
+      legacy = insert(:player, email: "deleted-#{player.id}@deleted.invalid")
+
+      assert {:ok, {deleted, _tokens}} = Players.delete_player(admin_scope, player)
+      assert %DateTime{} = deleted.deleted_at
+      assert is_nil(deleted.email)
+      assert Repo.get!(Player, legacy.id).email == "deleted-#{player.id}@deleted.invalid"
+    end
+  end
+
+  describe "lookups of a deleted player" do
+    test "AC-P2: no lookup finds a deleted player, so they cannot log in" do
+      admin_scope = Scope.for_admin(insert(:admin))
+
+      player =
+        insert(:player, email: "lia@example.com", username: "lia", password: "Password1!456")
+
+      {:ok, _deleted} = Players.delete_player(admin_scope, player)
+
+      refute Players.get_player_by_credentials("lia", "Password1!456")
+      refute Players.get_player_by_credentials("lia@example.com", "Password1!456")
+      refute Players.get_player_by_email_and_password("lia@example.com", "Password1!456")
+      refute Players.get_player_by_email("lia@example.com")
+      assert_raise Ecto.NoResultsError, fn -> Players.get_player!(player.id) end
+    end
+
+    test "AC-P3: a deleted player has nil email and cannot use mailers or tokens" do
+      admin_scope = Scope.for_admin(insert(:admin))
+      player = insert(:player)
+
+      prior_reset_token =
+        extract_token_from_email(fn url ->
+          Players.deliver_player_reset_password_instructions(player, url)
+        end)
+
+      {:ok, {deleted, _tokens}} = Players.delete_player(admin_scope, player)
+      assert is_nil(deleted.email)
+
+      session_token = Players.generate_player_session_token(deleted)
+      refute Players.get_player_by_session_token(session_token)
+      refute Players.get_player_by_reset_password_token(prior_reset_token)
+
+      assert {:error, :no_email} =
+               Players.deliver_player_reset_password_instructions(deleted, & &1)
+
+      assert {:error, :no_email} =
+               Players.deliver_player_confirmation_instructions(deleted, & &1)
+
+      assert {:error, :no_email} =
+               Players.deliver_player_update_email_instructions(deleted, "old@example.com", & &1)
+
+      assert :error = Players.update_player_email(deleted, "any_token")
     end
   end
 end

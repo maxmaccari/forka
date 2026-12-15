@@ -10,6 +10,9 @@ defmodule ForkaWeb.E2E.AccountTest do
   alias Forka.Players
   alias Forka.Players.PlayerToken
   alias Forka.Repo
+  alias PhoenixTest.Playwright
+  alias PhoenixTest.Playwright.Config
+  alias PlaywrightEx.{BrowserContext, Page}
   alias Swoosh.Email
 
   setup :set_swoosh_global
@@ -426,6 +429,174 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has("#flash-error", text: "Você precisa entrar para acessar esta página.")
     |> refute_has(~s|summary[aria-label="Conta"]|)
     |> complete_protected_sign_in(player)
+  end
+
+  test "interrupted password change disconnects other open tab", %{conn: conn} do
+    player = insert(:player, username: "lia_f01")
+    new_password = "NovaSenhaF01!123"
+
+    submitting_tab =
+      conn
+      |> log_in(player)
+      |> visit(~p"/players/settings")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    shared_tab =
+      submitting_tab
+      |> open_tab()
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    submitting_tab =
+      submitting_tab
+      |> evaluate(
+        "HTMLFormElement.prototype.submit = function() { this.dataset.interruptedSubmit = '1'; }"
+      )
+      |> within("#password_form", fn session ->
+        session
+        |> fill_in("Nova senha", with: new_password)
+        |> fill_in("Confirmar nova senha", with: new_password)
+        |> fill_in("Senha atual", with: "Password1!456")
+        |> click_button("Alterar senha")
+      end)
+      |> assert_has(~s|#password_form[data-interrupted-submit="1"]|)
+
+    # Second tab disconnects right at server commit, before any admin action.
+    shared_tab
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+
+    assert Players.get_player_by_email_and_password(player.email, new_password)
+    assert Repo.all(PlayerToken.by_player_and_contexts_query(player, :all)) == []
+
+    submitting_tab
+    |> visit(~p"/players/settings")
+    |> assert_path(~p"/players/log_in")
+  end
+
+  test "normal password change keeps submitting tab signed in", %{conn: conn} = context do
+    player = insert(:player, username: "lia_norm")
+    new_password = "NovaSenhaNorm!123"
+
+    submitting_tab =
+      conn
+      |> log_in(player)
+      |> visit(~p"/players/settings")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    other_tab =
+      context
+      |> second_session()
+      |> log_in(player)
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    submitting_tab
+    |> within("#password_form", fn session ->
+      session
+      |> fill_in("Nova senha", with: new_password)
+      |> fill_in("Confirmar nova senha", with: new_password)
+      |> fill_in("Senha atual", with: "Password1!456")
+      |> click_button("Alterar senha")
+    end)
+    |> assert_path(~p"/players/settings")
+    |> assert_has("#flash-info", text: "Senha atualizada com sucesso!")
+    |> assert_has("[data-phx-main].phx-connected")
+
+    other_tab
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+  end
+
+  test "pre-upgrade cookie moves to player id and disconnects", %{conn: conn} = context do
+    player = insert(:player, username: "lia_legacy")
+    admin = insert(:admin)
+    token = Players.generate_player_session_token(player)
+    legacy_socket_id = "players_sessions:#{Base.url_encode64(token)}"
+
+    legacy_tab =
+      conn
+      |> add_legacy_session_cookie(token, legacy_socket_id)
+      |> visit(~p"/rooms/new")
+      |> assert_has("[data-phx-main].phx-connected")
+
+    context
+    |> second_session()
+    |> delete_player_as_admin(admin, player)
+
+    legacy_tab
+    |> assert_path(~p"/players/log_in", timeout: 12_000)
+    |> assert_has("[data-phx-main].phx-connected")
+  end
+
+  defp add_legacy_session_cookie(session, player_token, legacy_socket_id) do
+    session_opts =
+      Plug.Session.init(
+        store: :cookie,
+        key: "_forka_key",
+        signing_salt: "+MDt+5Hm",
+        same_site: "Lax"
+      )
+
+    conn =
+      Phoenix.ConnTest.build_conn()
+      |> Map.put(:secret_key_base, ForkaWeb.Endpoint.config(:secret_key_base))
+      |> Plug.Session.call(session_opts)
+      |> Plug.Conn.fetch_session()
+      |> Plug.Conn.put_session(:player_token, player_token)
+      |> Plug.Conn.put_session(:live_socket_id, legacy_socket_id)
+      |> Plug.Conn.send_resp(200, "")
+
+    add_cookies(session, [
+      [
+        name: "_forka_key",
+        value: conn.resp_cookies["_forka_key"].value,
+        url: ForkaWeb.Endpoint.url()
+      ]
+    ])
+  end
+
+  defp open_tab(session) do
+    timeout = Config.global(:timeout)
+    {:ok, page} = BrowserContext.new_page(session.context_id, timeout: timeout)
+
+    {:ok, _} =
+      Page.update_subscription(page.guid,
+        event: :console,
+        enabled: true,
+        timeout: timeout
+      )
+
+    {:ok, _} =
+      Page.update_subscription(page.guid,
+        event: :dialog,
+        enabled: true,
+        timeout: timeout
+      )
+
+    Playwright.build(%{
+      context_id: session.context_id,
+      page_id: page.guid,
+      frame_id: page.main_frame.guid,
+      tracing_id: session.tracing_id,
+      config: []
+    })
+  end
+
+  defp delete_player_as_admin(session, admin, player) do
+    session
+    |> visit(~p"/admin/log_in")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> fill_in("Email", with: admin.email)
+    |> fill_in("Password", with: "Password1!456")
+    |> click_button("Log in")
+    |> assert_path(~p"/admin/categories")
+    |> visit(~p"/admin/players")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> click("#item-action-delete-#{player.id}")
+    |> assert_has("#action-confirm-modal form button", text: "Delete")
+    |> within("#action-confirm-modal", &click_button(&1, "Delete"))
+    |> assert_has("#flash-info", text: "has been deleted successfully.")
   end
 
   defp complete_protected_sign_in(conn, player) do

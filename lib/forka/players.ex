@@ -1,12 +1,17 @@
 defmodule Forka.Players do
   @moduledoc """
-  The Players context.
+  The Players context: accounts, credentials, sessions and their tokens.
+
+  Depends on: no other Context.
+
+  Deleting a player is a soft delete (ADR 0003): the row stays with `deleted_at` set and
+  every lookup below ignores it, so a deleted player cannot log in again.
   """
 
   import Ecto.Query, warn: false
-  alias Forka.Repo
-
   alias Forka.Players.{Player, PlayerNotifier, PlayerToken}
+  alias Forka.Repo
+  alias Forka.Scope
 
   # Ecto.Multi.new/0 embeds an empty MapSet that Dialyzer sees as a literal on OTP 29.
   @dialyzer {:no_opaque,
@@ -17,6 +22,9 @@ defmodule Forka.Players do
              ]}
 
   ## Database getters
+
+  # Every lookup reads only players who are not deleted (ADR 0003).
+  defp active_players, do: from(p in Player, where: is_nil(p.deleted_at))
 
   @doc """
   Gets a player by email.
@@ -32,7 +40,7 @@ defmodule Forka.Players do
   """
   @spec get_player_by_email(String.t()) :: Player.t() | nil
   def get_player_by_email(email) when is_binary(email) do
-    Repo.get_by(Player, email: email)
+    active_players() |> where([p], p.email == ^email) |> Repo.one()
   end
 
   @doc """
@@ -50,7 +58,7 @@ defmodule Forka.Players do
   @spec get_player_by_email_and_password(String.t(), String.t()) :: Player.t() | nil
   def get_player_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
-    player = Repo.get_by(Player, email: email)
+    player = active_players() |> where([p], p.email == ^email) |> Repo.one()
     if Player.valid_password?(player, password), do: player
   end
 
@@ -73,7 +81,11 @@ defmodule Forka.Players do
   def get_player_by_credentials(email_or_username, password)
       when is_binary(email_or_username) and is_binary(password) do
     query =
-      from(p in Player, where: p.username == ^email_or_username or p.email == ^email_or_username)
+      where(
+        active_players(),
+        [p],
+        p.username == ^email_or_username or p.email == ^email_or_username
+      )
 
     player = Repo.one(query)
     if Player.valid_password?(player, password), do: player
@@ -82,7 +94,7 @@ defmodule Forka.Players do
   @doc """
   Gets a single player.
 
-  Raises `Ecto.NoResultsError` if the Player does not exist.
+  Raises `Ecto.NoResultsError` if the Player does not exist. A deleted player raises too.
 
   ## Examples
 
@@ -94,7 +106,82 @@ defmodule Forka.Players do
 
   """
   @spec get_player!(Ecto.UUID.t()) :: Player.t()
-  def get_player!(id), do: Repo.get!(Player, id)
+  def get_player!(id), do: Repo.get!(active_players(), id)
+
+  ## Deletion
+
+  @doc """
+  Checks whether `scope` may soft-delete every player in `players` and whether each player
+  is currently active.
+  """
+  @spec check_deletable(Scope.t() | nil, [Player.t()]) ::
+          :ok | {:error, :unauthorized | {:already_deleted, Player.t()}}
+  def check_deletable(%Scope{} = scope, players) when is_list(players) do
+    if Scope.admin?(scope) do
+      do_check_deletable(players)
+    else
+      {:error, :unauthorized}
+    end
+  end
+
+  def check_deletable(_scope, players) when is_list(players), do: {:error, :unauthorized}
+
+  defp do_check_deletable([]), do: :ok
+
+  defp do_check_deletable(players) do
+    ids = Enum.map(players, & &1.id)
+    active_ids = active_players() |> where([p], p.id in ^ids) |> select([p], p.id) |> Repo.all()
+    active_set = MapSet.new(active_ids)
+
+    case Enum.find(players, &(not MapSet.member?(active_set, &1.id))) do
+      %Player{} = deleted_player -> {:error, {:already_deleted, deleted_player}}
+      nil -> :ok
+    end
+  end
+
+  @doc """
+  Soft deletes `player` for the back office: requires a back-office admin `scope`, sets
+  `deleted_at` and frees the email (`Player.delete_changeset/2`), and deletes every token of
+  the player in the same transaction. Returns the updated player and the deleted tokens, so
+  the caller can disconnect the sessions they opened. The back office calls it after
+  `Forka.Games.remove_player_from_games/1`.
+  """
+  @spec delete_player(Scope.t() | nil, Player.t()) ::
+          {:ok, {Player.t(), [PlayerToken.t()]}}
+          | {:error, :unauthorized | :already_deleted | Ecto.Changeset.t(Player.t())}
+  def delete_player(%Scope{} = scope, %Player{} = player) do
+    if Scope.admin?(scope) do
+      do_delete_player(player)
+    else
+      {:error, :unauthorized}
+    end
+  end
+
+  def delete_player(_scope, %Player{}), do: {:error, :unauthorized}
+
+  defp do_delete_player(%Player{deleted_at: nil, id: player_id}) when is_binary(player_id) do
+    Repo.transaction(fn ->
+      case Repo.get(Player, player_id) do
+        %Player{deleted_at: nil} = current_player -> delete_active_player(current_player)
+        _other -> Repo.rollback(:already_deleted)
+      end
+    end)
+  end
+
+  defp do_delete_player(%Player{}), do: {:error, :already_deleted}
+
+  defp delete_active_player(player) do
+    tokens_query = PlayerToken.by_player_and_contexts_query(player, :all)
+    tokens = Repo.all(tokens_query)
+    Repo.delete_all(tokens_query)
+
+    case player
+         |> Player.delete_changeset(DateTime.utc_now(:second))
+         |> Repo.update() do
+      {:ok, deleted} -> {deleted, tokens}
+      {:error, changeset} -> Repo.rollback(changeset)
+    end
+  end
 
   ## Player registration
 
@@ -176,6 +263,10 @@ defmodule Forka.Players do
   The confirmed_at date is also updated to the current time.
   """
   @spec update_player_email(Player.t(), String.t()) :: :ok | :error
+  def update_player_email(%Player{email: email, deleted_at: deleted_at}, _token)
+      when is_nil(email) or not is_nil(deleted_at),
+      do: :error
+
   def update_player_email(player, token) do
     context = "change:#{player.email}"
 
@@ -211,6 +302,14 @@ defmodule Forka.Players do
   @spec deliver_player_update_email_instructions(Player.t(), String.t(), (String.t() ->
                                                                             String.t())) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_player_update_email_instructions(
+        %Player{email: email, deleted_at: deleted_at},
+        _current_email,
+        update_email_url_fun
+      )
+      when (is_nil(email) or not is_nil(deleted_at)) and is_function(update_email_url_fun, 1),
+      do: {:error, :no_email}
+
   def deliver_player_update_email_instructions(
         %Player{} = player,
         current_email,
@@ -314,6 +413,13 @@ defmodule Forka.Players do
   """
   @spec deliver_player_confirmation_instructions(Player.t(), (String.t() -> String.t())) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_player_confirmation_instructions(
+        %Player{email: email, deleted_at: deleted_at},
+        confirmation_url_fun
+      )
+      when (is_nil(email) or not is_nil(deleted_at)) and is_function(confirmation_url_fun, 1),
+      do: {:error, :no_email}
+
   def deliver_player_confirmation_instructions(%Player{} = player, confirmation_url_fun)
       when is_function(confirmation_url_fun, 1) do
     if player.confirmed_at do
@@ -368,6 +474,13 @@ defmodule Forka.Players do
   """
   @spec deliver_player_reset_password_instructions(Player.t(), (String.t() -> String.t())) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_player_reset_password_instructions(
+        %Player{email: email, deleted_at: deleted_at},
+        reset_password_url_fun
+      )
+      when (is_nil(email) or not is_nil(deleted_at)) and is_function(reset_password_url_fun, 1),
+      do: {:error, :no_email}
+
   def deliver_player_reset_password_instructions(%Player{} = player, reset_password_url_fun)
       when is_function(reset_password_url_fun, 1) do
     {encoded_token, player_token} = PlayerToken.build_email_token(player, "reset_password")

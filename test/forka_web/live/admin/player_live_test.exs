@@ -3,15 +3,16 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias Backpex.ItemActions.Delete, as: DeleteAction
   alias Backpex.Testing
   alias Forka.Games
   alias Forka.Games.Core
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
   alias Forka.Players.Player
+  alias Forka.Players.PlayerToken
   alias Forka.Repo
   alias Forka.Scope
+  alias ForkaWeb.Admin.PlayerDeleteAction, as: DeleteAction
   alias ForkaWeb.Admin.PlayerLive
   alias ForkaWeb.Router
 
@@ -49,7 +50,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete, owner)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, owner.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, owner.id)
       assert {:ok, %{owner_id: p2_owner}} = Games.get_room_lobby(Scope.for_player(p2), game.id)
       assert p2_owner == p2.id
 
@@ -81,7 +82,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete, owner)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, owner.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, owner.id)
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(game.id)
 
@@ -139,7 +140,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete, target)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, target.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, target.id)
       assert GameServer.whereis(cold_solo.id) == nil
       assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(cold_solo.id)
 
@@ -152,7 +153,10 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       refute Enum.any?(playing_lobby.players, &(&1.id == target.id))
 
       assert GameServer.whereis(archived_room.id) == nil
-      assert {:ok, %{status: :archived, owner: nil}} = Repository.get_game_state(archived_room.id)
+      target_id = target.id
+
+      assert {:ok, %{status: :archived, owner: %{id: ^target_id, username: "lia"}}} =
+               Repository.get_game_state(archived_room.id)
     end
 
     test "batch deleting several players archives a room when all its players are deleted and hands off when one remains",
@@ -190,8 +194,8 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
       |> Testing.click_item_action(:delete)
       |> Testing.confirm_item_action()
 
-      refute Repo.get(Player, p1.id)
-      refute Repo.get(Player, p2.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, p1.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, p2.id)
       assert Repo.get(Player, p3.id)
 
       assert_receive {:DOWN, ^both_ref, :process, ^both_pid, :normal}
@@ -403,7 +407,7 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
 
       Task.await(confirm_task, 5_000)
 
-      refute Repo.get(Player, owner.id)
+      assert %Player{deleted_at: %DateTime{}} = Repo.get(Player, owner.id)
       assert {:ok, %{owner_id: p2_owner}} = Games.get_room_lobby(Scope.for_player(p2), game.id)
       assert p2_owner == p2.id
       assert {:ok, %{owner: %{id: p2_id}}} = Repository.get_game_state(game.id)
@@ -599,7 +603,8 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
           flash: %{},
           live_resource: PlayerLive,
           live_action: :index,
-          current_admin: admin
+          current_admin: admin,
+          current_scope: Scope.for_admin(admin)
         }
       }
 
@@ -645,6 +650,121 @@ defmodule ForkaWeb.Admin.PlayerLiveTest do
              |> Map.values()
              |> Enum.map(& &1.player.id)
              |> Enum.sort() == Enum.sort([p2.id, p3.id])
+    end
+
+    test "AC-P6: deleting a player disconnects their stable socket topic even after token revocation",
+         %{conn: admin_conn} do
+      player = insert(:player, username: "zumbi")
+      topic = ForkaWeb.PlayerAuth.player_socket_id(player)
+
+      revoked_conn =
+        ForkaWeb.PlayerAuth.log_in_player(init_test_session(build_conn(), %{}), player)
+
+      active_conn =
+        ForkaWeb.PlayerAuth.log_in_player(init_test_session(build_conn(), %{}), player)
+
+      assert get_session(revoked_conn, :live_socket_id) == topic
+      assert get_session(active_conn, :live_socket_id) == topic
+
+      :ok = Forka.Players.delete_player_session_token(get_session(revoked_conn, :player_token))
+      ForkaWeb.Endpoint.subscribe(topic)
+
+      {:ok, admin_lv, _html} = live(admin_conn, Testing.path(Router, PlayerLive, :index))
+
+      admin_lv
+      |> Testing.click_item_action(:delete, player)
+      |> Testing.confirm_item_action()
+
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
+      assert Repo.all(PlayerToken.by_player_and_contexts_query(player, :all)) == []
+    end
+
+    test "AC-P7: the players list leaves out deleted players", %{conn: admin_conn, admin: admin} do
+      alive = insert(:player, username: "viva")
+      gone = insert(:player, username: "zumbi")
+      {:ok, _deleted} = Forka.Players.delete_player(Scope.for_admin(admin), gone)
+
+      {:ok, admin_lv, _html} = live(admin_conn, Testing.path(Router, PlayerLive, :index))
+
+      assert has_element?(admin_lv, "#row-item-#{alive.id}")
+      refute has_element?(admin_lv, "#row-item-#{gone.id}")
+      refute PlayerLive.can?(%{}, :delete, Repo.get!(Player, gone.id))
+      assert PlayerLive.can?(%{}, :delete, alive)
+    end
+
+    test "delete action refuses calls without an admin scope and leaves player and rooms untouched",
+         %{admin: admin} do
+      player = insert(:player, username: "sem_admin")
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(player), %{name: "Sala Intacta", max_players: 4})
+
+      on_exit(fn ->
+        if pid = GameServer.whereis(game.id) do
+          DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+        end
+      end)
+
+      for assigns <- [
+            %{current_scope: Scope.for_player(player)},
+            %{current_admin: admin, current_scope: Scope.for_player(player)}
+          ] do
+        socket = %Phoenix.LiveView.Socket{
+          assigns:
+            Map.merge(
+              %{__changed__: %{}, flash: %{}, live_resource: PlayerLive, live_action: :index},
+              assigns
+            )
+        }
+
+        assert {:ok, updated_socket} = DeleteAction.handle(socket, [player], %{})
+        assert updated_socket.assigns.flash["error"] =~ "not authorized"
+      end
+
+      assert is_nil(Repo.get!(Player, player.id).deleted_at)
+
+      assert {:ok, %{owner_id: owner_id}} =
+               Games.get_room_lobby(Scope.for_player(player), game.id)
+
+      assert owner_id == player.id
+    end
+
+    test "deletes a player when another account holds a legacy tombstone email",
+         %{conn: admin_conn} do
+      owner = insert(:player, email: "lia@example.com", username: "lia")
+      p2 = insert(:player, username: "bruno")
+      legacy = insert(:player, email: "deleted-#{owner.id}@deleted.invalid")
+
+      {:ok, game} =
+        Games.create_room(Scope.for_player(owner), %{name: "Sala Viva", max_players: 4})
+
+      assert {:ok, :joined} = Games.join_room(Scope.for_player(p2), game.id)
+
+      on_exit(fn ->
+        if pid = GameServer.whereis(game.id) do
+          DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+        end
+      end)
+
+      {:ok, admin_lv, _html} = live(admin_conn, Testing.path(Router, PlayerLive, :index))
+
+      admin_lv
+      |> Testing.click_item_action(:delete, owner)
+      |> Testing.confirm_item_action()
+
+      {path, flash} = assert_redirect(admin_lv)
+      assert flash["info"] =~ "has been deleted successfully."
+
+      persisted = Repo.get!(Player, owner.id)
+      assert %DateTime{} = persisted.deleted_at
+      assert is_nil(persisted.email)
+      assert Repo.get!(Player, legacy.id).email == "deleted-#{owner.id}@deleted.invalid"
+
+      {:ok, lobby} = Games.get_room_lobby(Scope.for_player(p2), game.id)
+      assert lobby.owner_id == p2.id
+
+      {:ok, refreshed_lv, _html} = live(admin_conn, path)
+      refute has_element?(refreshed_lv, "#row-item-#{owner.id}")
     end
   end
 end

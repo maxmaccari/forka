@@ -190,7 +190,11 @@ defmodule ForkaWeb.Layouts do
         aria-label="Conta"
         class="flex size-11 cursor-pointer list-none items-center justify-center rounded-full hover:bg-sunken"
       >
-        <.avatar initial={String.first(@current_player.email)} player_index={1} size="sm" />
+        <.avatar
+          initial={String.first(@current_player.email || @current_player.username)}
+          player_index={1}
+          size="sm"
+        />
       </summary>
       <div class="absolute right-0 z-40 mt-2 w-60 rounded-lg bg-surface p-2 shadow-3 ring-1 ring-line">
         <p class="truncate px-3 py-2 text-xs font-extrabold text-ink-subtle">

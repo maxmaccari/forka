@@ -189,6 +189,30 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
       assert Players.get_player_by_email_and_password(player.email, "new valid password")
     end
 
+    test "disconnects open sessions when resetting password", %{
+      conn: conn,
+      player: player,
+      token: token
+    } do
+      topic = "players_sessions:#{player.id}"
+      ForkaWeb.Endpoint.subscribe(topic)
+
+      {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
+
+      {:ok, _conn} =
+        lv
+        |> form("#reset_password_form",
+          player: %{
+            "password" => "new valid password",
+            "password_confirmation" => "new valid password"
+          }
+        )
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/players/log_in")
+
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
+    end
+
     test "shows scoped form alert and pt-BR errors on invalid submit", %{
       conn: conn,
       token: token
