@@ -416,22 +416,21 @@ defmodule Forka.Games do
     with {:ok, viewer_id} <- Scope.room_actor_id(scope, game_id) do
       online = game_id |> presence_topic() |> Presence.list()
 
-      if Map.has_key?(online, viewer_id) do
-        offline =
-          for %{id: id} <- players,
-              id != viewer_id,
-              not Map.has_key?(online, id),
-              into: MapSet.new(),
-              do: id
-
-        {:ok, offline}
-      else
-        {:error, :not_tracked}
-      end
+      if Map.has_key?(online, viewer_id),
+        do: {:ok, offline_ids(players, online, viewer_id)},
+        else: {:error, :not_tracked}
     end
   end
 
   def offline_players(_invalid_scope, %MatchView{}), do: {:error, :unauthorized}
+
+  defp offline_ids(players, online, viewer_id) do
+    for %{id: id} <- players,
+        id != viewer_id,
+        not Map.has_key?(online, id),
+        into: MapSet.new(),
+        do: id
+  end
 
   @doc """
   Returns the whole seconds left in the running turn of a `MatchView`, read against the

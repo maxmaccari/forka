@@ -7,6 +7,7 @@ defmodule Forka.TestHelpers do
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameServer
   alias Forka.Games.Repository
+  alias Phoenix.Tracker.Shard
 
   import ExUnit.Assertions
 
@@ -229,7 +230,7 @@ defmodule Forka.TestHelpers do
       1_000 -> flunk("no presence #{kind} for #{key} within 1s")
     end
 
-    _ = :sys.get_state(Phoenix.Tracker.Shard.name_for_number(Forka.Games.Presence, 0))
+    _ = :sys.get_state(Shard.name_for_number(Forka.Games.Presence, 0))
     :ok
   end
 
