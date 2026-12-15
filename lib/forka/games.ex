@@ -2,7 +2,7 @@ defmodule Forka.Games do
   @moduledoc """
   The Games context.
 
-  Depends on: Forka.Words.
+  Depends on: Forka.Words, Forka.Players.
 
   This module serves as the public interface for all game-related operations in the Forka application.
   It provides a complete API for managing games, including:
@@ -38,6 +38,7 @@ defmodule Forka.Games do
   alias Forka.Games.Schemas.Game
   alias Forka.Games.Schemas.GamePlayer
   alias Forka.Games.Schemas.WordOptions
+  alias Forka.Players
   alias Forka.Players.Player, as: AuthPlayer
   alias Forka.Repo
   alias Forka.Scope
@@ -99,21 +100,21 @@ defmodule Forka.Games do
 
     from(g in Game,
       left_join: gp in assoc(g, :game_players),
-      left_join: o in assoc(g, :owner),
       left_join: go in assoc(g, :guest_owner_seat),
       on: go.game_id == g.id,
       where:
         g.status in ^visible_statuses and (not is_nil(g.owner_id) or not is_nil(g.owner_guest_id)),
-      group_by: [g.id, o.id, go.id],
+      group_by: [g.id, go.id],
       order_by: [desc: g.inserted_at, desc: g.id],
       limit: ^(limit + 1),
       select: %{
         game: g,
-        owner_username: coalesce(o.username, go.guest_name),
+        owner_username: go.guest_name,
         player_count: count(gp.id)
       }
     )
     |> Repo.all()
+    |> put_owner_usernames()
   end
 
   defp cap_directory_limit(limit) when is_integer(limit) and limit > 0,
@@ -198,7 +199,8 @@ defmodule Forka.Games do
            Repository.insert_game(owner_id, params, allowed_category_ids: allowed_ids) do
       # The room exists once the insert commits: announce it before waiting for the process.
       game
-      |> Repo.preload([:owner, {:game_players, :player}, :game_words])
+      |> Repo.preload([:game_players, :game_words])
+      |> Repository.put_players()
       |> Game.to_game_state()
       |> GameListNotifier.broadcast_created()
 
@@ -497,18 +499,39 @@ defmodule Forka.Games do
   defp fetch_persisted_room_invite_row(game_id) do
     from(g in Game,
       left_join: gp in assoc(g, :game_players),
-      left_join: o in assoc(g, :owner),
       left_join: go in assoc(g, :guest_owner_seat),
       on: go.game_id == g.id,
       where: g.id == ^game_id,
-      group_by: [g.id, o.id, go.id],
+      group_by: [g.id, go.id],
       select: %{
         game: g,
-        owner_username: coalesce(o.username, go.guest_name),
+        owner_username: go.guest_name,
         player_count: count(gp.id)
       }
     )
     |> Repo.one()
+    |> case do
+      nil -> nil
+      row -> [row] |> put_owner_usernames() |> hd()
+    end
+  end
+
+  # An account owner's name comes from Players (Games maps no players table); a guest
+  # owner's name is already in the row, from its seat.
+  defp put_owner_usernames(rows) do
+    names =
+      rows
+      |> Enum.flat_map(fn %{game: %Game{owner_id: owner_id}} -> List.wrap(owner_id) end)
+      |> Players.list_players_by_ids()
+      |> Map.new(&{&1.id, &1.username})
+
+    Enum.map(rows, fn
+      %{game: %Game{owner_id: owner_id}} = row when is_binary(owner_id) ->
+        %{row | owner_username: Map.get(names, owner_id)}
+
+      row ->
+        row
+    end)
   end
 
   @doc "Returns true when the scoped player is already a persisted participant in the room."
@@ -807,12 +830,13 @@ defmodule Forka.Games do
   end
 
   @doc """
-  Removes a player from every non-archived room they own or participate in.
+  Removes a player from every room in the lobby or in play that they own or sit in.
 
   Each affected room is updated through its `GameServer` so live clients stay in sync:
   ownership hands off to the next remaining seat, matches in progress continue without
   that seat (transitioning to `:game_over` if no alive player remains), and rooms left
-  without any remaining players are archived. Already-archived rooms are left untouched.
+  without any remaining players are archived. Finished Matches and archived rooms keep
+  the player (MAX-88).
   """
   @spec remove_player_from_games(Ecto.UUID.t()) :: :ok | {:error, term()}
   def remove_player_from_games(player_id) when is_binary(player_id) do

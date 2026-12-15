@@ -157,7 +157,7 @@ defmodule Forka.Games.GuestRoomsTest do
     monitor = Process.monitor(pid)
     assert :ok = DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
     assert_receive {:DOWN, ^monitor, :process, ^pid, _}
-    Repo.delete!(owner)
+    Forka.TestHelpers.legacy_delete_player!(owner)
     assert {:ok, %{owner_username: "Éva 7", player_count: 1}} = Games.get_room_invite(game.id)
 
     assert {:ok, %{owner: %{id: ^id, username: "Éva 7", guest?: true}}} =

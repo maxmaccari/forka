@@ -756,9 +756,23 @@ defmodule Forka.Games.GameServer do
         |> referenced_player_ids()
         |> Repository.seated_game_ids_for_players(game.id)
 
-      Core.restart_game(game, actor_id, seated_elsewhere, DateTime.utc_now())
+      game
+      |> Core.restart_game(actor_id, seated_elsewhere, DateTime.utc_now())
+      |> drop_deleted_players()
     end
   end
+
+  # A finished Match keeps a deleted player's seat; the lobby a restart opens does not.
+  defp drop_deleted_players({:ok, %GameState{} = restarted}) do
+    existing_ids = restarted |> referenced_player_ids() |> Repository.existing_player_ids()
+
+    case Core.reconcile_missing_players(restarted, existing_ids) do
+      :unchanged -> {:ok, restarted}
+      {:changed, reconciled} -> {:ok, reconciled}
+    end
+  end
+
+  defp drop_deleted_players({:error, _reason} = error), do: error
 
   defp draw_words(game, draw) do
     required = Core.required_words_for_players(map_size(game.game_players))

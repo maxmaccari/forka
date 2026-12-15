@@ -102,4 +102,13 @@ defmodule ForkaWeb.Admin.GameLiveTest do
     refute has_element?(view, bulk_delete <> ":not([disabled])")
     assert Repo.get(Game, selected.id)
   end
+
+  test "AC-G4: the games list shows the owner's username", %{conn: conn} do
+    owner = insert(:player, username: "lia_dona")
+    {:ok, game} = Repository.insert_game(owner.id, %{name: "Com Dona", max_players: 2})
+
+    {:ok, view, _html} = live(conn, ~p"/admin/games")
+
+    assert has_element?(view, "#row-item-#{game.id}", "lia_dona")
+  end
 end

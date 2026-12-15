@@ -1174,4 +1174,23 @@ defmodule Forka.PlayersTest do
       assert :error = Players.update_player_email(deleted, "any_token")
     end
   end
+
+  describe "list_players_by_ids/1" do
+    test "AC-G1: returns id, username and the deleted flag, deleted players included" do
+      lia = insert(:player, username: "lia")
+      bruno = insert(:player, username: "bruno")
+
+      {:ok, _deleted} =
+        Players.delete_player(Forka.Scope.for_admin(Forka.Factory.insert(:admin)), bruno)
+
+      result = Players.list_players_by_ids([lia.id, bruno.id, Ecto.UUID.generate(), lia.id])
+
+      assert Enum.sort_by(result, & &1.username) == [
+               %{id: bruno.id, username: "bruno", deleted?: true},
+               %{id: lia.id, username: "lia", deleted?: false}
+             ]
+
+      assert Players.list_players_by_ids([]) == []
+    end
+  end
 end

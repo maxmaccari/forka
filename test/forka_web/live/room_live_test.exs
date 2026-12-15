@@ -1326,7 +1326,7 @@ defmodule ForkaWeb.RoomLiveTest do
 
       {:ok, shared} = Games.create_game(owner.id, %{name: "Sala Orfa Membro", max_players: 4})
       {:ok, :joined} = Games.join_room(Forka.Scope.for_player(member), shared.id)
-      Forka.Repo.delete!(owner)
+      Forka.TestHelpers.legacy_delete_player!(owner)
 
       {:ok, lv, _html} = conn |> log_in_player(member) |> live(~p"/rooms/#{shared.id}")
       assert has_element?(lv, ~s|#edit-room-settings[href="/rooms/#{shared.id}/settings"]|)
@@ -1336,7 +1336,7 @@ defmodule ForkaWeb.RoomLiveTest do
 
       solo_owner = insert(:player, username: "caio")
       {:ok, solo} = Games.create_game(solo_owner.id, %{name: "Sala Orfa Vazia", max_players: 4})
-      Forka.Repo.delete!(solo_owner)
+      Forka.TestHelpers.legacy_delete_player!(solo_owner)
 
       assert {:error,
               {:live_redirect, %{to: "/", flash: %{"error" => "Esta sala foi arquivada."}}}} =

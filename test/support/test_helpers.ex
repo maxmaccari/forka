@@ -23,6 +23,32 @@ defmodule Forka.TestHelpers do
     }
   end
 
+  @doc """
+  Deletes a player row the way the foreign keys did before MAX-88: clears the rooms the
+  player owned and the words they closed, drops their seats, then deletes the row. It
+  builds the ownerless rooms old data still holds, which the healing paths repair. New
+  code soft deletes a player (`Forka.Players.delete_player/1`).
+  """
+  def legacy_delete_player!(%{id: player_id}) do
+    import Ecto.Query
+
+    Forka.Repo.update_all(
+      from(g in Forka.Games.Schemas.Game, where: g.owner_id == ^player_id),
+      set: [owner_id: nil]
+    )
+
+    Forka.Repo.update_all(
+      from(w in Forka.Games.Schemas.GameWord, where: w.finished_by_id == ^player_id),
+      set: [finished_by_id: nil]
+    )
+
+    Forka.Repo.delete_all(
+      from(gp in Forka.Games.Schemas.GamePlayer, where: gp.player_id == ^player_id)
+    )
+
+    Forka.Repo.delete!(Forka.Repo.get!(Forka.Players.Player, player_id))
+  end
+
   # Helper function to assert on the last events from the current tick
   def assert_last_events(game, expected_events) do
     current_tick = game.tick

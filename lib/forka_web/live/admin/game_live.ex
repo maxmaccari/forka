@@ -1,10 +1,13 @@
 defmodule ForkaWeb.Admin.GameLive do
   alias Forka.Games.Schemas.Game
 
+  import Ecto.Query, only: [dynamic: 2, from: 2]
+
   use Backpex.LiveResource,
     adapter_config: [
       schema: Game,
       repo: Forka.Repo,
+      item_query: &__MODULE__.item_query/3,
       update_changeset: &Game.update_changeset/3,
       create_changeset: &Game.insert_changeset/3
     ],
@@ -86,10 +89,10 @@ defmodule ForkaWeb.Admin.GameLive do
         module: Backpex.Fields.Number,
         label: "Max Players"
       },
-      owner: %{
-        module: Backpex.Fields.BelongsTo,
+      owner_username: %{
+        module: Backpex.Fields.Text,
         label: "Owner",
-        display_field: :username,
+        select: dynamic([owner: o], o.username),
         searchable: true
       },
       inserted_at: %{
@@ -101,6 +104,12 @@ defmodule ForkaWeb.Admin.GameLive do
         label: "Updated At"
       }
     ]
+  end
+
+  # Games keeps only the owner's id; the back office reads the name from the players
+  # table (ADR 0002 lets Backpex resources use schemas under /admin).
+  def item_query(query, _live_action, _assigns) do
+    from(g in query, left_join: o in Forka.Players.Player, as: :owner, on: o.id == g.owner_id)
   end
 
   @impl Backpex.LiveResource

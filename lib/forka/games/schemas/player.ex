@@ -1,32 +1,18 @@
 defmodule Forka.Games.Schemas.Player do
   @moduledoc """
-  This module represents a player in the Forka game.
+  A participant in a room: an account player or a guest, by id and display name.
 
-  Each Player has:
-  - A unique ID (automatically generated)
-  - A username (required)
-
-  The Player struct is used to identify and track players throughout the game.
-  Players can join games, make guesses, and interact with the game system.
+  It is an in-memory value and maps no table. An account player's name comes from
+  `Forka.Players.list_players_by_ids/1` (`Forka.Games.Repository.put_players/1`); a
+  guest's from its seat's own columns (`Forka.Games.Schemas.GamePlayer.restore_player/1`).
   """
 
-  use Ecto.Schema
-
-  @primary_key {:id, :binary_id, autogenerate: true}
-  @foreign_key_type :binary_id
-  schema "players" do
-    field :username, :string
-    field :guest?, :boolean, default: false, virtual: true
-
-    timestamps(type: :utc_datetime)
-  end
+  defstruct id: nil, username: nil, guest?: false
 
   @type t :: %__MODULE__{
           id: Ecto.UUID.t() | nil,
           username: String.t() | nil,
-          guest?: boolean(),
-          inserted_at: DateTime.t() | nil,
-          updated_at: DateTime.t() | nil
+          guest?: boolean()
         }
 
   @doc """

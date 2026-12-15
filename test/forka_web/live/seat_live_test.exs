@@ -430,19 +430,52 @@ defmodule ForkaWeb.SeatLiveTest do
       refute has_element?(lv, "#seat-card-waiting")
     end
 
-    test "waiting pin updates when pinned room owner is removed", %{conn: conn} do
+    test "pinned room and directory owner update when pinned lobby owner is removed", %{
+      conn: conn
+    } do
       lia = insert(:player, username: "lia")
       caio = insert(:player, username: "caio")
       bruno = insert(:player, username: "bruno")
 
-      _room =
+      room =
+        insert(:game,
+          owner: lia,
+          name: "Sala da Lia",
+          status: :lobby,
+          game_player: [
+            %Forka.Games.Schemas.GamePlayer{player_id: lia.id, position: 0},
+            %Forka.Games.Schemas.GamePlayer{player_id: caio.id, position: 1},
+            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 2}
+          ]
+        )
+
+      {:ok, lv, _} = conn |> log_in_player(bruno) |> live_loaded(~p"/")
+      assert has_element?(lv, "#seat-card #seat-card-room", "Sala da Lia")
+      assert has_element?(lv, "#seat-card-occupancy", "3/4 jogadores")
+      assert has_element?(lv, "#rooms-#{room.id}", "lia")
+
+      :ok = Games.remove_player_from_games(lia.id)
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#seat-card-occupancy", "2/4 jogadores")
+      assert has_element?(lv, "#rooms-#{room.id}", "caio")
+    end
+
+    test "waiting pin keeps lia when pinned finished room owner is removed, and updates on transfer",
+         %{conn: conn} do
+      lia = insert(:player, username: "lia")
+      caio = insert(:player, username: "caio")
+      bruno = insert(:player, username: "bruno")
+
+      room =
         insert(:game,
           owner: lia,
           name: "Sala da Lia",
           status: :finished,
           game_player: [
-            %Forka.Games.Schemas.GamePlayer{player_id: caio.id, position: 0},
-            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 1}
+            %Forka.Games.Schemas.GamePlayer{player_id: lia.id, position: 0},
+            %Forka.Games.Schemas.GamePlayer{player_id: caio.id, position: 1},
+            %Forka.Games.Schemas.GamePlayer{player_id: bruno.id, position: 2}
           ]
         )
 
@@ -450,6 +483,11 @@ defmodule ForkaWeb.SeatLiveTest do
       assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
 
       :ok = Games.remove_player_from_games(lia.id)
+      _ = render_async(lv)
+
+      assert has_element?(lv, "#seat-card-waiting", "Esperando lia reiniciar a sala")
+
+      assert :ok = Games.transfer_ownership(Scope.for_player(lia), room.id, caio.id)
       _ = render_async(lv)
 
       assert has_element?(lv, "#seat-card-waiting", "Esperando caio reiniciar a sala")

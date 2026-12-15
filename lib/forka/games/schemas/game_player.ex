@@ -27,7 +27,10 @@ defmodule Forka.Games.Schemas.GamePlayer do
   @foreign_key_type :binary_id
   schema "game_players" do
     belongs_to :game, Game
-    belongs_to :player, Player
+    # References Players by id only; `player` is filled on load (`Repository.put_players/1`
+    # for an account seat, `restore_player/1` for a guest seat).
+    field :player_id, :binary_id
+    field :player, :any, virtual: true
     field :guest_id, :binary_id
     field :guest_name, :string
     field :guest_browser_hash, :binary, redact: true
@@ -44,7 +47,7 @@ defmodule Forka.Games.Schemas.GamePlayer do
           game_id: Ecto.UUID.t() | nil,
           game: Game.t() | Ecto.Association.NotLoaded.t(),
           player_id: Ecto.UUID.t() | nil,
-          player: Player.t() | Ecto.Association.NotLoaded.t(),
+          player: Player.t() | nil,
           guest_id: Ecto.UUID.t() | nil,
           guest_name: String.t() | nil,
           guest_browser_hash: binary() | nil,

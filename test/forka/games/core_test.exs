@@ -1662,9 +1662,9 @@ defmodule Forka.Games.CoreTest do
       assert reconciled.game_players[0].player.id == owner.id
     end
 
-    property "after reconcile_missing_players/2, non-archived games always have an existing owner and only existing seated players" do
+    property "after reconcile_missing_players/2, lobby and playing games always have an existing owner and only existing seated players" do
       check all(
-              status <- StreamData.member_of([:lobby, :playing, :finished, :game_over]),
+              status <- StreamData.member_of([:lobby, :playing]),
               player_count <- StreamData.integer(1..4),
               keep_mask <- StreamData.list_of(StreamData.boolean(), length: player_count),
               owner_nil? <- StreamData.boolean()
@@ -1710,6 +1710,32 @@ defmodule Forka.Games.CoreTest do
           assert final.owner != nil
           assert MapSet.member?(existing_set, final.owner.id)
         end
+      end
+    end
+
+    property "LAW-01: in finished and game_over rooms, reconcile_missing_players/2 keeps every seat" do
+      check all(
+              status <- StreamData.member_of([:finished, :game_over]),
+              player_count <- StreamData.integer(1..4),
+              keep_mask <- StreamData.list_of(StreamData.boolean(), length: player_count)
+            ) do
+        players = for idx <- 1..player_count, do: build_games_player("P#{idx}")
+        [owner | _] = players
+
+        state =
+          Enum.reduce(players, Core.new(owner, "Prop", 4), fn p, acc ->
+            {:ok, next} = Core.join_game(acc, p)
+            next
+          end)
+
+        existing_ids =
+          players
+          |> Enum.zip(keep_mask)
+          |> Enum.filter(fn {_player, keep?} -> keep? end)
+          |> Enum.map(fn {player, _keep?} -> player.id end)
+
+        assert Core.reconcile_missing_players(%{state | status: status}, existing_ids) ==
+                 :unchanged
       end
     end
   end
@@ -1802,11 +1828,8 @@ defmodule Forka.Games.CoreTest do
       assert game_over.current_game_player_index == nil
       assert game_over.current_game_word_index == nil
 
-      # Removing the final player in :game_over archives the room
-      assert {:changed, archived} = Core.remove_player(game_over, p2.id)
-      assert archived.status == :archived
-      assert archived.owner == nil
-      assert archived.game_players == %{}
+      # A :game_over Match keeps its players (MAX-88)
+      assert :unchanged = Core.remove_player(game_over, p2.id)
     end
 
     test "removing last active player advances unsolved word" do
@@ -2009,7 +2032,7 @@ defmodule Forka.Games.CoreTest do
 
     property "removing a player never leaves them as owner or seated, and preserves owner invariant" do
       check all(
-              status <- StreamData.member_of([:lobby, :playing, :finished, :game_over]),
+              status <- StreamData.member_of([:lobby, :playing]),
               player_count <- StreamData.integer(1..4),
               target_idx <- StreamData.integer(0..(player_count - 1))
             ) do
@@ -2045,6 +2068,26 @@ defmodule Forka.Games.CoreTest do
           refute final.owner.id == target.id
           assert final.owner.id in seated_ids
         end
+      end
+    end
+
+    property "remove_player/2 returns :unchanged in finished and game_over rooms" do
+      check all(
+              status <- StreamData.member_of([:finished, :game_over]),
+              player_count <- StreamData.integer(1..4),
+              target_idx <- StreamData.integer(0..(player_count - 1))
+            ) do
+        players = for idx <- 1..player_count, do: build_games_player("P#{idx}")
+        [owner | _] = players
+        target = Enum.at(players, target_idx)
+
+        state =
+          Enum.reduce(players, Core.new(owner, "Prop Keep", 4), fn p, acc ->
+            {:ok, next} = Core.join_game(acc, p)
+            next
+          end)
+
+        assert Core.remove_player(%{state | status: status}, target.id) == :unchanged
       end
     end
   end
