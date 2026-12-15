@@ -387,6 +387,37 @@ defmodule Forka.Games do
   def track_match_presence(_invalid_scope, _game_id), do: {:error, :unauthorized}
 
   @doc """
+  Returns the ids of the players listed in the viewer's `MatchView` whose screen is not
+  open. The viewer is never in the set: nobody sees themselves offline.
+
+  The viewer's own screen must be tracked in that room (`track_match_presence/2`, which
+  checks the seat); otherwise `{:error, :not_tracked}`. Returns a set today; MAX-102 will
+  widen the value to a map of id to since when, which Presence does not keep yet.
+  """
+  @spec offline_players(Scope.t() | nil, MatchView.t()) ::
+          {:ok, MapSet.t(Ecto.UUID.t())} | {:error, :unauthorized | :not_tracked}
+  def offline_players(%Scope{} = scope, %MatchView{id: game_id, players: players}) do
+    with {:ok, viewer_id} <- Scope.room_actor_id(scope, game_id) do
+      online = game_id |> presence_topic() |> Presence.list()
+
+      if Map.has_key?(online, viewer_id) do
+        offline =
+          for %{id: id} <- players,
+              id != viewer_id,
+              not Map.has_key?(online, id),
+              into: MapSet.new(),
+              do: id
+
+        {:ok, offline}
+      else
+        {:error, :not_tracked}
+      end
+    end
+  end
+
+  def offline_players(_invalid_scope, %MatchView{}), do: {:error, :unauthorized}
+
+  @doc """
   Returns the whole seconds left in the running turn of a `MatchView`, read against the
   Games clock, or `nil` when the match has no countdown (no limit, paused, or not in play).
   Every viewer reads the same deadline, so every viewer sees the same number.

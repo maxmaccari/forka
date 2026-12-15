@@ -73,4 +73,32 @@ defmodule Forka.Games.MatchPresenceTest do
     assert Games.track_match_presence(ctx.guest, ctx.game_id) == :ok
     assert Games.track_match_presence(ctx.guest, ctx.game_id) == :ok
   end
+
+  test "DONE-3: a tracked viewer sees the other seat offline until it is tracked too", ctx do
+    _guest_screen = track_elsewhere(ctx.guest, ctx.game_id)
+    assert Games.offline_players(ctx.guest, ctx.view) == {:ok, MapSet.new([ctx.account_id])}
+
+    _account_screen = track_elsewhere(ctx.account, ctx.game_id)
+    assert Games.offline_players(ctx.guest, ctx.view) == {:ok, MapSet.new()}
+    assert Games.offline_players(ctx.account, ctx.view) == {:ok, MapSet.new()}
+  end
+
+  test "DR-03: a view that lists an outsider does not let the outsider read presence", ctx do
+    caio = insert(:player, username: "caio")
+    outsider = Scope.for_player(caio)
+    forged = %{ctx.view | players: ctx.view.players ++ [seat(caio.id, "caio")]}
+    _guest_screen = track_elsewhere(ctx.guest, ctx.game_id)
+
+    assert Games.track_match_presence(outsider, ctx.game_id) == {:error, :not_a_participant}
+    assert Games.offline_players(outsider, forged) == {:error, :not_tracked}
+    assert Games.offline_players(ctx.account, ctx.view) == {:error, :not_tracked}
+
+    assert Games.offline_players(
+             Scope.for_room_guest(Ecto.UUID.generate(), ctx.guest_id),
+             ctx.view
+           ) ==
+             {:error, :unauthorized}
+
+    assert Games.offline_players(nil, ctx.view) == {:error, :unauthorized}
+  end
 end
