@@ -101,4 +101,54 @@ defmodule Forka.Games.MatchPresenceTest do
 
     assert Games.offline_players(nil, ctx.view) == {:error, :unauthorized}
   end
+
+  test "DONE-1: a guest whose screen process ends goes offline, and subscribers hear it",
+       ctx do
+    guest_id = ctx.guest_id
+    assert Games.subscribe_to_match_presence(ctx.account, ctx.game_id) == :ok
+    _account_screen = track_elsewhere(ctx.account, ctx.game_id)
+    screen = track_elsewhere(ctx.guest, ctx.game_id)
+
+    assert_receive %Phoenix.Socket.Broadcast{
+      event: "presence_diff",
+      payload: %{joins: %{^guest_id => %{metas: [%{online_at: %DateTime{}}]}}}
+    }
+
+    assert Games.offline_players(ctx.account, ctx.view) == {:ok, MapSet.new()}
+
+    ref = Process.monitor(screen)
+    send(screen, :leave)
+    assert_receive {:DOWN, ^ref, :process, ^screen, :normal}
+
+    assert_receive %Phoenix.Socket.Broadcast{
+      event: "presence_diff",
+      payload: %{leaves: %{^guest_id => _}}
+    }
+
+    assert Games.offline_players(ctx.account, ctx.view) == {:ok, MapSet.new([guest_id])}
+  end
+
+  test "DONE-1: an account whose screen process ends goes offline to the guest", ctx do
+    account_id = ctx.account_id
+    assert Games.subscribe_to_match_presence(ctx.guest, ctx.game_id) == :ok
+    _guest_screen = track_elsewhere(ctx.guest, ctx.game_id)
+    screen = track_elsewhere(ctx.account, ctx.game_id)
+    assert_receive %Phoenix.Socket.Broadcast{payload: %{joins: %{^account_id => _}}}
+
+    ref = Process.monitor(screen)
+    send(screen, :leave)
+    assert_receive {:DOWN, ^ref, :process, ^screen, :normal}
+    assert_receive %Phoenix.Socket.Broadcast{payload: %{leaves: %{^account_id => _}}}
+
+    assert Games.offline_players(ctx.guest, ctx.view) == {:ok, MapSet.new([account_id])}
+  end
+
+  test "DR-03: subscribing is refused without a seat in the room", ctx do
+    outsider = Scope.for_player(insert(:player, username: "caio"))
+
+    assert Games.subscribe_to_match_presence(outsider, ctx.game_id) ==
+             {:error, :not_a_participant}
+
+    assert Games.subscribe_to_match_presence(nil, ctx.game_id) == {:error, :unauthorized}
+  end
 end

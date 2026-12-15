@@ -363,6 +363,22 @@ defmodule Forka.Games do
   def match_view_from_payload(_invalid_scope, _payload), do: {:error, :unauthorized}
 
   @doc """
+  Subscribes the calling process to presence changes of a match: a
+  `%Phoenix.Socket.Broadcast{event: "presence_diff"}` arrives whenever a seated player's
+  screen opens or closes. It carries no match state: read `offline_players/2`.
+
+  The viewer needs a seat in the room, read from the database.
+  """
+  @spec subscribe_to_match_presence(Scope.t() | nil, Ecto.UUID.t()) ::
+          :ok | {:error, :not_found | :unauthorized | :not_a_participant | term()}
+  def subscribe_to_match_presence(%Scope{} = scope, game_id) do
+    with {:ok, room_id, _actor_id} <- seated_actor(scope, game_id),
+         do: Phoenix.PubSub.subscribe(Forka.PubSub, presence_topic(room_id))
+  end
+
+  def subscribe_to_match_presence(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc """
   Marks the calling process as the viewer's open screen of a match.
 
   The viewer needs a seat in the room, read from the database. The key is the viewer's
