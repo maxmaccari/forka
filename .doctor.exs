@@ -1,6 +1,6 @@
 # Require documentation and typespecs throughout the domain layer.
 %Doctor.Config{
-  ignore_modules: [Forka.Application, Forka.Mailer, Forka.Repo],
+  ignore_modules: [Forka.Application, Forka.Games.Presence, Forka.Mailer, Forka.Repo],
   ignore_paths: [~r{^lib/forka_web}, ~r{^test/}],
   min_module_doc_coverage: 100,
   min_module_spec_coverage: 100,

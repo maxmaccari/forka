@@ -1,0 +1,76 @@
+defmodule Forka.Games.MatchPresenceTest do
+  # async: false: create_room starts a GameServer under the application supervisor.
+  use Forka.DataCase, async: false
+
+  import Forka.Factory
+
+  alias Forka.Games
+  alias Forka.Games.MatchView
+  alias Forka.Scope
+
+  setup do
+    owner = insert(:player, username: "lia")
+    account = Scope.for_player(owner)
+    {:ok, game} = Games.create_room(account, %{name: "Palavras", max_players: 4})
+
+    {:ok, guest_id} =
+      Games.join_room_as_guest(nil, game.id, :crypto.strong_rand_bytes(32), "Éva 7")
+
+    view = %MatchView{id: game.id, players: [seat(owner.id, "lia"), seat(guest_id, "Éva 7")]}
+
+    %{
+      game_id: game.id,
+      view: view,
+      account_id: owner.id,
+      guest_id: guest_id,
+      account: account,
+      guest: Scope.for_room_guest(game.id, guest_id)
+    }
+  end
+
+  defp seat(id, name),
+    do: %{id: id, username: name, score: 0, lives: 6, status: :alive, offline?: false}
+
+  # Tracks from its own process, as a LiveView does, and stays until told to leave.
+  defp track_elsewhere(scope, game_id) do
+    test = self()
+
+    pid =
+      start_supervised!(
+        Supervisor.child_spec(
+          {Task,
+           fn ->
+             send(test, {:tracked, self(), Games.track_match_presence(scope, game_id)})
+
+             receive do
+               :leave -> :ok
+             end
+           end},
+          id: make_ref()
+        )
+      )
+
+    assert_receive {:tracked, ^pid, :ok}
+    pid
+  end
+
+  test "DONE-3: a seated guest and a seated account can mark their screen open", ctx do
+    assert is_pid(track_elsewhere(ctx.guest, ctx.game_id))
+    assert is_pid(track_elsewhere(ctx.account, ctx.game_id))
+  end
+
+  test "DR-03: tracking is refused without a seat in the room", ctx do
+    outsider = Scope.for_player(insert(:player, username: "caio"))
+    other_room = Scope.for_room_guest(Ecto.UUID.generate(), ctx.guest_id)
+
+    assert Games.track_match_presence(outsider, ctx.game_id) == {:error, :not_a_participant}
+    assert Games.track_match_presence(other_room, ctx.game_id) == {:error, :unauthorized}
+    assert Games.track_match_presence(nil, ctx.game_id) == {:error, :unauthorized}
+    assert Games.track_match_presence(ctx.account, "nope") == {:error, :not_found}
+  end
+
+  test "tracking the same process twice is accepted", ctx do
+    assert Games.track_match_presence(ctx.guest, ctx.game_id) == :ok
+    assert Games.track_match_presence(ctx.guest, ctx.game_id) == :ok
+  end
+end
