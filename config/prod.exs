@@ -15,8 +15,9 @@ config :forka, ForkaWeb.Endpoint,
     exclude: [hosts: ["localhost", "127.0.0.1"], paths: ["/health"]]
   ]
 
-# Configures Swoosh API Client
-config :swoosh, api_client: Swoosh.ApiClient.Finch, finch_name: Forka.Finch
+# Swoosh's Resend adapter calls Resend's HTTP API through Req (MAX-100; AGENTS.md
+# asks for Req as the HTTP client).
+config :swoosh, api_client: Swoosh.ApiClient.Req
 
 # Disable Swoosh Local Memory Storage
 config :swoosh, local: false

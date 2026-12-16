@@ -12,8 +12,6 @@ defmodule Forka.Application do
       Forka.Repo,
       {DNSCluster, query: Application.get_env(:forka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Forka.PubSub},
-      # Start the Finch HTTP client for sending emails
-      {Finch, name: Forka.Finch},
       # Sends reset emails off the request path; nothing is persisted (MAX-100)
       {Task.Supervisor, name: Forka.MailTaskSupervisor, max_children: 50},
       # Forka Games Registry & Supervisor
