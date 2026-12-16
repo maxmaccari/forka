@@ -302,7 +302,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
         &"[TOKEN]#{&1}[TOKEN]"
       )
 
-    assert_receive {:email, %Email{subject: "Reset password instructions"}}
+    assert_receive {:email, %Email{subject: "Redefina sua senha do Forka"}}, 2_000
     [_, token | _] = String.split(body, "[TOKEN]")
     token
   end
