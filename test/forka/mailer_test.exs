@@ -72,4 +72,43 @@ defmodule Forka.MailerTest do
     assert log =~ "Email not sent: the email could not reach the provider."
     assert_no_content(log)
   end
+
+  test "D-11: deliver_later answers at once and the email leaves from another process" do
+    Application.put_env(:forka, Forka.Mailer,
+      adapter: Forka.StallingMailAdapter,
+      test_pid: self()
+    )
+
+    email = reset_email()
+
+    assert Mailer.deliver_later(email) == {:ok, email}
+    assert_receive {:mail_stalled, sender, ^email}, 1_000
+    refute sender == self()
+
+    send(sender, :release)
+  end
+
+  test "D-11: with 50 emails already waiting, the next is dropped with a warning that names nothing" do
+    Application.put_env(:forka, Forka.Mailer,
+      adapter: Forka.StallingMailAdapter,
+      test_pid: self()
+    )
+
+    senders =
+      for _ <- 1..50 do
+        {:ok, _email} = Mailer.deliver_later(reset_email())
+        assert_receive {:mail_stalled, sender, _email}, 1_000
+        sender
+      end
+
+    on_exit(fn -> Enum.each(senders, &send(&1, :release)) end)
+
+    email = reset_email()
+    {result, log} = with_log([level: :warning], fn -> Mailer.deliver_later(email) end)
+
+    assert result == {:ok, email}
+    assert log =~ "Email not sent: too many emails are waiting for the provider."
+    assert_no_content(log)
+    refute_receive {:mail_stalled, _sender, _email}
+  end
 end

@@ -31,6 +31,26 @@ defmodule Forka.Mailer do
     end
   end
 
+  @doc """
+  Hands `email` to a process under `Forka.MailTaskSupervisor` that delivers it with
+  `deliver_or_warn/1`, and returns `{:ok, email}` at once, so the page answers before the
+  provider does and a known address answers like an unknown one. Nothing is stored: an
+  email lost to a restart is asked for again. With 50 emails already waiting, the email
+  is dropped with one warning that names neither the recipient nor any of the content.
+  """
+  @spec deliver_later(Swoosh.Email.t()) :: {:ok, Swoosh.Email.t()}
+  def deliver_later(%Swoosh.Email{} = email) do
+    case Task.Supervisor.start_child(Forka.MailTaskSupervisor, fn -> deliver_or_warn(email) end) do
+      {:ok, _pid} ->
+        :ok
+
+      {:error, :max_children} ->
+        Logger.warning("Email not sent: too many emails are waiting for the provider.")
+    end
+
+    {:ok, email}
+  end
+
   defp failure_message(:not_configured),
     do: "Email not sent: no email provider is configured (set RESEND_API_KEY and MAIL_FROM)."
 
