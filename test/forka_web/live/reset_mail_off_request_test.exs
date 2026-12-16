@@ -49,4 +49,22 @@ defmodule ForkaWeb.ResetMailOffRequestTest do
 
     refute_receive {:mail_stalled, _sender, _email}
   end
+
+  test "D-11: a known admin email gets its answer while the provider is still stalled", %{
+    conn: conn
+  } do
+    admin = insert(:admin)
+    {:ok, lv, _html} = live(conn, ~p"/admin/reset_password")
+
+    assert {:error, {:redirect, %{to: "/admin/log_in"}}} =
+             lv
+             |> form("#reset_password_form", admin: %{"email" => admin.email})
+             |> render_submit()
+
+    assert_receive {:mail_stalled, sender, %Swoosh.Email{to: [{_name, address}]}}, 1_000
+    assert address == admin.email
+    refute sender == lv.pid
+
+    send(sender, :release)
+  end
 end

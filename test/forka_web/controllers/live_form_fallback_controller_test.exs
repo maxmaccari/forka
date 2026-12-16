@@ -5,6 +5,7 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   import Swoosh.TestAssertions
 
   alias Forka.Backoffice
+  alias Forka.Backoffice.AdminToken
   alias Forka.Players
   alias Forka.Players.PlayerToken
   alias Forka.Repo
@@ -136,6 +137,44 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
 
       assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
                "Você precisa entrar para acessar esta página."
+    end
+  end
+
+  describe "POST /admin/reset_password" do
+    test "redirects the forgot form back with English error and sends no email", %{conn: conn} do
+      admin = insert(:admin)
+
+      conn = post(conn, ~p"/admin/reset_password", %{"admin" => %{"email" => admin.email}})
+
+      assert redirected_to(conn) == ~p"/admin/reset_password"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @en_message
+      assert Repo.all(AdminToken) == []
+      refute_email_sent()
+    end
+
+    test "redirects the reset form back to its link without changing the password", %{
+      conn: conn
+    } do
+      admin = insert(:admin)
+
+      token =
+        extract_token_from_email(fn url ->
+          Backoffice.deliver_admin_reset_password_instructions(admin, url)
+        end)
+
+      conn =
+        post(conn, ~p"/admin/reset_password", %{
+          "token" => token,
+          "admin" => %{
+            "password" => "NewAdminPassword123!",
+            "password_confirmation" => "NewAdminPassword123!"
+          }
+        })
+
+      assert redirected_to(conn) == ~p"/admin/reset_password/#{token}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @en_message
+      assert Backoffice.get_admin_by_reset_password_token(token).id == admin.id
+      refute Backoffice.get_admin_by_email_and_password(admin.email, "NewAdminPassword123!")
     end
   end
 
