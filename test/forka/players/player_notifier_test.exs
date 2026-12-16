@@ -31,7 +31,7 @@ defmodule Forka.Players.PlayerNotifierTest do
            Se você não fez esse pedido, ignore este e-mail: sua senha continua a mesma.
            """
 
-    assert_received {:email, ^email}
+    assert_receive {:email, ^email}
   end
 
   test "AC-04: the email-change email is in Portuguese and goes to the new address", %{

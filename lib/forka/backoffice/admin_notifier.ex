@@ -7,7 +7,7 @@ defmodule Forka.Backoffice.AdminNotifier do
   alias Forka.Mailer
 
   # Delivers the email using the application mailer.
-  defp deliver(recipient, subject, body) do
+  defp deliver(recipient, subject, body, deliver_fun) do
     email =
       new()
       |> to(recipient)
@@ -15,31 +15,35 @@ defmodule Forka.Backoffice.AdminNotifier do
       |> subject(subject)
       |> text_body(body)
 
-    with {:ok, _metadata} <- Mailer.deliver(email) do
-      {:ok, email}
-    end
+    deliver_fun.(email)
   end
 
   @doc """
   Deliver instructions to reset a admin password.
+  The email leaves from a supervised process, so this returns before the provider answers.
   """
   @spec deliver_reset_password_instructions(Admin.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_reset_password_instructions(admin, url) do
-    deliver(admin.email, "Reset password instructions", """
+    deliver(
+      admin.email,
+      "Reset password instructions",
+      """
 
-    ==============================
+      ==============================
 
-    Hi #{admin.email},
+      Hi #{admin.email},
 
-    You can reset your password by visiting the URL below:
+      You can reset your password by visiting the URL below:
 
-    #{url}
+      #{url}
 
-    If you didn't request this change, please ignore this.
+      If you didn't request this change, please ignore this.
 
-    ==============================
-    """)
+      ==============================
+      """,
+      &Mailer.deliver_later/1
+    )
   end
 
   @doc """
@@ -48,19 +52,24 @@ defmodule Forka.Backoffice.AdminNotifier do
   @spec deliver_update_email_instructions(Admin.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_update_email_instructions(admin, url) do
-    deliver(admin.email, "Update email instructions", """
+    deliver(
+      admin.email,
+      "Update email instructions",
+      """
 
-    ==============================
+      ==============================
 
-    Hi #{admin.email},
+      Hi #{admin.email},
 
-    You can change your email by visiting the URL below:
+      You can change your email by visiting the URL below:
 
-    #{url}
+      #{url}
 
-    If you didn't request this change, please ignore this.
+      If you didn't request this change, please ignore this.
 
-    ==============================
-    """)
+      ==============================
+      """,
+      &Mailer.deliver_or_warn/1
+    )
   end
 end
