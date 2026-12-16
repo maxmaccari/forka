@@ -95,8 +95,7 @@ defmodule Forka.Backoffice do
   @doc """
   Registers an admin whose email is already confirmed.
 
-  For the first admin, created by the release from its environment, where
-  nobody can follow a confirmation link.
+  For the first admin, created by the release from its environment.
 
   ## Examples
 
