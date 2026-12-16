@@ -76,5 +76,6 @@ defmodule ForkaWeb.Endpoint do
   def log_level(%{path_info: ["players", "reset_password", _token | _]}), do: false
   def log_level(%{path_info: ["players", "settings", "confirm_email", _token | _]}), do: false
   def log_level(%{path_info: ["admin", "settings", "confirm_email", _token | _]}), do: false
+  def log_level(%{path_info: ["admin", "reset_password", _token | _]}), do: false
   def log_level(_conn), do: :info
 end
