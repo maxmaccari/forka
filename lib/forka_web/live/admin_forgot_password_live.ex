@@ -24,18 +24,21 @@ defmodule ForkaWeb.AdminForgotPasswordLive do
           field={@form[:email]}
           type="email"
           label="Email"
+          class="min-h-11"
           autocomplete="email"
           required
         />
         <:actions>
-          <.admin_button phx-disable-with="Sending..." class="w-full btn-outline btn-primary">
+          <.admin_button phx-disable-with="Sending..." class="min-h-11 w-full btn-outline btn-primary">
             Send reset link
           </.admin_button>
         </:actions>
       </.admin_simple_form>
 
       <p class="mt-6 text-center text-sm">
-        <.link navigate={~p"/admin/log_in"} class="link">Back to log in</.link>
+        <.link navigate={~p"/admin/log_in"} class="link inline-flex min-h-11 items-center px-2">
+          Back to log in
+        </.link>
       </p>
     </div>
     """

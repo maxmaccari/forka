@@ -25,7 +25,12 @@ defmodule ForkaWeb.AdminLoginLive do
       </.admin_simple_form>
 
       <p class="mt-6 text-center text-sm">
-        <.link navigate={~p"/admin/reset_password"} class="link">Forgot your password?</.link>
+        <.link
+          navigate={~p"/admin/reset_password"}
+          class="link inline-flex min-h-11 items-center px-2"
+        >
+          Forgot your password?
+        </.link>
       </p>
     </div>
     """

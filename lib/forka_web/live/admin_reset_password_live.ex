@@ -33,6 +33,7 @@ defmodule ForkaWeb.AdminResetPasswordLive do
           field={@form[:password]}
           type="password"
           label="New password"
+          class="min-h-11"
           autocomplete="new-password"
           required
         />
@@ -40,11 +41,15 @@ defmodule ForkaWeb.AdminResetPasswordLive do
           field={@form[:password_confirmation]}
           type="password"
           label="Confirm new password"
+          class="min-h-11"
           autocomplete="new-password"
           required
         />
         <:actions>
-          <.admin_button phx-disable-with="Resetting..." class="w-full btn-outline btn-primary">
+          <.admin_button
+            phx-disable-with="Resetting..."
+            class="min-h-11 w-full btn-outline btn-primary"
+          >
             Reset password
           </.admin_button>
         </:actions>
