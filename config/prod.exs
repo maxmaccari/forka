@@ -10,14 +10,16 @@ config :forka, ForkaWeb.Endpoint,
   force_ssl: [
     rewrite_on: [:x_forwarded_proto],
     hsts: true,
+    # The redirect line would print the path, and a reset or email-change link is a path.
+    log: false,
     # Render's health probe calls over plain HTTP; a redirect would pass it
     # without ever reaching the database check.
     exclude: [hosts: ["localhost", "127.0.0.1"], paths: ["/health"]]
   ]
 
 # Swoosh's Resend adapter calls Resend's HTTP API through Req (MAX-100; AGENTS.md
-# asks for Req as the HTTP client).
-config :swoosh, api_client: Swoosh.ApiClient.Req
+# asks for Req as the HTTP client), with a limit on the size of the answer.
+config :swoosh, api_client: Forka.Mailer.ApiClient
 
 # Disable Swoosh Local Memory Storage
 config :swoosh, local: false

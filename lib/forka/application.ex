@@ -7,6 +7,9 @@ defmodule Forka.Application do
 
   @impl true
   def start(_type, _args) do
+    # Before anything can crash: no emailed link reaches an error report (MAX-100)
+    :ok = ForkaWeb.LogRedaction.install()
+
     children = [
       ForkaWeb.Telemetry,
       Forka.Repo,

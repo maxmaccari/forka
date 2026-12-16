@@ -1,6 +1,7 @@
 defmodule Forka.MailerResendTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
   import Swoosh.Email
 
   alias Forka.Mailer
@@ -37,8 +38,10 @@ defmodule Forka.MailerResendTest do
     |> put_private(:client_options, plug: {Req.Test, Forka.ResendStub})
   end
 
-  test "D-1: production sends through Swoosh's Req client", %{prod_client: prod_client} do
-    assert prod_client == Swoosh.ApiClient.Req
+  test "D-1: production sends through Swoosh's Req client, with a response limit", %{
+    prod_client: prod_client
+  } do
+    assert prod_client == Forka.Mailer.ApiClient
   end
 
   test "D-1: an email reaches Resend's API with the key and the email's fields" do
@@ -74,5 +77,19 @@ defmodule Forka.MailerResendTest do
     end)
 
     assert {:error, {422, _body}} = Mailer.deliver_or_warn(reset_email())
+  end
+
+  test "S9: a Resend answer over the size limit is a delivery error, without its content" do
+    Req.Test.stub(Forka.ResendStub, fn conn ->
+      Req.Test.json(conn, %{"id" => String.duplicate("x", 70_000)})
+    end)
+
+    log =
+      capture_log(fn ->
+        assert Mailer.deliver_or_warn(reset_email()) == {:error, :response_too_large}
+      end)
+
+    assert log =~ "Email not sent"
+    refute log =~ "xxxx"
   end
 end
