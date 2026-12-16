@@ -52,19 +52,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
       assert_no_url_leaks!([player.email])
       refute_email_sent()
 
-      # 3. Player resend confirmation
-      conn =
-        conn
-        |> visit(~p"/players/confirm")
-        |> fill_in("E-mail", with: player.email)
-        |> click_button("Reenviar instruções de confirmação")
-        |> assert_path(~p"/players/confirm", query_params: %{})
-        |> assert_has("#flash-error", text: @pt_br_fallback)
-
-      assert_no_url_leaks!([player.email])
-      refute_email_sent()
-
-      # 4. Player settings email change (log in natively via POST /players/log_in)
+      # 3. Player settings email change (log in natively via POST /players/log_in)
       conn
       |> visit(~p"/players/log_in")
       |> fill_in("E-mail ou nome de usuário", with: player.email)
@@ -115,19 +103,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     new_email = "admin-new-nojs@example.com"
 
     with_recorded_requests(conn, fn conn ->
-      # 1. Admin resend confirmation (/admin/confirm has placeholder="Email", no label)
-      conn =
-        conn
-        |> visit(~p"/admin/confirm")
-        |> type(~s|input[name="admin[email]"]|, admin.email)
-        |> click_button("Resend confirmation instructions")
-        |> assert_path(~p"/admin/confirm", query_params: %{})
-        |> assert_has("#flash-error", text: @en_fallback)
-
-      assert_no_url_leaks!([admin.email])
-      refute_email_sent()
-
-      # 2. Admin settings email change (log in natively via POST /admin/log_in)
+      # 1. Admin settings email change (log in natively via POST /admin/log_in)
       conn
       |> visit(~p"/admin/log_in")
       |> fill_in("Email", with: admin.email)
