@@ -140,13 +140,10 @@ defmodule ForkaWeb.Router do
     pipe_through [:browser]
 
     delete "/players/log_out", PlayerSessionController, :delete
-    post "/players/confirm", LiveFormFallbackController, :player_confirmation_instructions
 
     live_session :current_player,
       on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.PlayerAuth, :mount_current_player}] do
       live "/", RoomDirectoryLive, :index
-      live "/players/confirm/:token", PlayerConfirmationLive, :edit
-      live "/players/confirm", PlayerConfirmationInstructionsLive, :new
     end
   end
 
@@ -170,13 +167,6 @@ defmodule ForkaWeb.Router do
     pipe_through [:browser, :admin_layout]
 
     delete "/admin/log_out", AdminSessionController, :delete
-    post "/admin/confirm", LiveFormFallbackController, :admin_confirmation_instructions
-
-    live_session :current_admin,
-      on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.AdminAuth, :mount_current_admin}] do
-      live "/admin/confirm/:token", AdminConfirmationLive, :edit
-      live "/admin/confirm", AdminConfirmationInstructionsLive, :new
-    end
   end
 
   scope "/admin", ForkaWeb.Admin do
