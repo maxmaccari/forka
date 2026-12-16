@@ -1,66 +1,62 @@
 defmodule Forka.Players.PlayerNotifier do
-  @moduledoc "Delivers email change and password reset emails to players."
+  @moduledoc """
+  Sends the password-reset and email-change emails to players, always in Brazilian
+  Portuguese (MAX-100): the locale is set here and never taken from the calling process.
+  """
+  use Gettext, backend: Forka.Gettext
 
   import Swoosh.Email
 
   alias Forka.Mailer
   alias Forka.Players.Player
 
-  # Delivers the email using the application mailer.
-  defp deliver(recipient, subject, body) do
-    email =
-      new()
-      |> to(recipient)
-      |> from({"Forka", "contact@example.com"})
-      |> subject(subject)
-      |> text_body(body)
-
-    with {:ok, _metadata} <- Mailer.deliver(email) do
-      {:ok, email}
-    end
-  end
+  @locale "pt_BR"
 
   @doc """
-  Deliver instructions to reset a player password.
+  Sends `player` the link that lets them choose a new password. The link works for one day.
   """
   @spec deliver_reset_password_instructions(Player.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
-  def deliver_reset_password_instructions(player, url) do
-    deliver(player.email, "Reset password instructions", """
-
-    ==============================
-
-    Hi #{player.email},
-
-    You can reset your password by visiting the URL below:
-
-    #{url}
-
-    If you didn't request this change, please ignore this.
-
-    ==============================
-    """)
+  def deliver_reset_password_instructions(%Player{} = player, url) do
+    Gettext.with_locale(Forka.Gettext, @locale, fn ->
+      deliver(player.email, gettext("Reset your Forka password"), [
+        gettext("Hi %{username},", username: player.username),
+        gettext(
+          "We got a request to reset the password of your Forka account. To choose a new password, open the link below:"
+        ),
+        url,
+        gettext("The link works for 24 hours and only once."),
+        gettext("If you did not ask for this, ignore this email: your password stays the same.")
+      ])
+    end)
   end
 
   @doc """
-  Deliver instructions to update a player email.
+  Sends the link that confirms `player`'s new email address to that address. The link
+  works for seven days.
   """
   @spec deliver_update_email_instructions(Player.t(), String.t()) ::
           {:ok, Swoosh.Email.t()} | {:error, term()}
-  def deliver_update_email_instructions(player, url) do
-    deliver(player.email, "Update email instructions", """
+  def deliver_update_email_instructions(%Player{} = player, url) do
+    Gettext.with_locale(Forka.Gettext, @locale, fn ->
+      deliver(player.email, gettext("Confirm your new email on Forka"), [
+        gettext("Hi %{username},", username: player.username),
+        gettext("To use this address on your Forka account, open the link below:"),
+        url,
+        gettext("The link works for 7 days and only once."),
+        gettext(
+          "If you did not ask for this change, ignore this email: your account stays as it is."
+        )
+      ])
+    end)
+  end
 
-    ==============================
-
-    Hi #{player.email},
-
-    You can change your email by visiting the URL below:
-
-    #{url}
-
-    If you didn't request this change, please ignore this.
-
-    ==============================
-    """)
+  defp deliver(recipient, subject, paragraphs) do
+    new()
+    |> to(recipient)
+    |> from(Mailer.sender())
+    |> subject(subject)
+    |> text_body(Enum.join(paragraphs, "\n\n") <> "\n")
+    |> Mailer.deliver_or_warn()
   end
 end
