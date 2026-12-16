@@ -70,8 +70,11 @@ defmodule ForkaWeb.Endpoint do
   plug Plug.Session, @session_options
   plug ForkaWeb.Router
 
-  # Suppress endpoint path logging for token-bearing reset links so tokens never reach logs.
+  # Suppress endpoint path logging for token-bearing links (password reset and email change)
+  # so tokens never reach logs (MAX-100).
   @doc false
   def log_level(%{path_info: ["players", "reset_password", _token | _]}), do: false
+  def log_level(%{path_info: ["players", "settings", "confirm_email", _token | _]}), do: false
+  def log_level(%{path_info: ["admin", "settings", "confirm_email", _token | _]}), do: false
   def log_level(_conn), do: :info
 end
