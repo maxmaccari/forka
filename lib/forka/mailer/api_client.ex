@@ -8,22 +8,25 @@ defmodule Forka.Mailer.ApiClient do
   """
   @behaviour Swoosh.ApiClient
 
+  alias Swoosh.ApiClient.Req, as: ReqClient
+  alias Swoosh.Email
+
   @max_response_bytes 65_536
 
   @doc "Starts what `Swoosh.ApiClient.Req` needs."
   @impl true
   @spec init() :: :ok
-  def init, do: Swoosh.ApiClient.Req.init()
+  def init, do: ReqClient.init()
 
   @doc "Posts to the provider and returns `{:error, :response_too_large}` past the limit."
   @impl true
-  @spec post(binary(), [{binary(), binary()}], iodata(), Swoosh.Email.t()) ::
+  @spec post(binary(), [{binary(), binary()}], iodata(), Email.t()) ::
           {:ok, pos_integer(), [{binary(), binary()}], binary()} | {:error, term()}
-  def post(url, headers, body, %Swoosh.Email{} = email) do
+  def post(url, headers, body, %Email{} = email) do
     options = Keyword.put(email.private[:client_options] || [], :into, &collect/2)
-    email = Swoosh.Email.put_private(email, :client_options, options)
+    email = Email.put_private(email, :client_options, options)
 
-    case Swoosh.ApiClient.Req.post(url, headers, body, email) do
+    case ReqClient.post(url, headers, body, email) do
       {:ok, _status, _headers, response} when byte_size(response) > @max_response_bytes ->
         {:error, :response_too_large}
 
