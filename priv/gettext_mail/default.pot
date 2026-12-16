@@ -11,48 +11,48 @@
 msgid ""
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:42
+#: lib/forka/players/player_notifier.ex:50
 #, elixir-autogen, elixir-format
 msgid "Confirm your new email on Forka"
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:23
-#: lib/forka/players/player_notifier.ex:43
+#: lib/forka/players/player_notifier.ex:27
+#: lib/forka/players/player_notifier.ex:52
 #, elixir-autogen, elixir-format
 msgid "Hi %{username},"
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:47
+#: lib/forka/players/player_notifier.ex:56
 #, elixir-autogen, elixir-format
 msgid "If you did not ask for this change, ignore this email: your account stays as it is."
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:29
+#: lib/forka/players/player_notifier.ex:33
 #, elixir-autogen, elixir-format
 msgid "If you did not ask for this, ignore this email: your password stays the same."
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:22
+#: lib/forka/players/player_notifier.ex:25
 #, elixir-autogen, elixir-format
 msgid "Reset your Forka password"
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:28
+#: lib/forka/players/player_notifier.ex:32
 #, elixir-autogen, elixir-format
 msgid "The link works for 24 hours and only once."
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:46
+#: lib/forka/players/player_notifier.ex:55
 #, elixir-autogen, elixir-format
 msgid "The link works for 7 days and only once."
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:44
+#: lib/forka/players/player_notifier.ex:53
 #, elixir-autogen, elixir-format
 msgid "To use this address on your Forka account, open the link below:"
 msgstr ""
 
-#: lib/forka/players/player_notifier.ex:24
+#: lib/forka/players/player_notifier.ex:28
 #, elixir-autogen, elixir-format
 msgid "We got a request to reset the password of your Forka account. To choose a new password, open the link below:"
 msgstr ""

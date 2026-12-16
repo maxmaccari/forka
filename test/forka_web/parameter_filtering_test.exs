@@ -4,8 +4,8 @@ defmodule ForkaWeb.ParameterFilteringTest do
   import ExUnit.CaptureLog
   import Forka.TestHelpers
 
-  alias Forka.Players
   alias Forka.Backoffice
+  alias Forka.Players
 
   test "Phoenix.Logger filters email alongside password and token while keeping non-sensitive params" do
     filtered =
