@@ -12,7 +12,6 @@ defmodule Forka.Backoffice do
   @dialyzer {:no_opaque,
              [
                admin_email_multi: 3,
-               confirm_admin_multi: 1,
                update_admin_password: 3,
                reset_admin_password: 2
              ]}
@@ -294,56 +293,6 @@ defmodule Forka.Backoffice do
   def delete_admin_session_token(token) do
     Repo.delete_all(AdminToken.by_token_and_context_query(token, "session"))
     :ok
-  end
-
-  ## Confirmation
-
-  @doc ~S"""
-  Delivers the confirmation email instructions to the given admin.
-
-  ## Examples
-
-      iex> deliver_admin_confirmation_instructions(admin, &url(~p"/admins/confirm/#{&1}"))
-      {:ok, %{to: ..., body: ...}}
-
-      iex> deliver_admin_confirmation_instructions(confirmed_admin, &url(~p"/admins/confirm/#{&1}"))
-      {:error, :already_confirmed}
-
-  """
-  @spec deliver_admin_confirmation_instructions(Admin.t(), (String.t() -> String.t())) ::
-          {:ok, Swoosh.Email.t()} | {:error, term()}
-  def deliver_admin_confirmation_instructions(%Admin{} = admin, confirmation_url_fun)
-      when is_function(confirmation_url_fun, 1) do
-    if admin.confirmed_at do
-      {:error, :already_confirmed}
-    else
-      {encoded_token, admin_token} = AdminToken.build_email_token(admin, "confirm")
-      Repo.insert!(admin_token)
-      AdminNotifier.deliver_confirmation_instructions(admin, confirmation_url_fun.(encoded_token))
-    end
-  end
-
-  @doc """
-  Confirms a admin by the given token.
-
-  If the token matches, the admin account is marked as confirmed
-  and the token is deleted.
-  """
-  @spec confirm_admin(String.t()) :: {:ok, Admin.t()} | :error
-  def confirm_admin(token) do
-    with {:ok, query} <- AdminToken.verify_email_token_query(token, "confirm"),
-         %Admin{} = admin <- Repo.one(query),
-         {:ok, %{admin: admin}} <- Repo.transaction(confirm_admin_multi(admin)) do
-      {:ok, admin}
-    else
-      _ -> :error
-    end
-  end
-
-  defp confirm_admin_multi(admin) do
-    Ecto.Multi.new()
-    |> Ecto.Multi.update(:admin, Admin.confirm_changeset(admin))
-    |> Ecto.Multi.delete_all(:tokens, AdminToken.by_admin_and_contexts_query(admin, ["confirm"]))
   end
 
   ## Reset password
