@@ -19,7 +19,6 @@ defmodule Forka.Players do
   @dialyzer {:no_opaque,
              [
                player_email_multi: 3,
-               confirm_player_multi: 1,
                update_player_password: 3
              ]}
 
@@ -419,70 +418,6 @@ defmodule Forka.Players do
   def delete_player_session_token(token) do
     Repo.delete_all(PlayerToken.by_token_and_context_query(token, "session"))
     :ok
-  end
-
-  ## Confirmation
-
-  @doc ~S"""
-  Delivers the confirmation email instructions to the given player.
-
-  ## Examples
-
-      iex> deliver_player_confirmation_instructions(player, &url(~p"/players/confirm/#{&1}"))
-      {:ok, %{to: ..., body: ...}}
-
-      iex> deliver_player_confirmation_instructions(confirmed_player, &url(~p"/players/confirm/#{&1}"))
-      {:error, :already_confirmed}
-
-  """
-  @spec deliver_player_confirmation_instructions(Player.t(), (String.t() -> String.t())) ::
-          {:ok, Swoosh.Email.t()} | {:error, term()}
-  def deliver_player_confirmation_instructions(
-        %Player{email: email, deleted_at: deleted_at},
-        confirmation_url_fun
-      )
-      when (is_nil(email) or not is_nil(deleted_at)) and is_function(confirmation_url_fun, 1),
-      do: {:error, :no_email}
-
-  def deliver_player_confirmation_instructions(%Player{} = player, confirmation_url_fun)
-      when is_function(confirmation_url_fun, 1) do
-    if player.confirmed_at do
-      {:error, :already_confirmed}
-    else
-      {encoded_token, player_token} = PlayerToken.build_email_token(player, "confirm")
-      Repo.insert!(player_token)
-
-      PlayerNotifier.deliver_confirmation_instructions(
-        player,
-        confirmation_url_fun.(encoded_token)
-      )
-    end
-  end
-
-  @doc """
-  Confirms a player by the given token.
-
-  If the token matches, the player account is marked as confirmed
-  and the token is deleted.
-  """
-  @spec confirm_player(String.t()) :: {:ok, Player.t()} | :error
-  def confirm_player(token) do
-    with {:ok, query} <- PlayerToken.verify_email_token_query(token, "confirm"),
-         %Player{} = player <- Repo.one(query),
-         {:ok, %{player: player}} <- Repo.transaction(confirm_player_multi(player)) do
-      {:ok, player}
-    else
-      _ -> :error
-    end
-  end
-
-  defp confirm_player_multi(player) do
-    Ecto.Multi.new()
-    |> Ecto.Multi.update(:player, Player.confirm_changeset(player))
-    |> Ecto.Multi.delete_all(
-      :tokens,
-      PlayerToken.by_player_and_contexts_query(player, ["confirm"])
-    )
   end
 
   ## Reset password
