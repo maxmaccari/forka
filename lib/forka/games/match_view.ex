@@ -8,6 +8,7 @@ defmodule Forka.Games.MatchView do
   """
 
   alias Forka.Games.Core.GameState
+  alias Forka.Games.Core.TurnTimer
   alias Forka.Games.GameSummary
   alias Forka.Games.GameSummary.WordSummary
   alias Forka.Scope
@@ -56,11 +57,20 @@ defmodule Forka.Games.MatchView do
           eliminated_on_word: pos_integer() | nil
         }
 
-  @typedoc "The countdown of a timed room; `nil` on the view when the room has no limit."
+  @typedoc "The last missed turn: who, and whether they were offline (MAX-102)."
+  @type missed_turn :: %{
+          tick: non_neg_integer(),
+          player_id: Ecto.UUID.t(),
+          username: String.t(),
+          score: non_neg_integer(),
+          offline?: boolean()
+        }
+
+  @typedoc "The turn countdown: the room's limit, or 30 s for an offline player's countdown in a room with no limit; `nil` on the view when the room has no limit and no offline countdown or skip to show."
   @type turn_timer :: %{
           seconds: pos_integer(),
           deadline_at: DateTime.t() | nil,
-          timeout: elimination() | nil
+          timeout: missed_turn() | nil
         }
 
   @type completed_word :: %{
@@ -243,6 +253,41 @@ defmodule Forka.Games.MatchView do
     %{view | players: players}
   end
 
+  @doc """
+  Returns the offline countdown a screen shows when the match is in play and the player on
+  turn is offline in this view (`put_offline/2`): their name and the next player in turn
+  order who can take a turn, `nil` when nobody else can. Otherwise `nil`.
+  """
+  @spec offline_turn(t()) :: %{name: String.t(), next: String.t() | nil} | nil
+  def offline_turn(%__MODULE__{status: :playing, current_player_id: current_id, players: players})
+      when is_binary(current_id) and is_list(players) do
+    case Enum.split_while(players, &(&1.id != current_id)) do
+      {before, [%{offline?: true} = current | rest]} ->
+        next = Enum.find(rest ++ before, &(Map.get(&1, :status) == :alive))
+        %{name: current.username, next: next && next.username}
+
+      _online_or_missing ->
+        nil
+    end
+  end
+
+  def offline_turn(%__MODULE__{}), do: nil
+
+  @doc """
+  Returns the length, in seconds, the countdown ring counts down from: 30 s (or the room's
+  limit when shorter) on an offline player's turn, the room's limit otherwise, `nil` without
+  a countdown.
+  """
+  @spec countdown_seconds(t()) :: pos_integer() | nil
+  def countdown_seconds(%__MODULE__{turn_timer: %{seconds: seconds}} = view) do
+    case offline_turn(view) do
+      nil -> seconds
+      _offline -> min(seconds, TurnTimer.offline_seconds())
+    end
+  end
+
+  def countdown_seconds(%__MODULE__{}), do: nil
+
   defp viewer_id(%Scope{} = scope, game_id) do
     case Scope.room_actor_id(scope, game_id) do
       {:ok, actor_id} -> actor_id
@@ -302,11 +347,37 @@ defmodule Forka.Games.MatchView do
     %{
       seconds: seconds,
       deadline_at: summary.turn_deadline_at,
-      timeout: player_event_from_summary(summary, players, :turn_timed_out)
+      timeout: missed_turn_from_summary(summary, players)
     }
   end
 
-  defp turn_timer_from_summary(%GameSummary{}, _players), do: nil
+  # No limit: only an offline player's countdown, or the skip that ended it, has a timer.
+  defp turn_timer_from_summary(%GameSummary{} = summary, players) do
+    case {summary.turn_deadline_at, missed_turn_from_summary(summary, players)} do
+      {nil, nil} ->
+        nil
+
+      {deadline, timeout} ->
+        %{seconds: TurnTimer.offline_seconds(), deadline_at: deadline, timeout: timeout}
+    end
+  end
+
+  defp missed_turn_from_summary(%GameSummary{} = summary, players) do
+    case player_event_from_summary(summary, players, :turn_timed_out) do
+      nil -> nil
+      missed -> Map.put(missed, :offline?, offline_skip?(summary.last_events))
+    end
+  end
+
+  defp offline_skip?(events) when is_list(events) do
+    Enum.any?(events, fn
+      %{type: :turn_timed_out, payload: %{} = payload} ->
+        event_field(payload, :reason, "reason") == "offline"
+
+      _event ->
+        false
+    end)
+  end
 
   defp word_clue(%WordSummary{category: category, hint: hint}),
     do: %{category: category, hint: blank_to_nil(hint)}

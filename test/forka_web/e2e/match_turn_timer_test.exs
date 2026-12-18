@@ -3,10 +3,13 @@ defmodule ForkaWeb.E2E.MatchTurnTimerTest do
   # run under `Forka.GamesSupervisor`, and the tests fix `:match_draw` and the Games clock.
   use ForkaWeb.E2ECase, async: false
 
-  import Forka.TestHelpers, only: [fix_match_draw: 1, set_games_clock: 1, expire_turn!: 1]
+  import Forka.TestHelpers,
+    only: [fix_match_draw: 1, set_games_clock: 1, expire_turn!: 1, await_presence_diff: 2]
+
   import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
+  alias Forka.Games.Presence
   alias Forka.Games.Repository
   alias Forka.Scope
 
@@ -104,6 +107,8 @@ defmodule ForkaWeb.E2E.MatchTurnTimerTest do
       |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
       |> assert_has(~s|#match-turn-timer[role="timer"]|, text: "0:30")
 
+    :ok = Phoenix.PubSub.subscribe(Forka.PubSub, Presence.topic(game_id))
+
     phone =
       context
       |> second_session(%{browser_context_opts: @phone})
@@ -113,6 +118,7 @@ defmodule ForkaWeb.E2E.MatchTurnTimerTest do
       |> assert_has("h1#match-turn-heading", text: "Sua vez, bruno!")
       |> assert_has("#match-turn-timer", text: "0:30")
 
+    :ok = await_presence_diff(:joins, guest.id)
     expire_turn!(game_id)
 
     phone

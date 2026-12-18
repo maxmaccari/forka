@@ -138,7 +138,8 @@ defmodule ForkaWeb.E2E.AccountTest do
     |> assert_has("#player_password-feedback", text: "deve ter no mínimo 12 caracteres")
   end
 
-  test "a player requests a password reset, follows the email link, and signs in with the new password",
+  @tag browser_context_opts: [viewport: %{width: 375, height: 667}, is_mobile: true]
+  test "AC-01: a player requests a password reset on a phone, follows the email link, and signs in with the new password",
        %{conn: conn} do
     player = insert(:player, email: "recuperar@example.com")
     new_password = "NovaSenhaForte123!"
@@ -160,7 +161,7 @@ defmodule ForkaWeb.E2E.AccountTest do
           "Se este e-mail estiver cadastrado, você receberá as instruções para redefinir sua senha em instantes."
       )
 
-    reset_path = receive_email_path!(player.email, "Reset password instructions")
+    reset_path = receive_email_path!(player.email, "Redefina sua senha do Forka")
 
     conn
     |> visit(reset_path)
@@ -281,7 +282,7 @@ defmodule ForkaWeb.E2E.AccountTest do
     assert Players.get_player_by_email_and_password(player.email, "NovaSenhaAbaDois123!")
     refute Players.get_player_by_email_and_password(player.email, "NovaSenhaAbaUm123!")
 
-    new_reset_path = receive_email_path!(player.email, "Reset password instructions")
+    new_reset_path = receive_email_path!(player.email, "Redefina sua senha do Forka")
     assert String.starts_with?(new_reset_path, "/players/reset_password/")
     refute new_reset_path == ~p"/players/reset_password/#{shared_token}"
   end
@@ -349,7 +350,7 @@ defmodule ForkaWeb.E2E.AccountTest do
       |> assert_has("[data-phx-main].phx-connected")
       |> assert_has(~s|#email_form input[name="player[email]"]|, value: old_email)
 
-    confirm_path = receive_email_path!(new_email, "Update email instructions")
+    confirm_path = receive_email_path!(new_email, "Confirme seu novo e-mail no Forka")
     assert String.starts_with?(confirm_path, "/players/settings/confirm_email/")
 
     conn =
@@ -628,7 +629,7 @@ defmodule ForkaWeb.E2E.AccountTest do
         &"[TOKEN]#{&1}[TOKEN]"
       )
 
-    assert_receive {:email, %Email{subject: "Reset password instructions"}}
+    assert_receive {:email, %Email{subject: "Redefina sua senha do Forka"}}, 2_000
     [_, token | _] = String.split(body, "[TOKEN]")
     token
   end

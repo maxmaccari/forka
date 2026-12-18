@@ -1,0 +1,58 @@
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"Plural-Forms: nplurals=2; plural=(n>1);\n"
+
+#: lib/forka/players/player_notifier.ex:50
+#, elixir-autogen, elixir-format
+msgid "Confirm your new email on Forka"
+msgstr "Confirme seu novo e-mail no Forka"
+
+#: lib/forka/players/player_notifier.ex:27
+#: lib/forka/players/player_notifier.ex:52
+#, elixir-autogen, elixir-format
+msgid "Hi %{username},"
+msgstr "Olá, %{username}!"
+
+#: lib/forka/players/player_notifier.ex:56
+#, elixir-autogen, elixir-format
+msgid "If you did not ask for this change, ignore this email: your account stays as it is."
+msgstr "Se você não pediu essa troca, ignore este e-mail: nada muda na sua conta."
+
+#: lib/forka/players/player_notifier.ex:33
+#, elixir-autogen, elixir-format
+msgid "If you did not ask for this, ignore this email: your password stays the same."
+msgstr "Se você não fez esse pedido, ignore este e-mail: sua senha continua a mesma."
+
+#: lib/forka/players/player_notifier.ex:25
+#, elixir-autogen, elixir-format
+msgid "Reset your Forka password"
+msgstr "Redefina sua senha do Forka"
+
+#: lib/forka/players/player_notifier.ex:32
+#, elixir-autogen, elixir-format
+msgid "The link works for 24 hours and only once."
+msgstr "O link vale por 24 horas e só pode ser usado uma vez."
+
+#: lib/forka/players/player_notifier.ex:55
+#, elixir-autogen, elixir-format
+msgid "The link works for 7 days and only once."
+msgstr "O link vale por 7 dias e só pode ser usado uma vez."
+
+#: lib/forka/players/player_notifier.ex:53
+#, elixir-autogen, elixir-format
+msgid "To use this address on your Forka account, open the link below:"
+msgstr "Para usar este endereço na sua conta do Forka, abra o link abaixo:"
+
+#: lib/forka/players/player_notifier.ex:28
+#, elixir-autogen, elixir-format
+msgid "We got a request to reset the password of your Forka account. To choose a new password, open the link below:"
+msgstr "Recebemos um pedido para redefinir a senha da sua conta no Forka. Para criar uma nova senha, abra o link abaixo:"

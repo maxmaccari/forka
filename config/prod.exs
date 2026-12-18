@@ -10,20 +10,24 @@ config :forka, ForkaWeb.Endpoint,
   force_ssl: [
     rewrite_on: [:x_forwarded_proto],
     hsts: true,
+    # The redirect line would print the path, and a reset or email-change link is a path.
+    log: false,
     # Render's health probe calls over plain HTTP; a redirect would pass it
     # without ever reaching the database check.
     exclude: [hosts: ["localhost", "127.0.0.1"], paths: ["/health"]]
   ]
 
-# Configures Swoosh API Client
-config :swoosh, api_client: Swoosh.ApiClient.Finch, finch_name: Forka.Finch
+# Swoosh's Resend adapter calls Resend's HTTP API through Req (MAX-100; AGENTS.md
+# asks for Req as the HTTP client), with a limit on the size of the answer.
+config :swoosh, api_client: Forka.Mailer.ApiClient
 
 # Disable Swoosh Local Memory Storage
 config :swoosh, local: false
 
-# No email provider yet: confirmation and reset links go to the logs, so
-# registration works without one. Swap this adapter when emails matter.
-config :forka, Forka.Mailer, adapter: Swoosh.Adapters.Logger, level: :info
+# Sends nothing until config/runtime.exs finds RESEND_API_KEY and MAIL_FROM and
+# switches to Resend (MAX-100). Kept here too so a module loaded before runtime
+# config never sees the dev-only Local adapter from config/config.exs.
+config :forka, Forka.Mailer, adapter: Forka.Mailer.NotConfigured
 
 # Do not print debug messages in production
 config :logger, level: :info

@@ -103,7 +103,19 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
     new_email = "admin-new-nojs@example.com"
 
     with_recorded_requests(conn, fn conn ->
-      # 1. Admin settings email change (log in natively via POST /admin/log_in)
+      # 1. Admin forgot password
+      conn =
+        conn
+        |> visit(~p"/admin/reset_password")
+        |> fill_in("Email", with: admin.email)
+        |> click_button("Send reset link")
+        |> assert_path(~p"/admin/reset_password", query_params: %{})
+        |> assert_has("#flash-error", text: @en_fallback)
+
+      assert_no_url_leaks!([admin.email])
+      refute_email_sent()
+
+      # 2. Admin settings email change (log in natively via POST /admin/log_in)
       conn
       |> visit(~p"/admin/log_in")
       |> fill_in("Email", with: admin.email)
@@ -302,7 +314,7 @@ defmodule ForkaWeb.E2E.FormFallbackTest do
         &"[TOKEN]#{&1}[TOKEN]"
       )
 
-    assert_receive {:email, %Email{subject: "Reset password instructions"}}
+    assert_receive {:email, %Email{subject: "Redefina sua senha do Forka"}}, 2_000
     [_, token | _] = String.split(body, "[TOKEN]")
     token
   end

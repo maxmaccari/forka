@@ -4,7 +4,13 @@ defmodule ForkaWeb.MatchLiveTurnTimerTest do
   import Phoenix.LiveViewTest
 
   import Forka.TestHelpers,
-    only: [fix_match_draw: 1, set_games_clock: 1, advance_games_clock: 1, expire_turn!: 1]
+    only: [
+      fix_match_draw: 1,
+      set_games_clock: 1,
+      advance_games_clock: 1,
+      expire_turn!: 1,
+      track_seated!: 2
+    ]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -35,6 +41,7 @@ defmodule ForkaWeb.MatchLiveTurnTimerTest do
       })
 
     {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    _screens = track_seated!(game.id, [guest.id, owner.id])
 
     fix_match_draw(
       player_order: [guest.id, owner.id],

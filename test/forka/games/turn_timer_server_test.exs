@@ -38,6 +38,7 @@ defmodule Forka.Games.TurnTimerServerTest do
       })
 
     for guest <- guests, do: {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    _screens = track_seated!(game.id, [owner.id | Enum.map(guests, & &1.id)])
 
     fix_match_draw(
       player_order: Enum.map(guests, & &1.id) ++ [owner.id],

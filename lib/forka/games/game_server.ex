@@ -20,6 +20,7 @@ defmodule Forka.Games.GameServer do
   alias Forka.Games.GameListNotifier
   alias Forka.Games.GameSummary
   alias Forka.Games.MatchView
+  alias Forka.Games.Presence
   alias Forka.Games.Repository
   alias Forka.Games.RoomLobby
   alias Forka.Games.RoomSettings
@@ -300,6 +301,7 @@ defmodule Forka.Games.GameServer do
 
       {:ok, %GameState{} = game_state} ->
         {:ready, _} = Registry.update_value(@registry, game_id, fn _ -> :ready end)
+        :ok = PubSub.subscribe(Forka.PubSub, Presence.topic(game_id))
         {:noreply, game_state, {:continue, :turn_timer}}
 
       {:error, :not_found} ->
@@ -312,9 +314,11 @@ defmodule Forka.Games.GameServer do
 
   # A loaded match picks its countdown up where the saved deadline left it. A deadline
   # that passed while no server ran times the turn out now (the streak goes on), so a
-  # restart never gives extra time. A paused match gets a new countdown.
-  def handle_continue(:turn_timer, %GameState{} = game) do
+  # restart never gives extra time. A paused match gets a new countdown. Who is offline is
+  # read from Presence first: an offline player on turn keeps at most 30 s.
+  def handle_continue(:turn_timer, %GameState{} = loaded) do
     now = Clock.utc_now()
+    game = put_presence(loaded)
 
     case Core.check_turn_timer(game, now) do
       :off ->
@@ -436,8 +440,12 @@ defmodule Forka.Games.GameServer do
 
   defp handle_reconciled_call({:guess, letter, player_id, word_number}, _from, game) do
     # One clock sample decides both the deadline and the guess. A guess after the deadline
-    # ends the turn instead and is refused, whoever gets the next turn.
-    case Core.guess_in_time(game, player_id, letter, word_number, Clock.utc_now()) do
+    # ends the turn instead and is refused, whoever gets the next turn. Presence is read
+    # first, so a player whose return is still queued has the full turn back.
+    now = Clock.utc_now()
+    {_same_or_moved, current} = sync_presence(game, now)
+
+    case Core.guess_in_time(current, player_id, letter, word_number, now) do
       {:timed_out, timed_out} -> save_and_reply({:ok, timed_out}, game, {:error, :turn_timed_out})
       result -> save_and_reply(result, game)
     end
@@ -486,16 +494,32 @@ defmodule Forka.Games.GameServer do
     end
   end
 
+  # Presence first: a return or a departure already visible decides before the deadline does.
   def handle_info({:turn_deadline, %DateTime{} = deadline}, %GameState{} = game) do
     now = Clock.utc_now()
 
+    case sync_presence(game, now) do
+      {:moved, refreshed} -> save_turn_change(game, refreshed)
+      {:same, current} -> decide_turn_timeout(current, deadline, now)
+    end
+  end
+
+  def handle_info({:turn_deadline, _deadline}, state), do: {:noreply, state, @timeout_ms}
+
+  # A match screen opened or closed: only a moved deadline is saved, published and armed.
+  def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, %GameState{} = game) do
+    case sync_presence(game, Clock.utc_now()) do
+      {:same, updated} -> {:noreply, updated, @timeout_ms}
+      {:moved, refreshed} -> save_turn_change(game, refreshed)
+    end
+  end
+
+  defp decide_turn_timeout(game, deadline, now) do
     case Core.time_out_turn(game, deadline, now) do
       {:ok, _decided} -> run_turn_timeout(game, deadline, now)
       {:error, reason} -> refuse_turn_timeout(game, reason)
     end
   end
-
-  def handle_info({:turn_deadline, _deadline}, state), do: {:noreply, state, @timeout_ms}
 
   # Server has been inactive for the timeout period, archive the game and terminate.
   # Even if archiving fails (a game in progress) or the game's row is gone, the server
@@ -545,12 +569,13 @@ defmodule Forka.Games.GameServer do
   # the room like an idle one. Its broadcast already cleared every screen's countdown. A load
   # or a command never stops here: someone is there.
   defp stop_if_paused(
-         {:noreply,
-          %GameState{status: :playing, turn_seconds: seconds, turn_deadline_at: nil} = saved,
-          _timeout}
-       )
-       when is_integer(seconds),
-       do: {:stop, :normal, saved}
+         {:noreply, %GameState{status: :playing, turn_deadline_at: nil} = saved, _timeout} = reply
+       ) do
+    case Core.turn_timer_paused?(saved) do
+      true -> {:stop, :normal, saved}
+      false -> reply
+    end
+  end
 
   defp stop_if_paused(reply), do: reply
 
@@ -674,12 +699,35 @@ defmodule Forka.Games.GameServer do
   end
 
   defp save_and_publish(previous, updated) do
-    updated = Core.refresh_turn_deadline(previous, updated, Clock.utc_now())
+    updated =
+      updated
+      |> put_presence()
+      |> then(&Core.refresh_turn_deadline(previous, &1, Clock.utc_now()))
 
     with {:ok, saved} <- Repository.save_game_state(updated) do
+      # The saved state is rebuilt from the database: who is offline is runtime, put it back.
+      saved = %{saved | offline_ids: updated.offline_ids}
       publish_state!(previous, saved)
       :ok = arm_new_deadline(previous, saved)
       {:ok, saved}
+    end
+  end
+
+  # Who is offline is runtime state read from the room's Presence, never saved (MAX-102).
+  defp put_presence(%GameState{id: game_id} = game) do
+    online_ids = game_id |> Presence.topic() |> Presence.list() |> Map.keys()
+    Core.put_offline_players(game, online_ids)
+  end
+
+  # Who is offline, read again from the room's Presence, and whether that moves the deadline
+  # (Core decides). Every decision that depends on who is offline runs it first (MAX-102).
+  defp sync_presence(%GameState{} = game, now) do
+    updated = put_presence(game)
+    refreshed = Core.refresh_turn_deadline(game, updated, now)
+
+    case refreshed.turn_deadline_at == updated.turn_deadline_at do
+      true -> {:same, updated}
+      false -> {:moved, refreshed}
     end
   end
 

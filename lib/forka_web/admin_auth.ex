@@ -22,10 +22,9 @@ defmodule ForkaWeb.AdminAuth do
   to avoid fixation attacks. See the renew_session
   function to customize this behaviour.
 
-  It also sets a `:live_socket_id` key in the session,
-  so LiveView sessions are identified and automatically
-  disconnected on log out. The line can be safely removed
-  if you are not using LiveView.
+  It also sets a `:live_socket_id` key in the session, one topic per admin,
+  so every open page of the admin is disconnected on log out and after a
+  password reset.
   """
   def log_in_admin(conn, admin, params \\ %{}) do
     token = Backoffice.generate_admin_session_token(admin)
@@ -34,6 +33,7 @@ defmodule ForkaWeb.AdminAuth do
     conn
     |> renew_session()
     |> put_token_in_session(token)
+    |> put_session(:live_socket_id, admin_socket_id(admin))
     |> maybe_write_remember_me_cookie(token, params)
     |> redirect(to: admin_return_to || signed_in_path(conn))
   end
@@ -88,6 +88,15 @@ defmodule ForkaWeb.AdminAuth do
     |> redirect(to: ~p"/")
   end
 
+  @doc "Returns the LiveSocket disconnect topic shared by all open pages of `admin`."
+  def admin_socket_id(%Forka.Backoffice.Admin{id: admin_id}), do: "admins_sessions:#{admin_id}"
+
+  @doc "Disconnects every open live socket of `admin` (after a password reset, MAX-100)."
+  def disconnect_admin(%Forka.Backoffice.Admin{} = admin) do
+    ForkaWeb.Endpoint.broadcast(admin_socket_id(admin), "disconnect", %{})
+    :ok
+  end
+
   @doc """
   Authenticates the admin by looking into the session
   and remember me token.
@@ -97,8 +106,22 @@ defmodule ForkaWeb.AdminAuth do
     admin = admin_token && Backoffice.get_admin_by_session_token(admin_token)
 
     conn
+    |> ensure_admin_socket_id(admin)
     |> assign(:current_admin, admin)
     |> assign(:current_scope, Forka.Scope.for_admin(admin))
+  end
+
+  # Sessions written before MAX-100 keyed the topic by token; move them to the admin's own.
+  defp ensure_admin_socket_id(conn, nil), do: conn
+
+  defp ensure_admin_socket_id(conn, admin) do
+    expected = admin_socket_id(admin)
+
+    if get_session(conn, :live_socket_id) == expected do
+      conn
+    else
+      put_session(conn, :live_socket_id, expected)
+    end
   end
 
   defp ensure_admin_token(conn) do
@@ -224,9 +247,7 @@ defmodule ForkaWeb.AdminAuth do
   end
 
   defp put_token_in_session(conn, token) do
-    conn
-    |> put_session(:admin_token, token)
-    |> put_session(:live_socket_id, "admins_sessions:#{Base.url_encode64(token)}")
+    put_session(conn, :admin_token, token)
   end
 
   defp maybe_store_return_to(%{method: "GET"} = conn) do

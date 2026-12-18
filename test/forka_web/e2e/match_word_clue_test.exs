@@ -4,7 +4,7 @@ defmodule ForkaWeb.E2E.MatchWordClueTest do
   use ForkaWeb.E2ECase, async: false
 
   import ForkaWeb.E2E.NoSideScroll
-  import Forka.TestHelpers, only: [fix_match_draw: 1, set_games_clock: 1]
+  import Forka.TestHelpers, only: [fix_match_draw: 1, set_games_clock: 1, track_seated!: 2]
 
   alias Forka.Games
   alias Forka.Scope
@@ -132,10 +132,12 @@ defmodule ForkaWeb.E2E.MatchWordClueTest do
       width = unquote(width)
       category = WorstCaseContent.longest_category()
 
-      %{game: game, owner: owner} =
+      %{game: game, owner: owner, guests: guests} =
         WorstCaseContent.stage_started_match("desenvolvimentista", 2,
           hints: %{"desenvolvimentista" => WorstCaseContent.long_hint(), "vento" => nil}
         )
+
+      _screens = track_seated!(game.id, Enum.map(guests, & &1.id))
 
       {session, with_hint} =
         conn
