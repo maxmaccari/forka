@@ -81,7 +81,7 @@ jobs:
       # dependencies inside ExUnit's test timeout.
       - name: Restore dev dependency build cache
         id: dev-build-cache
-        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/dev
           key: mix-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.otp-version }}-${{ steps.setup.outputs.elixir-version }}-dev-deps-${{ hashFiles('mix.lock') }}
@@ -217,7 +217,7 @@ jobs:
         uses: ./.github/actions/setup-elixir
       - name: Restore PLT cache
         id: plt-cache
-        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: priv/plts
           key: plt-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.otp-version }}-${{ steps.setup.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs') }}
