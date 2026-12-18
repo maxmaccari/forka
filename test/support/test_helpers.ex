@@ -6,6 +6,7 @@ defmodule Forka.TestHelpers do
   alias Forka.Games.Clock
   alias Forka.Games.Core.GameState
   alias Forka.Games.GameServer
+  alias Forka.Games.Presence
   alias Forka.Games.Repository
   alias Phoenix.Tracker.Shard
 
@@ -202,18 +203,106 @@ defmodule Forka.TestHelpers do
   end
 
   @doc """
-  Ends the running turn's countdown of a room now. It moves the fixed Games clock to the
-  turn's deadline, delivers the deadline message the server armed, and waits until the server
-  handled it. Returns the deadline. Not for the timeout that pauses the room: the server stops
-  there.
+  Ends the running turn's countdown of a room now. It lets the room server handle every
+  presence change already broadcast, moves the fixed Games clock to the turn's deadline,
+  delivers the deadline message the server armed, and waits until the server handled it.
+  Returns the deadline. Not for the timeout that pauses the room: the server stops there.
   """
   def expire_turn!(game_id) when is_binary(game_id) do
     pid = GameServer.whereis(game_id) || flunk("no running room server for #{game_id}")
+    :ok = sync_room_presence!(game_id)
     %GameState{turn_deadline_at: %DateTime{} = deadline} = :sys.get_state(pid)
     set_games_clock(deadline)
     send(pid, {:turn_deadline, deadline})
     _ = :sys.get_state(pid)
     deadline
+  end
+
+  @doc """
+  Marks each of `player_ids` as having a match screen open in room `game_id`: each id is
+  tracked in Presence from its own process, supervised by the test, as an open match screen
+  is. Returns a map of id to that process (`drop_seated!/3` closes one). Call it before
+  `Forka.Games.start_game/2`, so the room server reads them online from the first turn.
+  """
+  def track_seated!(game_id, player_ids) when is_binary(game_id) and is_list(player_ids) do
+    Map.new(player_ids, fn id -> {id, track_screen!(game_id, id)} end)
+  end
+
+  @doc """
+  Opens a screen for `player_id` in room `game_id` during a match and waits until the room
+  server handled the presence change. Returns the screen's process. The test process must
+  not be subscribed to the room's presence itself.
+  """
+  def return_seated!(game_id, player_id) when is_binary(game_id) and is_binary(player_id) do
+    :ok = Phoenix.PubSub.subscribe(Forka.PubSub, Presence.topic(game_id))
+    pid = track_screen!(game_id, player_id)
+    :ok = await_presence_diff(:joins, player_id)
+    :ok = Phoenix.PubSub.unsubscribe(Forka.PubSub, Presence.topic(game_id))
+    :ok = sync_room_presence!(game_id)
+    pid
+  end
+
+  @doc """
+  Closes the screen `pid` that `track_seated!/2` or `return_seated!/2` opened for
+  `player_id`, and waits until the room server handled the presence change. The test process
+  must not be subscribed to the room's presence itself.
+  """
+  def drop_seated!(game_id, player_id, pid) when is_binary(game_id) and is_pid(pid) do
+    :ok = Phoenix.PubSub.subscribe(Forka.PubSub, Presence.topic(game_id))
+    ref = Process.monitor(pid)
+    send(pid, :leave)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+    :ok = await_presence_diff(:leaves, player_id)
+    :ok = Phoenix.PubSub.unsubscribe(Forka.PubSub, Presence.topic(game_id))
+    sync_room_presence!(game_id)
+  end
+
+  @doc """
+  Waits until the Presence shard finished its broadcasts and the room server of `game_id`
+  (when running) handled every message it already received, presence changes included.
+  """
+  def sync_room_presence!(game_id) when is_binary(game_id) do
+    _ = :sys.get_state(Shard.name_for_number(Forka.Games.Presence, 0))
+
+    case GameServer.whereis(game_id) do
+      pid when is_pid(pid) -> _ = :sys.get_state(pid)
+      nil -> :ok
+    end
+
+    :ok
+  end
+
+  @doc """
+  Opens a match screen for `player_id` in room `game_id` (tracked in Presence from its own
+  process, supervised by the test) and returns that process. Unlike `return_seated!/2` it
+  does not wait for the room server, so a test can order the presence change against
+  another message.
+  """
+  def track_screen!(game_id, player_id) when is_binary(game_id) and is_binary(player_id) do
+    test = self()
+
+    pid =
+      ExUnit.Callbacks.start_supervised!(
+        Supervisor.child_spec(
+          {Task,
+           fn ->
+             meta = %{online_at: Clock.utc_now()}
+             {:ok, _ref} = Presence.track(self(), Presence.topic(game_id), player_id, meta)
+             send(test, {:screen_tracked, self()})
+
+             receive do
+               :leave -> :ok
+             end
+           end},
+          id: make_ref()
+        )
+      )
+
+    receive do
+      {:screen_tracked, ^pid} -> pid
+    after
+      1_000 -> flunk("could not track #{player_id} in room #{game_id}")
+    end
   end
 
   @doc """

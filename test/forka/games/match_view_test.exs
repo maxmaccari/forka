@@ -1534,6 +1534,116 @@ defmodule Forka.Games.MatchViewTest do
     end
   end
 
+  describe "offline countdown" do
+    defp offline_match do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+
+      {:ok, state} =
+        Core.new(owner, "Sala", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      words = [
+        Word.new("vento", "Clima", nil, "pt"),
+        Word.new("nuvem", "Clima", nil, "pt"),
+        Word.new("trovão", "Clima", nil, "pt"),
+        Word.new("chuva", "Clima", nil, "pt")
+      ]
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      %{playing: playing, owner: owner, guest: guest, game_id: state.id}
+    end
+
+    defp seat(id, name, status, offline?),
+      do: %{id: id, username: name, score: 0, lives: 6, status: status, offline?: offline?}
+
+    test "D-9: a room with no limit shows the offline player's countdown, then the skip and why" do
+      %{playing: playing, owner: owner, guest: guest, game_id: game_id} = offline_match()
+      deadline = ~U[2030-01-01 12:00:30Z]
+      away = %{Core.put_offline_players(playing, [owner.id]) | turn_deadline_at: deadline}
+
+      view =
+        MatchView.from_game_summary(scope_for(owner), game_id, Core.to_game_summary(away), [
+          "Clima"
+        ])
+
+      assert view.turn_timer == %{seconds: 30, deadline_at: deadline, timeout: nil}
+
+      {:ok, skipped} = GameLogic.time_out_turn(away, deadline, deadline)
+
+      {:ok, owner_view} =
+        MatchView.from_payload(
+          scope_for(owner),
+          MatchView.payload(%{skipped | turn_deadline_at: nil}, ["Clima"])
+        )
+
+      assert owner_view.turn_timer.deadline_at == nil
+      assert owner_view.turn_timer.timeout.player_id == guest.id
+      assert owner_view.turn_timer.timeout.username == "bruno"
+      assert owner_view.turn_timer.timeout.offline? == true
+    end
+
+    test "D-9: the missed turn of a player who was online is not an offline skip" do
+      %{playing: playing, owner: owner} = offline_match()
+      deadline = ~U[2030-01-01 12:00:30Z]
+      timed = %{playing | turn_seconds: 30, turn_deadline_at: deadline}
+
+      {:ok, timed_out} = GameLogic.time_out_turn(timed, deadline, deadline)
+
+      {:ok, view} =
+        MatchView.from_payload(scope_for(owner), MatchView.payload(timed_out, ["Clima"]))
+
+      assert view.turn_timer.timeout.offline? == false
+    end
+
+    test "D-9: names the offline player on turn and the next player who can play" do
+      view = %MatchView{
+        status: :playing,
+        current_player_id: "p2",
+        players: [
+          seat("p1", "lia", :alive, false),
+          seat("p2", "bruno", :alive, true),
+          seat("p3", "caio", :dead, false)
+        ]
+      }
+
+      assert MatchView.offline_turn(view) == %{name: "bruno", next: "lia"}
+
+      nobody_else = %{
+        view
+        | players: [
+            seat("p1", "lia", :out_for_word, false),
+            seat("p2", "bruno", :alive, true),
+            seat("p3", "caio", :dead, false)
+          ]
+      }
+
+      assert MatchView.offline_turn(nobody_else) == %{name: "bruno", next: nil}
+      assert MatchView.offline_turn(%{view | current_player_id: "p1"}) == nil
+      assert MatchView.offline_turn(%{view | status: :finished}) == nil
+    end
+
+    test "D-9: the countdown ring of an offline turn counts 30 s, whatever the limit" do
+      view = %MatchView{
+        status: :playing,
+        current_player_id: "p2",
+        players: [seat("p1", "lia", :alive, false), seat("p2", "bruno", :alive, true)],
+        turn_timer: %{seconds: 90, deadline_at: nil, timeout: nil}
+      }
+
+      assert MatchView.countdown_seconds(view) == 30
+      assert MatchView.countdown_seconds(%{view | current_player_id: "p1"}) == 90
+      assert MatchView.countdown_seconds(%{view | turn_timer: nil}) == nil
+    end
+  end
+
   describe "current_word_clue" do
     defp clue_match(words) do
       owner = build_games_player("lia")

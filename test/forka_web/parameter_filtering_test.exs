@@ -151,4 +151,28 @@ defmodule ForkaWeb.ParameterFilteringTest do
     refute log =~ player_token
     refute log =~ admin_token
   end
+
+  test "AC-07: the admin reset link writes no token to the logs", %{conn: conn} do
+    admin = insert(:admin)
+
+    token =
+      extract_token_from_email(fn url ->
+        Backoffice.deliver_admin_reset_password_instructions(admin, url)
+      end)
+
+    previous_level = Logger.level()
+    Logger.configure(level: :debug)
+
+    log =
+      try do
+        capture_log([level: :debug], fn ->
+          conn |> get(~p"/admin/reset_password/#{token}") |> html_response(200)
+        end)
+      after
+        Logger.configure(level: previous_level)
+      end
+
+    assert log =~ ~s("token" => "[FILTERED]")
+    refute log =~ token
+  end
 end

@@ -4,7 +4,12 @@ defmodule ForkaWeb.MatchLiveTest do
   import Phoenix.LiveViewTest
 
   import Forka.TestHelpers,
-    only: [archive_idle_room!: 1, fix_match_draw: 1, override_game_server_timeouts: 1]
+    only: [
+      archive_idle_room!: 1,
+      fix_match_draw: 1,
+      override_game_server_timeouts: 1,
+      sync_room_presence!: 1
+    ]
 
   alias Forka.Games
   alias Forka.Games.GameServer
@@ -1028,6 +1033,31 @@ defmodule ForkaWeb.MatchLiveTest do
       assert has_element?(guest_lv, "#match-word-tiles", "V")
       assert has_element?(guest_lv, "#match-viewer-rope", "6 de 6")
       assert has_element?(guest_lv, "#match-player-score-#{owner.id}", "10 pts")
+    end
+
+    test "reloading on a completion tick ignores same-tick presence updates, while a later completion still opens",
+         %{conn: conn} do
+      %{game: game, owner: owner, guest: guest} = completion_match_fixture()
+      guest_scope = Scope.for_player(guest)
+      owner_scope = Scope.for_player(owner)
+
+      for l <- ~w(l i c a o), do: :ok = Games.guess(guest_scope, game.id, l)
+
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      :ok = GenServer.stop(owner_lv.pid, :normal)
+      :ok = sync_room_presence!(game.id)
+
+      {:ok, reloaded_lv, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      :ok = sync_room_presence!(game.id)
+      _ = render(reloaded_lv)
+      refute has_element?(reloaded_lv, "#match-word-complete-stage")
+
+      for l <- ~w(v e n t o), do: :ok = Games.guess(owner_scope, game.id, l)
+      assert has_element?(reloaded_lv, "#match-word-complete-stage")
     end
 
     test "completing the final word shows Ver placar final and dismissing or reloading lands on finished match state",

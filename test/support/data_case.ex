@@ -51,6 +51,19 @@ defmodule Forka.DataCase do
   def setup_sandbox(tags) do
     pid = Sandbox.start_owner!(Forka.Repo, shared: not tags[:async])
     on_exit(fn -> Sandbox.stop_owner(pid) end)
+
+    unless tags[:async] do
+      on_exit(fn -> terminate_game_servers() end)
+    end
+  end
+
+  defp terminate_game_servers do
+    for {_id, pid, _type, _modules} <- DynamicSupervisor.which_children(Forka.GamesSupervisor),
+        is_pid(pid) do
+      DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+    end
+
+    :ok
   end
 
   @doc """

@@ -14,6 +14,7 @@ defmodule Forka.Games.Core.GameState do
   - Game owner (the player who created the game)
   - Last event that occurred in the game
   - Word options for filtering words (language, category_ids)
+  - Who is offline (offline_ids): runtime only, read from Presence by the room process, never saved
 
   The game starts in :lobby status where players can join/leave.
   Once started, it tracks the current word being guessed and which
@@ -40,7 +41,8 @@ defmodule Forka.Games.Core.GameState do
           turn_deadline_at: DateTime.t() | nil,
           word_options: WordOptions.t() | keyword() | nil,
           tick: non_neg_integer(),
-          events: [Event.t()] | Ecto.Association.NotLoaded.t()
+          events: [Event.t()] | Ecto.Association.NotLoaded.t(),
+          offline_ids: MapSet.t(Ecto.UUID.t())
         }
 
   defstruct id: nil,
@@ -58,5 +60,6 @@ defmodule Forka.Games.Core.GameState do
             turn_deadline_at: nil,
             word_options: [language: "en"],
             tick: 0,
-            events: []
+            events: [],
+            offline_ids: MapSet.new()
 end

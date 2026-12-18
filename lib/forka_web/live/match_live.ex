@@ -63,9 +63,15 @@ defmodule ForkaWeb.MatchLive do
       socket
       |> stream(:moves, initial_moves, reset: true)
       |> assign(:last_move_tick, newest_move_tick(initial_moves))
+      |> assign(:dismissed_completion_tick, overlay_tick(match.word_completion))
+      |> assign(:dismissed_unsolved_tick, overlay_tick(match.word_unsolved))
+      |> assign(:dismissed_elimination_tick, overlay_tick(match.elimination))
 
     assign_match(socket, match, effective_show_draw?)
   end
+
+  defp overlay_tick(%{tick: tick}), do: tick
+  defp overlay_tick(nil), do: nil
 
   defp assign_match(socket, %MatchView{} = match, show_draw?) do
     page_title =
@@ -184,13 +190,14 @@ defmodule ForkaWeb.MatchLive do
   @impl true
   def handle_async(:load_match, {:ok, {:ok, %MatchView{} = match}}, socket) do
     # The read is the authorization: subscribe only now. An update that lands between the
-    # read and the subscription is replaced by the next one, which carries the whole match.
+    # read and the subscription is caught up by reading once more after it (an offline
+    # countdown can start in that gap).
     # Presence: listen first, then mark this screen open; it leaves when the process ends.
     scope = socket.assigns.current_scope
     :ok = Games.subscribe_to_match_view(scope, match)
     :ok = Games.subscribe_to_match_presence(scope, match.id)
     :ok = Games.track_match_presence(scope, match.id)
-    {:ok, socket} = init_match(socket, match, socket.assigns.draw_requested?)
+    {:ok, socket} = init_match(socket, caught_up(scope, match), socket.assigns.draw_requested?)
     {:noreply, assign(socket, :match_state, :ready)}
   end
 
@@ -208,6 +215,13 @@ defmodule ForkaWeb.MatchLive do
   # Anything else (a finished match, an error, an exit) arrives as a broadcast or is
   # handled by the next read; the screen keeps what it shows.
   def handle_async(:refresh_match, _other, socket), do: {:noreply, socket}
+
+  defp caught_up(scope, %MatchView{id: game_id} = loaded) do
+    case Games.get_match_view(scope, game_id) do
+      {:ok, %MatchView{} = fresh} -> fresh
+      _error -> loaded
+    end
+  end
 
   defp fail_load(socket) do
     socket
@@ -630,6 +644,12 @@ defmodule ForkaWeb.MatchLive do
     do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, Scope.actor_id(scope)))
 
   defp turn_timeout_notice(
+         %MatchView{turn_timer: %{timeout: %{offline?: true}}} = match,
+         viewer_id
+       ),
+       do: offline_skip_text(match, viewer_id)
+
+  defp turn_timeout_notice(
          %MatchView{status: :playing, turn_timer: %{timeout: %{player_id: viewer_id}}},
          viewer_id
        ),
@@ -787,6 +807,13 @@ defmodule ForkaWeb.MatchLive do
   defp next_completion_state(%{tick: tick}, tick, show_draw?), do: {nil, show_draw?}
   defp next_completion_state(nil, _dismissed_tick, show_draw?), do: {nil, show_draw?}
 
+  defp draw_offline_countdown?(%MatchView{} = match, seconds_left)
+       when is_integer(seconds_left) do
+    not is_nil(MatchView.offline_turn(match)) and is_integer(MatchView.countdown_seconds(match))
+  end
+
+  defp draw_offline_countdown?(_match, _seconds_left), do: false
+
   @impl true
   def render(%{match: nil} = assigns), do: ~H"<.match_pending state={@match_state} />"
 
@@ -831,7 +858,23 @@ defmodule ForkaWeb.MatchLive do
       {@elimination_announcement}
     </p>
     <%= if @show_draw? do %>
-      <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
+      <main class="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-6 sm:px-6">
+        <div
+          :if={draw_offline_countdown?(@match, @turn_seconds_left)}
+          id="match-draw-offline-countdown"
+          class="flex w-full min-w-0 max-w-lg flex-col items-center gap-3"
+        >
+          <.turn_timer
+            id="match-turn-timer"
+            seconds_left={@turn_seconds_left}
+            limit={MatchView.countdown_seconds(@match)}
+          />
+          <.offline_turn_notice
+            id="match-offline-turn-notice"
+            match={@match}
+            seconds_left={@turn_seconds_left}
+          />
+        </div>
         <.turn_order_draw match={@match} viewer_id={Scope.actor_id(@current_scope)} />
       </main>
     <% else %>
@@ -922,10 +965,15 @@ defmodule ForkaWeb.MatchLive do
               :if={@turn_timeout_notice}
               id="match-turn-timeout-notice"
               tone="warning"
-              class="max-w-full wrap-break-word text-center"
+              class="max-w-full wrap-anywhere text-center"
             >
               {@turn_timeout_notice}
             </.status_toast>
+            <.offline_turn_notice
+              id="match-offline-turn-notice"
+              match={@match}
+              seconds_left={@turn_seconds_left}
+            />
           </section>
 
           <div

@@ -180,6 +180,7 @@ defmodule Forka.Games do
       did not become ready in time: the room exists and loads on its next open
     - `{:error, reason}` if creation failed
   """
+  @dialyzer {:no_opaque, create_game: 1, create_game: 2}
   @spec create_game(Ecto.UUID.t(), map()) ::
           {:ok, Game.t()} | {:error, {:timeout, Ecto.UUID.t()} | term()}
   def create_game(owner_id, params \\ %{}) do
@@ -407,8 +408,8 @@ defmodule Forka.Games do
   open. The viewer is never in the set: nobody sees themselves offline.
 
   The viewer's own screen must be tracked in that room (`track_match_presence/2`, which
-  checks the seat); otherwise `{:error, :not_tracked}`. Returns a set today; MAX-102 will
-  widen the value to a map of id to since when, which Presence does not keep yet.
+  checks the seat); otherwise `{:error, :not_tracked}`. Returns a set; nobody keeps since
+  when a player is offline.
   """
   @spec offline_players(Scope.t() | nil, MatchView.t()) ::
           {:ok, MapSet.t(Ecto.UUID.t())} | {:error, :unauthorized | :not_tracked}
@@ -1161,7 +1162,7 @@ defmodule Forka.Games do
     end
   end
 
-  defp presence_topic(game_id), do: "match_presence:#{game_id}"
+  defp presence_topic(game_id), do: Presence.topic(game_id)
 
   defp cast_room_id(game_id) do
     case Ecto.UUID.cast(game_id) do
