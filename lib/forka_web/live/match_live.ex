@@ -63,9 +63,15 @@ defmodule ForkaWeb.MatchLive do
       socket
       |> stream(:moves, initial_moves, reset: true)
       |> assign(:last_move_tick, newest_move_tick(initial_moves))
+      |> assign(:dismissed_completion_tick, overlay_tick(match.word_completion))
+      |> assign(:dismissed_unsolved_tick, overlay_tick(match.word_unsolved))
+      |> assign(:dismissed_elimination_tick, overlay_tick(match.elimination))
 
     assign_match(socket, match, effective_show_draw?)
   end
+
+  defp overlay_tick(%{tick: tick}), do: tick
+  defp overlay_tick(nil), do: nil
 
   defp assign_match(socket, %MatchView{} = match, show_draw?) do
     page_title =
