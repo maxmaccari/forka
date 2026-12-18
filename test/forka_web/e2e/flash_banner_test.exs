@@ -629,18 +629,18 @@ defmodule ForkaWeb.E2E.FlashBannerTest do
   test "longest flash message at 320px stays strictly inside the reserved slot without spilling onto content or shifting it",
        %{conn: conn} do
     conn
-    |> visit(~p"/admin/confirm")
+    |> visit(~p"/players/reset_password")
     |> assert_has("[data-phx-main].phx-connected")
     |> evaluate("window.innerWidth", &assert(&1 == 320))
-    |> type(~s|input[name="admin[email]"]|, "nobody@example.com")
-    |> click_button("Resend confirmation instructions")
+    |> type(~s|input[name="player[email]"]|, "nobody@example.com")
+    |> click_button("Enviar instruções")
     |> assert_path(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#rooms-live-status", text: "Ao vivo")
     |> assert_has(
       "#flash-info",
       text:
-        "If your email is in our system and it has not been confirmed yet, you will receive an email with instructions shortly."
+        "Se este e-mail estiver cadastrado, você receberá as instruções para redefinir sua senha em instantes."
     )
     |> evaluate(
       """
