@@ -117,6 +117,7 @@ defmodule ForkaWeb.AdminComponents do
     doc: "a form field struct retrieved from the form, for example: @form[:email]"
 
   attr :errors, :list, default: []
+  attr :class, :string, default: nil, doc: "extra classes for text-like inputs"
   attr :checked, :boolean, doc: "the checked flag for checkbox inputs"
   attr :prompt, :string, default: nil, doc: "the prompt for select inputs"
   attr :options, :list, doc: "the options to pass to Form.options_for_select/2"
@@ -214,7 +215,8 @@ defmodule ForkaWeb.AdminComponents do
         class={[
           "input input-bordered mt-2 block w-full sm:input-sm sm:text-sm sm:leading-6",
           @errors == [] && "",
-          @errors != [] && "border-rose-400 focus:border-rose-400"
+          @errors != [] && "border-rose-400 focus:border-rose-400",
+          @class
         ]}
         {@rest}
       />

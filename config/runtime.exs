@@ -131,21 +131,19 @@ if env == :prod do
   # `force_ssl` is configured in config/prod.exs. See README.md for the
   # production proxy requirements and `Plug.SSL` for the available options.
 
-  # ## Configuring the mailer
+  # ## Email (MAX-100)
   #
-  # In production you need to configure the mailer to use a different adapter.
-  # Also, you may need to configure the Swoosh API client of your choice if you
-  # are not using SMTP. Here is an example of the configuration:
-  #
-  #     config :forka, Forka.Mailer,
-  #       adapter: Swoosh.Adapters.Mailgun,
-  #       api_key: env!("MAILGUN_API_KEY", :string!),
-  #       domain: env!("MAILGUN_DOMAIN", :string!)
-  #
-  # For this example you need include a HTTP client required by Swoosh API client.
-  # Swoosh supports Hackney and Finch out of the box:
-  #
-  #     config :swoosh, :api_client, Swoosh.ApiClient.Hackney
-  #
-  # See https://hexdocs.pm/swoosh/Swoosh.html#module-installation for details.
+  # Resend sends the password-reset and email-change links. MAIL_FROM is an address on the
+  # sending subdomain verified in Resend. Without both variables the app still boots and
+  # sends nothing: Forka.Mailer.NotConfigured answers {:error, :not_configured} and
+  # Forka.Mailer logs a warning with no recipient, subject, body or link.
+  resend_api_key = env!("RESEND_API_KEY", :string?, nil)
+  mail_from = env!("MAIL_FROM", :string?, nil)
+
+  if resend_api_key && mail_from do
+    config :forka, Forka.Mailer, adapter: Swoosh.Adapters.Resend, api_key: resend_api_key
+    config :forka, :mail_from, mail_from
+  else
+    config :forka, Forka.Mailer, adapter: Forka.Mailer.NotConfigured
+  end
 end

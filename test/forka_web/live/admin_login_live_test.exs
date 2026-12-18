@@ -4,6 +4,12 @@ defmodule ForkaWeb.AdminLoginLiveTest do
   import Phoenix.LiveViewTest
 
   describe "Log in page" do
+    test "AC-02: links to the admin forgot-password page", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/admin/log_in")
+
+      assert has_element?(lv, ~s|a[href="/admin/reset_password"]|, "Forgot your password?")
+    end
+
     test "renders log in page", %{conn: conn} do
       {:ok, _lv, html} = live(conn, ~p"/admin/log_in")
 

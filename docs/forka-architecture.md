@@ -7,9 +7,9 @@ Baseline reviewed on 2026-11-21 at `27fd72c8d8dc136349616a1258cfbebaa1d8e54a` fo
 | Context | Owns | Public API and observed dependencies |
 | --- | --- | --- |
 | [Games](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/games.ex) | `games`, `game_players`, `game_words`, and `events`. The per-game process holds a loaded aggregate. | Lists the public room directory and creates rooms, accepts lobby and match commands, returns scoped lobby and match read models, and manages room list, lobby, seat and match subscriptions. It reads the Words schema, and gets player names from `Players.list_players_by_ids/1` (MAX-88); it maps no Players table. |
-| [Players](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/players.ex) | `players` and `players_tokens`. | Registers players, handles credentials, sessions, confirmation, email changes and password resets, and soft deletes a player for the back office ([ADR 0003](adrs/0003-soft-delete-players.md)). `list_players_by_ids/1` gives other Contexts a player's name, a deleted player's included. It calls no other domain Context. |
+| [Players](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/players.ex) | `players` and `players_tokens`. | Registers players, handles credentials, sessions, email changes and password resets, and soft deletes a player for the back office ([ADR 0003](adrs/0003-soft-delete-players.md)). `list_players_by_ids/1` gives other Contexts a player's name, a deleted player's included. It calls no other domain Context. |
 | [Words](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/words.ex) | `words` and `categories`. | Imports words and lists categories. It calls no other domain Context. |
-| [Backoffice](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/backoffice.ex) | `admins` and `admins_tokens`. | Handles admin registration, credentials, sessions, confirmation, email changes, and password resets. It calls no other domain Context. The Backpex web resources access their Contexts' schemas under the [admin ADR](adrs/0002-backpex-admin-boundary.md). |
+| [Backoffice](https://github.com/maxmaccari/forka/blob/27fd72c8d8dc136349616a1258cfbebaa1d8e54a/lib/forka/backoffice.ex) | `admins` and `admins_tokens`. | Handles admin registration, credentials, sessions, email changes, and password resets. It calls no other domain Context. The Backpex web resources access their Contexts' schemas under the [admin ADR](adrs/0002-backpex-admin-boundary.md). |
 
 The runtime Context dependency graph has two outgoing edges from Games: to Players' public API, declared in its `@moduledoc`, and to Words' schema. Neither Context depends on Games. Backoffice is separate from the Backpex resources in the web layer.
 
@@ -49,6 +49,8 @@ Known gap: a player whose seat is removed while their room is stopped (old rows 
 owner or seat) is dropped when the room next loads, so the next player can inherit the rest of
 that turn's countdown (at worst losing that turn, never gaining time).
 
+An offline player's turn (MAX-102): the room process subscribes to its room's presence topic and reads who has a match screen open on load, at every save and on every `presence_diff`, into the runtime-only `GameState.offline_ids` (never saved). While the player on turn is offline the deadline is at most 30 s away (`TurnTimer.offline_seconds/0`), with or without a limit; the shorter deadline wins. A player on turn who comes back gets a full turn (none without a limit). With every seated player who can take a turn offline there is no deadline and the match waits. The deadline timer and a guess read Presence again before they decide, so a change whose diff is still queued counts. The skip is the same `:turn_timed_out`, with `reason: "offline"`; it costs only the turn and leaves the missed-turn streak as it is, and only a real pause stops the room. A room process restart reads Presence again before its catch-up; there, an online player on turn whose running deadline is at most 30 s away gets a full turn, because nothing saved tells an offline countdown from a regular deadline (D-12).
+
 ## Who is connected
 
 A seated player is online while one of their match screens is open (MAX-40).
@@ -62,8 +64,7 @@ grace timer. Presence is runtime state: nothing is stored, and a room process re
 not change it. The screen merges `Games.offline_players/2` (answered only to a viewer whose
 own screen is tracked) into each `MatchView` (`offline?` on a player) and re-reads it on
 every `presence_diff`; the persisted `match:<id>` topic never carries it. Several tabs of
-one player count as one. Single node (ADR 0001). MAX-102 needs since when a player is
-offline, which Presence does not keep.
+one player count as one. Single node (ADR 0001). The room process also reads it to skip an offline player's turn (MAX-102, see Turn time limit); nobody keeps since when a player is offline.
 
 ## Room code
 

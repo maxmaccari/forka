@@ -405,59 +405,6 @@ defmodule Forka.BackofficeTest do
     end
   end
 
-  describe "deliver_admin_confirmation_instructions/2" do
-    setup do
-      %{admin: insert(:admin)}
-    end
-
-    test "sends token through notification", %{admin: admin} do
-      token =
-        extract_token_from_email(fn url ->
-          Backoffice.deliver_admin_confirmation_instructions(admin, url)
-        end)
-
-      {:ok, token} = Base.url_decode64(token, padding: false)
-      assert admin_token = Repo.get_by(AdminToken, token: :crypto.hash(:sha256, token))
-      assert admin_token.admin_id == admin.id
-      assert admin_token.sent_to == admin.email
-      assert admin_token.context == "confirm"
-    end
-  end
-
-  describe "confirm_admin/1" do
-    setup do
-      admin = insert(:admin)
-
-      token =
-        extract_token_from_email(fn url ->
-          Backoffice.deliver_admin_confirmation_instructions(admin, url)
-        end)
-
-      %{admin: admin, token: token}
-    end
-
-    test "confirms the email with a valid token", %{admin: admin, token: token} do
-      assert {:ok, confirmed_admin} = Backoffice.confirm_admin(token)
-      assert confirmed_admin.confirmed_at
-      assert confirmed_admin.confirmed_at != admin.confirmed_at
-      assert Repo.get!(Admin, admin.id).confirmed_at
-      refute Repo.get_by(AdminToken, admin_id: admin.id)
-    end
-
-    test "does not confirm with invalid token", %{admin: admin} do
-      assert Backoffice.confirm_admin("oops") == :error
-      refute Repo.get!(Admin, admin.id).confirmed_at
-      assert Repo.get_by(AdminToken, admin_id: admin.id)
-    end
-
-    test "does not confirm email if token expired", %{admin: admin, token: token} do
-      {1, nil} = Repo.update_all(AdminToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
-      assert Backoffice.confirm_admin(token) == :error
-      refute Repo.get!(Admin, admin.id).confirmed_at
-      assert Repo.get_by(AdminToken, admin_id: admin.id)
-    end
-  end
-
   describe "deliver_admin_reset_password_instructions/2" do
     setup do
       %{admin: insert(:admin)}
@@ -507,19 +454,26 @@ defmodule Forka.BackofficeTest do
   end
 
   describe "reset_admin_password/2" do
-    test "counts the password minimum in graphemes, not code points", %{admin: admin} do
-      password = String.duplicate("a\u0301", 6)
-      {:error, changeset} = Backoffice.reset_admin_password(admin, %{password: password})
+    setup do
+      admin = insert(:admin)
+
+      token =
+        extract_token_from_email(fn url ->
+          Backoffice.deliver_admin_reset_password_instructions(admin, url)
+        end)
+
+      %{admin: admin, token: token}
+    end
+
+    test "counts the password minimum in graphemes, not code points", %{token: token} do
+      password = String.duplicate("á", 6)
+      {:error, changeset} = Backoffice.reset_admin_password(token, %{password: password})
       assert "should be at least 12 character(s)" in errors_on(changeset).password
     end
 
-    setup do
-      %{admin: insert(:admin)}
-    end
-
-    test "validates password", %{admin: admin} do
+    test "validates password", %{token: token} do
       {:error, changeset} =
-        Backoffice.reset_admin_password(admin, %{
+        Backoffice.reset_admin_password(token, %{
           password: "not valid",
           password_confirmation: "another"
         })
@@ -530,26 +484,47 @@ defmodule Forka.BackofficeTest do
              } = errors_on(changeset)
     end
 
-    test "validates maximum values for password for security", %{admin: admin} do
+    test "validates maximum values for password for security", %{token: token} do
       too_long = String.duplicate("db", 100)
-      {:error, changeset} = Backoffice.reset_admin_password(admin, %{password: too_long})
+      {:error, changeset} = Backoffice.reset_admin_password(token, %{password: too_long})
       assert "should be at most 72 character(s)" in errors_on(changeset).password
     end
 
-    test "updates the password", %{admin: admin} do
-      admin = Map.put(admin, :password, nil)
-
+    test "updates the password", %{admin: admin, token: token} do
       {:ok, updated_admin} =
-        Backoffice.reset_admin_password(admin, %{password: "new valid password"})
+        Backoffice.reset_admin_password(token, %{password: "new valid password"})
 
       assert is_nil(updated_admin.password)
       assert Backoffice.get_admin_by_email_and_password(admin.email, "new valid password")
     end
 
-    test "deletes all tokens for the given admin", %{admin: admin} do
+    test "deletes all tokens for the given admin", %{admin: admin, token: token} do
       _ = Backoffice.generate_admin_session_token(admin)
-      {:ok, _} = Backoffice.reset_admin_password(admin, %{password: "new valid password"})
+      {:ok, _} = Backoffice.reset_admin_password(token, %{password: "new valid password"})
       refute Repo.get_by(AdminToken, admin_id: admin.id)
+    end
+
+    test "EDGE-02: a link already used no longer works", %{admin: admin, token: token} do
+      {:ok, _} = Backoffice.reset_admin_password(token, %{password: "new valid password"})
+
+      assert Backoffice.reset_admin_password(token, %{password: "another valid password"}) ==
+               {:error, :invalid_token}
+
+      assert Backoffice.get_admin_by_email_and_password(admin.email, "new valid password")
+    end
+
+    test "EDGE-02: a link too old no longer works", %{admin: admin, token: token} do
+      {1, nil} = Repo.update_all(AdminToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
+
+      assert Backoffice.reset_admin_password(token, %{password: "new valid password"}) ==
+               {:error, :invalid_token}
+
+      refute Backoffice.get_admin_by_email_and_password(admin.email, "new valid password")
+    end
+
+    test "EDGE-02: a malformed link is refused" do
+      assert Backoffice.reset_admin_password("not-a-token", %{password: "new valid password"}) ==
+               {:error, :invalid_token}
     end
   end
 

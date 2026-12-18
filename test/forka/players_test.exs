@@ -417,59 +417,6 @@ defmodule Forka.PlayersTest do
     end
   end
 
-  describe "deliver_player_confirmation_instructions/2" do
-    setup do
-      %{player: insert(:player)}
-    end
-
-    test "sends token through notification", %{player: player} do
-      token =
-        extract_token_from_email(fn url ->
-          Players.deliver_player_confirmation_instructions(player, url)
-        end)
-
-      {:ok, token} = Base.url_decode64(token, padding: false)
-      assert player_token = Repo.get_by(PlayerToken, token: :crypto.hash(:sha256, token))
-      assert player_token.player_id == player.id
-      assert player_token.sent_to == player.email
-      assert player_token.context == "confirm"
-    end
-  end
-
-  describe "confirm_player/1" do
-    setup do
-      player = insert(:player)
-
-      token =
-        extract_token_from_email(fn url ->
-          Players.deliver_player_confirmation_instructions(player, url)
-        end)
-
-      %{player: player, token: token}
-    end
-
-    test "confirms the email with a valid token", %{player: player, token: token} do
-      assert {:ok, confirmed_player} = Players.confirm_player(token)
-      assert confirmed_player.confirmed_at
-      assert confirmed_player.confirmed_at != player.confirmed_at
-      assert Repo.get!(Player, player.id).confirmed_at
-      refute Repo.get_by(PlayerToken, player_id: player.id)
-    end
-
-    test "does not confirm with invalid token", %{player: player} do
-      assert Players.confirm_player("oops") == :error
-      refute Repo.get!(Player, player.id).confirmed_at
-      assert Repo.get_by(PlayerToken, player_id: player.id)
-    end
-
-    test "does not confirm email if token expired", %{player: player, token: token} do
-      {1, nil} = Repo.update_all(PlayerToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
-      assert Players.confirm_player(token) == :error
-      refute Repo.get!(Player, player.id).confirmed_at
-      assert Repo.get_by(PlayerToken, player_id: player.id)
-    end
-  end
-
   describe "deliver_player_reset_password_instructions/2" do
     setup do
       %{player: insert(:player)}
@@ -1164,9 +1111,6 @@ defmodule Forka.PlayersTest do
 
       assert {:error, :no_email} =
                Players.deliver_player_reset_password_instructions(deleted, & &1)
-
-      assert {:error, :no_email} =
-               Players.deliver_player_confirmation_instructions(deleted, & &1)
 
       assert {:error, :no_email} =
                Players.deliver_player_update_email_instructions(deleted, "old@example.com", & &1)

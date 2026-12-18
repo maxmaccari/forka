@@ -50,9 +50,9 @@ old database before.
 - runs pending migrations;
 - seeds the words from `priv/repo/seeds.exs` only while the `words` table is empty;
 - creates the admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` if both are set and it
-  does not exist yet. The admin's email is already confirmed, since nobody can
-  follow a confirmation link at boot. A password under 12 characters stops the
-  boot, so the deploy fails instead of running with no admin.
+  does not exist yet. The admin's email is already confirmed. A password under
+  12 characters stops the boot, so the deploy fails instead of running with no
+  admin.
 
 Render's health check calls `/health`, which answers `200` only when the
 database responds (`503` otherwise). `config/prod.exs` keeps `/health` out of
@@ -91,9 +91,21 @@ the database awake too.
 
 ## Email
 
-No email provider is configured yet. Production uses `Swoosh.Adapters.Logger`,
-so confirmation and password reset links appear in the Render logs. Configure
-a real adapter in `config/runtime.exs` before opening sign-ups to strangers.
+Forka sends two emails, both through [Resend](https://resend.com) on its free tier:
+the password-reset link and the email-change link, for players (in Portuguese) and
+admins (in English). Sign-up sends no email.
+
+1. In Resend, add and verify a sending subdomain of Forka's domain (DNS records from
+   Resend's dashboard).
+2. Create an API key with sending access only.
+3. In Render, set `RESEND_API_KEY` to the key and `MAIL_FROM` to an address on the
+   verified subdomain (for example `nao-responda@<subdomain>`), then redeploy.
+
+Without both variables the app boots and sends nothing; each attempt logs
+`Email not sent: no email provider is configured (set RESEND_API_KEY and MAIL_FROM).`
+A provider error logs only its status. No recipient, subject, body or link is ever
+logged. To rotate the key, create a new one in Resend, replace `RESEND_API_KEY` in
+Render, redeploy, then delete the old key.
 
 ## Custom domain
 

@@ -3,6 +3,7 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
 
   alias Forka.Players
   alias ForkaWeb.PlayerAuth
+  alias ForkaWeb.RedactedToken
 
   def render(assigns) do
     ~H"""
@@ -21,7 +22,12 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
           phx-submit={@live_form_ready? && "reset_password"}
           phx-change={@live_form_ready? && "validate"}
         >
-          <input :if={assigns[:token]} type="hidden" name="token" value={@token} />
+          <input
+            :if={!@live_form_ready? && assigns[:token]}
+            type="hidden"
+            name="token"
+            value={@token.value}
+          />
           <:alert>
             <.alert :if={@check_errors} tone="danger" role="alert" class="w-full">
               Revise os campos abaixo para continuar.
@@ -93,7 +99,7 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
   # Do not log in the player after reset password to avoid a
   # leaked token giving the player access to the account.
   def handle_event("reset_password", %{"player" => player_params}, socket) do
-    case Players.reset_player_password(socket.assigns.token, player_params) do
+    case Players.reset_player_password(socket.assigns.token.value, player_params) do
       {:ok, player} ->
         :ok = PlayerAuth.disconnect_player(player)
 
@@ -118,9 +124,12 @@ defmodule ForkaWeb.PlayerResetPasswordLive do
     {:noreply, assign_form(socket, Map.put(changeset, :action, :validate))}
   end
 
+  # A forged or malformed event is ignored, so it cannot crash the page (MAX-100).
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   defp assign_player_and_token(socket, %{"token" => token}) do
     if player = Players.get_player_by_reset_password_token(token) do
-      assign(socket, player: player, token: token)
+      assign(socket, player: player, token: %RedactedToken{value: token})
     else
       redirect_invalid_token(socket)
     end

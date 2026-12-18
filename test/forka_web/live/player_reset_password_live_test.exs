@@ -1,7 +1,9 @@
 defmodule ForkaWeb.PlayerResetPasswordLiveTest do
-  use ForkaWeb.ConnCase, async: true
+  # async: false: the crash test lowers the global Logger level to :debug.
+  use ForkaWeb.ConnCase, async: false
 
   import Ecto.Query
+  import ExUnit.CaptureLog
   import Forka.TestHelpers
   import Phoenix.LiveViewTest
 
@@ -71,10 +73,8 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
                ~s|form#reset_password_form[method="post"][action="/players/reset_password"][phx-submit="reset_password"][phx-change="validate"] input[name="_csrf_token"]|
              )
 
-      assert has_element?(
-               lv,
-               ~s|form#reset_password_form input[type="hidden"][name="token"][value="#{token}"]|
-             )
+      # Once connected, the socket submits; the token stays out of every socket event.
+      refute has_element?(lv, ~s|form#reset_password_form input[name="token"]|)
     end
 
     test "does not render reset password with invalid token", %{conn: conn} do
@@ -411,5 +411,45 @@ defmodule ForkaWeb.PlayerResetPasswordLiveTest do
 
       assert register_html =~ "Criar conta"
     end
+  end
+
+  test "AC-07: a forged event leaves the page alive and writes no token to the logs", %{
+    conn: conn,
+    token: token
+  } do
+    {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
+
+    log =
+      capture_log(fn ->
+        render_hook(lv, "reset_password", %{"forged" => "payload"})
+        render_hook(lv, "unknown_event", %{})
+      end)
+
+    refute log =~ token
+    assert has_element?(lv, "#reset_password_form")
+  end
+
+  test "AC-07: a crash of the reset page writes no token to the error report", %{
+    conn: conn,
+    token: token
+  } do
+    {:ok, lv, _html} = live(conn, ~p"/players/reset_password/#{token}")
+    Process.flag(:trap_exit, true)
+    ref = Process.monitor(lv.pid)
+
+    # Elixir prints a crashed process's state only at the :debug level.
+    previous_level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: previous_level) end)
+
+    log =
+      capture_log([level: :debug], fn ->
+        :sys.terminate(lv.pid, :forced_failure)
+        assert_receive {:DOWN, ^ref, :process, _pid, :forced_failure}
+      end)
+
+    # The report is there (it prints the state), and the token is not in it.
+    assert log =~ "forced_failure"
+    refute log =~ token
   end
 end

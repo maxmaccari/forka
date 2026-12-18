@@ -35,6 +35,10 @@ config :forka, ForkaWeb.Endpoint,
 # at the `config/runtime.exs`.
 config :forka, Forka.Mailer, adapter: Swoosh.Adapters.Local
 
+# The address every email is sent from, as {"Forka", address}. Production sets it from
+# MAIL_FROM in config/runtime.exs (MAX-100).
+config :forka, :mail_from, "contact@example.com"
+
 # Configure esbuild (the version is required)
 config :esbuild,
   version: "0.17.11",

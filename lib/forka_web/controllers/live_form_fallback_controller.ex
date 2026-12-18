@@ -10,8 +10,6 @@ defmodule ForkaWeb.LiveFormFallbackController do
 
   use ForkaWeb, :controller
 
-  alias ForkaWeb.PlayerAuth
-
   # Both forgot-password and reset-password forms POST to `/players/reset_password`
   # so the reset token travels in the filtered request body rather than the logged path.
   def player_forgot_password(conn, %{"token" => token})
@@ -27,15 +25,15 @@ defmodule ForkaWeb.LiveFormFallbackController do
     fallback_redirect(conn, ~p"/players/settings")
   end
 
-  def player_confirmation_instructions(conn, params) do
-    fallback_redirect(
-      conn,
-      ~p"/players/confirm?#{PlayerAuth.return_to_query(params["return_to"])}"
-    )
+  # Both admin forgot-password and reset-password forms POST to `/admin/reset_password`
+  # so the reset token travels in the filtered request body rather than the logged path.
+  def admin_forgot_password(conn, %{"token" => token})
+      when is_binary(token) and token != "" do
+    fallback_redirect(conn, ~p"/admin/reset_password/#{token}")
   end
 
-  def admin_confirmation_instructions(conn, _params) do
-    fallback_redirect(conn, ~p"/admin/confirm")
+  def admin_forgot_password(conn, _params) do
+    fallback_redirect(conn, ~p"/admin/reset_password")
   end
 
   def admin_settings(conn, _params) do

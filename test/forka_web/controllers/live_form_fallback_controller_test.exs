@@ -140,49 +140,41 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
     end
   end
 
-  describe "POST /players/confirm" do
-    test "redirects back with pt-BR error, preserves safe return_to, and sends no email",
-         %{conn: conn} do
-      player = insert(:player)
-      return_to = "/rooms/#{Ecto.UUID.generate()}/join"
-
-      conn =
-        post(conn, ~p"/players/confirm?return_to=#{return_to}", %{
-          "player" => %{"email" => player.email}
-        })
-
-      assert redirected_to(conn) == ~p"/players/confirm?return_to=#{return_to}"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @pt_br_message
-      assert Repo.all(PlayerToken) == []
-      refute_email_sent()
-    end
-
-    test "drops unsafe return_to and redirects to /players/confirm", %{conn: conn} do
-      conn =
-        post(conn, ~p"/players/confirm?return_to=//evil.com", %{
-          "player" => %{"email" => "nobody@example.com"}
-        })
-
-      assert redirected_to(conn) == ~p"/players/confirm"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @pt_br_message
-      refute_email_sent()
-    end
-  end
-
-  describe "POST /admin/confirm" do
-    test "redirects back with English error without creating token or sending email",
-         %{conn: conn} do
+  describe "POST /admin/reset_password" do
+    test "redirects the forgot form back with English error and sends no email", %{conn: conn} do
       admin = insert(:admin)
 
-      conn =
-        post(conn, ~p"/admin/confirm", %{
-          "admin" => %{"email" => admin.email}
-        })
+      conn = post(conn, ~p"/admin/reset_password", %{"admin" => %{"email" => admin.email}})
 
-      assert redirected_to(conn) == ~p"/admin/confirm"
+      assert redirected_to(conn) == ~p"/admin/reset_password"
       assert Phoenix.Flash.get(conn.assigns.flash, :error) == @en_message
       assert Repo.all(AdminToken) == []
       refute_email_sent()
+    end
+
+    test "redirects the reset form back to its link without changing the password", %{
+      conn: conn
+    } do
+      admin = insert(:admin)
+
+      token =
+        extract_token_from_email(fn url ->
+          Backoffice.deliver_admin_reset_password_instructions(admin, url)
+        end)
+
+      conn =
+        post(conn, ~p"/admin/reset_password", %{
+          "token" => token,
+          "admin" => %{
+            "password" => "NewAdminPassword123!",
+            "password_confirmation" => "NewAdminPassword123!"
+          }
+        })
+
+      assert redirected_to(conn) == ~p"/admin/reset_password/#{token}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @en_message
+      assert Backoffice.get_admin_by_reset_password_token(token).id == admin.id
+      refute Backoffice.get_admin_by_email_and_password(admin.email, "NewAdminPassword123!")
     end
   end
 
