@@ -190,13 +190,14 @@ defmodule ForkaWeb.MatchLive do
   @impl true
   def handle_async(:load_match, {:ok, {:ok, %MatchView{} = match}}, socket) do
     # The read is the authorization: subscribe only now. An update that lands between the
-    # read and the subscription is replaced by the next one, which carries the whole match.
+    # read and the subscription is caught up by reading once more after it (an offline
+    # countdown can start in that gap).
     # Presence: listen first, then mark this screen open; it leaves when the process ends.
     scope = socket.assigns.current_scope
     :ok = Games.subscribe_to_match_view(scope, match)
     :ok = Games.subscribe_to_match_presence(scope, match.id)
     :ok = Games.track_match_presence(scope, match.id)
-    {:ok, socket} = init_match(socket, match, socket.assigns.draw_requested?)
+    {:ok, socket} = init_match(socket, caught_up(scope, match), socket.assigns.draw_requested?)
     {:noreply, assign(socket, :match_state, :ready)}
   end
 
@@ -214,6 +215,13 @@ defmodule ForkaWeb.MatchLive do
   # Anything else (a finished match, an error, an exit) arrives as a broadcast or is
   # handled by the next read; the screen keeps what it shows.
   def handle_async(:refresh_match, _other, socket), do: {:noreply, socket}
+
+  defp caught_up(scope, %MatchView{id: game_id} = loaded) do
+    case Games.get_match_view(scope, game_id) do
+      {:ok, %MatchView{} = fresh} -> fresh
+      _error -> loaded
+    end
+  end
 
   defp fail_load(socket) do
     socket
@@ -636,6 +644,12 @@ defmodule ForkaWeb.MatchLive do
     do: assign(socket, :turn_timeout_notice, turn_timeout_notice(match, Scope.actor_id(scope)))
 
   defp turn_timeout_notice(
+         %MatchView{turn_timer: %{timeout: %{offline?: true}}} = match,
+         viewer_id
+       ),
+       do: offline_skip_text(match, viewer_id)
+
+  defp turn_timeout_notice(
          %MatchView{status: :playing, turn_timer: %{timeout: %{player_id: viewer_id}}},
          viewer_id
        ),
@@ -932,6 +946,11 @@ defmodule ForkaWeb.MatchLive do
             >
               {@turn_timeout_notice}
             </.status_toast>
+            <.offline_turn_notice
+              id="match-offline-turn-notice"
+              match={@match}
+              seconds_left={@turn_seconds_left}
+            />
           </section>
 
           <div

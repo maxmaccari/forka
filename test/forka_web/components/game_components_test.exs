@@ -2335,6 +2335,147 @@ defmodule ForkaWeb.GameComponentsTest do
     end
   end
 
+  describe "offline_turn_notice/1" do
+    defp offline_match(players) do
+      %Forka.Games.MatchView{
+        status: :playing,
+        your_turn?: false,
+        viewer_status: :alive,
+        current_player_id: "p1",
+        current_player_username: "bernardinoalberto",
+        players: players,
+        turn_timer: %{seconds: 30, deadline_at: nil, timeout: nil}
+      }
+    end
+
+    defp seat(id, name, status, offline?),
+      do: %{id: id, username: name, score: 0, lives: 6, status: status, offline?: offline?}
+
+    defp notice_part(html, selector) do
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query(selector)
+      |> LazyHTML.text()
+      |> String.trim()
+    end
+
+    test "D-9: names the offline player, the time left and who plays next; announces it once without the ticking time" do
+      match =
+        offline_match([
+          seat("p1", "bernardinoalberto", :alive, true),
+          seat("p2", "lia", :alive, false)
+        ])
+
+      html =
+        render_component(&offline_turn_notice/1, %{id: "notice", match: match, seconds_left: 18})
+
+      doc = LazyHTML.from_fragment(html)
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#notice"), "role") == ["status"]
+
+      assert LazyHTML.attribute(LazyHTML.query(doc, "#notice-countdown"), "aria-hidden") == [
+               "true"
+             ]
+
+      assert notice_part(html, "#notice-countdown") ==
+               "bernardinoalberto caiu da conexão. Se não voltar em 0:18, a vez passa para lia."
+
+      assert notice_part(html, "#notice-announcement.sr-only") ==
+               "bernardinoalberto caiu da conexão. Se não voltar a tempo, a vez passa para lia."
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+
+      en =
+        render_component(&offline_turn_notice/1, %{id: "notice", match: match, seconds_left: 18})
+
+      assert notice_part(en, "#notice-countdown") ==
+               "bernardinoalberto lost the connection. If not back in 0:18, the turn passes to lia."
+
+      assert notice_part(en, "#notice-announcement") ==
+               "bernardinoalberto lost the connection. If not back in time, the turn passes to lia."
+    end
+
+    test "D-9: says the turn is lost when nobody else can play" do
+      match =
+        offline_match([
+          seat("p1", "bernardinoalberto", :alive, true),
+          seat("p2", "lia", :out_for_word, false)
+        ])
+
+      html =
+        render_component(&offline_turn_notice/1, %{id: "notice", match: match, seconds_left: 5})
+
+      assert notice_part(html, "#notice-countdown") ==
+               "bernardinoalberto caiu da conexão. Se não voltar em 0:05, perde a vez."
+
+      assert notice_part(html, "#notice-announcement") ==
+               "bernardinoalberto caiu da conexão. Se não voltar a tempo, perde a vez."
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+
+      en =
+        render_component(&offline_turn_notice/1, %{id: "notice", match: match, seconds_left: 5})
+
+      assert notice_part(en, "#notice-countdown") ==
+               "bernardinoalberto lost the connection. If not back in 0:05, they lose the turn."
+
+      assert notice_part(en, "#notice-announcement") ==
+               "bernardinoalberto lost the connection. If not back in time, they lose the turn."
+    end
+
+    test "renders nothing when the player on turn is online or the turn has no countdown" do
+      online =
+        offline_match([
+          seat("p1", "bernardinoalberto", :alive, false),
+          seat("p2", "lia", :alive, false)
+        ])
+
+      offline =
+        offline_match([
+          seat("p1", "bernardinoalberto", :alive, true),
+          seat("p2", "lia", :alive, false)
+        ])
+
+      for {match, seconds} <- [{online, 18}, {offline, nil}, {%{offline | status: :finished}, 18}] do
+        html =
+          render_component(&offline_turn_notice/1, %{
+            id: "notice",
+            match: match,
+            seconds_left: seconds
+          })
+
+        assert html |> LazyHTML.from_fragment() |> LazyHTML.query("#notice") |> Enum.count() == 0
+      end
+    end
+
+    test "D-9: the line after an offline skip, for the player who was skipped and for the others" do
+      timeout = %{
+        tick: 3,
+        player_id: "p1",
+        username: "bernardinoalberto",
+        score: 0,
+        offline?: true
+      }
+
+      match = %{
+        offline_match([])
+        | turn_timer: %{seconds: 30, deadline_at: nil, timeout: timeout}
+      }
+
+      assert offline_skip_text(match, "p1") == "Você estava sem conexão e perdeu a vez."
+
+      assert offline_skip_text(match, "p2") ==
+               "bernardinoalberto estava sem conexão e perdeu a vez."
+
+      Gettext.put_locale(ForkaWeb.Gettext, "en")
+      assert offline_skip_text(match, "p1") == "You were offline and lost your turn."
+      assert offline_skip_text(match, "p2") == "bernardinoalberto was offline and lost the turn."
+
+      online_miss = put_in(match.turn_timer.timeout.offline?, false)
+      assert offline_skip_text(online_miss, "p2") == nil
+    end
+  end
+
   describe "turn_timer/1" do
     test "shows the seconds left as m:ss with a timer role and a spoken, pluralized label" do
       html = render_component(&turn_timer/1, %{id: "timer", seconds_left: 42, limit: 60})
@@ -2420,6 +2561,31 @@ defmodule ForkaWeb.GameComponentsTest do
       assert warn.(true, 9, true) == "Sua vez acaba em 10 segundos ou menos."
       assert warn.(false, 9, true) == ""
       assert warn.(true, 9, false) == ""
+    end
+
+    test "D-9: the ring counts 30 s on an offline player's turn, the room's limit otherwise" do
+      dash = fn offline? ->
+        match = %Forka.Games.MatchView{
+          status: :playing,
+          your_turn?: false,
+          viewer_status: :alive,
+          current_player_id: "p1",
+          current_player_username: "bruno",
+          players: [
+            %{id: "p1", username: "bruno", status: :alive, offline?: offline?},
+            %{id: "p2", username: "lia", status: :alive, offline?: false}
+          ],
+          turn_timer: %{seconds: 90, deadline_at: nil, timeout: nil}
+        }
+
+        render_component(&turn_banner/1, %{match: match, seconds_left: 15})
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#match-turn-timer circle[stroke-dasharray]")
+        |> LazyHTML.attribute("stroke-dasharray")
+      end
+
+      assert dash.(true) == ["47.1 94.2"]
+      assert dash.(false) == ["15.7 94.2"]
     end
   end
 end

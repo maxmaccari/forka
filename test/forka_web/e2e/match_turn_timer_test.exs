@@ -5,9 +5,11 @@ defmodule ForkaWeb.E2E.MatchTurnTimerTest do
 
   import Forka.TestHelpers,
     only: [fix_match_draw: 1, set_games_clock: 1, expire_turn!: 1, await_presence_diff: 2]
+
   import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
+  alias Forka.Games.Presence
   alias Forka.Games.Repository
   alias Forka.Scope
 
@@ -105,7 +107,7 @@ defmodule ForkaWeb.E2E.MatchTurnTimerTest do
       |> assert_has("h1#match-turn-heading", text: "Vez de bruno")
       |> assert_has(~s|#match-turn-timer[role="timer"]|, text: "0:30")
 
-    :ok = Phoenix.PubSub.subscribe(Forka.PubSub, Forka.Games.Presence.topic(game_id))
+    :ok = Phoenix.PubSub.subscribe(Forka.PubSub, Presence.topic(game_id))
 
     phone =
       context

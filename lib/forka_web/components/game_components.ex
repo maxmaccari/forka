@@ -1297,7 +1297,7 @@ defmodule ForkaWeb.GameComponents do
         :if={@countdown?}
         id="match-turn-timer"
         seconds_left={@seconds_left}
-        limit={@match.turn_timer.seconds}
+        limit={MatchView.countdown_seconds(@match)}
       />
       <p :if={@countdown?} id="match-turn-timer-status" role="status" class="sr-only">
         <span :if={@warn_viewer?}>{gettext("Your turn ends in 10 seconds or less.")}</span>
@@ -1326,6 +1326,86 @@ defmodule ForkaWeb.GameComponents do
   defp turn_heading(%{status: :finished}), do: gettext("Match finished")
   defp turn_heading(%{status: :game_over}), do: gettext("Everyone is out!")
   defp turn_heading(_match), do: gettext("Match")
+
+  @doc """
+  Renders the notice of an offline player's turn (MAX-102, `Partida.dc.html` scenario
+  `desconectado`): who lost the connection, the time left from the room's deadline and who
+  plays next. The ticking sentence is hidden from screen readers; a fixed one is announced
+  once. Renders nothing unless the player on turn is offline in `match` and the turn has a
+  countdown.
+  """
+  attr :id, :string, required: true
+  attr :match, MatchView, required: true
+
+  attr :seconds_left, :integer,
+    default: nil,
+    doc: "seconds left in the turn, nil without a countdown"
+
+  def offline_turn_notice(assigns) do
+    assigns = assign(assigns, :offline, offline_notice(assigns.match, assigns.seconds_left))
+
+    ~H"""
+    <.status_toast
+      :if={@offline}
+      id={@id}
+      tone="warning"
+      class="max-w-full wrap-break-word text-center"
+    >
+      <.icon name="hero-signal-slash-micro" class="size-4 shrink-0" />
+      <span id={"#{@id}-announcement"} class="sr-only">{offline_announcement(@offline)}</span>
+      <span id={"#{@id}-countdown"} aria-hidden="true">
+        {offline_countdown(@offline, @seconds_left)}
+      </span>
+    </.status_toast>
+    """
+  end
+
+  defp offline_notice(%MatchView{} = match, seconds_left) when is_integer(seconds_left),
+    do: MatchView.offline_turn(match)
+
+  defp offline_notice(_match, _seconds_left), do: nil
+
+  defp offline_announcement(%{name: name, next: nil}),
+    do:
+      gettext("%{name} lost the connection. If not back in time, they lose the turn.", name: name)
+
+  defp offline_announcement(%{name: name, next: next}),
+    do:
+      gettext("%{name} lost the connection. If not back in time, the turn passes to %{next}.",
+        name: name,
+        next: next
+      )
+
+  defp offline_countdown(%{name: name, next: nil}, seconds),
+    do:
+      gettext("%{name} lost the connection. If not back in %{time}, they lose the turn.",
+        name: name,
+        time: format_clock(seconds)
+      )
+
+  defp offline_countdown(%{name: name, next: next}, seconds),
+    do:
+      gettext("%{name} lost the connection. If not back in %{time}, the turn passes to %{next}.",
+        name: name,
+        time: format_clock(seconds),
+        next: next
+      )
+
+  @doc """
+  Returns the line that explains an offline player's skipped turn: to that player, or to
+  everyone else. `nil` when the last missed turn was not an offline skip.
+  """
+  def offline_skip_text(
+        %MatchView{status: :playing, turn_timer: %{timeout: %{offline?: true} = timeout}},
+        viewer_id
+      ) do
+    case timeout do
+      %{player_id: ^viewer_id} -> gettext("You were offline and lost your turn.")
+      %{username: name} -> gettext("%{name} was offline and lost the turn.", name: name)
+    end
+  end
+
+  def offline_skip_text(%MatchView{}, _viewer_id), do: nil
 
   @doc """
   Renders the sit-out moment (`F2Fora.dc.html`, `Eliminado.dc.html` with `modo="palavra"`)
