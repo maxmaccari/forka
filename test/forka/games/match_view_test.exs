@@ -15,6 +15,19 @@ defmodule Forka.Games.MatchViewTest do
     Scope.for_player(%AuthPlayer{id: games_player.id, username: games_player.username})
   end
 
+  defp offline_view do
+    %MatchView{
+      id: "g1",
+      players: [
+        %{id: "p1", username: "bruno", score: 10, lives: 6, status: :alive, offline?: false},
+        %{id: "p2", username: "lia", score: 0, lives: 0, status: :out_for_word, offline?: false},
+        %{id: "p3", username: "caio", score: 0, lives: 0, status: :dead, offline?: true}
+      ]
+    }
+  end
+
+  defp without_offline(players), do: Enum.map(players, &Map.delete(&1, :offline?))
+
   describe "from_game_summary/4" do
     test "projects drawn order, turn, and masked first word without leaking word text" do
       owner = build_games_player("lia")
@@ -60,8 +73,22 @@ defmodule Forka.Games.MatchViewTest do
       assert owner_view.your_turn? == false
 
       assert guest_view.players == [
-               %{id: guest.id, username: "bruno", score: 0, lives: 6, status: :alive},
-               %{id: owner.id, username: "lia", score: 0, lives: 6, status: :alive}
+               %{
+                 id: guest.id,
+                 username: "bruno",
+                 score: 0,
+                 lives: 6,
+                 status: :alive,
+                 offline?: false
+               },
+               %{
+                 id: owner.id,
+                 username: "lia",
+                 score: 0,
+                 lives: 6,
+                 status: :alive,
+                 offline?: false
+               }
              ]
 
       assert owner_view.players == guest_view.players
@@ -139,8 +166,8 @@ defmodule Forka.Games.MatchViewTest do
       assert {:ok, owner_view} = MatchView.from_payload(scope_for(owner), payload)
 
       expected_players = [
-        %{id: guest.id, username: "bruno", score: 20, lives: 5, status: :alive},
-        %{id: owner.id, username: "lia", score: 0, lives: 6, status: :alive}
+        %{id: guest.id, username: "bruno", score: 20, lives: 5, status: :alive, offline?: false},
+        %{id: owner.id, username: "lia", score: 0, lives: 6, status: :alive, offline?: false}
       ]
 
       assert guest_view.players == expected_players
@@ -1583,6 +1610,34 @@ defmodule Forka.Games.MatchViewTest do
         assert MatchView.payload(playing, ["Clima"]).current_word_clue ==
                  %{category: "Clima", hint: expected},
                "hint #{inspect(raw)}"
+      end
+    end
+  end
+
+  describe "put_offline/2" do
+    test "DONE-1: marks the listed players offline and every other player online" do
+      view = MatchView.put_offline(offline_view(), MapSet.new(["p2"]))
+
+      assert Enum.map(view.players, &{&1.id, &1.offline?}) ==
+               [{"p1", false}, {"p2", true}, {"p3", false}]
+
+      assert without_offline(view.players) == without_offline(offline_view().players)
+    end
+
+    property "LAW-1: only the players in the set are offline, and nothing else changes" do
+      check all offline <-
+                  uniq_list_of(member_of(["p1", "p2", "p3", "p9"]),
+                    max_length: 4,
+                    max_tries: 1_000
+                  ) do
+        set = MapSet.new(offline)
+        view = MatchView.put_offline(offline_view(), set)
+
+        for player <- view.players,
+            do: assert(player.offline? == MapSet.member?(set, player.id))
+
+        assert %{view | players: []} == %{offline_view() | players: []}
+        assert without_offline(view.players) == without_offline(offline_view().players)
       end
     end
   end

@@ -2,6 +2,7 @@
 %Doctor.Config{
   ignore_modules: [
     Forka.Application,
+    Forka.Games.Presence,
     Forka.Mailer,
     Forka.Mailer.NotConfigured,
     Forka.Gettext,

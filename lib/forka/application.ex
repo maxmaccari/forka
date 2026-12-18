@@ -20,6 +20,8 @@ defmodule Forka.Application do
       # Forka Games Registry & Supervisor
       {Registry, keys: :unique, name: Forka.Games.Registry},
       {DynamicSupervisor, strategy: :one_for_one, name: Forka.GamesSupervisor},
+      # Who has a match screen open (MAX-40); needs Forka.PubSub above
+      Forka.Games.Presence,
       # Start to serve requests, typically the last entry
       ForkaWeb.Endpoint
     ]
