@@ -3137,8 +3137,22 @@ defmodule Forka.GamesTest do
       assert {:ok, guest_view} = Games.get_match_view(Scope.for_player(guest), game.id)
 
       assert owner_view.players == [
-               %{id: guest.id, username: "bruno", score: 0, lives: 6, status: :alive},
-               %{id: owner.id, username: "lia", score: 0, lives: 6, status: :alive}
+               %{
+                 id: guest.id,
+                 username: "bruno",
+                 score: 0,
+                 lives: 6,
+                 status: :alive,
+                 offline?: false
+               },
+               %{
+                 id: owner.id,
+                 username: "lia",
+                 score: 0,
+                 lives: 6,
+                 status: :alive,
+                 offline?: false
+               }
              ]
 
       assert guest_view.players == owner_view.players

@@ -29,6 +29,7 @@ defmodule Forka.Games do
   alias Forka.Games.GameSummary
   alias Forka.Games.GuestName
   alias Forka.Games.MatchView
+  alias Forka.Games.Presence
   alias Forka.Games.Repository
   alias Forka.Games.RoomCode
   alias Forka.Games.RoomInvite
@@ -360,6 +361,76 @@ defmodule Forka.Games do
     do: MatchView.from_payload(scope, payload)
 
   def match_view_from_payload(_invalid_scope, _payload), do: {:error, :unauthorized}
+
+  @doc """
+  Subscribes the calling process to presence changes of a match: a
+  `%Phoenix.Socket.Broadcast{event: "presence_diff"}` arrives whenever a seated player's
+  screen opens or closes. It carries no match state: read `offline_players/2`.
+
+  The viewer needs a seat in the room, read from the database.
+  """
+  @spec subscribe_to_match_presence(Scope.t() | nil, Ecto.UUID.t()) ::
+          :ok | {:error, :not_found | :unauthorized | :not_a_participant | term()}
+  def subscribe_to_match_presence(%Scope{} = scope, game_id) do
+    with {:ok, room_id, _actor_id} <- seated_actor(scope, game_id),
+         do: Phoenix.PubSub.subscribe(Forka.PubSub, presence_topic(room_id))
+  end
+
+  def subscribe_to_match_presence(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc """
+  Marks the calling process as the viewer's open screen of a match.
+
+  The viewer needs a seat in the room, read from the database. The key is the viewer's
+  actor id (`Forka.Scope.room_actor_id/2`), the same kind of key for an account and a
+  guest; the meta carries `online_at`. The entry leaves by itself when the process ends (a
+  closed tab, a lost socket, a reload). Nothing is stored, and a room process restart does
+  not change who is online. Tracking the same process again is accepted.
+  """
+  @spec track_match_presence(Scope.t() | nil, Ecto.UUID.t()) ::
+          :ok | {:error, :not_found | :unauthorized | :not_a_participant}
+  def track_match_presence(%Scope{} = scope, game_id) do
+    with {:ok, room_id, actor_id} <- seated_actor(scope, game_id) do
+      meta = %{online_at: Clock.utc_now()}
+
+      case Presence.track(self(), presence_topic(room_id), actor_id, meta) do
+        {:ok, _ref} -> :ok
+        {:error, {:already_tracked, _pid, _topic, _key}} -> :ok
+      end
+    end
+  end
+
+  def track_match_presence(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  @doc """
+  Returns the ids of the players listed in the viewer's `MatchView` whose screen is not
+  open. The viewer is never in the set: nobody sees themselves offline.
+
+  The viewer's own screen must be tracked in that room (`track_match_presence/2`, which
+  checks the seat); otherwise `{:error, :not_tracked}`. Returns a set today; MAX-102 will
+  widen the value to a map of id to since when, which Presence does not keep yet.
+  """
+  @spec offline_players(Scope.t() | nil, MatchView.t()) ::
+          {:ok, MapSet.t(Ecto.UUID.t())} | {:error, :unauthorized | :not_tracked}
+  def offline_players(%Scope{} = scope, %MatchView{id: game_id, players: players}) do
+    with {:ok, viewer_id} <- Scope.room_actor_id(scope, game_id) do
+      online = game_id |> presence_topic() |> Presence.list()
+
+      if Map.has_key?(online, viewer_id),
+        do: {:ok, offline_ids(players, online, viewer_id)},
+        else: {:error, :not_tracked}
+    end
+  end
+
+  def offline_players(_invalid_scope, %MatchView{}), do: {:error, :unauthorized}
+
+  defp offline_ids(players, online, viewer_id) do
+    for %{id: id} <- players,
+        id != viewer_id,
+        not Map.has_key?(online, id),
+        into: MapSet.new(),
+        do: id
+  end
 
   @doc """
   Returns the whole seconds left in the running turn of a `MatchView`, read against the
@@ -1079,6 +1150,18 @@ defmodule Forka.Games do
   end
 
   defp room_actor(_invalid_scope, _game_id), do: {:error, :unauthorized}
+
+  # Presence access is decided here, from the database, never from a caller's projection.
+  defp seated_actor(scope, game_id) do
+    with {:ok, room_id} <- cast_room_id(game_id),
+         {:ok, actor_id} <- Scope.room_actor_id(scope, room_id) do
+      if Repository.seated_in_room?(room_id, actor_id),
+        do: {:ok, room_id, actor_id},
+        else: {:error, :not_a_participant}
+    end
+  end
+
+  defp presence_topic(game_id), do: "match_presence:#{game_id}"
 
   defp cast_room_id(game_id) do
     case Ecto.UUID.cast(game_id) do

@@ -226,6 +226,22 @@ defmodule Forka.Games.Repository do
   end
 
   @doc """
+  Returns true when `actor_id` holds a seat in the room, as an account (`player_id`) or as
+  a guest (`guest_id`), and the room is not archived.
+  """
+  @spec seated_in_room?(Ecto.UUID.t(), Ecto.UUID.t()) :: boolean()
+  def seated_in_room?(game_id, actor_id) when is_binary(game_id) and is_binary(actor_id) do
+    from(gp in GamePlayer,
+      join: g in Game,
+      on: g.id == gp.game_id,
+      where:
+        gp.game_id == ^game_id and g.status != :archived and
+          (gp.player_id == ^actor_id or gp.guest_id == ^actor_id)
+    )
+    |> Repo.exists?()
+  end
+
+  @doc """
   Inserts a new game into the database with the given owner ID and parameters.
 
   ## Parameters
