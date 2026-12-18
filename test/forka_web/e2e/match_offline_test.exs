@@ -230,7 +230,9 @@ defmodule ForkaWeb.E2E.MatchOfflineTest do
     """
     async () => {
       await document.fonts.ready;
-      await new Promise(requestAnimationFrame);
+      const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+      await Promise.all(finite.map((a) => a.finished.catch(() => null)));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const root = document.documentElement;
       const candidates = document.querySelectorAll("main *, #match-shell *, [aria-modal=true] *, [aria-modal=true]");
       const clipped = Array.from(candidates).filter((el) => {
