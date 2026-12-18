@@ -1161,7 +1161,7 @@ defmodule Forka.Games do
     end
   end
 
-  defp presence_topic(game_id), do: "match_presence:#{game_id}"
+  defp presence_topic(game_id), do: Presence.topic(game_id)
 
   defp cast_room_id(game_id) do
     case Ecto.UUID.cast(game_id) do

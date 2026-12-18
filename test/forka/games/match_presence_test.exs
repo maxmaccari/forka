@@ -54,6 +54,10 @@ defmodule Forka.Games.MatchPresenceTest do
     pid
   end
 
+  test "D-2: the room's presence topic is one per room, shared with the room process", ctx do
+    assert Forka.Games.Presence.topic(ctx.game_id) == "match_presence:" <> ctx.game_id
+  end
+
   test "DONE-3: a seated guest and a seated account can mark their screen open", ctx do
     assert is_pid(track_elsewhere(ctx.guest, ctx.game_id))
     assert is_pid(track_elsewhere(ctx.account, ctx.game_id))
