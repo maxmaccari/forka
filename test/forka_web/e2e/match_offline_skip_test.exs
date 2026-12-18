@@ -114,13 +114,19 @@ defmodule ForkaWeb.E2E.MatchOfflineSkipTest do
   end
 
   # Every selector is inside the phone's viewport at the same time, with no scrolling.
+  # Waits for finite animations (such as status_toast's .forka-pop scale) to settle first.
   defp assert_in_view(session, selectors) do
     script = """
-    () => #{Jason.encode!(selectors)}.filter((selector) => {
-      const box = document.querySelector(selector)?.getBoundingClientRect();
-      return !box || box.top < 0 || box.left < 0 ||
-        box.bottom > window.innerHeight || box.right > window.innerWidth;
-    })
+    async () => {
+      const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+      await Promise.all(finite.map((a) => a.finished.catch(() => null)));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return #{Jason.encode!(selectors)}.filter((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return !box || box.top < 0 || box.left < 0 ||
+          box.bottom > window.innerHeight || box.right > window.innerWidth;
+      });
+    }
     """
 
     evaluate(session, script, [is_function: true], fn outside ->
