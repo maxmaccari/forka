@@ -209,16 +209,16 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
-  test "keyboard fits 18-letter word at 320px", %{conn: conn} do
-    assert_phone_keyboard_layout(conn, 320, 568, 6, fits_in_viewport?: false)
+  test "keyboard fits 18-letter word at 320px", %{conn: conn} = context do
+    assert_phone_keyboard_layout(conn, context, 320, 568, 6, fits_in_viewport?: false)
   end
 
   @tag browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
-  test "keyboard fits 18-letter word at 375px", %{conn: conn} do
-    assert_phone_keyboard_layout(conn, 375, 812, 7, fits_in_viewport?: true)
+  test "keyboard fits 18-letter word at 375px", %{conn: conn} = context do
+    assert_phone_keyboard_layout(conn, context, 375, 812, 7, fits_in_viewport?: true)
   end
 
-  defp assert_phone_keyboard_layout(conn, width, height, expected_cols, opts) do
+  defp assert_phone_keyboard_layout(conn, context, width, height, expected_cols, opts) do
     fits_in_viewport? = Keyword.fetch!(opts, :fits_in_viewport?)
     owner = insert(:player, username: "lia")
     guest = insert(:player, username: "bruno")
@@ -238,12 +238,20 @@ defmodule ForkaWeb.E2E.MatchGuessTest do
     fix_match_draw(player_order: [guest.id, owner.id], word_order: ["desenvolvimentista"])
     :ok = Games.start_game(Scope.for_player(owner), game.id)
 
+    # Keep owner connected too so this keyboard-fit check does not include the offline badge.
+    context
+    |> second_session()
+    |> log_in(owner)
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has("[data-phx-main].phx-connected")
+
     # Active turn: horizontal fit, touch targets, non-overlap, and bottom pinning
     session =
       conn
       |> log_in(guest)
       |> visit(~p"/rooms/#{game.id}/match")
       |> assert_has("[data-phx-main].phx-connected")
+      |> refute_has("#match-player-offline-#{owner.id}")
       |> assert_has("#match-word-tiles[data-word-count='1']")
       |> assert_has(~s|section#match-keyboard[data-disabled="false"]|)
       |> evaluate(
