@@ -379,8 +379,6 @@ defmodule Forka.Games.MatchView do
     end)
   end
 
-  defp offline_skip?(_events), do: false
-
   defp word_clue(%WordSummary{category: category, hint: hint}),
     do: %{category: category, hint: blank_to_nil(hint)}
 
