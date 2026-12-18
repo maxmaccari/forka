@@ -841,12 +841,18 @@ defmodule ForkaWeb.GameComponents do
   defp draw_stagger_class(5), do: "forka-rise-5"
   defp draw_stagger_class(_), do: "forka-rise-6"
 
-  @doc "Renders a responsive player card for the mobile chip strip and desktop sidebar."
+  @doc """
+  Renders a responsive player card for the mobile chip strip and desktop sidebar.
+
+  An offline player (MAX-40) gets a warning "no connection" badge under the status, the
+  same on phone and desktop.
+  """
   attr :player, :map, required: true
   attr :position, :integer, required: true
   attr :is_current?, :boolean, required: true
   attr :is_viewer?, :boolean, required: true
   attr :playing?, :boolean, required: true
+  attr :offline?, :boolean, default: false, doc: "no screen of this player is open"
 
   def player_card(assigns) do
     ~H"""
@@ -918,6 +924,11 @@ defmodule ForkaWeb.GameComponents do
             <.badge tone="danger">{gettext("Out")}</.badge>
           </div>
       <% end %>
+      <div :if={@offline?} id={"match-player-offline-#{@player.id}"} class="max-w-full">
+        <.badge tone="warning" icon="hero-signal-slash-micro" class="max-w-full text-center">
+          {gettext("no connection")}
+        </.badge>
+      </div>
     </li>
     """
   end

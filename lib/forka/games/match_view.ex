@@ -24,6 +24,16 @@ defmodule Forka.Games.MatchView do
           status: player_status()
         }
 
+  @typedoc "A player as a screen shows it: the raw entry plus whether no screen of theirs is open."
+  @type view_player :: %{
+          id: Ecto.UUID.t(),
+          username: String.t(),
+          score: non_neg_integer(),
+          lives: non_neg_integer(),
+          status: player_status(),
+          offline?: boolean()
+        }
+
   @type elimination :: %{
           tick: non_neg_integer(),
           player_id: Ecto.UUID.t(),
@@ -124,7 +134,7 @@ defmodule Forka.Games.MatchView do
           is_owner?: boolean(),
           max_players: integer(),
           player_count: non_neg_integer(),
-          players: [player_entry()],
+          players: [view_player()],
           category_names: [String.t()],
           total_words: non_neg_integer(),
           word_number: pos_integer() | nil,
@@ -223,6 +233,16 @@ defmodule Forka.Games.MatchView do
     end
   end
 
+  @doc """
+  Marks the players whose ids are in `offline_ids` offline and every other player online.
+  The set comes from `Forka.Games.offline_players/2`; nothing else in the view changes.
+  """
+  @spec put_offline(t(), MapSet.t(Ecto.UUID.t())) :: t()
+  def put_offline(%__MODULE__{players: players} = view, %MapSet{} = offline_ids) do
+    players = Enum.map(players, &Map.put(&1, :offline?, MapSet.member?(offline_ids, &1.id)))
+    %{view | players: players}
+  end
+
   defp viewer_id(%Scope{} = scope, game_id) do
     case Scope.room_actor_id(scope, game_id) do
       {:ok, actor_id} -> actor_id
@@ -316,7 +336,8 @@ defmodule Forka.Games.MatchView do
       is_owner?: not is_nil(owner_id) and owner_id == viewer_id,
       max_players: payload.max_players,
       player_count: payload.player_count,
-      players: payload.players,
+      # Presence, not the persisted payload, says who is offline (MAX-40): start online.
+      players: Enum.map(payload.players, &Map.put(&1, :offline?, false)),
       category_names: payload.category_names,
       total_words: payload.total_words,
       word_number: payload.word_number,

@@ -49,6 +49,22 @@ Known gap: a player whose seat is removed while their room is stopped (old rows 
 owner or seat) is dropped when the room next loads, so the next player can inherit the rest of
 that turn's countdown (at worst losing that turn, never gaining time).
 
+## Who is connected
+
+A seated player is online while one of their match screens is open (MAX-40).
+`Forka.Games.Presence` (Phoenix.Presence, started in `Forka.Application`) tracks each
+connected `MatchLive` process on a per-room topic built inside Games, keyed by the actor id
+(`Scope.room_actor_id/2`, an account's or a guest's), with `online_at` in the meta. The
+screen tracks itself once its match has loaded (`Games.track_match_presence/2`, which reads
+the seat from the database); a closed tab or a lost socket ends the process and the entry
+leaves by itself. A reload shows the mark for the moment between leave and join, with no
+grace timer. Presence is runtime state: nothing is stored, and a room process restart does
+not change it. The screen merges `Games.offline_players/2` (answered only to a viewer whose
+own screen is tracked) into each `MatchView` (`offline?` on a player) and re-reads it on
+every `presence_diff`; the persisted `match:<id>` topic never carries it. Several tabs of
+one player count as one. Single node (ADR 0001). MAX-102 needs since when a player is
+offline, which Presence does not keep.
+
 ## Room code
 
 Every room has a six-character code (`games.code`, MAX-23) from Crockford's base 32

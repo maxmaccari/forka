@@ -912,6 +912,72 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.empty?(LazyHTML.query(score_el, ".hero-lock-closed-micro"))
       assert Enum.empty?(LazyHTML.query(doc, "#match-player-rope-sm-p2"))
     end
+
+    test "DONE-3: an offline player's card shows the sem conexão badge under the rope" do
+      player = %{
+        id: "p2",
+        username: String.duplicate("W", 18),
+        score: 30,
+        lives: 4,
+        status: :alive
+      }
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&player_card/1, %{
+            player: player,
+            position: 2,
+            is_current?: false,
+            is_viewer?: false,
+            playing?: true,
+            offline?: true
+          })
+        )
+
+      badge = LazyHTML.query(doc, "#match-player-p2 #match-player-offline-p2")
+      assert Enum.count(badge) == 1
+      assert LazyHTML.text(badge) =~ "sem conexão"
+      assert Enum.count(LazyHTML.query(badge, ".hero-signal-slash-micro")) == 1
+      assert Enum.count(LazyHTML.query(doc, "#match-player-rope-sm-p2")) == 1
+    end
+
+    test "DONE-3: a card shows no offline badge unless offline? is set" do
+      player = %{id: "p2", username: "lia", score: 30, lives: 4, status: :alive}
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&player_card/1, %{
+            player: player,
+            position: 2,
+            is_current?: false,
+            is_viewer?: false,
+            playing?: true
+          })
+        )
+
+      assert Enum.empty?(LazyHTML.query(doc, "#match-player-offline-p2"))
+    end
+
+    test "DONE-3: an out-for-word player who is offline shows both badges, out first" do
+      player = %{id: "p2", username: "lia", score: 30, lives: 0, status: :out_for_word}
+
+      doc =
+        LazyHTML.from_fragment(
+          render_component(&player_card/1, %{
+            player: player,
+            position: 2,
+            is_current?: false,
+            is_viewer?: false,
+            playing?: true,
+            offline?: true
+          })
+        )
+
+      assert Enum.count(LazyHTML.query(doc, "#match-player-offline-p2")) == 1
+
+      assert LazyHTML.text(LazyHTML.query(doc, "#match-player-p2")) =~
+               ~r/Fora desta palavra.*sem conexão/s
+    end
   end
 
   describe "turn_banner/1" do
