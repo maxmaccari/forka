@@ -4,6 +4,7 @@ defmodule ForkaWeb.ParameterFilteringTest do
   import ExUnit.CaptureLog
   import Forka.TestHelpers
 
+  alias Forka.Backoffice
   alias Forka.Players
 
   test "Phoenix.Logger filters email alongside password and token while keeping non-sensitive params" do
@@ -101,5 +102,53 @@ defmodule ForkaWeb.ParameterFilteringTest do
     assert html_response(other_conn, 200) =~ "Esqueceu a senha?"
     assert other_log =~ "GET /players/reset_password"
     assert other_log =~ "Sent 200 in"
+  end
+
+  test "AC-07: email-change links for players and admins write no token to the logs", %{
+    conn: conn
+  } do
+    player = insert(:player)
+
+    player_token =
+      extract_token_from_email(fn url ->
+        Players.deliver_player_update_email_instructions(
+          %{player | email: "jogadora.nova@example.com"},
+          player.email,
+          url
+        )
+      end)
+
+    admin = insert(:admin)
+
+    admin_token =
+      extract_token_from_email(fn url ->
+        Backoffice.deliver_admin_update_email_instructions(
+          %{admin | email: "admin.new@example.com"},
+          admin.email,
+          url
+        )
+      end)
+
+    previous_level = Logger.level()
+    Logger.configure(level: :debug)
+
+    log =
+      try do
+        capture_log([level: :debug], fn ->
+          conn
+          |> log_in_player(player)
+          |> get(~p"/players/settings/confirm_email/#{player_token}")
+
+          build_conn()
+          |> log_in_admin(admin)
+          |> get(~p"/admin/settings/confirm_email/#{admin_token}")
+        end)
+      after
+        Logger.configure(level: previous_level)
+      end
+
+    assert log =~ ~s("token" => "[FILTERED]")
+    refute log =~ player_token
+    refute log =~ admin_token
   end
 end

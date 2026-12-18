@@ -70,8 +70,16 @@ defmodule ForkaWeb.Endpoint do
   plug Plug.Session, @session_options
   plug ForkaWeb.Router
 
-  # Suppress endpoint path logging for token-bearing reset links so tokens never reach logs.
+  # Suppress endpoint path logging for token-bearing links (password reset and email change)
+  # so tokens never reach logs (MAX-100). The segments are decoded as the router decodes
+  # them, so `reset%5Fpassword` is the reset page here too.
   @doc false
-  def log_level(%{path_info: ["players", "reset_password", _token | _]}), do: false
-  def log_level(_conn), do: :info
+  def log_level(%{path_info: segments}) do
+    segments |> Enum.map(&URI.decode/1) |> path_log_level()
+  end
+
+  defp path_log_level(["players", "reset_password", _token | _]), do: false
+  defp path_log_level(["players", "settings", "confirm_email", _token | _]), do: false
+  defp path_log_level(["admin", "settings", "confirm_email", _token | _]), do: false
+  defp path_log_level(_segments), do: :info
 end
