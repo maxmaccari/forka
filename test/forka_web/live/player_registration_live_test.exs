@@ -137,10 +137,8 @@ defmodule ForkaWeb.PlayerRegistrationLiveTest do
       assert login_html =~ "Entrar na sua conta"
     end
 
-    test "carries safe return_to through registration form action, login link, and confirmation email",
-         %{
-           conn: conn
-         } do
+    test "AC-05: carries safe return_to through registration and sends no confirmation email",
+         %{conn: conn} do
       return_to = "/rooms/#{Ecto.UUID.generate()}/join"
       {:ok, lv, _html} = live(conn, ~p"/players/register?return_to=#{return_to}")
 
@@ -160,8 +158,7 @@ defmodule ForkaWeb.PlayerRegistrationLiveTest do
       conn = follow_trigger_action(form, conn)
       assert redirected_to(conn) == return_to
 
-      assert_receive {:email, %{text_body: body}}
-      assert body =~ "return_to=#{URI.encode_www_form(return_to)}"
+      refute_received {:email, _}
     end
   end
 end

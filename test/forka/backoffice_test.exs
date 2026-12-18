@@ -405,59 +405,6 @@ defmodule Forka.BackofficeTest do
     end
   end
 
-  describe "deliver_admin_confirmation_instructions/2" do
-    setup do
-      %{admin: insert(:admin)}
-    end
-
-    test "sends token through notification", %{admin: admin} do
-      token =
-        extract_token_from_email(fn url ->
-          Backoffice.deliver_admin_confirmation_instructions(admin, url)
-        end)
-
-      {:ok, token} = Base.url_decode64(token, padding: false)
-      assert admin_token = Repo.get_by(AdminToken, token: :crypto.hash(:sha256, token))
-      assert admin_token.admin_id == admin.id
-      assert admin_token.sent_to == admin.email
-      assert admin_token.context == "confirm"
-    end
-  end
-
-  describe "confirm_admin/1" do
-    setup do
-      admin = insert(:admin)
-
-      token =
-        extract_token_from_email(fn url ->
-          Backoffice.deliver_admin_confirmation_instructions(admin, url)
-        end)
-
-      %{admin: admin, token: token}
-    end
-
-    test "confirms the email with a valid token", %{admin: admin, token: token} do
-      assert {:ok, confirmed_admin} = Backoffice.confirm_admin(token)
-      assert confirmed_admin.confirmed_at
-      assert confirmed_admin.confirmed_at != admin.confirmed_at
-      assert Repo.get!(Admin, admin.id).confirmed_at
-      refute Repo.get_by(AdminToken, admin_id: admin.id)
-    end
-
-    test "does not confirm with invalid token", %{admin: admin} do
-      assert Backoffice.confirm_admin("oops") == :error
-      refute Repo.get!(Admin, admin.id).confirmed_at
-      assert Repo.get_by(AdminToken, admin_id: admin.id)
-    end
-
-    test "does not confirm email if token expired", %{admin: admin, token: token} do
-      {1, nil} = Repo.update_all(AdminToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
-      assert Backoffice.confirm_admin(token) == :error
-      refute Repo.get!(Admin, admin.id).confirmed_at
-      assert Repo.get_by(AdminToken, admin_id: admin.id)
-    end
-  end
-
   describe "deliver_admin_reset_password_instructions/2" do
     setup do
       %{admin: insert(:admin)}

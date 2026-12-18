@@ -17,43 +17,31 @@ defmodule ForkaWeb.E2E.AccountTest do
 
   setup :set_swoosh_global
 
-  test "a new player registers, lands signed in, and confirms the account from email", %{
+  test "AC-05: a new player registers and lands signed in, with no confirmation email", %{
     conn: conn
   } do
     email = "nova_jogadora@example.com"
     username = "nova_jogadora"
     password = "SenhaSegura123!"
 
-    conn =
-      conn
-      |> visit(~p"/players/register")
-      |> assert_has("[data-phx-main].phx-connected")
-      |> fill_in("E-mail", with: email)
-      |> fill_in("Nome de usuário", with: username)
-      |> fill_in("Senha", with: password)
-      |> click_button("Criar conta")
-      |> assert_path(~p"/")
-      |> assert_has("[data-phx-main].phx-connected")
-      |> assert_has("#rooms-live-status", text: "Ao vivo")
-      |> assert_has("#flash-info", text: "Conta criada com sucesso!")
-      |> assert_has(~s|summary[aria-label="Conta"]|)
-
-    confirm_path = receive_email_path!(email, "Confirmation instructions")
-
     conn
-    |> visit(confirm_path)
+    |> visit(~p"/players/register")
     |> assert_has("[data-phx-main].phx-connected")
-    |> assert_has("h1", text: "Confirmar conta")
-    |> click_button("Confirmar minha conta")
+    |> fill_in("E-mail", with: email)
+    |> fill_in("Nome de usuário", with: username)
+    |> fill_in("Senha", with: password)
+    |> click_button("Criar conta")
     |> assert_path(~p"/")
     |> assert_has("[data-phx-main].phx-connected")
     |> assert_has("#rooms-live-status", text: "Ao vivo")
-    |> assert_has("#flash-info", text: "Conta confirmada com sucesso!")
+    |> assert_has("#flash-info", text: "Conta criada com sucesso!")
     |> assert_has(~s|summary[aria-label="Conta"]|)
+
+    refute_received {:email, _}
 
     player = Players.get_player_by_email(email)
     assert player.username == username
-    refute is_nil(player.confirmed_at)
+    assert is_nil(player.confirmed_at)
   end
 
   test "a player signs in, signs out, and returns to the public room directory", %{

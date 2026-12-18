@@ -5,7 +5,6 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
   import Swoosh.TestAssertions
 
   alias Forka.Backoffice
-  alias Forka.Backoffice.AdminToken
   alias Forka.Players
   alias Forka.Players.PlayerToken
   alias Forka.Repo
@@ -137,52 +136,6 @@ defmodule ForkaWeb.LiveFormFallbackControllerTest do
 
       assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
                "Você precisa entrar para acessar esta página."
-    end
-  end
-
-  describe "POST /players/confirm" do
-    test "redirects back with pt-BR error, preserves safe return_to, and sends no email",
-         %{conn: conn} do
-      player = insert(:player)
-      return_to = "/rooms/#{Ecto.UUID.generate()}/join"
-
-      conn =
-        post(conn, ~p"/players/confirm?return_to=#{return_to}", %{
-          "player" => %{"email" => player.email}
-        })
-
-      assert redirected_to(conn) == ~p"/players/confirm?return_to=#{return_to}"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @pt_br_message
-      assert Repo.all(PlayerToken) == []
-      refute_email_sent()
-    end
-
-    test "drops unsafe return_to and redirects to /players/confirm", %{conn: conn} do
-      conn =
-        post(conn, ~p"/players/confirm?return_to=//evil.com", %{
-          "player" => %{"email" => "nobody@example.com"}
-        })
-
-      assert redirected_to(conn) == ~p"/players/confirm"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @pt_br_message
-      refute_email_sent()
-    end
-  end
-
-  describe "POST /admin/confirm" do
-    test "redirects back with English error without creating token or sending email",
-         %{conn: conn} do
-      admin = insert(:admin)
-
-      conn =
-        post(conn, ~p"/admin/confirm", %{
-          "admin" => %{"email" => admin.email}
-        })
-
-      assert redirected_to(conn) == ~p"/admin/confirm"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @en_message
-      assert Repo.all(AdminToken) == []
-      refute_email_sent()
     end
   end
 

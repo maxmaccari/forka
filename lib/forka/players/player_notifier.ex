@@ -1,5 +1,5 @@
 defmodule Forka.Players.PlayerNotifier do
-  @moduledoc "Delivers account confirmation, email change, and password reset emails to players."
+  @moduledoc "Delivers email change and password reset emails to players."
 
   import Swoosh.Email
 
@@ -18,28 +18,6 @@ defmodule Forka.Players.PlayerNotifier do
     with {:ok, _metadata} <- Mailer.deliver(email) do
       {:ok, email}
     end
-  end
-
-  @doc """
-  Deliver instructions to confirm account.
-  """
-  @spec deliver_confirmation_instructions(Player.t(), String.t()) ::
-          {:ok, Swoosh.Email.t()} | {:error, term()}
-  def deliver_confirmation_instructions(player, url) do
-    deliver(player.email, "Confirmation instructions", """
-
-    ==============================
-
-    Hi #{player.email},
-
-    You can confirm your account by visiting the URL below:
-
-    #{url}
-
-    If you didn't create an account with us, please ignore this.
-
-    ==============================
-    """)
   end
 
   @doc """

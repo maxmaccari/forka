@@ -90,14 +90,6 @@ defmodule ForkaWeb.PlayerRegistrationLive do
   def handle_event("save", %{"player" => player_params}, socket) do
     case Players.register_player(player_params) do
       {:ok, player} ->
-        {:ok, _} =
-          Players.deliver_player_confirmation_instructions(
-            player,
-            &url(
-              ~p"/players/confirm/#{&1}?#{ForkaWeb.PlayerAuth.return_to_query(socket.assigns.return_to)}"
-            )
-          )
-
         changeset = Players.change_player_registration(player)
         {:noreply, socket |> assign(trigger_submit: true) |> assign_form(changeset)}
 
