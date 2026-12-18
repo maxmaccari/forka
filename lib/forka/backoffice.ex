@@ -12,8 +12,7 @@ defmodule Forka.Backoffice do
   @dialyzer {:no_opaque,
              [
                admin_email_multi: 3,
-               update_admin_password: 3,
-               reset_admin_password: 2
+               update_admin_password: 3
              ]}
 
   ## Database getters
@@ -341,27 +340,63 @@ defmodule Forka.Backoffice do
   end
 
   @doc """
-  Resets the admin password.
+  Resets the admin password using the given reset token.
+
+  Locks the admin row first, then re-runs token verification inside the same
+  transaction as the password update, and deletes every token of the admin (sessions
+  included). Returns `{:error, :invalid_token}` when the token is malformed, unknown,
+  expired, already used, or invalidated by an email change.
 
   ## Examples
 
-      iex> reset_admin_password(admin, %{password: "new long password", password_confirmation: "new long password"})
+      iex> reset_admin_password(token, %{password: "new long password", password_confirmation: "new long password"})
       {:ok, %Admin{}}
 
-      iex> reset_admin_password(admin, %{password: "valid", password_confirmation: "not the same"})
+      iex> reset_admin_password(token, %{password: "valid", password_confirmation: "not the same"})
       {:error, %Ecto.Changeset{}}
 
+      iex> reset_admin_password("invalid", %{password: "new long password"})
+      {:error, :invalid_token}
+
   """
-  @spec reset_admin_password(Admin.t(), map()) ::
-          {:ok, Admin.t()} | {:error, Ecto.Changeset.t(Admin.t())}
-  def reset_admin_password(admin, attrs) do
-    Ecto.Multi.new()
-    |> Ecto.Multi.update(:admin, Admin.password_changeset(admin, attrs))
-    |> Ecto.Multi.delete_all(:tokens, AdminToken.by_admin_and_contexts_query(admin, :all))
-    |> Repo.transaction()
-    |> case do
-      {:ok, %{admin: admin}} -> {:ok, admin}
-      {:error, :admin, changeset, _} -> {:error, changeset}
+  @spec reset_admin_password(String.t(), map()) ::
+          {:ok, Admin.t()} | {:error, :invalid_token | Ecto.Changeset.t(Admin.t())}
+  def reset_admin_password(token, attrs) when is_binary(token) and is_map(attrs) do
+    case AdminToken.verify_email_token_query(token, "reset_password") do
+      {:ok, discovery_query} ->
+        Repo.transaction(fn -> reset_verified_admin_password(token, discovery_query, attrs) end)
+
+      :error ->
+        {:error, :invalid_token}
+    end
+  end
+
+  defp reset_verified_admin_password(token, discovery_query, attrs) do
+    # Lock the admin row first, then rebuild and run the verification query so expiry
+    # and sent_to are evaluated after any lock wait.
+    with %Admin{id: admin_id} <- Repo.one(discovery_query),
+         %Admin{} = _locked_admin <- lock_admin_for_update(admin_id),
+         {:ok, verified_query} <- AdminToken.verify_email_token_query(token, "reset_password"),
+         %Admin{} = admin <- Repo.one(verified_query) do
+      apply_admin_password_reset(admin, attrs)
+    else
+      _ -> Repo.rollback(:invalid_token)
+    end
+  end
+
+  defp lock_admin_for_update(admin_id) do
+    from(a in Admin, where: a.id == ^admin_id, lock: "FOR UPDATE")
+    |> Repo.one()
+  end
+
+  defp apply_admin_password_reset(admin, attrs) do
+    case admin |> Admin.password_changeset(attrs) |> Repo.update() do
+      {:ok, updated_admin} ->
+        Repo.delete_all(AdminToken.by_admin_and_contexts_query(updated_admin, :all))
+        updated_admin
+
+      {:error, changeset} ->
+        Repo.rollback(changeset)
     end
   end
 end

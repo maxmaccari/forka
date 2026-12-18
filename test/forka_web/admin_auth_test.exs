@@ -21,7 +21,7 @@ defmodule ForkaWeb.AdminAuthTest do
     test "stores the admin token in the session", %{conn: conn, admin: admin} do
       conn = AdminAuth.log_in_admin(conn, admin)
       assert token = get_session(conn, :admin_token)
-      assert get_session(conn, :live_socket_id) == "admins_sessions:#{Base.url_encode64(token)}"
+      assert get_session(conn, :live_socket_id) == "admins_sessions:#{admin.id}"
       assert redirected_to(conn) == ~p"/admin"
       assert Backoffice.get_admin_by_session_token(token)
     end
@@ -109,8 +109,7 @@ defmodule ForkaWeb.AdminAuthTest do
       assert %Scope{admin: %{id: ^admin_id}, player: nil, guest: nil} = conn.assigns.current_scope
       assert get_session(conn, :admin_token) == admin_token
 
-      assert get_session(conn, :live_socket_id) ==
-               "admins_sessions:#{Base.url_encode64(admin_token)}"
+      assert get_session(conn, :live_socket_id) == "admins_sessions:#{admin.id}"
     end
 
     test "does not authenticate if data is missing", %{conn: conn, admin: admin} do
@@ -283,6 +282,32 @@ defmodule ForkaWeb.AdminAuthTest do
       conn = conn |> assign(:current_admin, admin) |> AdminAuth.require_authenticated_admin([])
       refute conn.halted
       refute conn.status
+    end
+  end
+
+  describe "admin disconnect topic" do
+    test "AC-02: a session from before MAX-100 moves onto the admin's own topic", %{
+      conn: conn,
+      admin: admin
+    } do
+      admin_token = Backoffice.generate_admin_session_token(admin)
+
+      conn =
+        conn
+        |> put_session(:admin_token, admin_token)
+        |> put_session(:live_socket_id, "admins_sessions:#{Base.url_encode64(admin_token)}")
+        |> AdminAuth.fetch_current_admin([])
+
+      assert get_session(conn, :live_socket_id) == "admins_sessions:#{admin.id}"
+    end
+
+    test "AC-02: disconnect_admin/1 closes every open page of that admin", %{admin: admin} do
+      topic = AdminAuth.admin_socket_id(admin)
+      assert topic == "admins_sessions:#{admin.id}"
+      ForkaWeb.Endpoint.subscribe(topic)
+
+      assert :ok = AdminAuth.disconnect_admin(admin)
+      assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
     end
   end
 end
