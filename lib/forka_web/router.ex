@@ -158,9 +158,12 @@ defmodule ForkaWeb.Router do
         {ForkaWeb.AdminAuth, :redirect_if_admin_is_authenticated}
       ] do
       live "/admin/log_in", AdminLoginLive, :new
+      live "/admin/reset_password", AdminForgotPasswordLive, :new
+      live "/admin/reset_password/:token", AdminResetPasswordLive, :edit
     end
 
     post "/admin/log_in", AdminSessionController, :create
+    post "/admin/reset_password", LiveFormFallbackController, :admin_forgot_password
   end
 
   scope "/", ForkaWeb do

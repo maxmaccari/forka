@@ -81,5 +81,6 @@ defmodule ForkaWeb.Endpoint do
   defp path_log_level(["players", "reset_password", _token | _]), do: false
   defp path_log_level(["players", "settings", "confirm_email", _token | _]), do: false
   defp path_log_level(["admin", "settings", "confirm_email", _token | _]), do: false
+  defp path_log_level(["admin", "reset_password", _token | _]), do: false
   defp path_log_level(_segments), do: :info
 end
