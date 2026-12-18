@@ -25,7 +25,10 @@ defmodule Forka.Games.Core.TurnTimerOfflineTest do
       end)
 
     game =
-      Core.set_words(game, for(text <- ~w(cat dog fox owl bee ant), do: Word.new(text, "animals", "Hint")))
+      Core.set_words(
+        game,
+        for(text <- ~w(cat dog fox owl bee ant), do: Word.new(text, "animals", "Hint"))
+      )
 
     lobby = %{game | turn_seconds: turn_seconds}
     {:ok, started} = Core.start_game(lobby, owner.id)
@@ -149,7 +152,9 @@ defmodule Forka.Games.Core.TurnTimerOfflineTest do
 
       waiting = TurnTimer.refresh_deadline(running, online(running, []), ~U[2030-01-01 12:00:05Z])
       assert waiting.turn_deadline_at == nil
-      assert TurnTimer.refresh_deadline(waiting, waiting, ~U[2030-01-01 12:09:00Z]).turn_deadline_at == nil
+
+      assert TurnTimer.refresh_deadline(waiting, waiting, ~U[2030-01-01 12:09:00Z]).turn_deadline_at ==
+               nil
 
       at = ~U[2030-01-01 12:10:00Z]
 
@@ -199,7 +204,9 @@ defmodule Forka.Games.Core.TurnTimerOfflineTest do
       assert {:start, cleared} = TurnTimer.check(online(saved, []), @now)
       assert cleared.turn_deadline_at == nil
 
-      assert {:start, back} = TurnTimer.check(online(saved, [p1, p2, p3]), ~U[2030-01-01 12:00:10Z])
+      assert {:start, back} =
+               TurnTimer.check(online(saved, [p1, p2, p3]), ~U[2030-01-01 12:00:10Z])
+
       assert back.turn_deadline_at == nil
     end
 
@@ -219,10 +226,14 @@ defmodule Forka.Games.Core.TurnTimerOfflineTest do
       back = online(started, [p1, p2, p3])
       at = ~U[2030-01-01 12:00:10Z]
 
-      assert {:start, full} = TurnTimer.check(%{back | turn_deadline_at: ~U[2030-01-01 12:00:40Z]}, at)
+      assert {:start, full} =
+               TurnTimer.check(%{back | turn_deadline_at: ~U[2030-01-01 12:00:40Z]}, at)
+
       assert full.turn_deadline_at == ~U[2030-01-01 12:01:40Z]
 
-      assert TurnTimer.check(%{back | turn_deadline_at: ~U[2030-01-01 12:00:41Z]}, at) == {:wait, 31_000}
+      assert TurnTimer.check(%{back | turn_deadline_at: ~U[2030-01-01 12:00:41Z]}, at) ==
+               {:wait, 31_000}
+
       assert TurnTimer.check(%{back | turn_deadline_at: ~U[2030-01-01 12:00:10Z]}, at) == :due
 
       %{started: thirty, p1: q1, p2: q2, p3: q3} = started_game(30)
@@ -276,7 +287,11 @@ defmodule Forka.Games.Core.TurnTimerOfflineTest do
           | tick: 7,
             turn_deadline_at: deadline,
             events: [
-              %Event{type: :turn_timed_out, tick: 7, payload: %{"player_id" => p3.id, "in_a_row" => count}}
+              %Event{
+                type: :turn_timed_out,
+                tick: 7,
+                payload: %{"player_id" => p3.id, "in_a_row" => count}
+              }
               | started.events
             ]
         }

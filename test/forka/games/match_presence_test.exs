@@ -6,6 +6,7 @@ defmodule Forka.Games.MatchPresenceTest do
 
   alias Forka.Games
   alias Forka.Games.MatchView
+  alias Forka.Games.Presence
   alias Forka.Scope
 
   setup do
@@ -55,7 +56,7 @@ defmodule Forka.Games.MatchPresenceTest do
   end
 
   test "D-2: the room's presence topic is one per room, shared with the room process", ctx do
-    assert Forka.Games.Presence.topic(ctx.game_id) == "match_presence:" <> ctx.game_id
+    assert Presence.topic(ctx.game_id) == "match_presence:" <> ctx.game_id
   end
 
   test "DONE-3: a seated guest and a seated account can mark their screen open", ctx do

@@ -121,7 +121,11 @@ defmodule Forka.Games.Core.GameLogic do
   defp missed_turn_payload(game_state, player_id) do
     case TurnTimer.offline_skip?(game_state) do
       true ->
-        %{player_id: player_id, in_a_row: TurnTimer.offline_skip_count(game_state), reason: "offline"}
+        %{
+          player_id: player_id,
+          in_a_row: TurnTimer.offline_skip_count(game_state),
+          reason: "offline"
+        }
 
       false ->
         %{player_id: player_id, in_a_row: TurnTimer.next_timeout_count(game_state)}

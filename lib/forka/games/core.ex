@@ -81,6 +81,7 @@ defmodule Forka.Games.Core do
         word_options: [language: "pt", category_ids: ["uuid1", "uuid2"]]
       }
   """
+  @dialyzer {:no_opaque, new: 3, new: 4}
   @spec new(Player.t(), String.t(), integer(), keyword()) :: GameState.t()
   def new(%Player{} = owner, name, max_players, opts \\ [])
       when is_binary(name) and is_integer(max_players) do

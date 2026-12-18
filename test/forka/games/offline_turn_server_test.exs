@@ -85,7 +85,9 @@ defmodule Forka.Games.OfflineTurnServerTest do
 
   describe "the player on turn has no screen open" do
     test "DONE-5: with no limit, a guest who left gets 30 s on their turn, then lia plays; DONE-2: the skip costs only the turn" do
-      %{game: game, owner: owner, guest_ids: [guest_id], pid: pid} = started_room(nil, ["bruno"], 1)
+      %{game: game, owner: owner, guest_ids: [guest_id], pid: pid} =
+        started_room(nil, ["bruno"], 1)
+
       before = state(pid)
       assert before.turn_deadline_at == ~U[2030-01-01 12:00:30Z]
       assert armed_turn_timer(pid) == %{deadline: ~U[2030-01-01 12:00:30Z], delay_ms: 30_000}
@@ -124,7 +126,9 @@ defmodule Forka.Games.OfflineTurnServerTest do
 
   describe "a screen closes or opens during the turn" do
     test "D-1: the player on turn who drops has 30 s left; DONE-3: back in time, they keep the turn with a full countdown" do
-      %{game: game, guest_ids: [guest_id], screens: screens, pid: pid} = started_room(90, ["bruno"], 0)
+      %{game: game, guest_ids: [guest_id], screens: screens, pid: pid} =
+        started_room(90, ["bruno"], 0)
+
       assert state(pid).turn_deadline_at == ~U[2030-01-01 12:01:30Z]
 
       advance_games_clock(10)
@@ -186,7 +190,9 @@ defmodule Forka.Games.OfflineTurnServerTest do
     end
 
     test "D-1: a departure already in Presence makes the due turn an offline skip" do
-      %{game: game, guest_ids: [guest_id], screens: screens, pid: pid} = started_room(90, ["bruno"], 0)
+      %{game: game, guest_ids: [guest_id], screens: screens, pid: pid} =
+        started_room(90, ["bruno"], 0)
+
       deadline = ~U[2030-01-01 12:01:30Z]
       set_games_clock(deadline)
 
@@ -234,7 +240,9 @@ defmodule Forka.Games.OfflineTurnServerTest do
 
   describe "the room process restarts" do
     test "D-2: before the offline deadline, the reloaded room keeps it" do
-      %{game: game, scope: scope, guest_ids: [guest_id], pid: pid} = started_room(nil, ["bruno"], 1)
+      %{game: game, scope: scope, guest_ids: [guest_id], pid: pid} =
+        started_room(nil, ["bruno"], 1)
+
       stop_and_wait(pid)
 
       advance_games_clock(10)
@@ -263,7 +271,9 @@ defmodule Forka.Games.OfflineTurnServerTest do
     end
 
     test "D-12: a player who came back while no room process ran gets a full turn on reload" do
-      %{game: game, scope: scope, guest_ids: [guest_id], pid: pid} = started_room(90, ["bruno"], 1)
+      %{game: game, scope: scope, guest_ids: [guest_id], pid: pid} =
+        started_room(90, ["bruno"], 1)
+
       stop_and_wait(pid)
       _screen = track_screen!(game.id, guest_id)
 

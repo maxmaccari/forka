@@ -35,7 +35,8 @@ defmodule Forka.Games.Core.TurnTimer do
   Presence lists). Runtime only: the room process calls it, nothing saves it.
   """
   @spec put_offline(GameState.t(), [Ecto.UUID.t()]) :: GameState.t()
-  def put_offline(%GameState{game_players: players} = state, online_ids) when is_list(online_ids) do
+  def put_offline(%GameState{game_players: players} = state, online_ids)
+      when is_list(online_ids) do
     online = MapSet.new(online_ids)
 
     offline =
@@ -157,12 +158,23 @@ defmodule Forka.Games.Core.TurnTimer do
 
   defp next_deadline(previous, updated, now) do
     cond do
-      all_offline?(updated) -> nil
-      updated.tick != previous.tick and pause_point?(updated) -> nil
-      turn_started?(previous, updated) or came_back?(previous, updated) -> turn_deadline(updated, now)
-      current_offline?(updated) -> earliest(updated.turn_deadline_at, deadline_from(now, @offline_seconds))
-      is_integer(updated.turn_seconds) -> updated.turn_deadline_at
-      true -> nil
+      all_offline?(updated) ->
+        nil
+
+      updated.tick != previous.tick and pause_point?(updated) ->
+        nil
+
+      turn_started?(previous, updated) or came_back?(previous, updated) ->
+        turn_deadline(updated, now)
+
+      current_offline?(updated) ->
+        earliest(updated.turn_deadline_at, deadline_from(now, @offline_seconds))
+
+      is_integer(updated.turn_seconds) ->
+        updated.turn_deadline_at
+
+      true ->
+        nil
     end
   end
 
@@ -180,7 +192,6 @@ defmodule Forka.Games.Core.TurnTimer do
   defp full_turn_deadline(%GameState{}, _now), do: nil
 
   defp earliest(nil, %DateTime{} = other), do: other
-  defp earliest(%DateTime{} = deadline, nil), do: deadline
 
   defp earliest(%DateTime{} = deadline, %DateTime{} = other) do
     case DateTime.compare(deadline, other) do
@@ -235,12 +246,23 @@ defmodule Forka.Games.Core.TurnTimer do
 
   defp loaded_deadline(%GameState{} = state, now) do
     cond do
-      all_offline?(state) -> nil
-      is_nil(state.turn_deadline_at) -> turn_deadline(state, now)
-      current_offline?(state) -> earliest(state.turn_deadline_at, deadline_from(now, @offline_seconds))
-      returned_while_down?(state, now) -> full_turn_deadline(state, now)
-      is_integer(state.turn_seconds) -> state.turn_deadline_at
-      true -> nil
+      all_offline?(state) ->
+        nil
+
+      is_nil(state.turn_deadline_at) ->
+        turn_deadline(state, now)
+
+      current_offline?(state) ->
+        earliest(state.turn_deadline_at, deadline_from(now, @offline_seconds))
+
+      returned_while_down?(state, now) ->
+        full_turn_deadline(state, now)
+
+      is_integer(state.turn_seconds) ->
+        state.turn_deadline_at
+
+      true ->
+        nil
     end
   end
 

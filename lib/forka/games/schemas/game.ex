@@ -270,6 +270,7 @@ defmodule Forka.Games.Schemas.Game do
   end
 
   @doc false
+  @dialyzer {:no_opaque, to_game_state: 1}
   @spec to_game_state(t()) :: GameState.t()
   def to_game_state(%__MODULE__{} = game) do
     sorted_players =
