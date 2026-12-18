@@ -1349,11 +1349,11 @@ defmodule ForkaWeb.GameComponents do
       :if={@offline}
       id={@id}
       tone="warning"
-      class="max-w-full wrap-break-word text-center"
+      class="max-w-full wrap-anywhere text-center"
     >
       <.icon name="hero-signal-slash-micro" class="size-4 shrink-0" />
       <span id={"#{@id}-announcement"} class="sr-only">{offline_announcement(@offline)}</span>
-      <span id={"#{@id}-countdown"} aria-hidden="true">
+      <span id={"#{@id}-countdown"} class="min-w-0 wrap-anywhere" aria-hidden="true">
         {offline_countdown(@offline, @seconds_left)}
       </span>
     </.status_toast>

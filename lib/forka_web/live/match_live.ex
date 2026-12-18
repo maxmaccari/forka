@@ -942,7 +942,7 @@ defmodule ForkaWeb.MatchLive do
               :if={@turn_timeout_notice}
               id="match-turn-timeout-notice"
               tone="warning"
-              class="max-w-full wrap-break-word text-center"
+              class="max-w-full wrap-anywhere text-center"
             >
               {@turn_timeout_notice}
             </.status_toast>
