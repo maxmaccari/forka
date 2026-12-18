@@ -7,13 +7,16 @@ defmodule Forka.Application do
 
   @impl true
   def start(_type, _args) do
+    # Before anything can crash: no emailed link reaches an error report (MAX-100)
+    :ok = ForkaWeb.LogRedaction.install()
+
     children = [
       ForkaWeb.Telemetry,
       Forka.Repo,
       {DNSCluster, query: Application.get_env(:forka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Forka.PubSub},
-      # Start the Finch HTTP client for sending emails
-      {Finch, name: Forka.Finch},
+      # Sends reset emails off the request path; nothing is persisted (MAX-100)
+      {Task.Supervisor, name: Forka.MailTaskSupervisor, max_children: 50},
       # Forka Games Registry & Supervisor
       {Registry, keys: :unique, name: Forka.Games.Registry},
       {DynamicSupervisor, strategy: :one_for_one, name: Forka.GamesSupervisor},
