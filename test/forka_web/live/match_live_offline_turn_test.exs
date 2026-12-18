@@ -138,4 +138,97 @@ defmodule ForkaWeb.MatchLiveOfflineTurnTest do
     assert has_element?(guest_lv, "#match-turn-heading", "Sua vez, #{@long}!")
     refute has_element?(guest_lv, "#match-turn-timer")
   end
+
+  test "draw screen shows the offline countdown chip and notice when the first player drops",
+       %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: @long)
+    cat = insert(:category, name: "Clima", language: "pt")
+
+    for text <- @words, do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Noite de palavras",
+        max_players: 4,
+        turn_seconds: nil,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: @words)
+    :ok = Games.subscribe_to_match_presence(Scope.for_player(owner), game.id)
+
+    on_exit(fn ->
+      if pid = GameServer.whereis(game.id),
+        do: DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+    end)
+
+    owner_conn = log_in_player(conn, owner)
+    guest_conn = log_in_player(build_conn(), guest)
+    {:ok, owner_lobby, _} = live(owner_conn, ~p"/rooms/#{game.id}")
+    {:ok, guest_lobby, _} = live(guest_conn, ~p"/rooms/#{game.id}")
+
+    {:ok, owner_match, _} =
+      owner_lobby
+      |> element("#start-match-button")
+      |> render_click()
+      |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+
+    {:ok, guest_match, _} =
+      follow_redirect(
+        {:error,
+         {:live_redirect,
+          %{
+            to: ~p"/rooms/#{game.id}/match",
+            flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match")
+          }}},
+        guest_conn
+      )
+
+    _ = render_async(owner_match)
+    _ = render_async(guest_match)
+    :ok = await_presence_diff(:joins, owner.id)
+    :ok = await_presence_diff(:joins, guest.id)
+    :ok = sync_room_presence!(game.id)
+
+    assert has_element?(owner_match, "#match-draw-stage")
+    refute has_element?(owner_match, "#match-turn-timer")
+    refute has_element?(owner_match, "#match-offline-turn-notice")
+
+    ref = Process.monitor(guest_match.pid)
+    :ok = GenServer.stop(guest_match.pid, :normal)
+    assert_receive {:DOWN, ^ref, :process, _, :normal}
+    :ok = await_presence_diff(:leaves, guest.id)
+    :ok = sync_room_presence!(game.id)
+
+    assert has_element?(owner_match, "#match-draw-stage")
+    assert has_element?(owner_match, ~s|#match-turn-timer[role="timer"]|, "0:30")
+
+    assert has_element?(
+             owner_match,
+             "#match-offline-turn-notice",
+             "#{@long} caiu da conexão. Se não voltar em 0:30, a vez passa para lia."
+           )
+
+    advance_games_clock(12)
+    tick(owner_match)
+    assert has_element?(owner_match, "#match-turn-timer", "0:18")
+    assert has_element?(owner_match, "#match-offline-turn-notice", "Se não voltar em 0:18")
+
+    expire_turn!(game.id)
+    assert has_element?(owner_match, "#match-draw-stage")
+    refute has_element?(owner_match, "#match-turn-timer")
+    refute has_element?(owner_match, "#match-offline-turn-notice")
+
+    owner_match |> element("#draw-continue-button") |> render_click()
+    refute has_element?(owner_match, "#match-draw-stage")
+    assert has_element?(owner_match, "#match-turn-heading", "Sua vez, lia!")
+
+    assert has_element?(
+             owner_match,
+             "#match-turn-timeout-notice",
+             "#{@long} estava sem conexão e perdeu a vez."
+           )
+  end
 end

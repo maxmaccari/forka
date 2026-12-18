@@ -807,6 +807,13 @@ defmodule ForkaWeb.MatchLive do
   defp next_completion_state(%{tick: tick}, tick, show_draw?), do: {nil, show_draw?}
   defp next_completion_state(nil, _dismissed_tick, show_draw?), do: {nil, show_draw?}
 
+  defp draw_offline_countdown?(%MatchView{} = match, seconds_left)
+       when is_integer(seconds_left) do
+    not is_nil(MatchView.offline_turn(match)) and is_integer(MatchView.countdown_seconds(match))
+  end
+
+  defp draw_offline_countdown?(_match, _seconds_left), do: false
+
   @impl true
   def render(%{match: nil} = assigns), do: ~H"<.match_pending state={@match_state} />"
 
@@ -851,7 +858,23 @@ defmodule ForkaWeb.MatchLive do
       {@elimination_announcement}
     </p>
     <%= if @show_draw? do %>
-      <main class="flex flex-1 items-center justify-center px-4 py-6 sm:px-6">
+      <main class="flex flex-1 flex-col items-center justify-center gap-4 px-4 py-6 sm:px-6">
+        <div
+          :if={draw_offline_countdown?(@match, @turn_seconds_left)}
+          id="match-draw-offline-countdown"
+          class="flex w-full min-w-0 max-w-lg flex-col items-center gap-3"
+        >
+          <.turn_timer
+            id="match-turn-timer"
+            seconds_left={@turn_seconds_left}
+            limit={MatchView.countdown_seconds(@match)}
+          />
+          <.offline_turn_notice
+            id="match-offline-turn-notice"
+            match={@match}
+            seconds_left={@turn_seconds_left}
+          />
+        </div>
         <.turn_order_draw match={@match} viewer_id={Scope.actor_id(@current_scope)} />
       </main>
     <% else %>
