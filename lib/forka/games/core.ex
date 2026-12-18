@@ -625,6 +625,14 @@ defmodule Forka.Games.Core do
   @spec check_turn_timer(GameState.t(), DateTime.t()) :: TurnTimer.check_result()
   defdelegate check_turn_timer(game_state, now), to: TurnTimer, as: :check
 
+  @doc "True when the missed-turn streak reached the pause point. See `TurnTimer.pause_point?/1`."
+  @spec turn_timer_paused?(GameState.t()) :: boolean()
+  defdelegate turn_timer_paused?(game_state), to: TurnTimer, as: :pause_point?
+
+  @doc "Marks offline the seated players not in `online_ids`. See `TurnTimer.put_offline/2`."
+  @spec put_offline_players(GameState.t(), [Ecto.UUID.t()]) :: GameState.t()
+  defdelegate put_offline_players(game_state, online_ids), to: TurnTimer, as: :put_offline
+
   @doc """
   Gets the current player in the game.
 

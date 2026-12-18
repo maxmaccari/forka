@@ -79,20 +79,16 @@ defmodule Forka.Games.Core.GameLogic do
   Ends the running turn when its countdown ran out: the turn passes to the next alive player,
   and nobody loses rope or points. `deadline` is the one the timer or command checked: any
   other deadline, or a game not in play, is `{:error, :stale}`; a `now` before the deadline
-  is `{:error, :not_due}`. Both events it writes carry `now`.
+  is `{:error, :not_due}`. Both events it writes carry `now`. With no limit, only an offline
+  player's countdown can run out.
   """
   @spec time_out_turn(GameState.t(), DateTime.t() | nil, DateTime.t()) ::
           {:ok, GameState.t()} | {:error, :stale | :not_due}
   def time_out_turn(
-        %GameState{
-          status: :playing,
-          turn_seconds: seconds,
-          turn_deadline_at: %DateTime{} = current
-        } = game_state,
+        %GameState{status: :playing, turn_deadline_at: %DateTime{} = current} = game_state,
         %DateTime{} = deadline,
         %DateTime{} = now
-      )
-      when is_integer(seconds) do
+      ) do
     cond do
       DateTime.compare(current, deadline) != :eq -> {:error, :stale}
       DateTime.compare(now, deadline) == :lt -> {:error, :not_due}
@@ -111,14 +107,24 @@ defmodule Forka.Games.Core.GameLogic do
       index ->
         next_index = find_next_alive_game_player_index(game_state, index)
         missed = game_state.game_players[index].player
-        in_a_row = TurnTimer.next_timeout_count(game_state)
 
         {:ok,
          game_state
          |> increment_tick()
-         |> push_event_at(:turn_timed_out, %{player_id: missed.id, in_a_row: in_a_row}, now)
+         |> push_event_at(:turn_timed_out, missed_turn_payload(game_state, missed.id), now)
          |> Map.put(:current_game_player_index, next_index)
          |> push_event_at(:next_player_turn, game_state.game_players[next_index].player, now)}
+    end
+  end
+
+  # An offline player's skip says why and leaves the missed-turn streak as it is (MAX-102).
+  defp missed_turn_payload(game_state, player_id) do
+    case TurnTimer.offline_skip?(game_state) do
+      true ->
+        %{player_id: player_id, in_a_row: TurnTimer.offline_skip_count(game_state), reason: "offline"}
+
+      false ->
+        %{player_id: player_id, in_a_row: TurnTimer.next_timeout_count(game_state)}
     end
   end
 
