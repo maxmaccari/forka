@@ -28,6 +28,26 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
   @words ~w(ovo asa papa oco tutu bebê)
   @hidden3 "oculta, oculta, oculta"
   @hidden4 "oculta, oculta, oculta, oculta"
+  @standings_js """
+  (() => {
+    return [...document.querySelectorAll("#results-standings-list > li")].map((li) => {
+      const scoreEl = li.lastElementChild;
+      const scoreText = scoreEl
+        ? [...scoreEl.childNodes]
+            .filter((node) => node.nodeType === Node.TEXT_NODE)
+            .map((node) => node.textContent)
+            .join("")
+            .trim()
+        : "";
+      const rankText = li.dataset.rank ?? "";
+      return [
+        li.id.replace("results-standing-", ""),
+        /^\\d+$/.test(rankText) ? Number(rankText) : rankText,
+        /^\\d+$/.test(scoreText) ? Number(scoreText) : scoreText
+      ];
+    });
+  })()
+  """
 
   setup do
     set_games_clock(~U[2030-01-01 12:00:00Z])
@@ -443,18 +463,22 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
   end
 
   defp results(state, standings) do
+    expected = Enum.map(standings, fn {name, rank, score} -> [state.ids[name], rank, score] end)
+
     every(state, fn session ->
       session =
         session
         |> assert_has("#word-complete-continue-button", text: "Ver placar final")
         |> click_button("#word-complete-continue-button", "Ver placar final")
         |> assert_has("#match-results")
+        |> assert_has("#results-standings-list > li", count: length(standings))
 
-      Enum.reduce(standings, session, fn {name, rank, score}, acc ->
-        acc
-        |> assert_has("#results-standing-#{state.ids[name]}[data-rank='#{rank}']", text: name)
-        |> assert_has("#results-standing-#{state.ids[name]}", text: Integer.to_string(score))
-      end)
+      session =
+        Enum.reduce(standings, session, fn {name, _rank, _score}, acc ->
+          assert_has(acc, "#results-standing-#{state.ids[name]}", text: name)
+        end)
+
+      evaluate(session, @standings_js, &assert(&1 == expected))
     end)
   end
 
