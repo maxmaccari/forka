@@ -8,8 +8,7 @@ defmodule ForkaWeb.E2E.MatchOfflineSkipTest do
   import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.{Games, Scope}
-  alias PhoenixTest.Playwright.Config
-  alias PlaywrightEx.Page
+  alias ForkaWeb.E2E.MatchBoard
 
   @phone [viewport: %{width: 375, height: 812}, is_mobile: true]
   @desktop %{browser_context_opts: [viewport: %{width: 1280, height: 800}]}
@@ -37,7 +36,7 @@ defmodule ForkaWeb.E2E.MatchOfflineSkipTest do
     phone = refute_has(phone, guest_mark)
 
     # The guest disconnects (closes the browser) during lia's turn.
-    :ok = close_browser(desktop)
+    :ok = MatchBoard.close_browser(desktop)
     phone = assert_has(phone, guest_mark, text: "sem conexão")
 
     # Their turn comes: lia misses (no Z in bolo) and the guest's countdown starts.
@@ -90,7 +89,7 @@ defmodule ForkaWeb.E2E.MatchOfflineSkipTest do
       |> assert_has("#match-draw-stage")
 
     # Guest closes the browser while host stays on the draw.
-    :ok = close_browser(desktop)
+    :ok = MatchBoard.close_browser(desktop)
 
     phone =
       phone
@@ -205,12 +204,5 @@ defmodule ForkaWeb.E2E.MatchOfflineSkipTest do
     evaluate(session, script, [is_function: true], fn outside ->
       assert outside == [], "not in view at 375x812: #{inspect(outside)}"
     end)
-  end
-
-  # Closing the page ends the tab and its LiveView websocket while keeping the BrowserContext
-  # alive so Playwright tracing stops cleanly in on_exit under PW_TRACE=true.
-  defp close_browser(session) do
-    assert {:ok, _} = Page.close(session.page_id, timeout: Config.global(:timeout))
-    :ok
   end
 end
