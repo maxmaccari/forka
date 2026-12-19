@@ -194,8 +194,132 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
     |> results([{"bruno", 1, 160}, {@guest, 2, 140}, {"lia", 3, 120}])
   end
 
+  @tag browser_context_opts: @desktop
+  test "offline player is skipped and comes back", %{conn: conn} = context do
+    lia = insert(:player, username: "lia")
+    away = insert(:player, username: @away)
+    game = create_room(lia)
+    room = ~p"/rooms/#{game.id}"
+    match = ~p"/rooms/#{game.id}/match"
+    {:ok, :joined} = Games.join_room(Scope.for_player(away), game.id)
+    owner = conn |> log_in(lia) |> visit(room) |> assert_has(@connected)
+
+    away_session =
+      context
+      |> second_session(%{browser_context_opts: @desktop})
+      |> log_in(away)
+      |> visit(room)
+      |> assert_has(@connected)
+
+    guest = join_as_guest(context, game.id)
+    ids = %{"lia" => lia.id, @away => away.id, @guest => guest_id(lia, game.id)}
+    away_mark = "#match-player-offline-#{away.id}"
+    :ok = Phoenix.PubSub.subscribe(Forka.PubSub, Presence.topic(game.id))
+    fix_match_draw(player_order: [lia.id, away.id, ids[@guest]], word_order: @words)
+
+    state =
+      %{"lia" => owner, @away => away_session, @guest => guest}
+      |> start(game.id, ids, ["lia", @away, @guest])
+      |> guess("lia", "O", :right)
+      |> check_board(
+        {key("O", "certa"), []},
+        {"Palavra 1 de 6", "O, oculta, O", "lia", seated({20, 6}, {0, 6}, {0, 6})},
+        %{"offline" => []}
+      )
+
+    # maximilianoaugusto closes the browser; lia misses, so his offline countdown starts.
+    :ok = MatchBoard.close_browser(state.sessions[@away])
+    state = %{state | sessions: Map.delete(state.sessions, @away)}
+    notice = "#{@away} caiu da conexão. Se não voltar em 0:30, a vez passa para #{@guest}."
+
+    state =
+      state
+      |> every(&assert_has(&1, away_mark, text: "sem conexão"))
+      |> guess("lia", "Z", :wrong)
+      |> check_board(
+        {"#match-offline-turn-notice", text: notice},
+        {"Palavra 1 de 6", "O, oculta, O", @away, seated({20, 5}, {0, 6}, {0, 6})},
+        %{"offline" => [away.id], "timer" => "0:30"}
+      )
+      |> act(@guest, fn session ->
+        assert_no_side_scroll(session, screen: "offline countdown", widths: [320, 375])
+      end)
+
+    # The guest reloads the page during the countdown and keeps the seat.
+    state =
+      act(state, @guest, fn session ->
+        session
+        |> evaluate("window.forkaReloadProbe = true")
+        |> reload_page()
+        |> assert_has(@connected)
+        |> evaluate(
+          "window.forkaReloadProbe === undefined",
+          &assert(&1 == true, "expected a real page reload")
+        )
+        |> refute_has("#match-draw-stage")
+        |> assert_has("h1#match-turn-heading", text: "Vez de #{@away}")
+        |> assert_has("#match-viewer-rope", text: "6 de 6")
+        |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
+      end)
+
+    :ok = await_presence_diff(:joins, ids[@guest])
+
+    state =
+      state
+      |> act("lia", &refute_has(&1, "#match-player-offline-#{ids[@guest]}"))
+      |> check_board(
+        {"#match-offline-turn-notice", text: notice},
+        {"Palavra 1 de 6", "O, oculta, O", @away, seated({20, 5}, {0, 6}, {0, 6})},
+        %{"offline" => [away.id], "timer" => "0:30"}
+      )
+
+    # The countdown ends: the turn passes to the guest; nobody loses rope or points.
+    expire_turn!(game.id)
+
+    state =
+      state
+      |> check_board(
+        {"#match-turn-timeout-notice", text: "#{@away} estava sem conexão e perdeu a vez."},
+        {"Palavra 1 de 6", "O, oculta, O", @guest, seated({20, 5}, {0, 6}, {0, 6})},
+        %{"offline" => [away.id], "timed_out" => true}
+      )
+      |> act(@guest, fn session ->
+        assert_no_side_scroll(session, screen: "offline skip", widths: [320, 375])
+      end)
+      |> guess(@guest, "K", :wrong)
+
+    # maximilianoaugusto comes back in a new browser and plays his next turn.
+    back =
+      context
+      |> second_session(%{browser_context_opts: @desktop})
+      |> log_in(away)
+      |> visit(match)
+      |> assert_has(@connected)
+      |> refute_has("#match-draw-stage")
+      |> assert_has("#match-word-progress", text: "Palavra 1 de 6")
+      |> assert_has("#match-player-score-#{away.id}", text: "0 pts")
+
+    state
+    |> every(&refute_has(&1, away_mark))
+    |> then(&%{&1 | sessions: Map.put(&1.sessions, @away, back)})
+    |> guess("lia", "W", :wrong)
+    |> check_board(
+      {key("W", "errada"), []},
+      {"Palavra 1 de 6", "O, oculta, O", @away, seated({20, 4}, {0, 6}, {0, 5})},
+      %{"offline" => [], "timed_out" => false}
+    )
+    |> guess(@away, "V", :complete)
+    |> check_board(
+      word_signal(2),
+      {"Palavra 2 de 6", @hidden3, @away, seated({20, 4}, {40, 6}, {0, 5})}
+    )
+  end
+
   # Seats of test 1's first match, in its order: guest, bruno, lia.
   defp mixed(guest, bruno, lia), do: [{@guest, guest}, {"bruno", bruno}, {"lia", lia}]
+
+  # Seats of test 2, in its order: lia, maximilianoaugusto, the guest.
+  defp seated(lia, away, guest), do: [{"lia", lia}, {@away, away}, {@guest, guest}]
 
   defp create_room(owner) do
     category = insert(:category, name: "Festa", language: "pt")
