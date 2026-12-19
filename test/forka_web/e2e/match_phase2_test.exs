@@ -125,6 +125,22 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
         |> assert_no_side_scroll(screen: "turn timed out", widths: [320, 375])
       end)
 
+    # bruno (registered, joined by code) reloads on his turn, keeps seat 2, and guesses next.
+    state =
+      state
+      |> reload_player("bruno",
+        seat: 2,
+        on_turn?: true,
+        rope: 6,
+        heading: "Sua vez, bruno!",
+        peer: "lia"
+      )
+      |> check_board(
+        {"#match-turn-timeout-notice", []},
+        {"Palavra 1 de 6", @hidden3, "bruno", mixed({0, 6}, {0, 6}, {0, 6})},
+        %{"timer" => "0:30", "timed_out" => true}
+      )
+
     # The guest misses six times and sits out the word; "." is a timed-out turn (free).
     state =
       state
@@ -150,7 +166,21 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
         word_signal(3),
         {"Palavra 3 de 6", @hidden4, "lia", mixed({0, 6}, {120, 6}, {0, 1})}
       )
-      |> close_word("lia", "P", "A")
+      |> next_word("lia")
+      |> reload_player("lia",
+        seat: 3,
+        on_turn?: true,
+        rope: 1,
+        heading: "Sua vez, lia!",
+        peer: "bruno"
+      )
+      |> check_board(
+        word_signal(3),
+        {"Palavra 3 de 6", @hidden4, "lia", mixed({0, 6}, {120, 6}, {0, 1})},
+        %{"offline" => []}
+      )
+      |> guess("lia", "P", :right)
+      |> guess("lia", "A", :complete)
       |> check_board(
         word_signal(4),
         {"Palavra 4 de 6", @hidden3, @guest, mixed({0, 6}, {120, 6}, {80, 6})}
@@ -274,28 +304,24 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
         assert_no_side_scroll(session, screen: "offline countdown", widths: [320, 375])
       end)
 
-    # The guest reloads the page during the countdown and keeps the seat.
-    state =
-      act(state, @guest, fn session ->
-        session
-        |> evaluate("window.forkaReloadProbe = true")
-        |> reload_page()
-        |> assert_has(@connected)
-        |> evaluate(
-          "window.forkaReloadProbe === undefined",
-          &assert(&1 == true, "expected a real page reload")
-        )
-        |> refute_has("#match-draw-stage")
-        |> assert_has("h1#match-turn-heading", text: "Vez de #{@away}")
-        |> assert_has("#match-viewer-rope", text: "6 de 6")
-        |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
-      end)
-
-    :ok = await_presence_diff(:joins, ids[@guest])
-
+    # The guest and lia (registered owner) reload during the countdown and keep their seats.
     state =
       state
-      |> act("lia", &refute_has(&1, "#match-player-offline-#{ids[@guest]}"))
+      |> reload_player(@guest,
+        seat: 3,
+        on_turn?: false,
+        rope: 6,
+        heading: "Vez de #{@away}",
+        peer: "lia",
+        viewer_tag?: false
+      )
+      |> reload_player("lia",
+        seat: 1,
+        on_turn?: false,
+        rope: 5,
+        heading: "Vez de #{@away}",
+        peer: @guest
+      )
       |> check_board(
         {"#match-offline-turn-notice", text: notice},
         {"Palavra 1 de 6", "O, oculta, O", @away, seated({20, 5}, {0, 6}, {0, 6})},
@@ -329,10 +355,24 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
       |> assert_has("#match-word-progress", text: "Palavra 1 de 6")
       |> assert_has("#match-player-score-#{away.id}", text: "0 pts")
 
+    :ok = await_presence_diff(:joins, away.id)
+
     state
     |> every(&refute_has(&1, away_mark))
     |> then(&%{&1 | sessions: Map.put(&1.sessions, @away, back)})
     |> guess("lia", "W", :wrong)
+    |> check_board(
+      {key("W", "errada"), []},
+      {"Palavra 1 de 6", "O, oculta, O", @away, seated({20, 4}, {0, 6}, {0, 5})},
+      %{"offline" => [], "timed_out" => false}
+    )
+    |> reload_player(@away,
+      seat: 2,
+      on_turn?: true,
+      rope: 6,
+      heading: "Sua vez, #{@away}!",
+      peer: "lia"
+    )
     |> check_board(
       {key("W", "errada"), []},
       {"Palavra 1 de 6", "O, oculta, O", @away, seated({20, 4}, {0, 6}, {0, 5})},
@@ -504,6 +544,38 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
   end
 
   defp act(state, name, fun), do: %{state | sessions: Map.update!(state.sessions, name, fun)}
+
+  defp reload_player(state, name, opts) do
+    player_id = state.ids[name]
+    seat = Keyword.fetch!(opts, :seat)
+    on_turn? = Keyword.fetch!(opts, :on_turn?)
+    rope = Keyword.fetch!(opts, :rope)
+    heading = Keyword.fetch!(opts, :heading)
+    peer = Keyword.fetch!(opts, :peer)
+    card_text = if Keyword.get(opts, :viewer_tag?, true), do: "#{name} · você", else: name
+    card = "#match-player-#{player_id}[data-turn-position='#{seat}'][aria-current='#{on_turn?}']"
+
+    state =
+      act(state, name, fn session ->
+        session
+        |> evaluate("window.forkaReloadProbe = true")
+        |> reload_page()
+        |> assert_has(@connected)
+        |> evaluate(
+          "window.forkaReloadProbe === undefined",
+          &assert(&1 == true, "expected a real page reload")
+        )
+        |> refute_has("#match-draw-stage")
+        |> refute_has("#match-word-complete-stage")
+        |> assert_has(card, text: card_text)
+        |> assert_has("h1#match-turn-heading", text: heading)
+        |> assert_has("#match-viewer-rope", text: "#{rope} de 6")
+        |> assert_has(~s|section#match-keyboard[data-disabled="#{not on_turn?}"]|)
+      end)
+
+    :ok = await_presence_diff(:joins, player_id)
+    act(state, peer, &refute_has(&1, "#match-player-offline-#{player_id}"))
+  end
 
   defp every(state, fun),
     do: %{state | sessions: Map.new(state.sessions, fn {name, s} -> {name, fun.(s)} end)}
