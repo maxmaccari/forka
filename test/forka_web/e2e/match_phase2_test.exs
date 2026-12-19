@@ -9,8 +9,17 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
   # order; rope is tries left or :out (sits out this word).
   use ForkaWeb.E2ECase, async: false
 
+  # Each test waits out one real 30 s server timer alongside full match play.
+  @moduletag timeout: 120_000
+
   import Forka.TestHelpers,
-    only: [fix_match_draw: 1, set_games_clock: 1, expire_turn!: 1, await_presence_diff: 2]
+    only: [
+      fix_match_draw: 1,
+      set_games_clock: 1,
+      advance_games_clock: 1,
+      expire_turn!: 1,
+      await_presence_diff: 2
+    ]
 
   import ForkaWeb.E2E.NoSideScroll
 
@@ -93,13 +102,13 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
         %{"timer" => "0:30", "offline" => [], "timed_out" => false}
       )
 
-    # Word 1, ovo: the guest opens and runs out of time. The turn passes; nobody loses rope.
-    expire_turn!(game.id)
+    # Word 1, ovo: the guest opens and lets the real 30 s server timer expire the turn.
+    advance_games_clock(30)
 
     state =
       state
       |> check_board(
-        {"#match-turn-timeout-notice", []},
+        {"#match-turn-timeout-notice", timeout: 40_000},
         {"Palavra 1 de 6", @hidden3, "bruno", mixed({0, 6}, {0, 6}, {0, 6})},
         %{"timer" => "0:30", "timed_out" => true}
       )
@@ -293,13 +302,14 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
         %{"offline" => [away.id], "timer" => "0:30"}
       )
 
-    # The countdown ends: the turn passes to the guest; nobody loses rope or points.
-    expire_turn!(game.id)
+    # The real 30 s server timer ends the countdown: the turn passes to the guest.
+    advance_games_clock(30)
 
     state =
       state
       |> check_board(
-        {"#match-turn-timeout-notice", text: "#{@away} estava sem conexão e perdeu a vez."},
+        {"#match-turn-timeout-notice",
+         text: "#{@away} estava sem conexão e perdeu a vez.", timeout: 40_000},
         {"Palavra 1 de 6", "O, oculta, O", @guest, seated({20, 5}, {0, 6}, {0, 6})},
         %{"offline" => [away.id], "timed_out" => true}
       )
