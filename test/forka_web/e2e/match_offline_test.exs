@@ -7,8 +7,7 @@ defmodule ForkaWeb.E2E.MatchOfflineTest do
   import Forka.TestHelpers, only: [fix_match_draw: 1]
 
   alias Forka.{Games, Scope}
-  alias PhoenixTest.Playwright.Config
-  alias PlaywrightEx.Page
+  alias ForkaWeb.E2E.MatchBoard
 
   @guest String.duplicate("W", 18)
   @words ~w(bolo suco pão mel)
@@ -141,7 +140,7 @@ defmodule ForkaWeb.E2E.MatchOfflineTest do
     phone = phone |> refute_has(guest_mark) |> assert_has(score, text: "20 pts")
 
     # Closed browser (account, phone): the desktop sees the mark on lia's card.
-    :ok = close_browser(phone)
+    :ok = MatchBoard.close_browser(phone)
     desktop = assert_has(desktop, owner_mark, text: "sem conexão")
 
     context
@@ -164,15 +163,6 @@ defmodule ForkaWeb.E2E.MatchOfflineTest do
     |> assert_has("#match-draw-stage")
     |> click_button("#draw-continue-button", "Bora jogar!")
     |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
-  end
-
-  # Closing the page ends the tab and its LiveView websocket while keeping the BrowserContext
-  # alive so Playwright tracing stops cleanly in on_exit under PW_TRACE=true.
-  defp close_browser(session) do
-    assert {:ok, _} =
-             Page.close(session.page_id, timeout: Config.global(:timeout))
-
-    :ok
   end
 
   defp assert_phone_fit(session, anchor) do

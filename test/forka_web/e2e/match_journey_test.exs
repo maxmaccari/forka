@@ -13,36 +13,10 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
 
   import Forka.TestHelpers, only: [fix_match_draw: 1]
 
+  alias ForkaWeb.E2E.MatchBoard
+
   @owner "lia"
   @six_rotation ["caio", "duda", "enzo", "fabi", "lia", "bruno"]
-
-  # What every player sees: word progress, the spoken word, the used keys, whose
-  # turn it is, and each card's score and rope (tries, "out" or "gave_up").
-  @board_js """
-  (() => {
-    const text = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : null);
-    const cards = [
-      ...document.querySelectorAll("#match-players-order > li[id^='match-player-']")
-    ];
-    const current = cards.find((card) => card.getAttribute("aria-current") === "true");
-    return {
-      progress: text(document.querySelector("#match-word-progress")),
-      word: text(document.querySelector("#match-word-tiles p.sr-only")),
-      turn: current ? current.id.replace("match-player-", "") : null,
-      keys: [...document.querySelectorAll("#match-keyboard button[aria-label*=',']")].map(
-        (key) => key.getAttribute("aria-label")
-      ),
-      players: cards.map((card) => {
-        const id = card.id.replace("match-player-", "");
-        const scoreText = text(card.querySelector("[id^='match-player-score-']"));
-        const score = Number(scoreText.match(/(\\d+) pts/)[1]);
-        const rope = card.querySelector("[data-tries]");
-        const away = text(card).includes("Fora desta palavra") ? "out" : "gave_up";
-        return [id, score, rope ? Number(rope.dataset.tries) : away];
-      })
-    };
-  })()
-  """
 
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
   test "two players play a match to the end on desktop", %{conn: conn} = context do
@@ -477,7 +451,7 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
   end
 
   defp step({:check, signal, board}, state) do
-    check = {signal_selector(signal, state), expected_board(board, state.ids)}
+    check = {signal_selector(signal, state), MatchBoard.expected(board, state.ids)}
     %{assert_every_board(state, check) | last_check: check}
   end
 
@@ -497,7 +471,7 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
       |> assert_has("h1#match-turn-heading", text: "Você está assistindo · vez de #{watching}")
       |> assert_has("#match-viewer-rope", text: "rompida")
       |> assert_has(~s|section#match-keyboard[data-disabled="true"]|)
-      |> assert_board(state.last_check)
+      |> MatchBoard.assert_board(state.last_check)
     end)
   end
 
@@ -547,8 +521,7 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
   # A guess that leaves the word open: every browser shows its key and what the
   # guesser sees. The other outcomes are followed by a `:check` or the results.
   defp share_guess(state, name, letter, outcome) when outcome in [:right, :wrong] do
-    evaluate(state.sessions[name], @board_js, &send(self(), {:board, &1}))
-    assert_receive {:board, shown}
+    shown = MatchBoard.read(state.sessions[name])
     assert_every_board(state, {signal_selector({outcome, letter}, state), shown})
   end
 
@@ -556,7 +529,9 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
 
   defp assert_every_board(state, check) do
     sessions =
-      Map.new(state.sessions, fn {name, session} -> {name, assert_board(session, check)} end)
+      Map.new(state.sessions, fn {name, session} ->
+        {name, MatchBoard.assert_board(session, check)}
+      end)
 
     %{state | sessions: sessions}
   end
@@ -572,28 +547,6 @@ defmodule ForkaWeb.E2E.MatchJourneyTest do
 
   defp signal_selector({:gave_up, name}, state),
     do: {"#match-player-score-#{state.ids[name]} .hero-lock-closed-micro", []}
-
-  defp expected_board({progress, word, turn, players}, ids) do
-    %{
-      "progress" => progress,
-      "word" => "Palavra: " <> word,
-      "turn" => ids[turn],
-      "players" =>
-        Enum.map(players, fn {name, {score, rope}} ->
-          [ids[Atom.to_string(name)], score, rope_state(rope)]
-        end)
-    }
-  end
-
-  defp rope_state(:out), do: "out"
-  defp rope_state(:gave_up), do: "gave_up"
-  defp rope_state(tries) when is_integer(tries), do: tries
-
-  defp assert_board(session, {{selector, opts}, expected}) do
-    session
-    |> assert_has(selector, opts)
-    |> evaluate(@board_js, &assert(Map.take(&1, Map.keys(expected)) == expected))
-  end
 
   defp assert_every(sessions, selector, opts),
     do: Map.new(sessions, fn {name, session} -> {name, assert_has(session, selector, opts)} end)
