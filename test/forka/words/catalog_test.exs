@@ -1,0 +1,52 @@
+defmodule Forka.Words.CatalogTest do
+  @moduledoc """
+  Checks the curated pt-BR seed catalog (`priv/repo/seeds/words-pt.csv`) against the
+  mechanical parts of the clue rule in `docs/word-clues.md` (MAX-11). No database.
+  """
+  use ExUnit.Case, async: true
+
+  alias Forka.WordText
+
+  @csv_path Path.expand("../../../priv/repo/seeds/words-pt.csv", __DIR__)
+  @header ["category", "language", "name", "hint"]
+  @categories [
+    "Animais",
+    "Comidas",
+    "Esportes",
+    "Filmes e Séries",
+    "Lugares",
+    "Música",
+    "Objetos",
+    "Tecnologia"
+  ]
+
+  setup_all do
+    [header | raw_rows] =
+      @csv_path
+      |> File.stream!()
+      |> CSV.decode!()
+      |> Enum.to_list()
+
+    rows = Enum.map(raw_rows, &to_row(header, &1))
+    %{header: header, raw_rows: raw_rows, rows: rows}
+  end
+
+  test "C-1: the catalog has the four-column header, only pt rows and exactly the eight curated categories",
+       %{header: header, raw_rows: raw_rows, rows: rows} do
+    assert header == @header
+    assert Enum.reject(raw_rows, &(length(&1) == 4)) == []
+    assert rows |> Enum.map(& &1.language) |> Enum.uniq() == ["pt"]
+    assert rows |> Enum.map(& &1.category) |> Enum.uniq() |> Enum.sort() == Enum.sort(@categories)
+  end
+
+  defp to_row(header, values) do
+    fields = header |> Enum.zip(values) |> Map.new()
+
+    %{
+      category: fields["category"],
+      language: fields["language"],
+      name: fields["name"],
+      hint: fields["hint"]
+    }
+  end
+end
