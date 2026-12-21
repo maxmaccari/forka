@@ -76,7 +76,7 @@ defmodule Forka.Words.CatalogTest do
     assert thin == []
   end
 
-  test "C-6: every hint is one unique phrase of at most 60 characters with an allowed opening",
+  test "C-6: every hint is one unique comma-free phrase of at most 60 characters with an allowed opening",
        %{rows: rows} do
     invalid = for %{name: name, hint: hint} <- rows, not valid_hint_shape?(hint), do: {name, hint}
 
@@ -91,7 +91,7 @@ defmodule Forka.Words.CatalogTest do
     assert repeated == []
   end
 
-  test "C-7: no hint contains a word of its answer with 4 or more letters, accents folded",
+  test "C-7: no hint contains its full answer or a word of it with 4 or more letters, accents folded",
        %{rows: rows} do
     leaking = for %{name: name, hint: hint} <- rows, leaks_answer?(name, hint), do: {name, hint}
 
@@ -131,20 +131,30 @@ defmodule Forka.Words.CatalogTest do
 
     hint == String.trim(hint) and String.length(hint) in 1..60 and
       String.match?(hint, ~r/\A\p{Lu}/u) and not String.ends_with?(hint, ".") and
+      not String.contains?(hint, ",") and
       not String.starts_with?(folded, @banned_hint_openings)
   end
 
   defp valid_hint_shape?(_hint), do: false
 
   defp leaks_answer?(name, hint) do
+    answer_words = words(name)
     hint_words = words(hint)
 
-    name
-    |> words()
-    |> Enum.filter(&(String.length(&1) >= 4))
-    |> Enum.any?(fn answer_word ->
-      Enum.any?(hint_words, &String.starts_with?(&1, answer_word))
-    end)
+    contains_sequence?(hint_words, answer_words) or
+      answer_words
+      |> Enum.filter(&(String.length(&1) >= 4))
+      |> Enum.any?(fn answer_word ->
+        Enum.any?(hint_words, &String.starts_with?(&1, answer_word))
+      end)
+  end
+
+  defp contains_sequence?(_haystack, []), do: false
+
+  defp contains_sequence?(haystack, needle) do
+    haystack
+    |> Enum.chunk_every(length(needle), 1, :discard)
+    |> Enum.any?(&(&1 == needle))
   end
 
   defp words(text) do
