@@ -1,56 +1,241 @@
 category,language,name,hint
-Tecnologia,pt,cibernética,Estudo de sistemas computacionais
-Tecnologia,pt,blockchain,Tecnologia de registro distribuído
-Tecnologia,pt,computação quântica,Processamento baseado em mecânica quântica
-Tecnologia,pt,internet das coisas,Objetos conectados à internet
-Tecnologia,pt,impressão 3D,Criação de objetos tridimensionais
-Tecnologia,pt,robótica,Ciência e tecnologia de robôs
-Tecnologia,pt,nanotecnologia,Manipulação de matéria em escala atômica
-Tecnologia,pt,console,Plataforma dedicada para jogos
-Tecnologia,pt,realidade virtual,Ambiente simulado imersivo
-Tecnologia,pt,realidade aumentada,Elementos virtuais no mundo real
-Tecnologia,pt,inteligência artificial,Sistemas que simulam inteligência humana
-Tecnologia,pt,criptografia,Técnicas de codificação de informações
-Tecnologia,pt,biometria,Identificação por características físicas
-Tecnologia,pt,automação,Sistemas que funcionam sem intervenção humana
-Tecnologia,pt,telecomunicações,Transmissão de informações à distância
-Música,pt,jazzístico,Gênero com raízes afro-americanas
-Música,pt,sinfônico,Composição para orquestra completa
-Música,pt,dodecafônico,Sistema musical de doze tons
-Música,pt,percussivo,Relacionado a instrumentos de percussão
-Música,pt,harmônico,Combinação agradável de sons musicais
-Música,pt,contrapontístico,Técnica de combinar melodias independentes
-Música,pt,melismático,Estilo vocal com várias notas por sílaba
-Música,pt,polifônico,Múltiplas linhas melódicas simultâneas
-Música,pt,minimalista,Estilo baseado em repetições e mudanças graduais
-Música,pt,atonal,Música sem tonalidade definida
-Música,pt,sinfonia,Composição para orquestra
-Música,pt,jazz,Gênero musical improvisado
-Música,pt,samba,Ritmo brasileiro de origem africana
-Música,pt,rock,Gênero com guitarras elétricas
-Música,pt,ópera,Drama musical cantado
-Música,pt,eletrônica,Música produzida com equipamentos eletrônicos
-Música,pt,hip hop,Cultura urbana com elementos musicais rítmicos
-Música,pt,clássica,Música erudita ocidental
-Música,pt,folclórica,Música tradicional de um povo
-Música,pt,coral,Música cantada por grupo de vozes
-Tecnologia,pt,console,Plataforma dedicada para jogos
-Tecnologia,pt,realidade virtual,Ambiente simulado imersivo
-Tecnologia,pt,realidade aumentada,Elementos virtuais no mundo real
-Tecnologia,pt,inteligência artificial,Sistemas que simulam inteligência humana
-Tecnologia,pt,blockchain,Tecnologia de registro distribuído
-Tecnologia,pt,computação quântica,Processamento baseado em mecânica quântica
-Tecnologia,pt,internet das coisas,Objetos conectados à internet
-Tecnologia,pt,impressão 3D,Criação de objetos tridimensionais
-Tecnologia,pt,robótica,Ciência e tecnologia de robôs
-Tecnologia,pt,nanotecnologia,Manipulação de matéria em escala atômica
-Esportes,pt,futebol,Esporte com bola nos pés
-Esportes,pt,basquete,Esporte com cesta e bola
-Esportes,pt,natação,Deslocamento na água
-Esportes,pt,atletismo,"Corrida, saltos e lançamentos"
-Esportes,pt,ciclismo,Esporte com bicicleta
-Música,pt,sinfonia,Composição para orquestra
-Música,pt,jazz,Gênero musical improvisado
-Música,pt,samba,Ritmo brasileiro de origem africana
-Música,pt,rock,Gênero com guitarras elétricas
-Música,pt,ópera,Drama musical cantado
+Animais,pt,gato,Ronrona no sofá e cai sempre de pé
+Animais,pt,leão,Rei de juba dourada que vive em bando na savana
+Animais,pt,urso,Adora mel e dorme o inverno inteiro na caverna
+Animais,pt,sapo,Coaxa à beira da lagoa e pula bem alto
+Animais,pt,zebra,Usa pijama listrado preto e branco nas planícies
+Animais,pt,girafa,Tem o pescoço mais comprido da savana
+Animais,pt,macaco,Pula de galho em galho comendo banana
+Animais,pt,coelho,Orelhudo veloz que adora roer cenouras
+Animais,pt,tigre,Grande felino laranja com listras pretas na mata
+Animais,pt,baleia,Gigante do mar que solta jatos de água pelo dorso
+Animais,pt,cachorro,Abana o rabo quando o dono chega em casa
+Animais,pt,elefante,Usa a tromba para beber água e tem presas enormes
+Animais,pt,tartaruga,Carrega a casa nas costas
+Animais,pt,golfinho,Nada em grupo dando saltos e se comunica por assobios
+Animais,pt,tubarão,Barbatana dorsal cortando o mar e fileiras de dentes
+Animais,pt,papagaio,Ave verde que aprende a repetir frases da casa
+Animais,pt,borboleta,Começa a vida em casulo e abre asas coloridas
+Animais,pt,pinguim,Ave de fraque que não voa e desliza no gelo
+Animais,pt,galinha,Cisca no quintal e bota o café da manhã no ninho
+Animais,pt,formiga,Carrega folhas em fila para o abrigo subterrâneo
+Animais,pt,hipopótamo,Passa o dia no rio com boca enorme e corpo redondo
+Animais,pt,rinoceronte,Gigante encouraçado com chifre em cima do focinho
+Animais,pt,caranguejo,Anda de lado na areia e tem duas pinças fortes
+Animais,pt,bicho-preguiça,Passa o dia pendurado numa árvore bem devagar
+Animais,pt,onça-pintada,Maior felino das matas brasileiras cheio de manchas
+Animais,pt,pernilongo,Zune no ouvido à noite e deixa picada que coça
+Animais,pt,tamanduá-bandeira,Focinho longo e língua grudenta para comer insetos
+Animais,pt,mico-leão-dourado,Pequeno primata brasileiro de pelo cor de ouro
+Animais,pt,estrela-do-mar,Tem cinco braços e fica agarrada nas pedras do oceano
+Animais,pt,louva-a-deus,Inseto verde camuflado com patas dobradas à frente
+Comidas,pt,arroz,Grão branco soltinho que acompanha quase todo prato
+Comidas,pt,feijão,Cozido na panela de pressão com caldo grosso
+Comidas,pt,mingau,Creme quente de aveia servido no café da manhã
+Comidas,pt,pizza,Massa redonda assada no forno e dividida em fatias
+Comidas,pt,pudim,Sobremesa cremosa coberta de calda de caramelo
+Comidas,pt,farofa,Farinha de mandioca tostada com manteiga no prato
+Comidas,pt,açaí,Polpa roxa gelada da Amazônia com granola e banana
+Comidas,pt,pastel,Massa fina frita em feira livre recheada de queijo
+Comidas,pt,pipoca,Estoura na panela e aparece em toda sessão de cinema
+Comidas,pt,cuscuz,Flocão amarelo no vapor comum no café nordestino
+Comidas,pt,coxinha,Salgado em formato de gota recheado de frango
+Comidas,pt,tapioca,Disco fino de goma na frigideira sem usar óleo
+Comidas,pt,lasanha,Camadas de massa com queijo e molho quente na travessa
+Comidas,pt,feijoada,Prato de sábado com carnes de porco e couve
+Comidas,pt,macarrão,Fios de massa no molho de tomate de todo domingo
+Comidas,pt,churrasco,Carnes assadas na brasa para reunir a família
+Comidas,pt,moqueca,Ensopado de peixe com dendê servido em panela de barro
+Comidas,pt,panqueca,Massa fina enrolada com carne moída e molho quente
+Comidas,pt,sorvete,Bola gelada na casquinha que derrete no sol
+Comidas,pt,pamonha,Doce ou salgada cozida na própria palha na festa junina
+Comidas,pt,brigadeiro,Docinho de chocolate de toda festa de aniversário
+Comidas,pt,pão de queijo,Bolinha mineira quentinha e elástica por dentro
+Comidas,pt,hambúrguer,Disco de carne grelhada montado entre duas metades
+Comidas,pt,batata frita,Palitos dourados e crocantes cheios de sal
+Comidas,pt,bolo de cenoura,Massa fofa alaranjada com cobertura dura de chocolate
+Comidas,pt,pé de moleque,Doce crocante de amendoim com rapadura da roça
+Comidas,pt,salada de frutas,Mistura refrescante de pedacinhos doces numa tigela
+Comidas,pt,milho verde,Espiga amarela quente passada na manteiga na praia
+Comidas,pt,bolinho de chuva,Massa doce pingada no óleo e passada na canela
+Comidas,pt,torta de limão,Base de biscoito com creme azedinho e suspiro por cima
+Lugares,pt,praia,Onde se faz castelo de areia
+Lugares,pt,escola,Onde tocam o sinal do recreio entre cadernos e lousas
+Lugares,pt,museu,Corredores silenciosos com quadros e peças antigas
+Lugares,pt,parque,Área verde com trilha para caminhar e balanços ao sol
+Lugares,pt,hotel,Recepção com chaves de quartos para quem viaja
+Lugares,pt,feira,Barracas coloridas na rua com pastel e fruta fresca
+Lugares,pt,ilha,Pedaço de terra cercado de água por todos os lados
+Lugares,pt,cinema,Sala escura com poltronas e tela gigante de projeção
+Lugares,pt,circo,Lona listrada onde malabaristas e palhaços se exibem
+Lugares,pt,lago,Água doce parada onde se anda de pedalinho
+Lugares,pt,padaria,Cheiro de pão quentinho logo cedo na esquina
+Lugares,pt,fazenda,Pasto cercado com curral e galo cantando ao amanhecer
+Lugares,pt,hospital,Corredores brancos de macas e enfermeiros de plantão
+Lugares,pt,piscina,Água azul cheia de cloro para se refrescar no verão
+Lugares,pt,zoológico,Recintos ao ar livre para ver animais do mundo todo
+Lugares,pt,aeroporto,Portões de embarque junto da pista de pouso e decolagem
+Lugares,pt,floresta,Árvores altas e fechadas cheias de bichos e sombra
+Lugares,pt,mercado,Corredores de gôndolas com carrinhos até o caixa
+Lugares,pt,deserto,Dunas quentes de areia quase sem chuva ou sombra
+Lugares,pt,cachoeira,Água despencando de uma pedra bem alta
+Lugares,pt,biblioteca,Estantes cheias de silêncio e empréstimo de leitura
+Lugares,pt,rodoviária,De onde saem os ônibus para outras cidades
+Lugares,pt,restaurante,Garçom com cardápio e mesas para refeição completa
+Lugares,pt,posto de gasolina,Bombas coloridas para encher o tanque na estrada
+Lugares,pt,estação de metrô,Plataforma subterrânea com catracas e trens rápidos
+Lugares,pt,pronto-socorro,Atendimento rápido para urgências sem hora marcada
+Lugares,pt,sorveteria,Balcão gelado cheio de potes coloridos e casquinhas
+Lugares,pt,lanchonete,Balcão de esquina com suco natural e sanduíche rápido
+Lugares,pt,salão de beleza,Cadeira giratória com secador alto e grande espelho
+Lugares,pt,planetário,Teto em cúpula escura que projeta constelações
+Objetos,pt,mesa,Tem quatro pernas e reúne a família nas refeições
+Objetos,pt,copo,De vidro ou plástico e leva a água até a boca
+Objetos,pt,garfo,Tem dentes finos para espetar o bife no prato
+Objetos,pt,chave,Sem ela a porta não abre
+Objetos,pt,lápis,De madeira com grafite que pede apontador sempre
+Objetos,pt,panela,Vai direto ao fogo com tampa para cozinhar
+Objetos,pt,óculos,Armação no rosto com duas lentes para enxergar melhor
+Objetos,pt,balde,Cheio de água com sabão acompanha o rodo na faxina
+Objetos,pt,pente,Fileira de dentes para desembaraçar o cabelo molhado
+Objetos,pt,caneta,Solta tinta azul ou preta sem precisar apontar
+Objetos,pt,cadeira,Tem encosto e espera por alguém em volta da mesa
+Objetos,pt,relógio,Mostra as horas com ponteiros correndo sem parar
+Objetos,pt,tesoura,Duas lâminas cruzadas que cortam papel em linha reta
+Objetos,pt,espelho,Devolve sua imagem no banheiro toda manhã
+Objetos,pt,vassoura,Varre o chão e serve de montaria para bruxa
+Objetos,pt,mochila,Duas alças nas costas cheias de cadernos e estojo
+Objetos,pt,lanterna,Feixe de luz portátil para andar no escuro ou acampar
+Objetos,pt,martelo,Bate pregos na parede e tem cabo de madeira
+Objetos,pt,cobertor,Fica dobrado no armário e esquenta nas noites frias
+Objetos,pt,sabonete,Faz espuma perfumada na pia ou dentro do box
+Objetos,pt,travesseiro,Apoia a cabeça na cama com fronha por cima
+Objetos,pt,guarda-chuva,Abre na hora do temporal
+Objetos,pt,ventilador,Gira pás atrás de grade para refrescar o quarto
+Objetos,pt,liquidificador,Copo alto com lâminas no fundo para bater vitaminas
+Objetos,pt,escova de dentes,Cerdas macias que vão à pia depois de cada refeição
+Objetos,pt,despertador,Toca bem alto cedo para ninguém perder a hora
+Objetos,pt,ferro de passar,Esquenta a base lisa para tirar o amassado da roupa
+Objetos,pt,fita adesiva,Rolo transparente que gruda papéis e fecha caixas
+Objetos,pt,máquina de lavar,Enche de água e agita as roupas até centrifugar tudo
+Objetos,pt,porta-retrato,Moldura sobre a estante que guarda uma foto especial
+Filmes e Séries,pt,frozen,Rainha Elsa congela o reino inteiro e foge para a neve
+Filmes e Séries,pt,shrek,Ogro verde que divide o pântano com um burro falante
+Filmes e Séries,pt,moana,Jovem navegadora polinésia que devolve um coração ao mar
+Filmes e Séries,pt,carros,Relâmpago McQueen corre pela velha Rota 66
+Filmes e Séries,pt,chaves,Menino do barril que mora numa vila mexicana
+Filmes e Séries,pt,rio,Arara-azul criada em gaiola voa entre praias do Brasil
+Filmes e Séries,pt,dumbo,Elefantinho de circo que voa usando as grandes orelhas
+Filmes e Séries,pt,bambi,Filhote de cervo que perde a mãe e cresce na floresta
+Filmes e Séries,pt,tarzan,Menino criado por gorilas aprende a pular cipós
+Filmes e Séries,pt,mulan,Guerreira se disfarça de soldado para salvar o pai
+Filmes e Séries,pt,aladdin,Ladrão de rua acha uma lâmpada com gênio na caverna
+Filmes e Séries,pt,encanto,Família Madrigal vive numa casa mágica na Colômbia
+Filmes e Séries,pt,minions,Criaturinhas amarelas de macacão atrás de um vilão
+Filmes e Séries,pt,o rei leão,Simba volta para assumir seu lugar na savana
+Filmes e Séries,pt,toy story,Bonecos Woody e Buzz ganham vida fora do olhar humano
+Filmes e Séries,pt,zootopia,Coelha policial e raposa desvendam crime na metrópole
+Filmes e Séries,pt,pokémon,Treinadores capturam monstrinhos em bolas vermelhas
+Filmes e Séries,pt,cinderela,Perde o sapatinho de cristal ao soar a meia-noite
+Filmes e Séries,pt,pinóquio,Boneco de madeira cujo nariz cresce quando mente
+Filmes e Séries,pt,star wars,Cavaleiros de sabre de luz contra um império galáctico
+Filmes e Séries,pt,bob esponja,Cozinheiro amarelo quadrado da Fenda do Biquíni
+Filmes e Séries,pt,procurando nemo,Um pai peixe-palhaço cruza o oceano atrás do filho
+Filmes e Séries,pt,divertida mente,Alegria e Tristeza comandam a cabeça de uma menina
+Filmes e Séries,pt,harry potter,Menino órfão com cicatriz recebe carta de Hogwarts
+Filmes e Séries,pt,a era do gelo,Um mamute e uma preguiça devolvem um bebê perdido
+Filmes e Séries,pt,os incríveis,Família secreta de super-heróis enfrenta robô gigante
+Filmes e Séries,pt,madagascar,Animais fogem do zoo de Nova York e param numa ilha
+Filmes e Séries,pt,turma da mônica,Bairro do Limoeiro cheio de planos infalíveis e coelhada
+Filmes e Séries,pt,castelo rá-tim-bum,Nino e seus amigos vivem com um cientista e uma cobra
+Filmes e Séries,pt,sítio do picapau amarelo,Aventuras de Narizinho com uma boneca de pano tagarela
+Tecnologia,pt,mouse,Desliza sobre a mesa para mover a seta na tela
+Tecnologia,pt,tablet,Tela grande de toque sem teclado físico no sofá
+Tecnologia,pt,wi-fi,Sinal do roteador que leva dados sem cabo pela casa
+Tecnologia,pt,e-mail,Correio digital com arroba na caixa de entrada
+Tecnologia,pt,senha,Segredo que você digita para entrar na conta
+Tecnologia,pt,robô,Máquina programada para tarefas ou passos no chão
+Tecnologia,pt,drone,Aparelho voador guiado de longe para filmar do alto
+Tecnologia,pt,câmera,Lente e botão de disparo para registrar um momento
+Tecnologia,pt,chip,Pastilha minúscula de silício que guarda dados e linha
+Tecnologia,pt,selfie,Autorretrato com o braço esticado diante da lente
+Tecnologia,pt,celular,Cabe no bolso para fazer chamadas e mandar mensagens
+Tecnologia,pt,teclado,Fileiras de letras e números para digitar um texto
+Tecnologia,pt,internet,Rede mundial que liga celulares a sites e buscas online
+Tecnologia,pt,monitor,Tela de mesa ligada por cabo ao gabinete do escritório
+Tecnologia,pt,notebook,Computador que fecha em duas partes e cabe na mochila
+Tecnologia,pt,bluetooth,Liga o fone ao celular sem nenhum fio
+Tecnologia,pt,download,Traz um arquivo da nuvem direto para o seu aparelho
+Tecnologia,pt,pen drive,Peça pequena de bolso que pluga na entrada USB
+Tecnologia,pt,videogame,Console de sala com controles e fases para zerar
+Tecnologia,pt,televisão,Tela grande na sala ligada em novelas e jornais à noite
+Tecnologia,pt,computador,Gabinete ligado à tela de mesa para programas e jogos
+Tecnologia,pt,aplicativo,Ícone na tela para pedir comida ou chamar transporte
+Tecnologia,pt,impressora,Puxa folhas brancas e devolve o texto colorido em tinta
+Tecnologia,pt,carregador,Sem ele a bateria do celular acaba
+Tecnologia,pt,controle remoto,Pequeno aparelho com pilhas para trocar canal no sofá
+Tecnologia,pt,rede social,Perfil online onde amigos deixam curtidas e comentários
+Tecnologia,pt,fone de ouvido,Encaixa na orelha para escutar música em silêncio
+Tecnologia,pt,inteligência artificial,Programas que aprendem padrões e respondem perguntas
+Tecnologia,pt,realidade virtual,Óculos fechados que colocam você dentro de outro mundo
+Tecnologia,pt,caixa de som,Amplifica o áudio da festa na sala ou na praia
+Esportes,pt,vôlei,Bola sobre a rede alta em até três toques por equipe
+Esportes,pt,judô,Arte marcial do ippon e do quimono
+Esportes,pt,boxe,Luvas acolchoadas e golpes acima da cintura no ringue
+Esportes,pt,surfe,Equilíbrio de pé na prancha deslizando pela onda
+Esportes,pt,tênis,Raquetes rebatendo uma bola felpuda no saibro ou grama
+Esportes,pt,golfe,Tacos para acertar uma bolinha bem longe no buraco
+Esportes,pt,remo,Barco estreito impulsionado por pás na água parada
+Esportes,pt,xadrez,Tabuleiro de 64 casas onde o rei não pode cair
+Esportes,pt,karatê,Arte marcial dos katas com golpes sem usar luvas
+Esportes,pt,skate,Prancha com quatro rodinhas para manobras na rampa
+Esportes,pt,futebol,Onze contra onze atrás da rede sem usar as mãos
+Esportes,pt,basquete,Arremesso para acertar a bola na cesta bem no alto
+Esportes,pt,natação,Disputa de crawl e estilo peito em piscina com raias
+Esportes,pt,ciclismo,Disputa de velocidade pedalando em duas rodas
+Esportes,pt,handebol,Sete por lado arremessando a bola no gol com a mão
+Esportes,pt,capoeira,Luta e dança na roda ao som do berimbau
+Esportes,pt,atletismo,Corridas em pista e arremessos num estádio aberto
+Esportes,pt,ginástica,Acrobacias no solo e argolas exigindo muito equilíbrio
+Esportes,pt,maratona,Prova longa de rua com mais de quarenta quilômetros
+Esportes,pt,esgrima,Duelo de florete com máscara de tela e roupa branca
+Esportes,pt,levantamento de peso,Atleta ergue uma barra cheia de anilhas sobre a cabeça
+Esportes,pt,salto em altura,Correr e passar de costas sobre um sarrafo elevado
+Esportes,pt,pingue-pongue,Raquetinha e bolinha sobre uma mesa com rede
+Esportes,pt,automobilismo,Pilotos disputam voltas em alta velocidade no circuito
+Esportes,pt,paraquedismo,Queda livre de um avião antes de abrir o velame
+Esportes,pt,nado sincronizado,Equipe faz coreografia elegante debaixo da água
+Esportes,pt,salto com vara,Bastão flexível ajuda a ultrapassar uma barra bem alta
+Esportes,pt,tiro com arco,Puxar a corda e mirar a flecha no centro do alvo
+Esportes,pt,motociclismo,Curvas raspando o joelho no asfalto em duas rodas
+Esportes,pt,corrida de rua,Multidão de tênis com número no peito pelo asfalto
+Música,pt,violão,Seis cordas para a roda de amigos
+Música,pt,piano,Móvel de madeira com teclas pretas e brancas
+Música,pt,samba,Ritmo nascido no Rio animado por cuíca e tamborim
+Música,pt,forró,Arrasta-pé nordestino no compasso da zabumba
+Música,pt,rock,Bateria pesada e solos distorcidos no palco lotado
+Música,pt,flauta,Tubo fino onde se sopra tapando pequenos furos
+Música,pt,tambor,Tocado com baquetas sobre uma pele bem esticada
+Música,pt,pagode,Roda descontraída de tantã e refrão fácil na mesa
+Música,pt,frevo,Sombrinhas coloridas e passos rápidos em Pernambuco
+Música,pt,coral,Várias vozes ensaiando juntas em tons diferentes
+Música,pt,guitarra,Plugada no amplificador para solos cheios de distorção
+Música,pt,bateria,Conjunto de pratos com pedal tocado por baquetas
+Música,pt,pandeiro,Pele esticada e platinelas no samba de roda
+Música,pt,sanfona,Fole que abre e fecha entre botões e teclas brancas
+Música,pt,berimbau,Arco de madeira com arame esticado e cabaça oca
+Música,pt,trompete,Metal brilhante de três pistões no jazz e fanfarra
+Música,pt,sertanejo,Dupla de vozes afinadas com viola e chapéu
+Música,pt,orquestra,Dezenas de músicos guiados pela batuta do maestro
+Música,pt,bossa nova,Batida suave carioca de voz baixa à beira-mar
+Música,pt,microfone,Capta a voz do cantor e leva até as caixas de som
+Música,pt,cavaquinho,Quatro cordas agudas que marcam o ritmo da roda
+Música,pt,trilha sonora,Canções criadas para embalar cenas de um filme
+Música,pt,violoncelo,Grave de arco apoiado no chão entre as pernas
+Música,pt,trio elétrico,Caminhão de som que arrasta a multidão no carnaval
+Música,pt,videoclipe,História filmada feita para acompanhar uma canção
+Música,pt,compositor,Quem imagina a melodia e escreve a letra no papel
+Música,pt,instrumento,Tocado com mãos sopro ou arco para produzir melodias
+Música,pt,marchinha de carnaval,Cantada em coro nos blocos de rua em fevereiro
+Música,pt,caixinha de música,Pequeno cofre à corda que toca ao abrir a tampa
+Música,pt,contrabaixo,Cordas mais grossas que seguram o peso grave da banda
