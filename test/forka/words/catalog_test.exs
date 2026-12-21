@@ -91,6 +91,13 @@ defmodule Forka.Words.CatalogTest do
     assert repeated == []
   end
 
+  test "C-7: no hint contains a word of its answer with 4 or more letters, accents folded",
+       %{rows: rows} do
+    leaking = for %{name: name, hint: hint} <- rows, leaks_answer?(name, hint), do: {name, hint}
+
+    assert leaking == []
+  end
+
   defp to_row(header, values) do
     fields = header |> Enum.zip(values) |> Map.new()
 
@@ -128,4 +135,21 @@ defmodule Forka.Words.CatalogTest do
   end
 
   defp valid_hint_shape?(_hint), do: false
+
+  defp leaks_answer?(name, hint) do
+    hint_words = words(hint)
+
+    name
+    |> words()
+    |> Enum.filter(&(String.length(&1) >= 4))
+    |> Enum.any?(fn answer_word ->
+      Enum.any?(hint_words, &String.starts_with?(&1, answer_word))
+    end)
+  end
+
+  defp words(text) do
+    text
+    |> WordText.normalize_text()
+    |> String.split(~r/[\s\-]+/u, trim: true)
+  end
 end
