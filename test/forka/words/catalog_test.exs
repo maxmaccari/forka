@@ -20,6 +20,7 @@ defmodule Forka.Words.CatalogTest do
     "Tecnologia"
   ]
   @bands [:short, :medium, :long]
+  @banned_hint_openings ["estudo", "que ", "aquele", "aquela"]
 
   setup_all do
     [header | raw_rows] =
@@ -75,6 +76,21 @@ defmodule Forka.Words.CatalogTest do
     assert thin == []
   end
 
+  test "C-6: every hint is one unique phrase of at most 60 characters with an allowed opening",
+       %{rows: rows} do
+    invalid = for %{name: name, hint: hint} <- rows, not valid_hint_shape?(hint), do: {name, hint}
+
+    repeated =
+      rows
+      |> Enum.frequencies_by(& &1.hint)
+      |> Enum.filter(fn {_hint, count} -> count > 1 end)
+      |> Enum.map(fn {hint, _count} -> hint end)
+      |> Enum.sort()
+
+    assert invalid == []
+    assert repeated == []
+  end
+
   defp to_row(header, values) do
     fields = header |> Enum.zip(values) |> Map.new()
 
@@ -102,4 +118,14 @@ defmodule Forka.Words.CatalogTest do
   defp band_for_length(length) when length <= 6, do: :short
   defp band_for_length(length) when length <= 9, do: :medium
   defp band_for_length(_length), do: :long
+
+  defp valid_hint_shape?(hint) when is_binary(hint) do
+    folded = WordText.normalize_text(hint)
+
+    hint == String.trim(hint) and String.length(hint) in 1..60 and
+      String.match?(hint, ~r/\A\p{Lu}/u) and not String.ends_with?(hint, ".") and
+      not String.starts_with?(folded, @banned_hint_openings)
+  end
+
+  defp valid_hint_shape?(_hint), do: false
 end
