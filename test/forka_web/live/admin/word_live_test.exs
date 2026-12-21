@@ -59,7 +59,7 @@ defmodule ForkaWeb.Admin.WordLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/admin/words")
 
-    assert has_element?(view, "#filter-form .label-text", "Birds (en)")
-    assert has_element?(view, "#filter-form .label-text", "Comida (pt)")
+    assert has_element?(view, "#filter-form [role=option]", "Birds (en)")
+    assert has_element?(view, "#filter-form [role=option]", "Comida (pt)")
   end
 end
