@@ -19,6 +19,7 @@ defmodule Forka.Words.CatalogTest do
     "Objetos",
     "Tecnologia"
   ]
+  @bands [:short, :medium, :long]
 
   setup_all do
     [header | raw_rows] =
@@ -64,6 +65,16 @@ defmodule Forka.Words.CatalogTest do
     assert repeated == []
   end
 
+  test "C-5: every category has at least 6 short, 6 medium and 6 long answers", %{rows: rows} do
+    thin =
+      for category <- @categories,
+          band <- @bands,
+          Enum.count(rows, &(&1.category == category and band(&1.name) == band)) < 6,
+          do: {category, band}
+
+    assert thin == []
+  end
+
   defp to_row(header, values) do
     fields = header |> Enum.zip(values) |> Map.new()
 
@@ -79,4 +90,16 @@ defmodule Forka.Words.CatalogTest do
     name == String.downcase(name) and WordText.playable_text?(name) and
       String.match?(name, ~r/\A\p{L}+(?:[ \-]\p{L}+)*\z/u)
   end
+
+  defp band(name) do
+    name
+    |> WordText.normalize_text()
+    |> String.replace(~r/[\s\-]/u, "")
+    |> String.length()
+    |> band_for_length()
+  end
+
+  defp band_for_length(length) when length <= 6, do: :short
+  defp band_for_length(length) when length <= 9, do: :medium
+  defp band_for_length(_length), do: :long
 end
