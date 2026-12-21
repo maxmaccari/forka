@@ -46,6 +46,13 @@ defmodule Forka.Words.CatalogTest do
     assert thin == []
   end
 
+  test "C-3: every answer is lowercase, playable and made only of letters, single spaces and single hyphens",
+       %{rows: rows} do
+    invalid = for %{name: name} <- rows, not valid_name?(name), do: name
+
+    assert invalid == []
+  end
+
   defp to_row(header, values) do
     fields = header |> Enum.zip(values) |> Map.new()
 
@@ -55,5 +62,10 @@ defmodule Forka.Words.CatalogTest do
       name: fields["name"],
       hint: fields["hint"]
     }
+  end
+
+  defp valid_name?(name) do
+    name == String.downcase(name) and WordText.playable_text?(name) and
+      String.match?(name, ~r/\A\p{L}+(?:[ \-]\p{L}+)*\z/u)
   end
 end
