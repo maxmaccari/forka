@@ -39,6 +39,13 @@ defmodule Forka.Words.CatalogTest do
     assert rows |> Enum.map(& &1.category) |> Enum.uniq() |> Enum.sort() == Enum.sort(@categories)
   end
 
+  test "C-2: every curated category has at least 24 answers", %{rows: rows} do
+    counts = Enum.frequencies_by(rows, & &1.category)
+    thin = for category <- @categories, Map.get(counts, category, 0) < 24, do: category
+
+    assert thin == []
+  end
+
   defp to_row(header, values) do
     fields = header |> Enum.zip(values) |> Map.new()
 
