@@ -429,8 +429,10 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
       |> evaluate(
         """
         async () => {
-          const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
           await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const panel = document.querySelector('#match-menu-sheet-container');
           const rect = (sel) => {
             const r = document.querySelector(sel).getBoundingClientRect();
@@ -473,12 +475,14 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
     session =
       session
       |> click_button("#match-menu-give-up-button", "Desistir da partida")
-      |> assert_has("#match-give-up-sheet")
+      |> assert_has("#match-give-up-sheet-container")
       |> evaluate(
         """
         async () => {
-          const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
           await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const panel = document.querySelector('#match-give-up-sheet-container');
           const rect = (sel) => {
             const r = document.querySelector(sel).getBoundingClientRect();
@@ -554,8 +558,10 @@ defmodule ForkaWeb.E2E.MatchGiveUpTest do
     |> evaluate(
       """
       async () => {
-        const finite = document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
         await Promise.all(finite.map((a) => a.finished.catch(() => {})));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const doc = document.documentElement;
         const menuBtn = document.querySelector('#match-menu-button');
         const rect = (sel) => {
