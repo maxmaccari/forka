@@ -53,6 +53,17 @@ defmodule Forka.Words.CatalogTest do
     assert invalid == []
   end
 
+  test "C-4: no answer repeats in the file, even after accents and case are folded", %{rows: rows} do
+    repeated =
+      rows
+      |> Enum.frequencies_by(&WordText.normalize_text(&1.name))
+      |> Enum.filter(fn {_name, count} -> count > 1 end)
+      |> Enum.map(fn {name, _count} -> name end)
+      |> Enum.sort()
+
+    assert repeated == []
+  end
+
   defp to_row(header, values) do
     fields = header |> Enum.zip(values) |> Map.new()
 
