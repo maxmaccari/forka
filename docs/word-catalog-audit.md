@@ -109,9 +109,10 @@ filtered to one room language. It would only matter if the picker were called wi
 
 ## 2. Characters, separators, and length (MAX-20 check)
 
-Today `Forka.WordText.normalize_text/1` keeps letters (folded to `a`–`z` via NFD), spaces, and
-hyphens while stripping other characters and collapsing repeated separators; `playable_text?/1`
-then checks only the remaining letters. The strict raw-character checks in the table below come
+Today `Forka.WordText.normalize_text/1` folds accents via NFD and keeps other Unicode letters
+(so e.g. `ø` stays `ø`), spaces, and hyphens while stripping other characters and collapsing
+repeated separators; `playable_text?/1` then checks that at least one letter remains and every
+remaining letter is in `a`–`z`. The strict raw-character checks in the table below come
 from `C-3` in `test/forka/words/catalog_test.exs` (lowercase letters, single ASCII spaces, and
 single hyphens only). `Forka.Games.Schemas.Word.check_word_letters/2` reveals spaces and hyphens
 automatically. MAX-20 still needs to decide allowed separators and whether the 18-letter
@@ -198,7 +199,7 @@ follow-up curation PR (do not edit CSVs in this audit).
 | 160 | Tecnologia | `chip` | Pastilha minúscula de silício que guarda dados e linha | Conflates microchip (silicon) with SIM card (phone line) | Rewrite for one sense: «Cartão minúsculo colocado no celular para ter linha» |
 | 165 | Tecnologia | `monitor` | Tela de mesa ligada por cabo ao gabinete do escritório | Mirrors `computador` clue (L172); both cite "tela de mesa" + "gabinete" | Rewrite: «Segunda tela do notebook ou visor principal na mesa» |
 | 172 | Tecnologia | `computador` | Gabinete ligado à tela de mesa para programas e jogos | Mirrors `monitor` (L165) and sounds like only the tower | Rewrite: «Máquina com programas e navegador para trabalhar ou jogar» |
-| 174 | Tecnologia | `impressora` | Puxa folhas brancas e devolve o texto colorido em tinta | Inaccurate for black-and-white and laser printers, which use toner (same issue as `en` `printer`, `words-en.csv:168`) | Rewrite: «Puxa folhas brancas e devolve texto ou imagens no papel» |
+| 174 | Tecnologia | `impressora` | Puxa folhas brancas e devolve o texto colorido em tinta | “colorido” excludes monochrome printers, and “em tinta” excludes laser printers, which use toner (same issue as `en` `printer`, `words-en.csv:168`) | Rewrite: «Puxa folhas brancas e devolve texto ou imagens no papel» |
 | 240 | Música | `caixinha de música` | Pequeno cofre à corda que toca ao abrir a tampa | "cofre" is odd; "à corda" avoids crase as "de corda" | Rewrite: «Pequeno estojo de corda que toca ao abrir a tampa» |
 | 107 | Objetos | `mochila` | Duas alças nas costas cheias de cadernos e estojo | Grammar agreement: straps aren't full of notebooks | Rewrite: «Duas alças nas costas para levar cadernos e estojo» |
 | 29 | Animais | `mico-leão-dourado` | Pequeno primata brasileiro de pelo cor de ouro | Subtle relative leak (`cor de ouro` → `dourado`) | Rewrite: «Pequeno primata brasileiro da Mata Atlântica» |
