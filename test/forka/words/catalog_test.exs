@@ -46,6 +46,27 @@ defmodule Forka.Words.CatalogTest do
     }
   ]
 
+  # Irregular singular/plural pairs for answers in words-en.csv (including words
+  # inside multi-word and hyphenated answers), matched in both directions.
+  @en_irregular_plurals %{
+    "mouse" => ["mice"],
+    "man" => ["men"],
+    "octopus" => ["octopi"],
+    "hippopotamus" => ["hippopotami"],
+    "medium" => ["media"],
+    "aquarium" => ["aquaria"],
+    "planetarium" => ["planetaria"],
+    "stadium" => ["stadia"]
+  }
+  @en_irregular_singulars for {singular, plurals} <- @en_irregular_plurals,
+                              plural <- plurals,
+                              into: %{},
+                              do: {plural, [singular]}
+  # Uncountable nouns ending in "s" that are not regular plurals.
+  @en_uncountables ~w(news gymnastics tennis)
+  # Countable singular nouns ending in "s" whose trailing "s" is not a plural suffix.
+  @en_singular_s_words ~w(hippopotamus octopus rhinoceros mantis)
+
   setup_all do
     %{catalogs: Map.new(@catalogs, &{&1.language, load_catalog(&1.file)})}
   end
@@ -164,6 +185,44 @@ defmodule Forka.Words.CatalogTest do
       assert leaks_answer?("butterfly", "Colorful butterflies", "en")
       refute leaks_answer?("cars", "A cartoon race", "en")
       refute leaks_answer?("drums", "Hit them with sticks to keep the beat", "en")
+    end
+
+    test "F-05: English irregular plural pairs leak in both directions" do
+      assert leaks_answer?("mouse", "Moves the pointer and shares its name with mice", "en")
+      assert leaks_answer?("mice", "Moves the pointer like a mouse", "en")
+      assert leaks_answer?("spider-man", "Heroes like Spider-Men swing through NYC", "en")
+      assert leaks_answer?("spider-men", "A hero like Spider-Man swings through NYC", "en")
+      refute leaks_answer?("spider-man", "Two men in suits", "en")
+      assert leaks_answer?("octopus", "Eight arms like three octopi", "en")
+      assert leaks_answer?("octopi", "An octopus in the tank", "en")
+      assert leaks_answer?("octopus", "Many octopuses in the ocean", "en")
+      assert leaks_answer?("hippopotamus", "A pod of hippopotami", "en")
+      assert leaks_answer?("hippopotami", "One big hippopotamus", "en")
+      assert leaks_answer?("hippopotamus", "Two hippopotamuses in the river", "en")
+      assert leaks_answer?("social media", "A popular online medium", "en")
+      assert leaks_answer?("medium", "Post on media online", "en")
+      assert leaks_answer?("aquarium", "Glass tanks in big aquaria", "en")
+      assert leaks_answer?("aquaria", "Visit the aquarium downtown", "en")
+      assert leaks_answer?("planetarium", "Star domes in planetaria", "en")
+      assert leaks_answer?("planetaria", "Visit the planetarium downtown", "en")
+      assert leaks_answer?("stadium", "Huge crowds in stadia", "en")
+      assert leaks_answer?("stadia", "Meet at the stadium", "en")
+      assert leaks_answer?("rhinoceros", "Two rhinoceroses grazing", "en")
+      assert leaks_answer?("praying mantis", "Two mantises on a branch", "en")
+    end
+
+    test "F-07: uncountable and singular English words ending in s are not treated as regular plurals" do
+      refute leaks_answer?("news", "New stories you hear every morning", "en")
+      assert leaks_answer?("news", "Evening news on TV", "en")
+      assert leaks_answer?("news", "Read the daily newspaper", "en")
+      refute leaks_answer?("gymnastics", "A gymnastic floor routine", "en")
+      assert leaks_answer?("gymnastics", "Olympic gymnastics event", "en")
+      refute leaks_answer?("tennis", "A tenni racket", "en")
+      assert leaks_answer?("tennis", "A tennis match on clay", "en")
+      refute leaks_answer?("octopus", "A cute octopu toy", "en")
+      refute leaks_answer?("hippopotamus", "A hippopotamu in the river", "en")
+      refute leaks_answer?("rhinoceros", "A rhinocero horn", "en")
+      refute leaks_answer?("praying mantis", "A bowl of manti dumplings", "en")
     end
 
     test "F-06: standalone banned openings are rejected without blocking longer words" do
@@ -300,9 +359,20 @@ defmodule Forka.Words.CatalogTest do
 
   defp number_forms(word, _language), do: [word]
 
-  defp en_singulars(word) when byte_size(word) < 4, do: []
-
   defp en_singulars(word) do
+    irregular = Map.get(@en_irregular_singulars, word, [])
+
+    regular =
+      if byte_size(word) < 4 or word in @en_uncountables or word in @en_singular_s_words do
+        []
+      else
+        en_regular_singulars(word)
+      end
+
+    irregular ++ regular
+  end
+
+  defp en_regular_singulars(word) do
     cond do
       String.ends_with?(word, "ies") ->
         [String.replace_suffix(word, "ies", "y")]
@@ -324,9 +394,22 @@ defmodule Forka.Words.CatalogTest do
     end
   end
 
-  defp en_plurals(word) when byte_size(word) < 3, do: []
-
   defp en_plurals(word) do
+    irregular = Map.get(@en_irregular_plurals, word, [])
+
+    regular =
+      if byte_size(word) < 3 or word in @en_uncountables do
+        []
+      else
+        word
+        |> en_regular_plurals()
+        |> Enum.reject(&(&1 in @en_uncountables or &1 in @en_singular_s_words))
+      end
+
+    irregular ++ regular
+  end
+
+  defp en_regular_plurals(word) do
     cond do
       Regex.match?(~r/[^aeiou]y$/, word) -> [String.replace_suffix(word, "y", "ies")]
       Regex.match?(~r/(?:s|x|z|ch|sh|o)$/, word) -> [word <> "es"]
