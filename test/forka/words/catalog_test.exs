@@ -137,10 +137,50 @@ defmodule Forka.Words.CatalogTest do
         %{rows: rows} = Map.fetch!(catalogs, @catalog.language)
 
         leaking =
-          for %{name: name, hint: hint} <- rows, leaks_answer?(name, hint), do: {name, hint}
+          for %{name: name, hint: hint} <- rows,
+              leaks_answer?(name, hint, @catalog.language),
+              do: {name, hint}
 
         assert leaking == []
       end
+    end
+  end
+
+  describe "clue rule checks" do
+    test "F-04: punctuation preserves word boundaries for short-answer leaks" do
+      assert leaks_answer?("cat", "A cat/cat on your lap", "en")
+      assert leaks_answer?("cat", "A cat's tail", "en")
+      assert leaks_answer?("gato", "Um gato/gato no sofa", "pt")
+      refute leaks_answer?("cat", "Purrs on your lap", "en")
+    end
+
+    test "F-05: English singular and plural forms leak in both directions" do
+      assert leaks_answer?("drums", "Hit a drum with sticks to keep the beat", "en")
+      assert leaks_answer?("cars", "A fast car on the track", "en")
+      assert leaks_answer?("cat", "Plays with cats all day", "en")
+      assert leaks_answer?("mashed potatoes", "Soft boiled potato", "en")
+      assert leaks_answer?("french fries", "Golden crispy fry", "en")
+      assert leaks_answer?("sunglasses", "Dark sunglass lens", "en")
+      assert leaks_answer?("butterfly", "Colorful butterflies", "en")
+      refute leaks_answer?("cars", "A cartoon race", "en")
+      refute leaks_answer?("drums", "Hit them with sticks to keep the beat", "en")
+    end
+
+    test "F-06: standalone banned openings are rejected without blocking longer words" do
+      en_banned = banned_openings("en")
+      pt_banned = banned_openings("pt")
+
+      refute valid_hint_shape?("Which?", en_banned, :ascii)
+      refute valid_hint_shape?("That?", en_banned, :ascii)
+      refute valid_hint_shape?("Which/what", en_banned, :ascii)
+      refute valid_hint_shape?("Study?", en_banned, :ascii)
+      refute valid_hint_shape?("A thing", en_banned, :ascii)
+      assert valid_hint_shape?("Whichever you pick", en_banned, :ascii)
+      assert valid_hint_shape?("Thatch roof on a cottage", en_banned, :ascii)
+
+      refute valid_hint_shape?("Que?", pt_banned, :unicode)
+      refute valid_hint_shape?("Que legal", pt_banned, :unicode)
+      assert valid_hint_shape?("Queijo branco na mesa", pt_banned, :unicode)
     end
   end
 
@@ -186,44 +226,118 @@ defmodule Forka.Words.CatalogTest do
   defp band_for_length(length) when length <= 9, do: :medium
   defp band_for_length(_length), do: :long
 
+  defp banned_openings(language) do
+    @catalogs |> Enum.find(&(&1.language == language)) |> Map.fetch!(:banned_hint_openings)
+  end
+
   defp valid_hint_shape?(hint, banned_openings, charset) when is_binary(hint) do
     folded = WordText.normalize_text(hint)
+    first_word = hint |> words() |> List.first()
 
     hint == String.trim(hint) and String.length(hint) in 1..60 and
       String.match?(hint, ~r/\A\p{Lu}/u) and not String.ends_with?(hint, ".") and
       not String.contains?(hint, ",") and
-      not String.starts_with?(folded, banned_openings) and
+      not Enum.any?(banned_openings, &banned_opening?(folded, first_word, &1)) and
       hint_charset?(hint, charset)
   end
 
   defp valid_hint_shape?(_hint, _banned_openings, _charset), do: false
 
+  defp banned_opening?(folded, first_word, opening) do
+    if String.ends_with?(opening, " ") do
+      first_word == String.trim_trailing(opening)
+    else
+      String.starts_with?(folded, opening)
+    end
+  end
+
   defp hint_charset?(_hint, :unicode), do: true
   defp hint_charset?(hint, :ascii), do: String.match?(hint, ~r/\A[\x20-\x7E]*\z/)
 
-  defp leaks_answer?(name, hint) do
+  defp leaks_answer?(name, hint, language) do
     answer_words = words(name)
     hint_words = words(hint)
 
-    contains_sequence?(hint_words, answer_words) or
+    contains_sequence?(hint_words, answer_words, language) or
       answer_words
       |> Enum.filter(&(String.length(&1) >= 4))
       |> Enum.any?(fn answer_word ->
-        Enum.any?(hint_words, &String.starts_with?(&1, answer_word))
+        Enum.any?(hint_words, &word_leaks?(&1, answer_word, language))
       end)
   end
 
-  defp contains_sequence?(_haystack, []), do: false
+  defp contains_sequence?(_haystack, [], _language), do: false
 
-  defp contains_sequence?(haystack, needle) do
+  defp contains_sequence?(haystack, needle, language) do
     haystack
     |> Enum.chunk_every(length(needle), 1, :discard)
-    |> Enum.any?(&(&1 == needle))
+    |> Enum.any?(fn chunk ->
+      chunk
+      |> Enum.zip(needle)
+      |> Enum.all?(fn {hint_word, answer_word} ->
+        number_variant?(hint_word, answer_word, language)
+      end)
+    end)
+  end
+
+  defp word_leaks?(hint_word, answer_word, language) do
+    String.starts_with?(hint_word, answer_word) or
+      number_variant?(hint_word, answer_word, language) or
+      Enum.any?(number_forms(answer_word, language), fn form ->
+        String.length(form) >= 4 and String.starts_with?(hint_word, form)
+      end)
+  end
+
+  defp number_variant?(a, b, language) do
+    a == b or b in number_forms(a, language) or a in number_forms(b, language)
+  end
+
+  defp number_forms(word, "en") do
+    singulars = en_singulars(word)
+    plurals = en_plurals(word)
+    Enum.uniq([word | singulars ++ plurals])
+  end
+
+  defp number_forms(word, _language), do: [word]
+
+  defp en_singulars(word) when byte_size(word) < 4, do: []
+
+  defp en_singulars(word) do
+    cond do
+      String.ends_with?(word, "ies") ->
+        [String.replace_suffix(word, "ies", "y")]
+
+      String.ends_with?(word, "oes") ->
+        [String.replace_suffix(word, "es", ""), String.replace_suffix(word, "s", "")]
+
+      String.ends_with?(word, "ses") ->
+        [String.replace_suffix(word, "s", ""), String.replace_suffix(word, "es", "")]
+
+      Regex.match?(~r/(?:x|z|ch|sh)es$/, word) ->
+        [String.replace_suffix(word, "es", "")]
+
+      String.ends_with?(word, "s") and not String.ends_with?(word, "ss") ->
+        [String.replace_suffix(word, "s", "")]
+
+      true ->
+        []
+    end
+  end
+
+  defp en_plurals(word) when byte_size(word) < 3, do: []
+
+  defp en_plurals(word) do
+    cond do
+      Regex.match?(~r/[^aeiou]y$/, word) -> [String.replace_suffix(word, "y", "ies")]
+      Regex.match?(~r/(?:s|x|z|ch|sh|o)$/, word) -> [word <> "es"]
+      true -> [word <> "s"]
+    end
   end
 
   defp words(text) do
     text
+    |> String.replace(~r/[^\p{L}\p{M}]+/u, " ")
     |> WordText.normalize_text()
-    |> String.split(~r/[\s\-]+/u, trim: true)
+    |> String.split(~r/\s+/u, trim: true)
   end
 end
