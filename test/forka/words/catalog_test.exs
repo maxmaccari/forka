@@ -27,6 +27,22 @@ defmodule Forka.Words.CatalogTest do
         "Tecnologia"
       ],
       banned_hint_openings: ["estudo", "que ", "aquele", "aquela"]
+    },
+    %{
+      language: "en",
+      file: "words-en.csv",
+      charset: :ascii,
+      categories: [
+        "Animals",
+        "Films and Series",
+        "Food",
+        "Music",
+        "Objects",
+        "Places",
+        "Sports",
+        "Technology"
+      ],
+      banned_hint_openings: ["study", "that ", "which ", "a thing", "something"]
     }
   ]
 

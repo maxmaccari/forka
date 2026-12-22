@@ -1,16 +1,241 @@
 category,language,name,hint
-Technology,en,nanotechnology,Manipulation of matter at atomic scale
-Technology,en,biotechnology,Use of organisms for products
-Technology,en,robotics,Design of automated machines
-Technology,en,cybersecurity,Protection of computer systems
-Technology,en,virtual reality,Computer-generated simulation
-Music,en,symphony,Large orchestral work
-Music,en,sonata,Instrumental composition
-Music,en,harmony,Combination of notes
-Music,en,melody,Sequence of single notes
-Music,en,rhythm,Pattern of sounds and silences
-Sports,en,athletics,Competitive physical activities
-Sports,en,gymnastics,Physical exercises
-Sports,en,endurance,Ability to sustain effort
-Sports,en,technique,Method of performance
-Sports,en,championship,Contest for supremacy
+Animals,en,cat,Purrs on your lap and chases a ball of yarn
+Animals,en,dog,Wags its tail when you come home
+Animals,en,owl,Hoots at night with big round eyes
+Animals,en,frog,Starts life as a tadpole and croaks by the pond
+Animals,en,lion,The male wears a shaggy mane on the savanna
+Animals,en,zebra,Striped African cousin of the horse
+Animals,en,camel,Carries its humps across the desert
+Animals,en,shark,Ocean hunter with rows of sharp teeth and a fin
+Animals,en,snail,Slow and slimy with its shell on its back
+Animals,en,rabbit,Long ears and a fluffy tail in a garden burrow
+Animals,en,giraffe,Has the longest neck on the savanna
+Animals,en,elephant,Sprays water with its trunk
+Animals,en,dolphin,Clicks and whistles and leaps through the waves
+Animals,en,penguin,Waddles on the ice and swims but cannot fly
+Animals,en,kangaroo,Hops across Australia with a baby in its pouch
+Animals,en,squirrel,Bushy-tailed climber that buries nuts for winter
+Animals,en,octopus,Eight arms and squirts ink to escape
+Animals,en,butterfly,Flutters between flowers on colorful wings
+Animals,en,crocodile,Big toothy reptile of the Nile
+Animals,en,flamingo,Pink bird that stands on one leg
+Animals,en,hippopotamus,Wallows in African rivers all day
+Animals,en,rhinoceros,Thick skin and one or two horns on its nose
+Animals,en,chimpanzee,Ape that uses sticks to fish for termites
+Animals,en,grasshopper,Chirps in summer fields and jumps far
+Animals,en,hummingbird,Tiny bird that hovers to drink nectar
+Animals,en,woodpecker,Drums on tree trunks with its beak
+Animals,en,caterpillar,Munches leaves before turning into a butterfly
+Animals,en,salamander,Lizard look-alike with moist skin near ponds
+Animals,en,rattlesnake,Shakes the tip of its tail as a warning
+Animals,en,praying mantis,Insect that folds its spiky front legs and waits
+Food,en,rice,Small white grains you steam and eat with chopsticks
+Food,en,soup,Hot bowl you eat with a spoon on a cold day
+Food,en,toast,Crunchy brown slice with butter at breakfast
+Food,en,pizza,Round dough with tomato and cheese cut into slices
+Food,en,sushi,Japanese rolls of rice and fish wrapped in seaweed
+Food,en,taco,Folded tortilla filled with meat and salsa
+Food,en,salad,Bowl of lettuce and tomato with a dressing
+Food,en,bagel,Ring of bread boiled before baking
+Food,en,waffle,Crispy grid-patterned breakfast with syrup
+Food,en,cookie,Crunchy round treat dunked in a glass of milk
+Food,en,popcorn,Kernels that burst in the pan for movie night
+Food,en,pancake,Flipped in the air and stacked high at breakfast
+Food,en,sandwich,Two slices of bread with a filling in between
+Food,en,spaghetti,Long thin pasta twirled on a fork
+Food,en,lasagna,Baked layers of flat pasta and meat sauce
+Food,en,burrito,Big flour tortilla rolled around rice and beans
+Food,en,ice cream,Cold scoops on a cone that melt in the sun
+Food,en,cupcake,Little frosted treat baked in a paper liner
+Food,en,hamburger,Beef patty in a bun with ketchup
+Food,en,oatmeal,Warm breakfast porridge topped with fruit and honey
+Food,en,french fries,Golden potato sticks served with ketchup
+Food,en,mashed potatoes,Creamy buttery side dish served with gravy
+Food,en,cheesecake,Creamy dessert on a crumbly biscuit base
+Food,en,fried chicken,Crispy coated drumsticks from a bucket
+Food,en,scrambled eggs,Breakfast stirred in a pan until soft and yellow
+Food,en,peanut butter,Sticky spread that goes with jelly
+Food,en,corn on the cob,Buttered yellow ear you eat with both hands
+Food,en,mac and cheese,Elbow noodles in a gooey orange sauce
+Food,en,watermelon,Big green fruit with red flesh and black seeds
+Food,en,strawberry,Red heart-shaped fruit with seeds on the outside
+Places,en,beach,Where you build sandcastles by the waves
+Places,en,school,Where kids learn lessons and play at recess
+Places,en,museum,Where old paintings and dinosaur bones are on display
+Places,en,park,Green city space with trees and benches for a picnic
+Places,en,hotel,Where travelers check in for the night
+Places,en,zoo,Where city kids see lions and zebras up close
+Places,en,island,Where a castaway waits for a passing ship
+Places,en,farm,Where cows and chickens live and crops grow
+Places,en,castle,Stone home of a king with towers and a moat
+Places,en,lake,Calm fresh water for canoeing and fishing
+Places,en,library,Quiet place to borrow books
+Places,en,airport,Where planes take off and land
+Places,en,hospital,Where doctors and nurses care for patients
+Places,en,stadium,Huge arena packed with fans on game day
+Places,en,pharmacy,Where you pick up medicine with a prescription
+Places,en,mountain,Climbers aim for its snowy peak
+Places,en,volcano,Erupts with lava and ash
+Places,en,aquarium,Glass tanks full of fish and sharks to visit
+Places,en,waterfall,River plunging over a high cliff edge
+Places,en,kitchen,Room with the stove and the fridge
+Places,en,restaurant,Where a waiter brings you the menu
+Places,en,lighthouse,Tower by the sea that guides ships at night
+Places,en,playground,Slides and swings and a sandbox for kids
+Places,en,post office,Where you send letters and buy stamps
+Places,en,supermarket,Aisles of groceries and a checkout line
+Places,en,train station,Where commuters wait on platforms by the tracks
+Places,en,swimming pool,Chlorine water with lanes and a diving board
+Places,en,fire station,Where the red trucks and the crew wait for the alarm
+Places,en,skyscraper,Glass office tower that seems to touch the clouds
+Places,en,planetarium,Dome where stars are projected on the ceiling
+Objects,en,table,Four legs and a flat top for dinner plates
+Objects,en,fork,Pokes your food with three or four prongs
+Objects,en,key,Without it the door will not open
+Objects,en,pencil,Writes in graphite and has an eraser on top
+Objects,en,chair,You pull it up to the desk to sit down
+Objects,en,bucket,Fill it with water and carry it by the handle
+Objects,en,comb,Its fine teeth tidy your hair
+Objects,en,candle,Wax and a wick that you light on a cake
+Objects,en,wallet,Holds your cash and cards in your pocket
+Objects,en,ladder,Climb its rungs to reach the roof
+Objects,en,scissors,Two blades that snip paper
+Objects,en,blanket,Keeps you warm in bed at night
+Objects,en,backpack,Carries school books on both shoulders
+Objects,en,umbrella,Opens when the rain starts
+Objects,en,suitcase,Packed with clothes and wheeled through the airport
+Objects,en,envelope,Paper sleeve for a letter with a stamp
+Objects,en,doorbell,Rings when a visitor presses the button
+Objects,en,hourglass,Sand trickles through it to measure time
+Objects,en,bathtub,Fill it with warm water and bubbles to soak
+Objects,en,hammock,Swinging net bed tied between two trees
+Objects,en,toothbrush,Use it with a minty paste before bed
+Objects,en,flashlight,Battery beam for a camping trip in the dark
+Objects,en,alarm clock,Rings on the nightstand to wake you up
+Objects,en,sunglasses,Dark lenses for a bright day at the beach
+Objects,en,screwdriver,Toolbox tool you twist with a flat or cross tip
+Objects,en,refrigerator,Keeps the milk cold in the kitchen
+Objects,en,paintbrush,Dip its bristles in color and stroke the canvas
+Objects,en,washing machine,Spins your dirty clothes with soap
+Objects,en,vacuum cleaner,Sucks up dust from the carpet with a loud hum
+Objects,en,thermometer,Tells you if you have a fever
+Films and Series,en,frozen,Elsa builds an ice palace with her magic
+Films and Series,en,shrek,Green ogre who lives in a swamp
+Films and Series,en,moana,Island girl sails the ocean with the demigod Maui
+Films and Series,en,cars,Lightning McQueen races for the Piston Cup
+Films and Series,en,bambi,Young deer grows up in the forest with Thumper
+Films and Series,en,dumbo,Baby circus elephant who flies with his big ears
+Films and Series,en,tarzan,Raised by gorillas in the jungle
+Films and Series,en,mulan,Joins the army in disguise to spare her father
+Films and Series,en,coco,Miguel travels to the Land of the Dead with a guitar
+Films and Series,en,brave,Archer princess Merida and a spell that makes a bear
+Films and Series,en,aladdin,Street boy finds a genie in a lamp
+Films and Series,en,encanto,Mirabel is the only Madrigal without a magic gift
+Films and Series,en,minions,Little yellow helpers in goggles who serve villains
+Films and Series,en,toy story,Woody and Buzz Lightyear come alive when kids leave
+Films and Series,en,zootopia,Bunny cop Judy Hopps teams up with a sly fox
+Films and Series,en,pinocchio,Wooden puppet whose nose grows when he lies
+Films and Series,en,star wars,Jedi knights and lightsabers in a galaxy far away
+Films and Series,en,pokemon,Ash and Pikachu set out to catch them all
+Films and Series,en,peppa pig,Pink cartoon family loves jumping in muddy puddles
+Films and Series,en,spider-man,Peter Parker swings between New York buildings
+Films and Series,en,finding nemo,A clownfish dad crosses the ocean after his son
+Films and Series,en,the lion king,Simba returns to take his place at Pride Rock
+Films and Series,en,harry potter,Boy wizard with a lightning scar goes to Hogwarts
+Films and Series,en,the incredibles,A family of superheroes living in secret
+Films and Series,en,madagascar,Central Park Zoo animals get stranded on an island
+Films and Series,en,cinderella,Loses a glass slipper at the royal ball
+Films and Series,en,ratatouille,A rat dreams of cooking in a Paris restaurant
+Films and Series,en,the simpsons,Yellow family of Springfield with Homer and Bart
+Films and Series,en,the little mermaid,Ariel trades her voice for a pair of legs
+Films and Series,en,beauty and the beast,Belle and a cursed prince in an enchanted castle
+Technology,en,mouse,Click it to move the arrow on the screen
+Technology,en,tablet,Flat touch screen bigger than a phone
+Technology,en,wi-fi,Ask for its network name and password at a cafe
+Technology,en,email,Message sent to an inbox with a subject line
+Technology,en,robot,Metal helper that builds cars on factory lines
+Technology,en,drone,Flying gadget with propellers that takes photos from above
+Technology,en,camera,Has a lens and a shutter for taking photos
+Technology,en,laptop,Computer that folds shut and fits in a bag
+Technology,en,selfie,A photo of yourself taken with your own phone
+Technology,en,emoji,Little smiley faces you add to a text
+Technology,en,keyboard,You type on its rows of letters and the space bar
+Technology,en,internet,Global web of computers you go online to browse
+Technology,en,monitor,Screen that sits on a desk next to the keyboard
+Technology,en,password,Secret you type to log into your account
+Technology,en,bluetooth,Pairs your earbuds with your phone without a cable
+Technology,en,download,Copying a file from the internet to your device
+Technology,en,printer,Puts your document on paper with ink
+Technology,en,charger,Plug it in when the battery runs low
+Technology,en,computer,Runs programs on a desk with a monitor and a mouse
+Technology,en,satellite,Orbits the Earth and beams GPS and TV signals
+Technology,en,smartphone,Pocket device for calls and apps and photos
+Technology,en,headphones,Cover your ears to listen to music alone
+Technology,en,remote control,Changes the TV channel from the couch
+Technology,en,social media,Where you post photos and follow friends online
+Technology,en,artificial intelligence,Lets chatbots answer questions and computers learn
+Technology,en,virtual reality,Strap on a headset and look around another world
+Technology,en,calculator,Does sums and divisions at the press of a key
+Technology,en,touchscreen,Glass you tap and swipe with a fingertip
+Technology,en,smartwatch,Shows your steps and messages on your wrist
+Technology,en,search engine,Type a question and it lists websites
+Sports,en,soccer,Eleven players kick a ball toward the goal
+Sports,en,tennis,Rackets and a fuzzy yellow ball over a net
+Sports,en,golf,Putt the ball into the hole on the green
+Sports,en,boxing,Gloves on and punches in the ring
+Sports,en,judo,Martial art of throws where an ippon wins
+Sports,en,karate,Martial art with katas and powerful strikes
+Sports,en,rugby,Oval ball carried and tackled toward the try line
+Sports,en,skiing,Glide down snowy slopes on two long boards
+Sports,en,hockey,Sticks and a puck on the ice rink
+Sports,en,rowing,Pull oars in a long narrow boat
+Sports,en,baseball,Pitcher throws and the batter swings for a home run
+Sports,en,cycling,Pedal hard in the Tour de France
+Sports,en,handball,Throw the ball into the goal with seven per side
+Sports,en,marathon,A road race of about 42 kilometers
+Sports,en,fencing,Duel with thin swords in a white suit and mask
+Sports,en,surfing,Ride a board on breaking ocean waves
+Sports,en,archery,Shoot arrows at a target with a bow
+Sports,en,wrestling,Pin your opponent to the mat
+Sports,en,bowling,Roll a heavy ball to knock down ten pins
+Sports,en,sailing,Catch the wind with a boat and a mast
+Sports,en,basketball,Dribble and shoot through a hoop
+Sports,en,volleyball,Bump and set and spike over a high net
+Sports,en,gymnastics,Flips on the balance beam and uneven bars
+Sports,en,table tennis,Small paddles and a light ball over a tiny net
+Sports,en,skateboarding,Ollies and kickflips on four little wheels
+Sports,en,snowboarding,Carve the slopes sideways with both feet strapped in
+Sports,en,weightlifting,Raise a heavy barbell over your head
+Sports,en,figure skating,Spins and jumps on ice to music
+Sports,en,horse racing,Jockeys gallop around the track to the finish
+Sports,en,track and field,Sprints and hurdles and javelin at the stadium
+Music,en,guitar,Six strings for a campfire singalong
+Music,en,piano,Eighty-eight black and white keys
+Music,en,drums,Hit them with sticks to keep the beat
+Music,en,violin,Tucked under the chin and played with a bow
+Music,en,flute,Silver pipe you blow across from the side
+Music,en,banjo,Twangy round-bodied strings of bluegrass
+Music,en,harp,Tall frame of strings plucked with both hands
+Music,en,choir,Many voices singing together in parts
+Music,en,jazz,Swing and improvised solos born in New Orleans
+Music,en,opera,Drama sung on stage by sopranos and tenors
+Music,en,trumpet,Brass with three valves that blares a fanfare
+Music,en,saxophone,Curved brass horn with a reed loved in jazz
+Music,en,ukulele,Tiny four-string guitar from Hawaii
+Music,en,clarinet,Black woodwind with a single reed
+Music,en,trombone,Brass horn with a slide you push and pull
+Music,en,orchestra,Dozens of musicians follow a conductor
+Music,en,concert,Buy a ticket to hear the band play live
+Music,en,karaoke,Sing along to the lyrics on a screen
+Music,en,lullaby,Soft song that sends a baby to sleep
+Music,en,accordion,Squeeze its bellows and press the buttons
+Music,en,microphone,Hold it close to your mouth to sing louder
+Music,en,tambourine,Shake it to jingle its little metal discs
+Music,en,soundtrack,The music that plays behind a movie
+Music,en,double bass,Huge string instrument played standing up
+Music,en,rock and roll,Electric guitars and the hits of the fifties
+Music,en,songwriter,Comes up with the lyrics and the tune of a hit
+Music,en,marching band,Drums and brass parade across the football field
+Music,en,heavy metal,Loud distorted guitars and headbanging fans
+Music,en,synthesizer,Electronic keyboard that makes all sorts of sounds
+Music,en,sheet music,Notes on a staff placed on the stand
