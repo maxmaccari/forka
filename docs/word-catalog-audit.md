@@ -8,11 +8,20 @@ only.
 ## Scope and rules
 
 - **Playable length and distinctness** use the app's real rules:
+  - `Forka.WordText.supported_letters/0`: returns the uppercase input alphabet (`A`–`Z`).
   - `Forka.WordText.normalize_text/1`: NFD-decomposes text, strips anything other than letters,
-    spaces, and hyphens (removing combining diacritics), collapses repeated spaces/hyphens,
-    trims, downcases, and NFC-normalizes.
-  - `Forka.WordText.playable_text?/1`: requires at least one letter after normalization and
-    every remaining letter to be in `a`..`z` (`Forka.WordText.supported_letters/0`).
+    spaces, and hyphens (removing combining diacritics, digits, and punctuation), collapses
+    repeated spaces/hyphens, trims, downcases, and NFC-normalizes.
+  - `Forka.WordText.playable_text?/1`: runs `normalize_text/1`, removes all whitespace and
+    hyphens, and checks that at least one letter remains and every remaining letter is in
+    lowercase `a`..`z` (the lowercased `supported_letters/0` set). Because normalization drops
+    digits and punctuation and `playable_text?/1` removes all whitespace and hyphens, it returns
+    `true` for raw inputs such as `r2d2`, `a!b`, `a--b`, or text with a tab.
+  - **CSV answer format (`C-3` in `test/forka/words/catalog_test.exs`)**: stricter than
+    `playable_text?/1`. It checks that the raw CSV `name` is already lowercase, passes
+    `playable_text?/1`, and matches only letters separated by single ASCII spaces or single
+    hyphens (`\p{L}` for `pt`, `a`..`z` for `en`), rejecting digits, punctuation, tabs, and
+    repeated, leading, or trailing separators.
   - `Forka.Games.Schemas.Word.letters_count/1`: counts letters excluding spaces and hyphens.
   - `Forka.Words.count_distinct_playable_words/1` and
     `Forka.Words.sample_distinct_playable_words/2`: filter by `playable_text?/1` and group
@@ -21,9 +30,10 @@ only.
   used in `test/forka/words/catalog_test.exs` (letters after `normalize_text/1`, spaces and
   hyphens removed): `short` (≤ 6), `medium` (7–9), `long` (≥ 10).
 - **MAX-20 status:** MAX-20 has **not** agreed its accepted separators or length limit yet.
-  This audit checks entries against what the game accepts today (letters, single spaces, and
-  single hyphens after normalization) and the design target of **18 letters** (also reflected
-  by the `@word-18` breakpoint in `ForkaWeb.GameComponents`).
+  This audit checks raw entries against the strict `C-3` seed format (lowercase letters, single
+  spaces, and single hyphens) alongside `Forka.WordText` playability, and against the design
+  target of **18 letters** (also reflected by the `@word-18` breakpoint in
+  `ForkaWeb.GameComponents`).
 - **Existing databases:** `Forka.Words.import_words/1` is additive (`on_conflict: :nothing`)
   and `Forka.Release.seed_words/0` only runs `priv/repo/seeds.exs` while the `words` table is
   empty. Databases seeded before MAX-11/MAX-14 still hold the old academic categories until
@@ -99,8 +109,11 @@ filtered to one room language. It would only matter if the picker were called wi
 
 ## 2. Characters, separators, and length (MAX-20 check)
 
-Today `Forka.WordText` accepts A–Z base letters (after NFD accent folding), spaces, and
-hyphens. `Forka.Games.Schemas.Word.check_word_letters/2` reveals spaces and hyphens
+Today `Forka.WordText.normalize_text/1` keeps letters (folded to `a`–`z` via NFD), spaces, and
+hyphens while stripping other characters and collapsing repeated separators; `playable_text?/1`
+then checks only the remaining letters. The strict raw-character checks in the table below come
+from `C-3` in `test/forka/words/catalog_test.exs` (lowercase letters, single ASCII spaces, and
+single hyphens only). `Forka.Games.Schemas.Word.check_word_letters/2` reveals spaces and hyphens
 automatically. MAX-20 still needs to decide allowed separators and whether the 18-letter
 target counts letters only or display characters (including spaces and hyphens).
 
@@ -185,7 +198,7 @@ follow-up curation PR (do not edit CSVs in this audit).
 | 160 | Tecnologia | `chip` | Pastilha minúscula de silício que guarda dados e linha | Conflates microchip (silicon) with SIM card (phone line) | Rewrite for one sense: «Cartão minúsculo colocado no celular para ter linha» |
 | 165 | Tecnologia | `monitor` | Tela de mesa ligada por cabo ao gabinete do escritório | Mirrors `computador` clue (L172); both cite "tela de mesa" + "gabinete" | Rewrite: «Segunda tela do notebook ou visor principal na mesa» |
 | 172 | Tecnologia | `computador` | Gabinete ligado à tela de mesa para programas e jogos | Mirrors `monitor` (L165) and sounds like only the tower | Rewrite: «Máquina com programas e navegador para trabalhar ou jogar» |
-| 174 | Tecnologia | `impressora` | Puxa folhas brancas e devolve o texto colorido em tinta | Inaccurate for black-and-white/laser printers | Rewrite: «Puxa folhas brancas e devolve o texto em tinta» |
+| 174 | Tecnologia | `impressora` | Puxa folhas brancas e devolve o texto colorido em tinta | Inaccurate for black-and-white and laser printers, which use toner (same issue as `en` `printer`, `words-en.csv:168`) | Rewrite: «Puxa folhas brancas e devolve texto ou imagens no papel» |
 | 240 | Música | `caixinha de música` | Pequeno cofre à corda que toca ao abrir a tampa | "cofre" is odd; "à corda" avoids crase as "de corda" | Rewrite: «Pequeno estojo de corda que toca ao abrir a tampa» |
 | 107 | Objetos | `mochila` | Duas alças nas costas cheias de cadernos e estojo | Grammar agreement: straps aren't full of notebooks | Rewrite: «Duas alças nas costas para levar cadernos e estojo» |
 | 29 | Animais | `mico-leão-dourado` | Pequeno primata brasileiro de pelo cor de ouro | Subtle relative leak (`cor de ouro` → `dourado`) | Rewrite: «Pequeno primata brasileiro da Mata Atlântica» |
@@ -199,14 +212,16 @@ follow-up curation PR (do not edit CSVs in this audit).
 
 Also review the 3 `pt` entries over 18 letters (section 2) once MAX-20 settles the limit.
 
-### English (`words-en.csv`) — minor polish only
+### English (`words-en.csv`) — 1 factual fix and minor polish
 
-No false, leaking, or broken clues were found in `words-en.csv`. Optional minor polish:
+One clue has a factual error (same laser/toner issue as `impressora` in `words-pt.csv:174`).
+No leaking or broken clues were found in `words-en.csv`.
 
 | Line | Category | Answer | Current clue | Note | Suggested fix |
 | ---: | --- | --- | --- | --- | --- |
-| 189 | Sports | `skiing` | Glide down snowy slopes on two long boards | Slightly quirky wording ("boards" suggests snowboard) | «Glide down snowy slopes on two long narrow planks» |
-| 235 | Music | `double bass` | Huge string instrument played standing up | Also played seated on a stool in orchestras | «Tallest bowed string instrument of the orchestra» |
+| 168 | Technology | `printer` | Puts your document on paper with ink | Inaccurate for laser printers, which use toner (same issue as `pt` `impressora`, `words-pt.csv:174`) | Rewrite: «Puts text or images from your screen onto paper» |
+| 189 | Sports | `skiing` | Glide down snowy slopes on two long boards | Optional polish: slightly quirky wording ("boards" suggests snowboard) | «Glide down snowy slopes on two long narrow planks» |
+| 235 | Music | `double bass` | Huge string instrument played standing up | Optional polish: also played seated on a stool in orchestras | «Tallest bowed string instrument of the orchestra» |
 
 Also review `artificial intelligence` (22L/23C) and `beauty and the beast` (17L/20C) once
 MAX-20 settles the length limit.
@@ -224,7 +239,9 @@ avoids the word and passes.
 1. Follow the seven clue rules and language specifics in [`docs/word-clues.md`](word-clues.md)
    (American spelling and ASCII-only answers/clues for English; everyday pt-BR for
    Portuguese; no commas, no final period, max 60 chars, no banned openings).
-2. Run the catalog test (no database required):
+2. Run the catalog test (requires a running PostgreSQL server, because the `test` alias in
+   `mix.exs` runs `ecto.create --quiet` and `ecto.migrate --quiet` before ExUnit even though
+   this test module only reads the CSV files):
 
    ```sh
    mix test test/forka/words/catalog_test.exs
@@ -232,7 +249,7 @@ avoids the word and passes.
 
    Currently **19 tests, 0 failures** (7 checks × 2 languages + 5 clue-rule regression tests).
 3. Review manually for what `catalog_test.exs` does **not** catch:
-   - **Factual accuracy** of the clue (e.g. `castelo rá-tim-bum`, `impressora`, `chip`).
+   - **Factual accuracy** of the clue (e.g. `castelo rá-tim-bum`, `impressora`, `printer`, `chip`).
    - **Ambiguity or overlap** between answers in the same category (e.g. `monitor` vs
      `computador`).
    - **Relatives and non-prefix leaks** (e.g. `cor de ouro` → `dourado`), and all
