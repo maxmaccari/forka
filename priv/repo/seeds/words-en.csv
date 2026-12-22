@@ -33,7 +33,7 @@ Food,en,rice,Small white grains you steam and eat with chopsticks
 Food,en,soup,Hot bowl you eat with a spoon on a cold day
 Food,en,toast,Crunchy brown slice with butter at breakfast
 Food,en,pizza,Round dough with tomato and cheese cut into slices
-Food,en,sushi,Japanese rolls of rice and fish wrapped in seaweed
+Food,en,sushi,Japanese vinegared rice served with fish or veggies
 Food,en,taco,Folded tortilla filled with meat and salsa
 Food,en,salad,Bowl of lettuce and tomato with a dressing
 Food,en,bagel,Ring of bread boiled before baking
@@ -51,7 +51,7 @@ Food,en,hamburger,Beef patty in a bun with ketchup
 Food,en,oatmeal,Warm breakfast porridge topped with fruit and honey
 Food,en,french fries,Golden potato sticks served with ketchup
 Food,en,mashed potatoes,Creamy buttery side dish served with gravy
-Food,en,cheesecake,Creamy dessert on a crumbly biscuit base
+Food,en,cheesecake,Creamy dessert on a graham cracker crust
 Food,en,fried chicken,Crispy coated drumsticks from a bucket
 Food,en,scrambled eggs,Breakfast stirred in a pan until soft and yellow
 Food,en,peanut butter,Sticky spread that goes with jelly
@@ -149,7 +149,7 @@ Films and Series,en,ratatouille,A rat dreams of cooking in a Paris restaurant
 Films and Series,en,the simpsons,Yellow family of Springfield with Homer and Bart
 Films and Series,en,the little mermaid,Ariel trades her voice for a pair of legs
 Films and Series,en,beauty and the beast,Belle and a cursed prince in an enchanted castle
-Technology,en,mouse,Click it to move the arrow on the screen
+Technology,en,mouse,Slide it across a desk to move the pointer on screen
 Technology,en,tablet,Flat touch screen bigger than a phone
 Technology,en,wi-fi,Ask for its network name and password at a cafe
 Technology,en,email,Message sent to an inbox with a subject line
