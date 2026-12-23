@@ -7,6 +7,7 @@ import topbar from "../vendor/topbar"
 import { Hooks as BackpexHooks, backpexParams } from 'backpex';
 import { initThemeToggle } from "./theme"
 import { initFlashFocusReveal } from "./flash_focus"
+import EmptyCsvUpload from "./hooks/empty_csv_upload"
 import GameKeyboard from "./hooks/game_keyboard"
 import RopeFeedback from "./hooks/rope_feedback"
 import SegmentedControl from "./hooks/segmented_control"
@@ -16,6 +17,7 @@ initThemeToggle()
 initFlashFocusReveal()
 
 const Hooks = {
+  EmptyCsvUpload,
   GameKeyboard,
   RopeFeedback,
   SegmentedControl,

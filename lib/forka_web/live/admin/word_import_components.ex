@@ -197,7 +197,13 @@ defmodule ForkaWeb.Admin.WordImportComponents do
     ~H"""
     <.card id="file-panel">
       <:title>{@title}</:title>
-      <.form for={@form} id="import-form" phx-change="select_file" class="flex flex-col gap-3">
+      <.form
+        for={@form}
+        id="import-form"
+        phx-change="select_file"
+        phx-hook="EmptyCsvUpload"
+        class="flex flex-col gap-3"
+      >
         <label
           for={@upload.ref}
           phx-drop-target={@upload.ref}

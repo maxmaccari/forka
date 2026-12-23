@@ -45,4 +45,25 @@ defmodule ForkaWeb.E2E.WordImportTest do
     |> assert_path(~p"/admin/words")
     |> assert_has("td", text: "xadrez")
   end
+
+  @tag :tmp_dir
+  test "empty CSV shows missing columns", context do
+    admin = insert(:admin)
+    path = Path.join(context.tmp_dir, "vazio.csv")
+    File.write!(path, "")
+
+    context.conn
+    |> visit(~p"/admin/log_in")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> fill_in("Email", with: admin.email)
+    |> fill_in("Password", with: "Password1!456")
+    |> click_button("Log in")
+    |> assert_path(~p"/admin/categories")
+    |> visit(~p"/admin/words/import")
+    |> assert_has("[data-phx-main].phx-connected")
+    |> upload("Solte o CSV aqui ou escolha um arquivo", path, exact: false)
+    |> assert_has("#import-form [role=alert]",
+      text: "Colunas que faltam: category, language, name, hint."
+    )
+  end
 end

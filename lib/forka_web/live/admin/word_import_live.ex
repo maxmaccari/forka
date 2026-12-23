@@ -72,6 +72,15 @@ defmodule ForkaWeb.Admin.WordImportLive do
   def handle_event("select_file", _, socket), do: {:noreply, assign(socket, file_error: nil)}
   def handle_event("change_file", _, socket), do: {:noreply, start_again(socket)}
 
+  def handle_event("empty_file", _, socket) do
+    socket =
+      Enum.reduce(socket.assigns.uploads.csv.entries, socket, fn entry, acc ->
+        cancel_upload(acc, :csv, entry.ref)
+      end)
+
+    {:noreply, preview(socket, {"", ""})}
+  end
+
   def handle_event("confirm", %{"revision" => revision}, socket) do
     case socket.assigns do
       %{step: :preview, revision: ^revision} -> confirm(socket)
