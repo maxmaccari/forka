@@ -66,29 +66,38 @@ defmodule ForkaWeb.Admin.WordImportComponents do
 
   def groups_table(assigns) do
     ~H"""
-    <.card id="import-groups" class="wrap-break-word lg:col-span-2">
+    <.card id="import-groups" padding="responsive" class="min-w-0 wrap-break-word lg:col-span-2">
       <:title>Por categoria e idioma</:title>
-      <table class="w-full text-left">
-        <thead class="text-sm text-ink-muted">
+      <table class="w-full text-left text-xs sm:text-base">
+        <thead class="text-xs text-ink-muted sm:text-sm">
           <tr>
-            <th scope="col" class="py-2">Categoria</th>
-            <th scope="col">Idioma</th>
-            <th :for={label <- ~w(Novas Repetidas Erros)} scope="col" class="pl-2 text-right">
+            <th scope="col" class="py-2 pr-1 sm:pr-2">Categoria</th>
+            <th scope="col" class="px-1 sm:px-2">Idioma</th>
+            <th :for={label <- ~w(Novas Repetidas Erros)} scope="col" class="pl-1 text-right sm:pl-2">
               {label}
             </th>
           </tr>
         </thead>
         <tbody>
           <tr :for={row <- @groups} class="border-t border-line">
-            <th scope="row" class="wrap-anywhere py-2 pr-2 font-extrabold">{dash(row.category)}</th>
-            <td>{language(row.language)}</td>
-            <td :for={n <- [row.new, row.duplicate, row.invalid]} class="text-right tabular-nums">
+            <th scope="row" class="wrap-anywhere py-2 pr-1 font-extrabold sm:pr-2">
+              {dash(row.category)}
+            </th>
+            <td class="px-1 sm:px-2">{language(row.language)}</td>
+            <td
+              :for={n <- [row.new, row.duplicate, row.invalid]}
+              class="pl-1 text-right tabular-nums sm:pl-2"
+            >
               {n}
             </td>
           </tr>
         </tbody>
       </table>
-      <p :for={row <- @groups} :if={row.new_category?} class="mt-2 text-sm text-ink-subtle">
+      <p
+        :for={row <- @groups}
+        :if={row.new_category?}
+        class="mt-2 wrap-anywhere text-sm text-ink-subtle"
+      >
         "{row.category}" ({language(row.language)}) é uma categoria nova: ela é criada junto com as palavras.
       </p>
     </.card>
@@ -144,7 +153,7 @@ defmodule ForkaWeb.Admin.WordImportComponents do
     <section
       id="import-result"
       role="status"
-      class="flex flex-col gap-4 rounded-lg bg-surface p-6 shadow-2 dark:shadow-none"
+      class="flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-2 dark:shadow-none sm:p-6"
     >
       <div class="flex items-center gap-4">
         <span class="grid size-12 shrink-0 place-items-center rounded-full bg-success-soft text-success-ink">
@@ -156,11 +165,13 @@ defmodule ForkaWeb.Admin.WordImportComponents do
       </div>
       <p>Já aparecem nas salas novas.</p>
       <ul>
-        <li :for={row <- @added} class="flex items-center gap-3 border-t border-line py-2">
-          <span class="min-w-0 grow wrap-break-word font-extrabold text-ink">{row.category}</span>
-          <span class="text-sm text-ink-subtle">{language(row.language)}</span>
-          <.badge tone="success">+{row.new}</.badge>
-          <span class="text-right text-sm tabular-nums text-ink-subtle">{row.total} no total</span>
+        <li :for={row <- @added} class="flex items-center gap-2 border-t border-line py-2 sm:gap-3">
+          <span class="min-w-0 grow wrap-anywhere font-extrabold text-ink">{row.category}</span>
+          <span class="shrink-0 text-sm text-ink-subtle">{language(row.language)}</span>
+          <.badge tone="success" class="shrink-0">+{row.new}</.badge>
+          <span class="shrink-0 whitespace-nowrap text-right text-sm tabular-nums text-ink-subtle">
+            {row.total} no total
+          </span>
         </li>
       </ul>
       <div class="flex flex-wrap gap-3">

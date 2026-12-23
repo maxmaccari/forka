@@ -1,8 +1,8 @@
-<header class="sticky top-0 z-30 flex h-16 items-center gap-6 border-b border-line bg-surface px-4 sm:px-6">
-  <.link href={~p"/admin/words"} class="inline-flex items-center rounded-md py-1">
+<header class="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-line bg-surface px-4 sm:gap-6 sm:px-6">
+  <.link href={~p"/admin/words"} class="inline-flex shrink-0 items-center rounded-md py-1">
     <.forka_logo />
   </.link>
-  <nav aria-label="Principal" class="grow">
+  <nav aria-label="Principal" class="min-w-0 grow">
     <.link
       href={~p"/admin/words"}
       aria-current="page"
@@ -11,11 +11,13 @@
       Palavras
     </.link>
   </nav>
-  <.badge tone="accent" class="hidden sm:inline-flex">Fase 3 · admin</.badge>
+  <span class="hidden shrink-0 sm:inline-flex">
+    <.badge tone="accent">Fase 3 · admin</.badge>
+  </span>
   <.link
     href={~p"/admin/settings"}
     aria-label={"Conta de #{@current_admin.email}"}
-    class="inline-flex size-11 items-center justify-center rounded-full hover:bg-sunken"
+    class="inline-flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-sunken"
   >
     <.avatar initial={@current_admin.email} size="sm" />
   </.link>
