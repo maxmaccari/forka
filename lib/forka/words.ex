@@ -55,6 +55,59 @@ defmodule Forka.Words do
     {:ok, %{inserted: Repo.preload(words, :category), left_out: left_out}}
   end
 
+  @doc """
+  Replaces the whole catalog: afterwards it holds exactly the words and categories of
+  `words_data` (rows as in `import_words/1`), and nothing an admin added.
+
+  A category with the same name and language keeps its id. A list the catalog already matches
+  changes nothing. An empty list, or one with a word `import_words/1` would leave out, is
+  refused as a whole. It is one transaction: players read the old catalog or the new one.
+  """
+  @spec replace_words([map()]) :: {:ok, :replaced | :unchanged} | {:error, [left_out()]}
+  def replace_words(words_data) when is_list(words_data) do
+    case words_data |> Enum.map(&import_row/1) |> split_rows([]) do
+      {[_ | _] = rows, []} -> Repo.transact(fn -> {:ok, replace_catalog(rows)} end)
+      {_rows, left_out} -> {:error, left_out}
+    end
+  end
+
+  # The lock holds back other writers (an admin, a second boot); readers go on.
+  defp replace_catalog(rows) do
+    Repo.query!("LOCK TABLE categories, words IN SHARE ROW EXCLUSIVE MODE")
+    if stored_catalog() == catalog(rows), do: :unchanged, else: write_catalog(rows)
+  end
+
+  defp write_catalog(rows) do
+    Repo.delete_all(Word)
+    delete_other_categories(rows)
+    category_ids = ensure_categories(rows)
+    Repo.insert_all(Word, Enum.map(rows, &word_row(&1, category_ids)))
+    :replaced
+  end
+
+  defp delete_other_categories(rows) do
+    kept = MapSet.new(rows, &{&1.category.language, &1.category.name})
+    gone = for c <- list_categories(), {c.language, c.name} not in kept, do: c.id
+    Repo.delete_all(from c in Category, where: c.id in ^gone)
+  end
+
+  # Both catalogs as sorted `{categories, words}` lists, so they compare with `==`.
+  defp catalog(rows) do
+    categories = for %{category: c} <- rows, uniq: true, do: {c.language, c.name}
+    words = for %{category: c} = row <- rows, do: {c.language, c.name, row.text, row.hint}
+    {Enum.sort(categories), Enum.sort(words)}
+  end
+
+  defp stored_catalog do
+    query =
+      from w in Word,
+        join: c in assoc(w, :category),
+        select: {c.language, c.name, w.text, w.hint}
+
+    categories = for c <- list_categories(), do: {c.language, c.name}
+    {Enum.sort(categories), Enum.sort(Repo.all(query))}
+  end
+
   defp import_row(data) do
     %{
       name: data["name"] || data[:name],
