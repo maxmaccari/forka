@@ -3,8 +3,9 @@ defmodule Forka.Words.ImportFile do
   Internal to `Forka.Words`; call the Context instead. Reads the CSV file of a word import:
   the file's own rules, and those of each row that need no other row and no database.
 
-  One line is one row: a quoted field can't hold a line break. A multiline quoted field gives
-  one invalid row so its continuation lines are never read as rows.
+  One line is one row: a quoted field can't hold a line break. A properly closed multiline quoted
+  field gives one invalid row so its continuation lines are never read as rows; an unclosed quote
+  only refuses its own line so later rows are still read.
   """
 
   alias Forka.Words.Category
@@ -62,33 +63,57 @@ defmodule Forka.Words.ImportFile do
     |> records()
   end
 
-  # Groups physical lines by RFC 4180 quote state (linear time) so a multiline quoted field
-  # stays one record instead of leaking its continuation lines as separate rows.
+  # Groups physical lines by RFC 4180 quote state (linear time) so a properly closed multiline
+  # quoted field stays one record, while an unclosed quote only refuses its own line.
   defp records(lines) do
-    {records, pending} = Enum.reduce(lines, {[], nil}, &accumulate_record/2)
-
-    records =
-      case pending do
-        nil -> records
-        {first, start_line} -> [{first, start_line, true} | records]
-      end
+    {records, nil} =
+      lines
+      |> annotate_closers()
+      |> Enum.reduce({[], nil}, &accumulate_record/2)
 
     Enum.reverse(records)
   end
 
-  defp accumulate_record({text, line}, {acc, nil}) do
+  # Reverse pass marking each line with whether a valid closing quote (followed by "," or EOL)
+  # appears before EOF or before an invalid quote transition, keeping parsing strictly linear.
+  defp annotate_closers(lines) do
+    {annotated, _next} =
+      lines
+      |> Enum.reverse()
+      |> Enum.reduce({[], :eof}, fn {text, line}, {acc, next} ->
+        cont = scan_quotes(text, :quoted)
+        entry = {text, line, cont, next == :closed}
+
+        next =
+          case cont do
+            :quoted -> next
+            :field_start -> :closed
+            :malformed -> :malformed
+          end
+
+        {[entry | acc], next}
+      end)
+
+    annotated
+  end
+
+  defp accumulate_record({text, line, _cont, closer_ahead?}, {acc, nil}) do
     cond do
       String.trim(text) == "" -> {acc, nil}
-      scan_quotes(text, :field_start) == :quoted -> {acc, {text, line}}
-      true -> {[{text, line, false} | acc], nil}
+      scan_quotes(text, :field_start) != :quoted -> {[{text, line, false} | acc], nil}
+      closer_ahead? -> {acc, {text, line}}
+      true -> {[{text, line, true} | acc], nil}
     end
   end
 
-  defp accumulate_record({text, _line}, {acc, {first, start_line}}) do
-    if scan_quotes(text, :quoted) == :quoted,
-      do: {acc, {first, start_line}},
-      else: {[{first, start_line, true} | acc], nil}
-  end
+  defp accumulate_record({_text, _line, :quoted, _closer_ahead?}, {acc, pending}),
+    do: {acc, pending}
+
+  defp accumulate_record(
+         {_text, _line, :field_start, _closer_ahead?},
+         {acc, {first, start_line}}
+       ),
+       do: {[{first, start_line, true} | acc], nil}
 
   defp scan_quotes(<<>>, :quoted), do: :quoted
   defp scan_quotes(<<>>, _state), do: :field_start
@@ -102,7 +127,7 @@ defmodule Forka.Words.ImportFile do
   defp scan_quotes(<<_, rest::binary>>, :quoted), do: scan_quotes(rest, :quoted)
   defp scan_quotes(<<"\"", rest::binary>>, :after_quote), do: scan_quotes(rest, :quoted)
   defp scan_quotes(<<",", rest::binary>>, :after_quote), do: scan_quotes(rest, :field_start)
-  defp scan_quotes(<<_, rest::binary>>, :after_quote), do: scan_quotes(rest, :unquoted)
+  defp scan_quotes(<<_, _rest::binary>>, :after_quote), do: :malformed
 
   defp parse_lines([]), do: {:error, {:missing_columns, @columns}}
 
