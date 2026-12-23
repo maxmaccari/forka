@@ -74,8 +74,9 @@ defmodule Forka.Words.ImportFile do
     Enum.reverse(records)
   end
 
-  # Reverse pass marking each line with whether a valid closing quote (followed by "," or EOL)
-  # appears before EOF or before an invalid quote transition, keeping parsing strictly linear.
+  # Reverse pass marking each line with whether a valid closing quote (followed by optional
+  # whitespace then "," or EOL) appears before EOF or before an invalid quote transition,
+  # keeping parsing strictly linear.
   defp annotate_closers(lines) do
     {annotated, _next} =
       lines
@@ -127,7 +128,14 @@ defmodule Forka.Words.ImportFile do
   defp scan_quotes(<<_, rest::binary>>, :quoted), do: scan_quotes(rest, :quoted)
   defp scan_quotes(<<"\"", rest::binary>>, :after_quote), do: scan_quotes(rest, :quoted)
   defp scan_quotes(<<",", rest::binary>>, :after_quote), do: scan_quotes(rest, :field_start)
-  defp scan_quotes(<<_, _rest::binary>>, :after_quote), do: :malformed
+
+  defp scan_quotes(rest, :after_quote) do
+    case String.trim_leading(rest) do
+      "" -> :field_start
+      <<",", tail::binary>> -> scan_quotes(tail, :field_start)
+      _ -> :malformed
+    end
+  end
 
   defp parse_lines([]), do: {:error, {:missing_columns, @columns}}
 

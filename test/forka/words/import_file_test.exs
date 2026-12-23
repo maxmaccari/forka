@@ -134,6 +134,18 @@ defmodule Forka.Words.ImportFileTest do
             ]} = ImportFile.parse(unclosed_then_multiline_closed)
   end
 
+  test "F-01: whitespace after a closing quote keeps continuation lines out of the import" do
+    trailing_space =
+      @header <>
+        "Jogos,pt,xadrez,\"primeira linha\nJogos,pt,dama,\nfim\" \nJogos,pt,dominó,\n"
+
+    assert {:ok,
+            [
+              %{line: 2, raw: ~s|Jogos,pt,xadrez,"primeira linha|, error: :quotes},
+              %{line: 5, raw: "Jogos,pt,dominó,", name: "dominó", error: nil}
+            ]} = ImportFile.parse(trailing_space)
+  end
+
   test "DW-1, D-2, D-3, D-6: says the first thing wrong with each row" do
     long = &String.duplicate("a", &1)
 
