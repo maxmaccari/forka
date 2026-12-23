@@ -164,7 +164,8 @@ defmodule Forka.Words do
     judged
   end
 
-  defp judge_row(%{error: error}, _stored_keys, _taken) when error != nil, do: error
+  defp judge_row(%{error: error}, _stored_keys, _taken) when error not in [nil, :hint_long],
+    do: error
 
   defp judge_row(row, stored_keys, taken) do
     case WordText.check_text(row.name) do
@@ -174,6 +175,7 @@ defmodule Forka.Words do
         cond do
           MapSet.member?(stored_keys, {category_key(row.category), text}) -> :stored
           MapSet.member?(taken, word_key(row)) -> :duplicate
+          Map.get(row, :error) == :hint_long -> :hint_long
           true -> {:new, row}
         end
 

@@ -3,7 +3,8 @@ defmodule Forka.Words.ImportFile do
   Internal to `Forka.Words`; call the Context instead. Reads the CSV file of a word import:
   the file's own rules, and those of each row that need no other row and no database.
 
-  One line is one row: a quoted field can't hold a line break.
+  One line is one row: a quoted field can't hold a line break. A multiline quoted field gives
+  one invalid row so its continuation lines are never read as rows.
   """
 
   alias Forka.Words.Category
@@ -58,13 +59,54 @@ defmodule Forka.Words.ImportFile do
     |> String.normalize(:nfc)
     |> String.split(["\r\n", "\n", "\r"])
     |> Enum.with_index(1)
-    |> Enum.reject(fn {text, _line} -> String.trim(text) == "" end)
+    |> records()
   end
+
+  # Groups physical lines by RFC 4180 quote state (linear time) so a multiline quoted field
+  # stays one record instead of leaking its continuation lines as separate rows.
+  defp records(lines) do
+    {records, pending} = Enum.reduce(lines, {[], nil}, &accumulate_record/2)
+
+    records =
+      case pending do
+        nil -> records
+        {first, start_line} -> [{first, start_line, true} | records]
+      end
+
+    Enum.reverse(records)
+  end
+
+  defp accumulate_record({text, line}, {acc, nil}) do
+    cond do
+      String.trim(text) == "" -> {acc, nil}
+      scan_quotes(text, :field_start) == :quoted -> {acc, {text, line}}
+      true -> {[{text, line, false} | acc], nil}
+    end
+  end
+
+  defp accumulate_record({text, _line}, {acc, {first, start_line}}) do
+    if scan_quotes(text, :quoted) == :quoted,
+      do: {acc, {first, start_line}},
+      else: {[{first, start_line, true} | acc], nil}
+  end
+
+  defp scan_quotes(<<>>, :quoted), do: :quoted
+  defp scan_quotes(<<>>, _state), do: :field_start
+  defp scan_quotes(<<"\"", rest::binary>>, :field_start), do: scan_quotes(rest, :quoted)
+  defp scan_quotes(<<",", rest::binary>>, :field_start), do: scan_quotes(rest, :field_start)
+  defp scan_quotes(<<_, rest::binary>>, :field_start), do: scan_quotes(rest, :unquoted)
+  defp scan_quotes(<<",", rest::binary>>, :unquoted), do: scan_quotes(rest, :field_start)
+  defp scan_quotes(<<_, rest::binary>>, :unquoted), do: scan_quotes(rest, :unquoted)
+  defp scan_quotes(<<"\"", rest::binary>>, :quoted), do: scan_quotes(rest, :after_quote)
+  defp scan_quotes(<<_, rest::binary>>, :quoted), do: scan_quotes(rest, :quoted)
+  defp scan_quotes(<<"\"", rest::binary>>, :after_quote), do: scan_quotes(rest, :quoted)
+  defp scan_quotes(<<",", rest::binary>>, :after_quote), do: scan_quotes(rest, :field_start)
+  defp scan_quotes(<<_, rest::binary>>, :after_quote), do: scan_quotes(rest, :unquoted)
 
   defp parse_lines([]), do: {:error, {:missing_columns, @columns}}
 
-  defp parse_lines([{header, _line} | lines]) do
-    header = header |> fields() |> Enum.map(&String.downcase/1)
+  defp parse_lines([{header, _line, multiline?} | lines]) do
+    header = if multiline?, do: [], else: header |> fields() |> Enum.map(&String.downcase/1)
 
     case @columns -- header do
       [] -> {:ok, Enum.map(lines, &row(&1, header))}
@@ -82,8 +124,8 @@ defmodule Forka.Words.ImportFile do
     end
   end
 
-  defp row({raw, line}, header) do
-    fields = fields(raw)
+  defp row({raw, line, multiline?}, header) do
+    fields = if multiline?, do: [], else: fields(raw)
     [category, language, name, hint] = Enum.map(@columns, &field(fields, header, &1))
 
     row = %{
