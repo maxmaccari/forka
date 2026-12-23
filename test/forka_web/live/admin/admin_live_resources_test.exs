@@ -5,6 +5,7 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
 
   alias Backpex.Testing
   alias Forka.Games.Repository
+  alias Forka.Words.Category
   alias Forka.Words.Word
   alias ForkaWeb.Admin.AdminLive
   alias ForkaWeb.Admin.CategoryLive
@@ -99,6 +100,25 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
 
     assert Forka.Repo.get!(Word, word.id).text == "tiger"
     assert has_element?(view, "#resource-form", "is already a word in this language")
+  end
+
+  test "AC-01: moving a category to another language refuses kept words that duplicate each other",
+       %{conn: conn} do
+    category = insert(:category, name: "Bebidas", language: "pt")
+    cafe_accent = insert(:word, category: category, text: "café")
+    cafe_plain = insert(:word, category: category, text: "cafe")
+    {:ok, view, _html} = live(conn, Testing.path(Router, CategoryLive, :edit, category))
+
+    Testing.submit_form(view, %{
+      language: "en",
+      words: %{
+        "0" => %{"id" => cafe_accent.id, "text" => "café"},
+        "1" => %{"id" => cafe_plain.id, "text" => "cafe"}
+      }
+    })
+
+    assert Forka.Repo.get!(Category, category.id).language == "pt"
+    assert has_element?(view, "#resource-form", "already has these words: cafe")
   end
 
   describe "WordLive, PlayerLive, AdminLive, and GameLive views" do

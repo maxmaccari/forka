@@ -72,14 +72,31 @@ defmodule Forka.Words.Category do
   end
 
   defp validate_kept_words(changeset, kept, taken) do
-    clashes = Enum.reject(kept, &MapSet.disjoint?(taken, WordText.distinct_keys([&1])))
+    if changed?(changeset, :language) do
+      case kept_clashes(kept, taken) do
+        [] ->
+          changeset
 
-    if clashes != [] and changed?(changeset, :language) do
-      words = Enum.join(clashes, ", ")
-      add_error(changeset, :language, "already has these words: %{words}", words: words)
+        clashes ->
+          words = Enum.join(clashes, ", ")
+          add_error(changeset, :language, "already has these words: %{words}", words: words)
+      end
     else
       changeset
     end
+  end
+
+  defp kept_clashes(kept, taken) do
+    {clashes, _seen} =
+      Enum.reduce(kept, {[], taken}, fn text, {clashes, seen} ->
+        keys = WordText.distinct_keys([text])
+
+        if MapSet.disjoint?(seen, keys),
+          do: {clashes, MapSet.union(seen, keys)},
+          else: {[text | clashes], seen}
+      end)
+
+    Enum.reverse(clashes)
   end
 
   defp validate_written_rows(%{changes: %{words: rows} = changes} = changeset, taken) do
