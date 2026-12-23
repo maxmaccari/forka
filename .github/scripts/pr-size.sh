@@ -13,7 +13,7 @@ warn="${PR_SIZE_WARN:-1000}"
 fail="${PR_SIZE_FAIL:-1500}"
 
 lines=$(git diff --numstat "$base...HEAD" -- . \
-  ':(exclude)docs/**' ':(exclude)**/*.md' \
+  ':(exclude)docs/**' ':(glob,exclude)**/*.md' \
   ':(exclude)mix.lock' ':(exclude)assets/package-lock.json' \
   ':(exclude)priv/gettext/**' ':(exclude)priv/static/**' ':(exclude).agents/**' |
   awk '$1 != "-" { total += $1 + $2 } END { print total + 0 }')
