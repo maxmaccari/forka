@@ -139,6 +139,44 @@ defmodule Forka.Words.ImportTest do
     assert Repo.aggregate(Word, :count) == 11_001
   end
 
+  test "F-01: confirming a file with a multiline quoted field never imports continuation lines",
+       %{
+         scope: scope
+       } do
+    content = """
+    category,language,name,hint
+    Revisao,pt,xadrez,"primeira linha
+    Revisao,pt,dama,
+    fim"
+    Revisao,pt,dominó,
+    """
+
+    assert {:ok, %{new: 0, duplicate: 1, invalid: 1, left_out: left_out} = preview} =
+             Words.preview_import(scope, content)
+
+    assert Enum.map(left_out, &{&1.line, &1.reason}) == [{2, :quotes}, {5, :duplicate}]
+    assert Words.import_file(scope, content, preview) == {:error, :nothing_new}
+    refute Repo.get_by(Word, text: "dama")
+  end
+
+  test "F-02: an existing word with a too-long replacement clue is reported as duplicate", %{
+    scope: scope
+  } do
+    long_hint = String.duplicate("a", 121)
+
+    content = """
+    category,language,name,hint
+    Jogos,pt,DOMINÓ,#{long_hint}
+    Jogos,pt,xadrez,#{long_hint}
+    """
+
+    assert {:ok, %{new: 0, duplicate: 1, invalid: 1, left_out: left_out}} =
+             Words.preview_import(scope, content)
+
+    assert Enum.map(left_out, &{&1.line, &1.reason}) == [{2, :duplicate}, {3, :hint_long}]
+    assert Repo.get_by!(Word, text: "dominó").hint == "Peças"
+  end
+
   defp confirm_file(scope, content) do
     {:ok, preview} = Words.preview_import(scope, content)
     Words.import_file(scope, content, preview)

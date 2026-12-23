@@ -35,6 +35,56 @@ defmodule Forka.Words.ImportFileTest do
     end
   end
 
+  test "DW-1, F-01: a multiline quoted field is one invalid row and its continuation is never a row" do
+    content = """
+    category,language,name,hint
+    Revisao,pt,xadrez,"primeira linha
+    Revisao,pt,dama,
+    fim"
+    Revisao,pt,dominó,
+    """
+
+    assert {:ok,
+            [
+              %{line: 2, raw: ~s|Revisao,pt,xadrez,"primeira linha|, error: :quotes},
+              %{line: 5, raw: "Revisao,pt,dominó,", name: "dominó", error: nil}
+            ]} = ImportFile.parse(content)
+
+    escaped_and_blank = """
+    category,language,name,hint
+    Revisao,pt,xadrez,"primeira ""citacao""
+
+    Revisao,pt,dama,"
+    Revisao,pt,dominó,
+    """
+
+    assert {:ok,
+            [
+              %{line: 2, error: :quotes},
+              %{line: 5, name: "dominó", error: nil}
+            ]} = ImportFile.parse(escaped_and_blank)
+
+    stray_quote_then_valid = """
+    category,language,name,hint
+    Revisao,pt,xa"drez,
+    Revisao,pt,dominó,
+    """
+
+    assert {:ok,
+            [
+              %{line: 2, error: :quotes},
+              %{line: 3, name: "dominó", error: nil}
+            ]} = ImportFile.parse(stray_quote_then_valid)
+
+    unclosed_then_row = """
+    category,language,name,hint
+    Revisao,pt,xadrez,"sem fechar
+    Revisao,pt,dama,
+    """
+
+    assert {:ok, [%{line: 2, error: :quotes}]} = ImportFile.parse(unclosed_then_row)
+  end
+
   test "DW-1, D-2, D-3, D-6: says the first thing wrong with each row" do
     long = &String.duplicate("a", &1)
 
