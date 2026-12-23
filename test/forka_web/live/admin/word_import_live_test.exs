@@ -28,8 +28,18 @@ defmodule ForkaWeb.Admin.WordImportLiveTest do
       for {id, count} <- [new: 1, duplicate: 1, invalid: 2],
           do: assert(has_element?(view, "#count-#{id} span:first-child", "#{count}"))
 
-      assert has_element?(view, "#import-groups tr:first-child th", "Jogos")
-      assert has_element?(view, "#import-groups tr:last-child th", "Esportes")
+      assert has_element?(
+               view,
+               "#import-groups-list[phx-update=stream] tr:first-child th",
+               "Jogos"
+             )
+
+      assert has_element?(
+               view,
+               "#import-groups-list[phx-update=stream] tr:last-child th",
+               "Esportes"
+             )
+
       assert has_element?(view, "#import-groups", ~s|"Jogos" (PT) é uma categoria nova|)
       assert has_element?(view, "#error-rows li", ~r/Linha 4:\s+falta o nome da palavra/)
       assert has_element?(view, "#error-rows li", ~r/Linha 5:\s+idioma "es" não existe/)
@@ -43,7 +53,13 @@ defmodule ForkaWeb.Admin.WordImportLiveTest do
       view |> element("#confirm-import", "Importar 1 palavra") |> render_click()
 
       assert has_element?(view, "#import-result[role=status] h1", "1 palavra importada")
-      assert has_element?(view, "#import-result li", ~r/Jogos\s+PT\s+\+1\s+1 no total/)
+
+      assert has_element?(
+               view,
+               "#import-result-groups[phx-update=stream] li",
+               ~r/Jogos\s+PT\s+\+1\s+1 no total/
+             )
+
       assert has_element?(view, ~s|#import-result a[href="/admin/words"]|)
 
       view |> element("#show-left-out", "Ver as 3 que ficaram de fora") |> render_click()
@@ -54,6 +70,11 @@ defmodule ForkaWeb.Admin.WordImportLiveTest do
       assert Repo.aggregate(Word, :count) == 2
 
       upload(view, @four_rows)
+      assert has_element?(view, "#import-summary", "Há linhas repetidas e linhas com erro")
+      assert has_element?(view, "#confirm-import[disabled]")
+
+      view |> element("#change-file") |> render_click()
+      upload(view, @header <> "Bebidas,pt,CAFÉ,")
       assert has_element?(view, "#import-summary", "As palavras deste arquivo já existem")
       assert has_element?(view, "#confirm-import[disabled]")
     end

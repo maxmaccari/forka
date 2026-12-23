@@ -62,7 +62,7 @@ defmodule ForkaWeb.Admin.WordImportComponents do
     """
   end
 
-  attr :groups, :list, required: true
+  attr :groups, Phoenix.LiveView.LiveStream, required: true
 
   def groups_table(assigns) do
     ~H"""
@@ -78,10 +78,13 @@ defmodule ForkaWeb.Admin.WordImportComponents do
             </th>
           </tr>
         </thead>
-        <tbody>
-          <tr :for={row <- @groups} class="border-t border-line">
+        <tbody id="import-groups-list" phx-update="stream">
+          <tr :for={{id, row} <- @groups} id={id} class="border-t border-line">
             <th scope="row" class="wrap-anywhere py-2 pr-1 font-extrabold sm:pr-2">
               {dash(row.category)}
+              <span :if={row.new_category?} class="mt-0.5 block text-xs font-normal text-ink-subtle">
+                "{row.category}" ({language(row.language)}) é uma categoria nova: ela é criada junto com as palavras.
+              </span>
             </th>
             <td class="px-1 sm:px-2">{language(row.language)}</td>
             <td
@@ -93,13 +96,6 @@ defmodule ForkaWeb.Admin.WordImportComponents do
           </tr>
         </tbody>
       </table>
-      <p
-        :for={row <- @groups}
-        :if={row.new_category?}
-        class="mt-2 wrap-anywhere text-sm text-ink-subtle"
-      >
-        "{row.category}" ({language(row.language)}) é uma categoria nova: ela é criada junto com as palavras.
-      </p>
     </.card>
     """
   end
@@ -144,11 +140,10 @@ defmodule ForkaWeb.Admin.WordImportComponents do
   end
 
   attr :report, :map, required: true
+  attr :groups, Phoenix.LiveView.LiveStream, required: true
   attr :hidden, :integer, required: true, doc: "rows left out that the screen doesn't show yet"
 
   def result_card(assigns) do
-    assigns = assign(assigns, :added, Enum.filter(assigns.report.groups, &(&1.new > 0)))
-
     ~H"""
     <section
       id="import-result"
@@ -164,8 +159,12 @@ defmodule ForkaWeb.Admin.WordImportComponents do
         </.step_title>
       </div>
       <p>Já aparecem nas salas novas.</p>
-      <ul>
-        <li :for={row <- @added} class="flex items-center gap-2 border-t border-line py-2 sm:gap-3">
+      <ul id="import-result-groups" phx-update="stream">
+        <li
+          :for={{id, row} <- @groups}
+          id={id}
+          class="flex items-center gap-2 border-t border-line py-2 sm:gap-3"
+        >
           <span class="min-w-0 grow wrap-anywhere font-extrabold text-ink">{row.category}</span>
           <span class="shrink-0 text-sm text-ink-subtle">{language(row.language)}</span>
           <.badge tone="success" class="shrink-0">+{row.new}</.badge>
@@ -184,6 +183,7 @@ defmodule ForkaWeb.Admin.WordImportComponents do
     """
   end
 
+  attr :form, Phoenix.HTML.Form, required: true
   attr :upload, Phoenix.LiveView.UploadConfig, required: true
   attr :title, :string, required: true
   attr :error, :string, default: nil, doc: "why the last file was refused"
@@ -197,7 +197,7 @@ defmodule ForkaWeb.Admin.WordImportComponents do
     ~H"""
     <.card id="file-panel">
       <:title>{@title}</:title>
-      <form id="import-form" phx-change="select_file" class="flex flex-col gap-3">
+      <.form for={@form} id="import-form" phx-change="select_file" class="flex flex-col gap-3">
         <label
           for={@upload.ref}
           phx-drop-target={@upload.ref}
@@ -209,7 +209,7 @@ defmodule ForkaWeb.Admin.WordImportComponents do
           <.live_file_input upload={@upload} class="sr-only" />
         </label>
         <.alert :for={error <- @errors} tone="danger" role="alert">{error}</.alert>
-      </form>
+      </.form>
       <p class="mt-3 text-sm text-ink-subtle">Colunas obrigatórias (em qualquer ordem):</p>
       <code class="mt-2 block wrap-anywhere rounded-sm bg-sunken p-3 text-xs">category,language,name,hint</code>
       <p class="mt-3 text-sm text-ink-subtle">A dica é opcional.</p>
@@ -224,6 +224,11 @@ defmodule ForkaWeb.Admin.WordImportComponents do
   def count(number, _one, many), do: "#{number} #{many}"
 
   def summary(%{new: 0, duplicate: 0}), do: "Nenhuma linha pode entrar. Nada para importar."
+
+  def summary(%{new: 0, duplicate: duplicates, invalid: invalid})
+      when duplicates > 0 and invalid > 0,
+      do: "Há linhas repetidas e linhas com erro. Nada para importar."
+
   def summary(%{new: 0}), do: "As palavras deste arquivo já existem. Nada para importar."
   def summary(%{left_out: []}), do: @nothing_yet
   def summary(%{left_out: [_]}), do: "1 linha repetida ou com erro não entra. #{@nothing_yet}"

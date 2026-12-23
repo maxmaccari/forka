@@ -16,6 +16,9 @@ defmodule ForkaWeb.Admin.WordImportLive do
     {:ok,
      socket
      |> assign(:page_title, "Importar palavras")
+     |> assign(:form, to_form(%{}))
+     |> stream_configure(:groups, dom_id: &group_dom_id("group", &1))
+     |> stream_configure(:added_groups, dom_id: &group_dom_id("added-group", &1))
      |> allow_upload(:csv,
        accept: ~w(.csv text/csv),
        max_file_size: @max_file_size,
@@ -26,11 +29,23 @@ defmodule ForkaWeb.Admin.WordImportLive do
   end
 
   defp start_again(socket, assigns \\ []) do
+    step = Keyword.get(assigns, :step, :upload)
+    report = Keyword.get(assigns, :report)
+    groups = if step == :preview && report, do: report.groups, else: []
+    added = if step == :result && report, do: Enum.filter(report.groups, &(&1.new > 0)), else: []
+
     socket
     |> assign(step: :upload, file: nil, file_error: nil, report: nil)
     |> assign(show_left_out?: true, left_out_limit: @left_out_page)
     |> assign(:revision, Integer.to_string(System.unique_integer()))
     |> assign(assigns)
+    |> stream(:groups, groups, reset: true)
+    |> stream(:added_groups, added, reset: true)
+  end
+
+  defp group_dom_id(prefix, group) do
+    key = "#{String.downcase(group.language)}\0#{String.downcase(group.category)}"
+    "#{prefix}-#{Base.url_encode64(key, padding: false)}"
   end
 
   # The path is LiveView's own temporary file, never the client's name.
@@ -112,7 +127,7 @@ defmodule ForkaWeb.Admin.WordImportLive do
       <.stats report={@report} />
 
       <div class="grid items-start gap-6 lg:grid-cols-3">
-        <.groups_table groups={@report.groups} />
+        <.groups_table groups={@streams.groups} />
         <.left_out_card left_out={@report.left_out} limit={@left_out_limit} />
       </div>
 
@@ -140,6 +155,7 @@ defmodule ForkaWeb.Admin.WordImportLive do
       <div class="flex flex-col gap-6 lg:col-span-2">
         <.result_card
           report={@report}
+          groups={@streams.added_groups}
           hidden={if(@show_left_out?, do: 0, else: length(@report.left_out))}
         />
         <.left_out_card
@@ -148,7 +164,12 @@ defmodule ForkaWeb.Admin.WordImportLive do
           limit={@left_out_limit}
         />
       </div>
-      <.file_panel upload={@uploads.csv} error={@file_error} title="Importar outro arquivo" />
+      <.file_panel
+        form={@form}
+        upload={@uploads.csv}
+        error={@file_error}
+        title="Importar outro arquivo"
+      />
     </div>
     """
   end
@@ -157,7 +178,7 @@ defmodule ForkaWeb.Admin.WordImportLive do
     ~H"""
     <div class="mx-auto flex max-w-md flex-col gap-6">
       <.step_title step={1}>Importar palavras</.step_title>
-      <.file_panel upload={@uploads.csv} error={@file_error} title="Escolha o arquivo" />
+      <.file_panel form={@form} upload={@uploads.csv} error={@file_error} title="Escolha o arquivo" />
     </div>
     """
   end
