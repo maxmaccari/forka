@@ -96,6 +96,7 @@ defmodule Forka.Words.ImportFile do
   defp scan_quotes(<<",", rest::binary>>, :field_start), do: scan_quotes(rest, :field_start)
   defp scan_quotes(<<_, rest::binary>>, :field_start), do: scan_quotes(rest, :unquoted)
   defp scan_quotes(<<",", rest::binary>>, :unquoted), do: scan_quotes(rest, :field_start)
+  defp scan_quotes(<<"\"", _rest::binary>>, :unquoted), do: :malformed
   defp scan_quotes(<<_, rest::binary>>, :unquoted), do: scan_quotes(rest, :unquoted)
   defp scan_quotes(<<"\"", rest::binary>>, :quoted), do: scan_quotes(rest, :after_quote)
   defp scan_quotes(<<_, rest::binary>>, :quoted), do: scan_quotes(rest, :quoted)

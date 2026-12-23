@@ -76,6 +76,18 @@ defmodule Forka.Words.ImportFileTest do
               %{line: 3, name: "dominó", error: nil}
             ]} = ImportFile.parse(stray_quote_then_valid)
 
+    stray_quote_before_quoted_field = """
+    category,language,name,hint
+    Jogos,pt,xa"drez,"Rei
+    Jogos,pt,dominó,
+    """
+
+    assert {:ok,
+            [
+              %{line: 2, error: :quotes},
+              %{line: 3, name: "dominó", error: nil}
+            ]} = ImportFile.parse(stray_quote_before_quoted_field)
+
     unclosed_then_row = """
     category,language,name,hint
     Revisao,pt,xadrez,"sem fechar
