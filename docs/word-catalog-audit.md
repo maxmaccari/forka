@@ -29,7 +29,7 @@ only.
 - **Difficulty** has no database or CSV field. It is approximated by the answer length bands
   used in `test/forka/words/catalog_test.exs` (letters after `normalize_text/1`, spaces and
   hyphens removed): `short` (≤ 6), `medium` (7–9), `long` (≥ 10).
-- **MAX-20 status:** MAX-20 has **not** agreed its accepted separators or length limit yet.
+- **MAX-20 status:** settled on 2026-12-23, after this audit: single spaces and single hyphens, no length limit (`WordText.check_text/1`).
   This audit checks raw entries against the strict `C-3` seed format (lowercase letters, single
   spaces, and single hyphens) alongside `Forka.WordText` playability, and against the design
   target of **18 letters** (also reflected by the `@word-18` breakpoint in

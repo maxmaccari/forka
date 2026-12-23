@@ -41,8 +41,17 @@ en_words =
   |> CSV.decode!(headers: true)
   |> Enum.to_list()
 
-{:ok, inserted_pt_words} = Forka.Words.import_words(pt_words)
-{:ok, inserted_english_words} = Forka.Words.import_words(en_words)
+{:ok, %{inserted: inserted_pt_words, left_out: left_out_pt}} = Forka.Words.import_words(pt_words)
+
+{:ok, %{inserted: inserted_english_words, left_out: left_out_en}} =
+  Forka.Words.import_words(en_words)
+
+for %{name: name, language: language, category: category, reason: reason} <-
+      left_out_pt ++ left_out_en do
+  Logger.warning(
+    "Left out #{inspect(name)} (#{language}, #{category}): #{Forka.WordText.rule_message(reason)}"
+  )
+end
 
 # Get unique categories from Portuguese words
 pt_categories = pt_words |> Enum.map(& &1["category"]) |> Enum.uniq() |> length()

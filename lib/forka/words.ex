@@ -10,86 +10,157 @@ defmodule Forka.Words do
   alias Forka.Words.Word
   alias Forka.WordText
 
+  @typedoc "A word the loader left out: the row as it was given, and why."
+  @type left_out :: %{
+          name: String.t() | nil,
+          category: String.t(),
+          language: String.t(),
+          reason: WordText.broken_rule() | :duplicate
+        }
+
   @doc """
   Imports words from a list of maps.
 
   Each map should contain "category", "name" (word text), and optionally "hint".
   Keys can be provided as strings or atoms.
-  If the category exists, it adds words to it. If not, it creates the category.
-  Words that already exist in a category are ignored.
+  A word goes to the category of its own language, which is created when missing.
+  A word that breaks a rule (`WordText.check_text/1`) or that its language already has is
+  left out and reported. One already stored in the same category is skipped, not reported.
 
   ## Examples
 
       iex> import_words([
       ...>   %{"category" => "Animal", "name" => "horse", "hint" => "Used as transportation", "language" => "en"}
       ...> ])
-      {:ok, [%Word{}]}
+      {:ok, %{inserted: [%Word{}], left_out: []}}
 
       iex> import_words([
       ...>   %{category: "Animal", name: "cavalo", hint: "Usado como meio de transporte", language: "pt"}
       ...> ])
-      {:ok, [%Word{}]}
+      {:ok, %{inserted: [%Word{}], left_out: []}}
 
   """
-  @spec import_words([map()]) :: {:ok, [Word.t()]}
+  @spec import_words([map()]) :: {:ok, %{inserted: [Word.t()], left_out: [left_out()]}}
   def import_words(words_data) when is_list(words_data) do
-    words_by_category = Enum.group_by(words_data, &category_key/1)
-
-    inserted = insert_categories(words_by_category)
-    categories = inserted ++ existing_categories(words_by_category, inserted)
+    rows = Enum.map(words_data, &import_row/1)
+    {kept, left_out} = split_rows(rows, stored_words(Enum.map(rows, & &1.category.language)))
+    category_ids = ensure_categories(kept)
 
     {_, words} =
-      Repo.insert_all(Word, words_rows(categories, words_by_category),
+      Repo.insert_all(Word, Enum.map(kept, &word_row(&1, category_ids)),
         on_conflict: :nothing,
         returning: true
       )
 
-    {:ok, Repo.preload(words, :category)}
+    {:ok, %{inserted: Repo.preload(words, :category), left_out: left_out}}
   end
 
-  defp category_key(word_data), do: String.downcase(word_data["category"] || word_data[:category])
-
-  # Inserts every category once, ignoring conflicts, and returns only the new rows.
-  defp insert_categories(words_by_category) do
-    rows =
-      Enum.map(words_by_category, fn {_key, [first_word | _]} ->
-        %{
-          name: first_word["category"] || first_word[:category],
-          language: first_word["language"] || first_word[:language] || "en",
-          inserted_at: now(),
-          updated_at: now(),
-          id: Ecto.UUID.generate()
-        }
-      end)
-
-    {_, inserted} = Repo.insert_all(Category, rows, on_conflict: :nothing, returning: true)
-    inserted
-  end
-
-  # Loads the categories whose insert was skipped because they already exist.
-  defp existing_categories(words_by_category, inserted) do
-    inserted_keys = Enum.map(inserted, &String.downcase(&1.name))
-
-    case Map.keys(words_by_category) -- inserted_keys do
-      [] -> []
-      keys -> Repo.all(from c in Category, where: fragment("lower(?)", c.name) in ^keys)
-    end
-  end
-
-  defp words_rows(categories, words_by_category) do
-    for category <- categories, word <- words_by_category[String.downcase(category.name)] do
-      %{
-        text: String.downcase(word["name"] || word[:name]),
-        hint: word["hint"] || word[:hint],
-        category_id: category.id,
-        inserted_at: now(),
-        updated_at: now(),
-        id: Ecto.UUID.generate()
+  defp import_row(data) do
+    %{
+      name: data["name"] || data[:name],
+      hint: data["hint"] || data[:hint],
+      category: %{
+        name: data["category"] || data[:category],
+        language: data["language"] || data[:language] || "en"
       }
+    }
+  end
+
+  # Decides each row in order, against the stored words and the rows kept before it.
+  defp split_rows(rows, stored) do
+    stored_keys = MapSet.new(stored, &{category_key(&1.category), &1.text})
+    acc = {[], [], MapSet.new(stored, &word_key/1)}
+    {kept, left_out, _taken} = Enum.reduce(rows, acc, &keep_or_leave(&1, &2, stored_keys))
+    {Enum.reverse(kept), Enum.reverse(left_out)}
+  end
+
+  defp keep_or_leave(row, {kept, left_out, taken}, stored_keys) do
+    case judge_row(row, stored_keys, taken) do
+      {:ok, row} -> {[row | kept], left_out, MapSet.put(taken, word_key(row))}
+      :stored -> {kept, left_out, taken}
+      {:error, reason} -> {kept, [left_out(row, reason) | left_out], taken}
     end
   end
+
+  defp judge_row(row, stored_keys, taken) do
+    with {:ok, text} <- WordText.check_text(row.name) do
+      row = Map.put(row, :text, text)
+
+      cond do
+        MapSet.member?(stored_keys, {category_key(row.category), text}) -> :stored
+        MapSet.member?(taken, word_key(row)) -> {:error, :duplicate}
+        true -> {:ok, row}
+      end
+    end
+  end
+
+  defp left_out(%{name: name, category: category}, reason),
+    do: %{name: name, category: category.name, language: category.language, reason: reason}
+
+  defp category_key(%{name: name, language: language}),
+    do: {String.downcase(language), String.downcase(name)}
+
+  defp word_key(%{text: text, category: %{language: language}}),
+    do: {String.downcase(language), WordText.normalize_text(text)}
+
+  # The words of these languages that follow the rules, with their text cleaned.
+  defp stored_words(languages) do
+    query =
+      from w in Word,
+        join: c in assoc(w, :category),
+        where: c.language in ^Enum.uniq(languages),
+        preload: [category: c]
+
+    for word <- Repo.all(query), {:ok, text} <- [WordText.check_text(word.text)] do
+      %{word | text: text}
+    end
+  end
+
+  # Inserts the missing categories and returns the id of every category by its key.
+  defp ensure_categories(rows) do
+    categories = rows |> Enum.map(& &1.category) |> Enum.uniq_by(&category_key/1)
+
+    Repo.insert_all(Category, Enum.map(categories, &Map.merge(&1, new_row())),
+      on_conflict: :nothing
+    )
+
+    Map.new(list_categories(), &{category_key(&1), &1.id})
+  end
+
+  defp word_row(%{text: text, hint: hint, category: category}, category_ids) do
+    category_id = Map.fetch!(category_ids, category_key(category))
+    Map.merge(new_row(), %{text: text, hint: hint, category_id: category_id})
+  end
+
+  defp new_row, do: %{id: Ecto.UUID.generate(), inserted_at: now(), updated_at: now()}
 
   defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+
+  @doc "The admin word form's changeset, with the rule that a word appears once per language."
+  @spec change_word(Word.t() | Ecto.Changeset.t(Word.t()), map(), keyword()) ::
+          Ecto.Changeset.t(Word.t())
+  def change_word(word, attrs, metadata \\ []) do
+    changeset = Word.admin_changeset(word, attrs, metadata)
+
+    with %{valid?: true} <- changeset,
+         category_id = Ecto.Changeset.get_field(changeset, :category_id),
+         %Category{language: language} <- Repo.get(Category, category_id) do
+      taken = for w <- stored_words([language]), w.id != changeset.data.id, do: w.text
+      Word.validate_not_taken(changeset, WordText.distinct_keys(taken))
+    else
+      _invalid_or_no_category -> changeset
+    end
+  end
+
+  @doc "The admin category form's changeset; its rows follow the same rules as `change_word/3`."
+  @spec change_category(Category.t() | Ecto.Changeset.t(Category.t()), map(), keyword()) ::
+          Ecto.Changeset.t(Category.t())
+  def change_category(category, attrs, metadata \\ []) do
+    changeset = Category.changeset(category, attrs, metadata)
+    language = Ecto.Changeset.get_field(changeset, :language)
+    taken = for w <- stored_words([language]), w.category_id != changeset.data.id, do: w.text
+    Category.validate_words_once(changeset, WordText.distinct_keys(taken))
+  end
 
   @doc """
   Returns the list of categories.
@@ -153,8 +224,8 @@ defmodule Forka.Words do
   @doc """
   Counts distinct playable words matching the optional `:language` and `:category_ids` filters.
 
-  Words are filtered to playable text (`WordText.playable_text?/1`) and deduplicated by
-  `WordText.normalize_text/1` (case and accents folded).
+  Words that break a rule (`WordText.check_text/1`) are not counted, and the rest are
+  deduplicated by `WordText.normalize_text/1` (case and accents folded).
   """
   @spec count_distinct_playable_words(keyword()) :: non_neg_integer()
   def count_distinct_playable_words(opts \\ []) when is_list(opts) do
@@ -162,15 +233,13 @@ defmodule Forka.Words do
     |> filtered_words_query()
     |> select([w, _c], w.text)
     |> Repo.all()
-    |> Stream.filter(&WordText.playable_text?/1)
-    |> Stream.map(&WordText.normalize_text/1)
-    |> MapSet.new()
+    |> WordText.distinct_keys()
     |> MapSet.size()
   end
 
   @doc """
   Samples up to `count` distinct playable dictionary entries matching the optional
-  `:language` and `:category_ids` filters.
+  `:language` and `:category_ids` filters. Words that break a rule are never drawn.
 
   Returns fewer entries than `count` when the filtered pool has fewer distinct playable words.
   """
@@ -197,7 +266,7 @@ defmodule Forka.Words do
       language: c.language
     })
     |> Repo.all()
-    |> Enum.filter(&WordText.playable_text?(&1.text))
+    |> Enum.filter(&match?({:ok, _text}, WordText.check_text(&1.text)))
     |> Enum.group_by(&WordText.normalize_text(&1.text))
     |> Map.values()
     |> Enum.take_random(count)

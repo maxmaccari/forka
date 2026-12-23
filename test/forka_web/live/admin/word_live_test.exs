@@ -51,6 +51,22 @@ defmodule ForkaWeb.Admin.WordLiveTest do
     assert {"can't be blank", [validation: :required]} = changeset.errors[:category_id]
   end
 
+  test "AC-01: a word that breaks a rule shows which one and is not saved", %{conn: conn} do
+    category = insert(:category, name: "Birds")
+    insert(:word, text: "swallow", category: insert(:category, name: "Animals"))
+    {:ok, view, _html} = live(conn, ~p"/admin/words/new")
+
+    for {text, message} <- [
+          {"r2d2", "can only have the letters A to Z, accents, spaces and hyphens"},
+          {"Swallow", "is already a word in this language"}
+        ] do
+      Backpex.Testing.submit_form(view, %{"text" => text, "category_id" => category.id})
+
+      assert Repo.aggregate(Word, :count) == 1
+      assert has_element?(view, "#resource-form", message)
+    end
+  end
+
   test "the words list offers each category with its language in the category filter", %{
     conn: conn
   } do

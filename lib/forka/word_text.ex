@@ -2,8 +2,11 @@ defmodule Forka.WordText do
   @moduledoc """
   Pure text rules for dictionary words, shared by the `Forka.Words` and `Forka.Games`
   Contexts: normalization for distinctness (case and accents folded), supported input
-  letters, and playability.
+  letters, playability, and the rules a dictionary word follows (`check_text/1`).
   """
+
+  @typedoc "The rule a dictionary word's text breaks."
+  @type broken_rule :: :blank | :characters | :separators
 
   @supported_letters Enum.map(?A..?Z, &<<&1>>)
   @supported_normalized_letters MapSet.new(@supported_letters, &String.downcase/1)
@@ -43,6 +46,50 @@ defmodule Forka.WordText do
   end
 
   def normalize_letter(_other), do: :error
+
+  @doc """
+  Cleans `text` and checks it against the rules every dictionary word follows.
+
+  Cleaning composes accents (NFC), trims spaces at both ends and downcases. Then every
+  letter must fold to `a`..`z`, and only single spaces or hyphens may stand between letters.
+  """
+  @spec check_text(String.t() | nil) :: {:ok, String.t()} | {:error, broken_rule()}
+  def check_text(nil), do: {:error, :blank}
+
+  def check_text(text) when is_binary(text) do
+    text = text |> String.normalize(:nfc) |> String.trim(" ") |> String.downcase()
+
+    cond do
+      text == "" -> {:error, :blank}
+      not only_allowed_characters?(text) -> {:error, :characters}
+      String.match?(text, ~r/\A-|-\z|[ -]{2}/) -> {:error, :separators}
+      true -> {:ok, text}
+    end
+  end
+
+  # Decomposed, a guessable letter is a-z followed by its accents (Vietnamese has two).
+  defp only_allowed_characters?(text) do
+    String.valid?(text) and
+      text |> String.normalize(:nfd) |> String.match?(~r/\A(?:[a-z]\p{Mn}{0,2}|[ -])+\z/u)
+  end
+
+  @doc "Returns the `normalize_text/1` keys of the `texts` that follow the rules."
+  @spec distinct_keys([String.t() | nil]) :: MapSet.t(String.t())
+  def distinct_keys(texts) do
+    for text <- texts, {:ok, text} <- [check_text(text)], into: MapSet.new() do
+      normalize_text(text)
+    end
+  end
+
+  @doc "Says in English, for an admin or a log, which rule a word broke."
+  @spec rule_message(broken_rule() | :duplicate) :: String.t()
+  def rule_message(:blank), do: "can't be blank"
+
+  def rule_message(:characters),
+    do: "can only have the letters A to Z, accents, spaces and hyphens"
+
+  def rule_message(:separators), do: "can only have single spaces or hyphens, between letters"
+  def rule_message(:duplicate), do: "is already a word in this language"
 
   @doc """
   Normalizes dictionary word text for distinctness comparison by folding accents and

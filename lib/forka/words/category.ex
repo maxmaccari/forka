@@ -5,6 +5,7 @@ defmodule Forka.Words.Category do
   import Ecto.Changeset
 
   alias Forka.Words.Word
+  alias Forka.WordText
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -51,5 +52,67 @@ defmodule Forka.Words.Category do
       drop_param: :words_delete,
       with: &Word.changeset/2
     )
+  end
+
+  @doc """
+  Checks that the category's words appear once in its language. `taken` holds the keys
+  (`WordText.distinct_keys/1`) of the language's words in other categories.
+
+  A new or edited row gets the error; a change of language names the other rows it breaks.
+  """
+  @spec validate_words_once(Ecto.Changeset.t(t()), MapSet.t(String.t())) ::
+          Ecto.Changeset.t(t())
+  def validate_words_once(changeset, taken) do
+    rows = changeset |> get_assoc(:words) |> Enum.reject(&(&1.action in [:replace, :delete]))
+    kept = for row <- rows, row.changes == %{}, do: get_field(row, :text)
+
+    changeset
+    |> validate_kept_words(kept, taken)
+    |> validate_written_rows(MapSet.union(taken, WordText.distinct_keys(kept)))
+  end
+
+  defp validate_kept_words(changeset, kept, taken) do
+    if changed?(changeset, :language) do
+      case kept_clashes(kept, taken) do
+        [] ->
+          changeset
+
+        clashes ->
+          words = Enum.join(clashes, ", ")
+          add_error(changeset, :language, "already has these words: %{words}", words: words)
+      end
+    else
+      changeset
+    end
+  end
+
+  defp kept_clashes(kept, taken) do
+    {clashes, _seen} =
+      Enum.reduce(kept, {[], taken}, fn text, {clashes, seen} ->
+        keys = WordText.distinct_keys([text])
+
+        if MapSet.disjoint?(seen, keys),
+          do: {clashes, MapSet.union(seen, keys)},
+          else: {[text | clashes], seen}
+      end)
+
+    Enum.reverse(clashes)
+  end
+
+  defp validate_written_rows(%{changes: %{words: rows} = changes} = changeset, taken) do
+    {rows, _taken} = Enum.map_reduce(rows, taken, &validate_row/2)
+    valid? = changeset.valid? and Enum.all?(rows, & &1.valid?)
+    %{changeset | changes: %{changes | words: rows}, valid?: valid?}
+  end
+
+  defp validate_written_rows(changeset, _taken), do: changeset
+
+  defp validate_row(%{action: action, changes: changes, valid?: valid?} = row, taken)
+       when action in [:replace, :delete] or changes == %{} or not valid?,
+       do: {row, taken}
+
+  defp validate_row(row, taken) do
+    keys = WordText.distinct_keys([get_field(row, :text)])
+    {Word.validate_not_taken(row, taken), MapSet.union(taken, keys)}
   end
 end

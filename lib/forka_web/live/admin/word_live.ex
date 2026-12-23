@@ -1,12 +1,13 @@
 defmodule ForkaWeb.Admin.WordLive do
+  alias Forka.Words
   alias Forka.Words.Word
 
   use Backpex.LiveResource,
     adapter_config: [
       schema: Word,
       repo: Forka.Repo,
-      update_changeset: &Word.admin_changeset/3,
-      create_changeset: &Word.admin_changeset/3
+      update_changeset: &Words.change_word/3,
+      create_changeset: &Words.change_word/3
     ],
     pubsub: [
       server: Forka.PubSub,
