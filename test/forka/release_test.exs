@@ -53,6 +53,74 @@ defmodule Forka.ReleaseTest do
         assert Enum.all?(chosen, &match?({^language, _name}, &1))
       end
     end
+
+    test "F-01: publishing rejects empty or wrong-language source files without changing the catalog" do
+      existing = insert(:category, name: "Física", language: "pt")
+      insert(:word, text: "átomo", category: existing)
+
+      en_rows = [
+        %{"category" => "Animals", "language" => "en", "name" => "cat", "hint" => "Meows"}
+      ]
+
+      pt_rows = [
+        %{"category" => "Animais", "language" => "pt", "name" => "gato", "hint" => "Mia"}
+      ]
+
+      assert_raise RuntimeError, ~r/words-pt\.csv.*empty/i, fn ->
+        Release.publish_sources([{"words-pt.csv", "pt", []}, {"words-en.csv", "en", en_rows}])
+      end
+
+      assert_raise RuntimeError, ~r/words-pt\.csv.*expected language "pt".*got "pr"/i, fn ->
+        bad_pt = [
+          %{"category" => "Animais", "language" => "pr", "name" => "cachorro", "hint" => "Late"}
+        ]
+
+        Release.publish_sources([
+          {"words-pt.csv", "pt", bad_pt},
+          {"words-en.csv", "en", en_rows}
+        ])
+      end
+
+      assert_raise RuntimeError, ~r/words-pt\.csv.*expected language "pt".*got nil/i, fn ->
+        missing_lang = [%{"category" => "Animais", "name" => "gato", "hint" => "Mia"}]
+
+        Release.publish_sources([
+          {"words-pt.csv", "pt", missing_lang},
+          {"words-en.csv", "en", en_rows}
+        ])
+      end
+
+      assert_raise RuntimeError, ~r/words-pt\.csv.*invalid category/i, fn ->
+        bad_category = [
+          %{"category" => "A", "language" => "pt", "name" => "gato", "hint" => "Mia"}
+        ]
+
+        Release.publish_sources([
+          {"words-pt.csv", "pt", bad_category},
+          {"words-en.csv", "en", en_rows}
+        ])
+      end
+
+      assert_raise RuntimeError, ~r/words-pt\.csv.*conflicting category spelling/i, fn ->
+        mixed_casing =
+          pt_rows ++
+            [
+              %{
+                "category" => "animais",
+                "language" => "pt",
+                "name" => "cachorro",
+                "hint" => "Late"
+              }
+            ]
+
+        Release.publish_sources([
+          {"words-pt.csv", "pt", mixed_casing},
+          {"words-en.csv", "en", en_rows}
+        ])
+      end
+
+      assert [%Word{text: "átomo"}] = Repo.all(Word)
+    end
   end
 
   # Starts a Match of six and returns how many words it drew, and from which categories.

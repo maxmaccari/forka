@@ -37,6 +37,10 @@ defmodule Forka.Games.CatalogReplacementTest do
 
     replace_catalog()
 
+    assert drawn_words(game.id) == for(text <- ~w(cat dog fox owl), do: {text, "Physics"})
+    {:ok, persisted} = Repository.get_game_state(game.id)
+    assert Enum.map(persisted.game_words[0].guesses, & &1.letter) == ["c"]
+
     assert :ok = Games.guess(ctx.owner_scope, game.id, "a")
     assert drawn_words(game.id) == for(text <- ~w(cat dog fox owl), do: {text, "Physics"})
     {:ok, state} = Repository.get_game_state(game.id)

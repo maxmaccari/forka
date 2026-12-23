@@ -316,6 +316,47 @@ defmodule Forka.WordsTest do
       assert stored_catalog() == before
     end
 
+    test "F-01: rows with missing or invalid category fields change nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      invalid_rows = [
+        %{"category" => nil, "language" => "pt", "name" => "pato"},
+        %{"category" => "  ", "language" => "pt", "name" => "lobo"},
+        %{"category" => "A", "language" => "pt", "name" => "urso"},
+        %{"category" => "Animais", "name" => "sapo"},
+        %{"category" => "Animais", "language" => "", "name" => "zebra"},
+        %{"category" => "Animais", "language" => "PT", "name" => "leão"},
+        %{"category" => "Animais", "language" => "portuguese", "name" => "tigre"}
+      ]
+
+      for bad <- invalid_rows do
+        assert {:error, [%{reason: :invalid_category}]} = Words.replace_words([bad | rows])
+        assert stored_catalog() == before
+      end
+    end
+
+    test "F-02: two spellings of one category in a language change nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      mixed_case = [
+        %{"category" => "animais", "language" => "pt", "name" => "cachorro", "hint" => "Late"}
+      ]
+
+      assert {:error, [%{name: "cachorro", category: "animais", language: "pt", reason: reason}]} =
+               Words.replace_words(rows ++ mixed_case)
+
+      assert reason == :category_casing
+      assert stored_catalog() == before
+
+      # The same category word with different casing across languages is still allowed.
+      cross_language = [
+        %{"category" => "Comida", "language" => "pt", "name" => "pão", "hint" => "Assado"},
+        %{"category" => "comida", "language" => "en", "name" => "bread", "hint" => "Baked"}
+      ]
+
+      assert Words.replace_words(cross_language) == {:ok, :replaced}
+    end
+
     test "D-2: a failure halfway keeps the old catalog", %{rows: rows} do
       before = stored_catalog()
       # The hint column holds 255 characters, so the insert fails after the delete.
