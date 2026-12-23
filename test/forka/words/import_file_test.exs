@@ -94,7 +94,44 @@ defmodule Forka.Words.ImportFileTest do
     Revisao,pt,dama,
     """
 
-    assert {:ok, [%{line: 2, error: :quotes}]} = ImportFile.parse(unclosed_then_row)
+    assert {:ok,
+            [
+              %{line: 2, error: :quotes},
+              %{line: 3, name: "dama", error: nil}
+            ]} = ImportFile.parse(unclosed_then_row)
+
+    unclosed_then_quoted_field = """
+    category,language,name,hint
+    Animais,pt,cachalote,"Mergulha fundo, e longe
+    Animais,pt,orca,preta e branca
+    Animais,pt,golfinho,"Salta, e brinca"
+    Animais,pt,tubarao,dentes
+    """
+
+    assert {:ok,
+            [
+              %{line: 2, error: :quotes},
+              %{line: 3, name: "orca", error: nil},
+              %{line: 4, name: "golfinho", hint: "Salta, e brinca", error: nil},
+              %{line: 5, name: "tubarao", error: nil}
+            ]} = ImportFile.parse(unclosed_then_quoted_field)
+
+    unclosed_then_multiline_closed = """
+    category,language,name,hint
+    Animais,pt,cachalote,"Mergulha fundo
+    Animais,pt,orca,preta
+    Animais,pt,baleia,"primeira linha
+    segunda linha",extra
+    Animais,pt,golfinho,inteligente
+    """
+
+    assert {:ok,
+            [
+              %{line: 2, error: :quotes},
+              %{line: 3, name: "orca", error: nil},
+              %{line: 4, error: :quotes},
+              %{line: 6, name: "golfinho", error: nil}
+            ]} = ImportFile.parse(unclosed_then_multiline_closed)
   end
 
   test "DW-1, D-2, D-3, D-6: says the first thing wrong with each row" do
