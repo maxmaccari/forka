@@ -8,21 +8,24 @@ defmodule Forka.Release do
 
   import Ecto.Query, only: [from: 2]
 
+  require Logger
+
   alias Forka.Backoffice
   alias Forka.Backoffice.Admin
   alias Forka.Repo
+  alias Forka.Words
   alias Forka.Words.Word
 
   @app :forka
 
-  @doc "Migrates the database, seeds the words once and creates the first admin."
+  @doc "Migrates the database, loads the words (`load_words/1`) and creates the first admin."
   @spec setup() :: :ok
   def setup do
     migrate()
 
     {:ok, _, _} =
       Ecto.Migrator.with_repo(Repo, fn _repo ->
-        seed_words()
+        load_words(System.get_env("PUBLISH_WORDS"))
         ensure_admin()
       end)
 
@@ -35,6 +38,38 @@ defmodule Forka.Release do
     load_app()
     {:ok, _, _} = Ecto.Migrator.with_repo(Repo, &Ecto.Migrator.run(&1, :up, all: true))
     :ok
+  end
+
+  @doc """
+  Loads the words of `priv/repo/seeds/`. `publish` is the `PUBLISH_WORDS` variable: `"true"`
+  makes the catalog equal to the files (`Forka.Words.replace_words/1`), and raises, changing
+  nothing, when the files break a rule. Anything else only seeds a database with no words.
+  """
+  @spec load_words(String.t() | nil) :: :seeded | :already_seeded | :replaced | :unchanged
+  def load_words("true") do
+    rows = Enum.flat_map(~w(pt en), &catalog_rows/1)
+
+    case Words.replace_words(rows) do
+      {:ok, result} ->
+        Logger.info("PUBLISH_WORDS: catalog #{result}, #{length(rows)} words in the files")
+        result
+
+      {:error, left_out} ->
+        raise "PUBLISH_WORDS: catalog not changed, the files break a rule: #{inspect(left_out)}"
+    end
+  end
+
+  def load_words(_not_asked), do: seed_words()
+
+  # The path is one of two files fixed inside the release, never user input.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp catalog_rows(language) do
+    @app
+    |> Application.app_dir("priv/repo/seeds/words-#{language}.csv")
+    |> File.stream!()
+    |> Stream.reject(&(String.trim(&1) == ""))
+    |> CSV.decode!(headers: true)
+    |> Enum.to_list()
   end
 
   # The path is fixed inside the release, never user input.
