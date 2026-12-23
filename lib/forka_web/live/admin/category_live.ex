@@ -1,12 +1,13 @@
 defmodule ForkaWeb.Admin.CategoryLive do
+  alias Forka.Words
   alias Forka.Words.Category
 
   use Backpex.LiveResource,
     adapter_config: [
       schema: Category,
       repo: Forka.Repo,
-      update_changeset: &Category.changeset/3,
-      create_changeset: &Category.changeset/3
+      update_changeset: &Words.change_category/3,
+      create_changeset: &Words.change_category/3
     ],
     pubsub: [
       server: Forka.PubSub,

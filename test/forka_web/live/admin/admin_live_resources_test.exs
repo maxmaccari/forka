@@ -89,6 +89,18 @@ defmodule ForkaWeb.Admin.AdminLiveResourcesTest do
     end
   end
 
+  test "AC-01: a category row that breaks a rule shows which one and is not saved", %{conn: conn} do
+    insert(:word, text: "lion", category: insert(:category, name: "Cats"))
+    category = insert(:category, name: "Animals")
+    word = insert(:word, category: category, text: "tiger")
+    {:ok, view, _html} = live(conn, Testing.path(Router, CategoryLive, :edit, category))
+
+    Testing.submit_form(view, %{words: %{"0" => %{"id" => word.id, "text" => "LION"}}})
+
+    assert Forka.Repo.get!(Word, word.id).text == "tiger"
+    assert has_element?(view, "#resource-form", "is already a word in this language")
+  end
+
   describe "WordLive, PlayerLive, AdminLive, and GameLive views" do
     test "WordLive new, show, and edit views work end to end", %{conn: conn} do
       category = insert(:category, name: "Science", language: "en")
