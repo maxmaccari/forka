@@ -57,7 +57,7 @@ defmodule Forka.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
-      {:bcrypt_elixir, "~> 3.0"},
+      {:bcrypt_elixir, "~> 4.0"},
       {:phoenix, "~> 1.8"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.10"},
@@ -70,7 +70,7 @@ defmodule Forka.MixProject do
       {:floki, ">= 0.30.0", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:phoenix_test_playwright, "~> 0.19.0", only: :test, runtime: false},
-      {:phoenix_live_dashboard, "~> 0.8.3"},
+      {:phoenix_live_dashboard, "~> 0.9.1"},
       {:esbuild, "~> 0.8", runtime: Mix.env() == :dev},
       {:tailwind, "~> 0.3", runtime: Mix.env() == :dev},
       {:heroicons,
@@ -86,7 +86,7 @@ defmodule Forka.MixProject do
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 1.1"},
       {:jason, "~> 1.2"},
-      {:dns_cluster, "~> 0.1.1"},
+      {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.5"},
       {:uuid, "~> 1.1"},
       {:ex_machina, "~> 2.8.2", only: :test},
@@ -97,7 +97,7 @@ defmodule Forka.MixProject do
       {:sobelow, "~> 0.19.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
       {:excoveralls, "~> 0.18.5", only: :test},
-      {:backpex, "~> 0.24.1"},
+      {:backpex, "~> 0.25.1"},
       {:csv, "~> 3.2"}
     ]
   end
