@@ -57,10 +57,34 @@ defmodule Forka.Words.ImportTest do
                   group("Esportes", "es", invalid: 1)
                 ],
                 left_out: [
-                  %{line: 3, raw: "jogos,pt,DOMINO,", language: "pt", reason: :duplicate},
-                  %{line: 5, raw: "Esportes,pt,Damá,", language: "pt", reason: :duplicate},
-                  %{line: 8, raw: "Esportes,es,fútbol,Once", language: "es", reason: :language},
-                  %{line: 9, raw: "Jogos,pt,,Peças", language: "pt", reason: :blank}
+                  %{
+                    line: 3,
+                    last_line: 3,
+                    raw: "jogos,pt,DOMINO,",
+                    language: "pt",
+                    reason: :duplicate
+                  },
+                  %{
+                    line: 5,
+                    last_line: 5,
+                    raw: "Esportes,pt,Damá,",
+                    language: "pt",
+                    reason: :duplicate
+                  },
+                  %{
+                    line: 8,
+                    last_line: 8,
+                    raw: "Esportes,es,fútbol,Once",
+                    language: "es",
+                    reason: :language
+                  },
+                  %{
+                    line: 9,
+                    last_line: 9,
+                    raw: "Jogos,pt,,Peças",
+                    language: "pt",
+                    reason: :blank
+                  }
                 ]
               }}
 
@@ -154,7 +178,9 @@ defmodule Forka.Words.ImportTest do
     assert {:ok, %{new: 0, duplicate: 1, invalid: 1, left_out: left_out} = preview} =
              Words.preview_import(scope, content)
 
-    assert Enum.map(left_out, &{&1.line, &1.reason}) == [{2, :quotes}, {5, :duplicate}]
+    assert Enum.map(left_out, &{&1.line, &1.last_line, &1.reason}) ==
+             [{2, 4, :quotes}, {5, 5, :duplicate}]
+
     assert Words.import_file(scope, content, preview) == {:error, :nothing_new}
     refute Repo.get_by(Word, text: "dama")
   end

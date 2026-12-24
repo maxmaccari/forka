@@ -48,7 +48,9 @@ old database before.
 `rel/overlays/bin/start` runs `Forka.Release.setup/0` and then the server:
 
 - runs pending migrations;
-- seeds the words from `priv/repo/seeds.exs` only while the `words` table is empty;
+- seeds the words from `priv/repo/seeds.exs` only while the `words` table is empty, or, with
+  `PUBLISH_WORDS=true`, makes the catalog equal to the files
+  ([Publishing a word catalog](#publishing-a-word-catalog));
 - creates the admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` if both are set and it
   does not exist yet. The admin's email is already confirmed. A password under
   12 characters stops the boot, so the deploy fails instead of running with no
@@ -72,6 +74,52 @@ check. It checks that the
 words were seeded, the admin was created confirmed, `/health` and `/` answer
 as Render would call them, and that a second boot changes nothing. A broken
 image fails there first.
+
+## Publishing a word catalog
+
+Merging a change to `priv/repo/seeds/words-pt.csv` or `words-en.csv` does not change the live
+words. Publishing is a separate step. It replaces the whole catalog: words and categories that
+are not in the files are deleted, also those added in `/admin`. Matches played or in play keep
+their words. A Room that had chosen a removed category cannot start until its owner picks
+"Todas as categorias".
+
+**Publish**
+
+1. Wait until the deploy with the new files is live.
+2. In Neon, create a restore point (a branch or snapshot of the database). Not verified from
+   this repository: what the project's plan offers and how long it keeps it.
+3. In Render, open the service's Environment page, add `PUBLISH_WORDS` with the value `true`
+   (exactly that) and deploy.
+4. Check it (below), then delete `PUBLISH_WORDS` and deploy again. While it is set, every
+   boot undoes the edits made in `/admin`.
+
+If a file has a word that breaks a rule or repeats, nothing changes and the boot stops, so the
+deploy fails. The log names the words.
+
+**Check**
+
+The boot log says `PUBLISH_WORDS: catalog replaced, 480 words in the files`, or
+`catalog unchanged` when the live words were already the same. Then run this in Neon's SQL
+editor:
+
+```sql
+select c.language, c.name, count(w.id)
+from categories c left join words w on w.category_id = c.id
+group by 1, 2 order by 1, 2;
+```
+
+Today's files give 16 rows, 8 for `en` and 8 for `pt`, each with 30 words. Last, start a match
+in each language, one with a single category and one with all.
+
+**Go back**
+
+Revert the commit that changed the files, let it deploy, and publish again. Rooms that chose a
+category that was deleted in between do not get that choice back (the recreated category gets a
+new id).
+
+The catalog from before the curated ones (the first Render deploy) cannot be published again:
+some of its words break today's rules. Only Neon's restore point brings it back, and that also
+undoes every match, room and account change made since.
 
 ## Plans and cost
 

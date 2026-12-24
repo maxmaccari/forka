@@ -2,7 +2,7 @@ defmodule Forka.Words.ImportReport do
   @moduledoc """
   What a word import will do (`Forka.Words.preview_import/2`) or did
   (`Forka.Words.import_file/3`): the rows counted, in total and by category and language, and
-  every row left out with its line and reason.
+  every row left out with its lines and reason.
   """
 
   alias Forka.Words.ImportFile
@@ -22,6 +22,7 @@ defmodule Forka.Words.ImportReport do
 
   @type left_out :: %{
           line: pos_integer(),
+          last_line: pos_integer(),
           raw: String.t(),
           language: String.t(),
           reason: :duplicate | ImportFile.row_error()
@@ -56,7 +57,9 @@ defmodule Forka.Words.ImportReport do
 
     left_out =
       for {outcome, row} <- judged, outcome != :new do
-        %{line: row.line, raw: row.raw, language: row.category.language, reason: outcome}
+        row
+        |> Map.take([:line, :last_line, :raw])
+        |> Map.merge(%{language: row.category.language, reason: outcome})
       end
 
     struct!(__MODULE__, Map.merge(counts, %{groups: groups, left_out: left_out}))

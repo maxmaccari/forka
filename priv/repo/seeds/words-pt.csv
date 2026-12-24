@@ -26,7 +26,7 @@ Animais,pt,bicho-preguiça,Passa o dia pendurado numa árvore bem devagar
 Animais,pt,onça-pintada,Maior felino das matas brasileiras cheio de manchas
 Animais,pt,pernilongo,Zune no ouvido à noite e deixa picada que coça
 Animais,pt,tamanduá-bandeira,Focinho longo e língua grudenta para comer insetos
-Animais,pt,mico-leão-dourado,Pequeno primata brasileiro de pelo cor de ouro
+Animais,pt,mico-leão-dourado,Pequeno primata brasileiro da Mata Atlântica
 Animais,pt,estrela-do-mar,Tem cinco braços e fica agarrada nas pedras do oceano
 Animais,pt,louva-a-deus,Inseto verde camuflado com patas dobradas à frente
 Comidas,pt,arroz,Grão branco soltinho que acompanha quase todo prato
@@ -51,7 +51,7 @@ Comidas,pt,sorvete,Bola gelada na casquinha que derrete no sol
 Comidas,pt,pamonha,Doce ou salgada cozida na própria palha na festa junina
 Comidas,pt,brigadeiro,Docinho de chocolate de toda festa de aniversário
 Comidas,pt,pão de queijo,Bolinha mineira quentinha e elástica por dentro
-Comidas,pt,hambúrguer,Disco de carne grelhada montado entre duas metades
+Comidas,pt,hambúrguer,Disco de carne grelhada dentro de um pão redondo
 Comidas,pt,batata frita,Palitos dourados e crocantes cheios de sal
 Comidas,pt,bolo de cenoura,Massa fofa alaranjada com cobertura dura de chocolate
 Comidas,pt,pé de moleque,Doce crocante de amendoim com rapadura da roça
@@ -65,7 +65,7 @@ Lugares,pt,museu,Corredores silenciosos com quadros e peças antigas
 Lugares,pt,parque,Área verde com trilha para caminhar e balanços ao sol
 Lugares,pt,hotel,Recepção com chaves de quartos para quem viaja
 Lugares,pt,feira,Barracas coloridas na rua com pastel e fruta fresca
-Lugares,pt,ilha,Pedaço de terra cercado de água por todos os lados
+Lugares,pt,ilha,Onde um náufrago espera passar um barco
 Lugares,pt,cinema,Sala escura com poltronas e tela gigante de projeção
 Lugares,pt,circo,Lona listrada onde malabaristas e palhaços se exibem
 Lugares,pt,lago,Água doce parada onde se anda de pedalinho
@@ -104,7 +104,7 @@ Objetos,pt,relógio,Mostra as horas com ponteiros correndo sem parar
 Objetos,pt,tesoura,Duas lâminas cruzadas que cortam papel em linha reta
 Objetos,pt,espelho,Devolve sua imagem no banheiro toda manhã
 Objetos,pt,vassoura,Varre o chão e serve de montaria para bruxa
-Objetos,pt,mochila,Duas alças nas costas cheias de cadernos e estojo
+Objetos,pt,mochila,Duas alças nas costas para levar cadernos e estojo
 Objetos,pt,lanterna,Feixe de luz portátil para andar no escuro ou acampar
 Objetos,pt,martelo,Bate pregos na parede e tem cabo de madeira
 Objetos,pt,cobertor,Fica dobrado no armário e esquenta nas noites frias
@@ -124,7 +124,7 @@ Filmes e Séries,pt,shrek,Ogro verde que divide o pântano com um burro falante
 Filmes e Séries,pt,moana,Jovem navegadora polinésia que devolve um coração ao mar
 Filmes e Séries,pt,carros,Relâmpago McQueen corre pela velha Rota 66
 Filmes e Séries,pt,chaves,Menino do barril que mora numa vila mexicana
-Filmes e Séries,pt,rio,Arara-azul criada em gaiola voa entre praias do Brasil
+Filmes e Séries,pt,rio,Arara-azul vinda de fora voa sobre o Pão de Açúcar
 Filmes e Séries,pt,dumbo,Elefantinho de circo que voa usando as grandes orelhas
 Filmes e Séries,pt,bambi,Filhote de cervo que perde a mãe e cresce na floresta
 Filmes e Séries,pt,tarzan,Menino criado por gorilas aprende a pular cipós
@@ -147,35 +147,35 @@ Filmes e Séries,pt,a era do gelo,Um mamute e uma preguiça devolvem um bebê pe
 Filmes e Séries,pt,os incríveis,Família secreta de super-heróis enfrenta robô gigante
 Filmes e Séries,pt,madagascar,Animais fogem do zoo de Nova York e param numa ilha
 Filmes e Séries,pt,turma da mônica,Bairro do Limoeiro cheio de planos infalíveis e coelhada
-Filmes e Séries,pt,castelo rá-tim-bum,Nino mora com um cientista e uma cobra e recebe amigos
+Filmes e Séries,pt,castelo rá-tim-bum,Nino mora numa torre mágica com tios e uma cobra falante
 Filmes e Séries,pt,sítio do picapau amarelo,Aventuras de Narizinho com uma boneca de pano tagarela
 Tecnologia,pt,mouse,Desliza sobre a mesa para mover a seta na tela
 Tecnologia,pt,tablet,Tela grande de toque sem teclado físico no sofá
 Tecnologia,pt,wi-fi,Sinal do roteador que leva dados sem cabo pela casa
 Tecnologia,pt,e-mail,Correio digital com arroba na caixa de entrada
 Tecnologia,pt,senha,Segredo que você digita para entrar na conta
-Tecnologia,pt,robô,Máquina programada para tarefas ou passos no chão
+Tecnologia,pt,robô,Máquina programada que monta carros ou limpa a casa
 Tecnologia,pt,drone,Aparelho voador guiado de longe para filmar do alto
 Tecnologia,pt,câmera,Lente e botão de disparo para registrar um momento
-Tecnologia,pt,chip,Pastilha minúscula de silício que guarda dados e linha
+Tecnologia,pt,chip,Cartão minúsculo colocado no celular para ter linha
 Tecnologia,pt,selfie,Autorretrato com o braço esticado diante da lente
 Tecnologia,pt,celular,Cabe no bolso para fazer chamadas e mandar mensagens
 Tecnologia,pt,teclado,Fileiras de letras e números para digitar um texto
 Tecnologia,pt,internet,Rede mundial que liga celulares a sites e buscas online
-Tecnologia,pt,monitor,Tela de mesa ligada por cabo ao gabinete do escritório
+Tecnologia,pt,monitor,Segunda tela do notebook ou visor principal na mesa
 Tecnologia,pt,notebook,Computador que fecha em duas partes e cabe na mochila
 Tecnologia,pt,bluetooth,Liga o fone ao celular sem nenhum fio
 Tecnologia,pt,download,Traz um arquivo da nuvem direto para o seu aparelho
 Tecnologia,pt,pen drive,Peça pequena de bolso que pluga na entrada USB
 Tecnologia,pt,videogame,Console de sala com controles e fases para zerar
 Tecnologia,pt,televisão,Tela grande na sala ligada em novelas e jornais à noite
-Tecnologia,pt,computador,Gabinete ligado à tela de mesa para programas e jogos
+Tecnologia,pt,computador,Máquina com programas e navegador para trabalhar ou jogar
 Tecnologia,pt,aplicativo,Ícone na tela para pedir comida ou chamar transporte
-Tecnologia,pt,impressora,Puxa folhas brancas e devolve o texto colorido em tinta
+Tecnologia,pt,impressora,Puxa folhas brancas e devolve texto ou imagens no papel
 Tecnologia,pt,carregador,Sem ele a bateria do celular acaba
 Tecnologia,pt,controle remoto,Pequeno aparelho com pilhas para trocar canal no sofá
 Tecnologia,pt,rede social,Perfil online onde amigos deixam curtidas e comentários
-Tecnologia,pt,fone de ouvido,Encaixa na orelha para escutar música em silêncio
+Tecnologia,pt,fone de ouvido,Encaixa na orelha para escutar música sem atrapalhar
 Tecnologia,pt,inteligência artificial,Programas que aprendem padrões e respondem perguntas
 Tecnologia,pt,realidade virtual,Óculos fechados que colocam você dentro de outro mundo
 Tecnologia,pt,caixa de som,Amplifica o áudio da festa na sala ou na praia
@@ -204,7 +204,7 @@ Esportes,pt,salto em altura,Correr e passar de costas sobre um sarrafo elevado
 Esportes,pt,pingue-pongue,Raquetinha e bolinha sobre uma mesa com rede
 Esportes,pt,automobilismo,Pilotos disputam voltas em alta velocidade no circuito
 Esportes,pt,paraquedismo,Queda livre de um avião antes de abrir o velame
-Esportes,pt,nado sincronizado,Equipe faz coreografia elegante debaixo da água
+Esportes,pt,nado sincronizado,Equipe faz coreografia em piscina no ritmo da música
 Esportes,pt,salto com vara,Bastão flexível ajuda a ultrapassar uma barra bem alta
 Esportes,pt,tiro com arco,Puxar a corda e mirar a flecha no centro do alvo
 Esportes,pt,motociclismo,Curvas raspando o joelho no asfalto em duas rodas
@@ -235,7 +235,7 @@ Música,pt,violoncelo,Grave de arco apoiado no chão entre as pernas
 Música,pt,trio elétrico,Caminhão de som que arrasta a multidão no carnaval
 Música,pt,videoclipe,História filmada feita para acompanhar uma canção
 Música,pt,compositor,Quem imagina a melodia e escreve a letra no papel
-Música,pt,instrumento,Tocado com mãos sopro ou arco para produzir melodias
+Música,pt,instrumento,Pode ter cordas ou teclas e serve para tocar notas
 Música,pt,marchinha de carnaval,Cantada em coro nos blocos de rua em fevereiro
-Música,pt,caixinha de música,Pequeno cofre à corda que toca ao abrir a tampa
+Música,pt,caixinha de música,Pequeno estojo de corda que toca ao abrir a tampa
 Música,pt,contrabaixo,Cordas mais grossas que seguram o peso grave da banda
