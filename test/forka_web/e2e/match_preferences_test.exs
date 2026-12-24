@@ -123,6 +123,7 @@ defmodule ForkaWeb.E2E.MatchPreferencesTest do
       |> evaluate(
         """
         () => {
+          window.__savedAnimations = localStorage.getItem("forka:animations");
           localStorage.removeItem("forka:animations");
           window.dispatchEvent(new StorageEvent("storage", {key: "forka:animations"}));
         }
@@ -134,7 +135,11 @@ defmodule ForkaWeb.E2E.MatchPreferencesTest do
       |> evaluate(
         """
         () => {
-          localStorage.setItem("forka:animations", "off");
+          if (window.__savedAnimations === null) {
+            localStorage.removeItem("forka:animations");
+          } else {
+            localStorage.setItem("forka:animations", window.__savedAnimations);
+          }
           window.dispatchEvent(new StorageEvent("storage", {key: "forka:animations"}));
         }
         """,
