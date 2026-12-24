@@ -540,12 +540,17 @@ defmodule ForkaWeb.MatchLive do
     |> assign_countdown()
   end
 
-  # True from the live :playing -> :finished step on, so a reload or a Match that had already
-  # ended gets no confetti. "Todo mundo caiu!" is :game_over and never counts.
-  defp fresh_finish?(%MatchView{status: :finished}, %{match: %MatchView{status: :playing}}),
-    do: true
+  # True from the live :playing -> :finished step on, when the last word was solved. A reload,
+  # an already-ended Match, "Todo mundo caiu!" (:game_over), or a final word where everyone's
+  # rope snapped (:word_unsolved) gets no confetti.
+  defp fresh_finish?(%MatchView{status: :finished, word_unsolved: nil}, %{
+         match: %MatchView{status: :playing}
+       }),
+       do: true
 
-  defp fresh_finish?(%MatchView{status: :finished}, %{fresh_finish?: fresh?}), do: fresh?
+  defp fresh_finish?(%MatchView{status: :finished, word_unsolved: nil}, %{fresh_finish?: fresh?}),
+    do: fresh?
+
   defp fresh_finish?(_match, _assigns), do: false
 
   # Tells the browser about the viewer's own new miss, so it can buzz. Read from the moves: a

@@ -2650,7 +2650,7 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(reloaded, "#results-confetti")
     end
 
-    test "AC-03: a last word that nobody completes still ends with a winner, so confetti falls" do
+    test "EDGE-03: when every rope snaps on the last word, neither player sees confetti" do
       %{
         game: game,
         owner: owner,
@@ -2669,6 +2669,29 @@ defmodule ForkaWeb.MatchLiveTest do
         refute has_element?(lv, "#results-confetti")
 
         lv |> element("#word-unsolved-continue-button") |> render_click()
+        refute has_element?(lv, "#results-confetti")
+      end
+    end
+
+    test "AC-03: a solved last word still drops confetti even if one player's rope snapped" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } =
+        one_miss_from_elimination_fixture(last_word?: true)
+
+      lvs = [open_match(owner, game), open_match(guest, game)]
+      :ok = Games.guess(owner_scope, game.id, "n")
+      for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
+
+      for lv <- lvs do
+        assert has_element?(lv, "#match-word-complete-stage")
+        refute has_element?(lv, "#results-confetti")
+
+        lv |> element("#word-complete-continue-button") |> render_click()
         assert has_element?(lv, "#results-confetti")
       end
     end
