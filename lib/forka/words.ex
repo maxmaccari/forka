@@ -98,9 +98,10 @@ defmodule Forka.Words do
     do: if(Scope.admin?(scope), do: :ok, else: {:error, :unauthorized})
 
   defp save_import(rows, preview) do
-    # Other writers of words wait until the commit; readers don't. So what is judged is still
-    # true when it is saved, and two imports never save the same word.
-    Repo.query!("LOCK TABLE words IN SHARE ROW EXCLUSIVE MODE")
+    # Other writers of categories and words wait until the commit; readers don't. So what is
+    # judged is still true when it is saved, and two imports never save the same word. The same
+    # tables in the same order as `replace_catalog/1`, so the two queue and never deadlock.
+    Repo.query!("LOCK TABLE categories, words IN SHARE ROW EXCLUSIVE MODE")
 
     case judge_import(rows) do
       {_judged, report} when report != preview ->

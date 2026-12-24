@@ -1,5 +1,5 @@
 defmodule Forka.Words.ImportTest do
-  # Not async: an import locks the words table until the test's transaction ends.
+  # Not async: an import locks the word tables until the test's transaction ends.
   use Forka.DataCase
 
   alias Forka.Scope
@@ -150,6 +150,19 @@ defmodule Forka.Words.ImportTest do
     assert Words.preview_import(scope, @file_content) == {:ok, refreshed}
     assert saved() == before
     assert Words.import_file(scope, @file_content, refreshed) == {:ok, refreshed}
+  end
+
+  test "D-8: an import locks the same tables as a catalog publish, so the two queue", %{
+    scope: scope
+  } do
+    assert {:ok, _report} = confirm_file(scope, @file_content)
+
+    # The test's transaction still holds the import's locks.
+    assert %{rows: [["categories"], ["words"]]} =
+             Repo.query!("""
+             SELECT relation::regclass::text FROM pg_locks
+             WHERE pid = pg_backend_pid() AND mode = 'ShareRowExclusiveLock' ORDER BY 1
+             """)
   end
 
   test "D-8: a file with more words than one statement can take is imported", %{scope: scope} do
