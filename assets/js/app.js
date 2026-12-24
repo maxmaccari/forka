@@ -7,6 +7,12 @@ import topbar from "../vendor/topbar"
 import { Hooks as BackpexHooks, backpexParams } from 'backpex';
 import { initThemeToggle } from "./theme"
 import { initFlashFocusReveal } from "./flash_focus"
+import {
+  initPreferences,
+  MatchPreferences,
+  ResultsConfetti,
+  prefersReducedMotion
+} from "./preferences"
 import GameKeyboard from "./hooks/game_keyboard"
 import RopeFeedback from "./hooks/rope_feedback"
 import SegmentedControl from "./hooks/segmented_control"
@@ -14,9 +20,12 @@ import ShareInvite from "./hooks/share_invite"
 
 initThemeToggle()
 initFlashFocusReveal()
+initPreferences()
 
 const Hooks = {
   GameKeyboard,
+  MatchPreferences,
+  ResultsConfetti,
   RopeFeedback,
   SegmentedControl,
   ShareInvite
@@ -33,9 +42,11 @@ let liveSocket = new LiveSocket("/live", Socket, {
   hooks: {...Hooks, ...BackpexHooks}
 })
 
-// Show progress bar on live navigation and form submits
+// Show progress bar on live navigation and form submits, unless the device asks for no motion
 topbar.config({barColors: {0: "hsl(16 94% 61%)"}, shadowColor: "rgba(0, 0, 0, .3)"})
-window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
+window.addEventListener("phx:page-loading-start", _info => {
+  if (!prefersReducedMotion()) topbar.show(300)
+})
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 
 // connect if there are any LiveViews on the page

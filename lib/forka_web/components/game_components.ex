@@ -1901,6 +1901,7 @@ defmodule ForkaWeb.GameComponents do
           {gettext("The order rotates each word: whoever comes next in order opens the next one.")}
         </p>
       </div>
+      <.match_preferences />
       <div :if={@can_give_up?} class="mt-4">
         <.button
           id="match-menu-give-up-button"
@@ -1913,6 +1914,38 @@ defmodule ForkaWeb.GameComponents do
         </.button>
       </div>
     </.bottom_sheet>
+    """
+  end
+
+  # The choices live in the browser: the server renders the defaults and the `MatchPreferences`
+  # hook shows and saves the player's own. The vibration row stays hidden until the hook finds
+  # a device that can vibrate.
+  defp match_preferences(assigns) do
+    ~H"""
+    <div
+      id="match-preferences"
+      phx-hook="MatchPreferences"
+      phx-update="ignore"
+      class="mt-6 flex flex-col gap-3 border-t border-line pt-4"
+    >
+      <div id="match-vibration-row" data-vibration-row hidden>
+        <.switch
+          id="match-vibration-switch"
+          label={gettext("Vibration")}
+          description={gettext("A short buzz when your rope wears out (phone).")}
+          data-preference="vibration"
+        />
+      </div>
+      <.switch
+        id="match-animations-switch"
+        checked
+        label={gettext("Animations")}
+        description={
+          gettext("Rope, confetti and podium. With “reduce motion” on your device, they stay still.")
+        }
+        data-preference="animations"
+      />
+    </div>
     """
   end
 
@@ -2063,10 +2096,14 @@ defmodule ForkaWeb.GameComponents do
   Uses enabled UI profile exception `EX-08` (`.agents/rules/ui-profile.md` §6): a single
   tilted `"1º lugar!"` sticker tag (`-rotate-2 bg-accent text-on-player`) shown only for
   a sole `:finished` winner.
+
+  `celebrate?` drops confetti over the hero once: the caller sets it only for a win or a tie
+  the viewer has just seen happen.
   """
   attr :match, MatchView, required: true
   attr :viewer_id, :string, required: true
   attr :current_player, :any, default: nil
+  attr :celebrate?, :boolean, default: false
 
   def match_results(assigns) do
     assigns =
@@ -2088,6 +2125,7 @@ defmodule ForkaWeb.GameComponents do
           standings={@standings}
           leaders={@leaders}
           viewer_id={@viewer_id}
+          celebrate?={@celebrate?}
         />
 
         <aside
@@ -2166,13 +2204,15 @@ defmodule ForkaWeb.GameComponents do
   attr :standings, :list, required: true
   attr :leaders, :list, required: true
   attr :viewer_id, :string, required: true
+  attr :celebrate?, :boolean, required: true
 
   defp results_hero(assigns) do
     ~H"""
     <section
       aria-labelledby="match-results-heading"
-      class="flex flex-col items-center gap-3 bg-hero px-4 pt-8 pb-0 text-center text-hero-ink sm:px-6 lg:flex-1 lg:justify-end lg:px-12 lg:pt-12"
+      class="relative flex flex-col items-center gap-3 bg-hero px-4 pt-8 pb-0 text-center text-hero-ink sm:px-6 lg:flex-1 lg:justify-end lg:px-12 lg:pt-12"
     >
+      <.confetti :if={@celebrate?} />
       <.rope
         :if={@match.status == :game_over}
         id="results-all-out-rope"
@@ -2225,6 +2265,31 @@ defmodule ForkaWeb.GameComponents do
       />
     </section>
     """
+  end
+
+  # The 18 pieces of `Resultado.dc.html`, in the player colours. They fall once, in CSS.
+  defp confetti(assigns) do
+    ~H"""
+    <div
+      id="results-confetti"
+      phx-hook="ResultsConfetti"
+      phx-update="ignore"
+      aria-hidden="true"
+      class="forka-confetti pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      <i
+        :for={i <- 0..17}
+        :key={i}
+        class={podium_player_bg(rem(i, 6) + 1)}
+        style={confetti_position(i)}
+      />
+    </div>
+    """
+  end
+
+  defp confetti_position(i) do
+    "--confetti-x: #{rem(i * 37, 100)}%; --confetti-y: #{rem(i * 53, 70)}%; " <>
+      "--confetti-turn: #{i * 40}deg; --confetti-wait: #{rem(i, 6) * 250}ms"
   end
 
   attr :standings, :list, required: true

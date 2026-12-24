@@ -111,28 +111,28 @@ msgstr ""
 msgid "must be equal to %{number}"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1554
+#: lib/forka_web/components/core_components.ex:1558
 #, elixir-autogen, elixir-format
 msgid "did not change"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1555
+#: lib/forka_web/components/core_components.ex:1559
 #, elixir-autogen, elixir-format
 msgid "does not match password"
 msgstr ""
 
 ## From Ecto.Changeset.put_change/3
-#: lib/forka_web/components/core_components.ex:1556
+#: lib/forka_web/components/core_components.ex:1560
 #, elixir-autogen, elixir-format, fuzzy
 msgid "is not valid"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1552
+#: lib/forka_web/components/core_components.ex:1556
 #, elixir-autogen, elixir-format
 msgid "must have the @ sign and no spaces"
 msgstr ""
 
-#: lib/forka_web/components/core_components.ex:1553
+#: lib/forka_web/components/core_components.ex:1557
 #, elixir-autogen, elixir-format
 msgid "only letters, numbers, and underscores allowed"
 msgstr ""
