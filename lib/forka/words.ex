@@ -6,9 +6,15 @@ defmodule Forka.Words do
   import Ecto.Query, warn: false
   alias Forka.Repo
 
+  alias Forka.Scope
   alias Forka.Words.Category
+  alias Forka.Words.ImportFile
+  alias Forka.Words.ImportReport
   alias Forka.Words.Word
   alias Forka.WordText
+
+  # Postgres takes 65,535 parameters in a statement, and a word has six.
+  @insert_chunk 5_000
 
   @typedoc "A word the loader left out: the row as it was given, and why."
   @type left_out :: %{
@@ -51,16 +57,94 @@ defmodule Forka.Words do
   @spec import_words([map()]) :: {:ok, %{inserted: [Word.t()], left_out: [left_out()]}}
   def import_words(words_data) when is_list(words_data) do
     rows = Enum.map(words_data, &import_row/1)
-    {kept, left_out} = split_rows(rows, stored_words(Enum.map(rows, & &1.category.language)))
-    category_ids = ensure_categories(kept)
+    judged = judge_rows(rows, stored_words(Enum.map(rows, & &1.category.language)))
+    words = insert_words(for {:new, row} <- judged, do: row)
 
-    {_, words} =
-      Repo.insert_all(Word, Enum.map(kept, &word_row(&1, category_ids)),
-        on_conflict: :nothing,
-        returning: true
-      )
+    left_out =
+      for {reason, row} <- judged, reason not in [:new, :stored], do: left_out(row, reason)
 
     {:ok, %{inserted: Repo.preload(words, :category), left_out: left_out}}
+  end
+
+  @doc """
+  Says what importing the CSV `content` would do to each row, and saves nothing. Admins only.
+  """
+  @spec preview_import(Scope.t() | nil, binary()) ::
+          {:ok, ImportReport.t()} | {:error, :unauthorized | ImportFile.file_error()}
+  def preview_import(scope, content) do
+    with :ok <- authorize_admin(scope),
+         {:ok, rows} <- ImportFile.parse(content) do
+      {_judged, report} = judge_import(rows)
+      {:ok, report}
+    end
+  end
+
+  @doc """
+  Imports the CSV `content`: judges every row again, as `preview_import/2` does, then saves the
+  new words and their missing categories if the report still matches the preview. Admins only.
+  """
+  @spec import_file(Scope.t() | nil, binary(), ImportReport.t()) ::
+          {:ok, ImportReport.t()}
+          | {:error, :unauthorized | :nothing_new | ImportFile.file_error()}
+          | {:error, {:preview_changed, ImportReport.t()}}
+  def import_file(scope, content, %ImportReport{} = preview) do
+    with :ok <- authorize_admin(scope),
+         {:ok, rows} <- ImportFile.parse(content) do
+      Repo.transact(fn -> save_import(rows, preview) end)
+    end
+  end
+
+  defp authorize_admin(scope),
+    do: if(Scope.admin?(scope), do: :ok, else: {:error, :unauthorized})
+
+  defp save_import(rows, preview) do
+    # Other writers of categories and words wait until the commit; readers don't. So what is
+    # judged is still true when it is saved, and two imports never save the same word. The same
+    # tables in the same order as `replace_catalog/1`, so the two queue and never deadlock.
+    Repo.query!("LOCK TABLE categories, words IN SHARE ROW EXCLUSIVE MODE")
+
+    case judge_import(rows) do
+      {_judged, report} when report != preview ->
+        {:error, {:preview_changed, report}}
+
+      {_judged, %{new: 0}} ->
+        {:error, :nothing_new}
+
+      {judged, report} ->
+        insert_words(for {:new, row} <- judged, do: row)
+        {:ok, report}
+    end
+  end
+
+  defp judge_import(rows) do
+    stored = stored_words(Enum.map(rows, & &1.category.language))
+    counts = Enum.frequencies_by(stored, &category_key(&1.category))
+
+    categories =
+      Map.new(list_categories(), fn category ->
+        key = category_key(category)
+        {key, {category.name, Map.get(counts, key, 0)}}
+      end)
+
+    judged =
+      for {outcome, row} <- judge_rows(rows, stored),
+          do: {if(outcome == :stored, do: :duplicate, else: outcome), row}
+
+    {judged, ImportReport.new(judged, categories, &category_key/1)}
+  end
+
+  defp insert_words(rows) do
+    category_ids = ensure_categories(rows)
+    insert_all(Word, Enum.map(rows, &word_row(&1, category_ids)))
+  end
+
+  defp insert_all(schema, rows) do
+    rows
+    |> Enum.chunk_every(@insert_chunk)
+    |> Enum.flat_map(fn chunk ->
+      {_, inserted} = Repo.insert_all(schema, chunk, on_conflict: :nothing, returning: true)
+      inserted
+    end)
   end
 
   @doc """
@@ -158,8 +242,8 @@ defmodule Forka.Words do
     {categories, result} = validate_replace_row(row, taken, categories)
 
     case result do
-      {:ok, row} -> {[row | kept], errors, MapSet.put(taken, word_key(row)), categories}
-      {:error, reason} -> {kept, [left_out(row, reason) | errors], taken, categories}
+      {:new, row} -> {[row | kept], errors, MapSet.put(taken, word_key(row)), categories}
+      reason -> {kept, [left_out(row, reason) | errors], taken, categories}
     end
   end
 
@@ -168,8 +252,8 @@ defmodule Forka.Words do
          {categories, :ok} <- check_category_casing(row.category, categories) do
       {categories, judge_row(row, nil, taken)}
     else
-      {:error, reason} -> {categories, {:error, reason}}
-      {categories, {:error, reason}} -> {categories, {:error, reason}}
+      {:error, reason} -> {categories, reason}
+      {categories, {:error, reason}} -> {categories, reason}
     end
   end
 
@@ -193,36 +277,45 @@ defmodule Forka.Words do
     end
   end
 
-  # Decides each row in order, against the stored words and the rows kept before it.
-  defp split_rows(rows, stored) do
+  # Decides each row in order, against the stored words and the new rows before it.
+  defp judge_rows(rows, stored) do
     stored_keys = MapSet.new(stored, &{category_key(&1.category), &1.text})
-    acc = {[], [], MapSet.new(stored, &word_key/1)}
-    {kept, left_out, _taken} = Enum.reduce(rows, acc, &keep_or_leave(&1, &2, stored_keys))
-    {Enum.reverse(kept), Enum.reverse(left_out)}
+
+    {judged, _taken} =
+      Enum.map_reduce(rows, MapSet.new(stored, &word_key/1), fn row, taken ->
+        case judge_row(row, stored_keys, taken) do
+          {:new, row} -> {{:new, row}, MapSet.put(taken, word_key(row))}
+          reason -> {{reason, row}, taken}
+        end
+      end)
+
+    judged
   end
 
-  defp keep_or_leave(row, {kept, left_out, taken}, stored_keys) do
-    case judge_row(row, stored_keys, taken) do
-      {:ok, row} -> {[row | kept], left_out, MapSet.put(taken, word_key(row))}
-      :stored -> {kept, left_out, taken}
-      {:error, reason} -> {kept, [left_out(row, reason) | left_out], taken}
-    end
-  end
+  defp judge_row(%{error: error}, _stored_keys, _taken) when error not in [nil, :hint_long],
+    do: error
 
   defp judge_row(row, stored_keys, taken) do
-    with {:ok, text} <- WordText.check_text(row.name) do
-      row = Map.put(row, :text, text)
+    case WordText.check_text(row.name) do
+      {:ok, text} ->
+        row = Map.put(row, :text, text)
 
-      cond do
-        stored_keys != nil and MapSet.member?(stored_keys, {category_key(row.category), text}) ->
-          :stored
+        cond do
+          stored_keys && MapSet.member?(stored_keys, {category_key(row.category), text}) ->
+            :stored
 
-        MapSet.member?(taken, word_key(row)) ->
-          {:error, :duplicate}
+          MapSet.member?(taken, word_key(row)) ->
+            :duplicate
 
-        true ->
-          {:ok, row}
-      end
+          Map.get(row, :error) == :hint_long ->
+            :hint_long
+
+          true ->
+            {:new, row}
+        end
+
+      {:error, rule} ->
+        rule
     end
   end
 
@@ -252,9 +345,7 @@ defmodule Forka.Words do
   defp ensure_categories(rows) do
     categories = rows |> Enum.map(& &1.category) |> Enum.uniq_by(&category_key/1)
 
-    Repo.insert_all(Category, Enum.map(categories, &Map.merge(&1, new_row())),
-      on_conflict: :nothing
-    )
+    insert_all(Category, Enum.map(categories, &Map.merge(&1, new_row())))
 
     Map.new(list_categories(), &{category_key(&1), &1.id})
   end

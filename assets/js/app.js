@@ -13,6 +13,7 @@ import {
   ResultsConfetti,
   prefersReducedMotion
 } from "./preferences"
+import EmptyCsvUpload from "./hooks/empty_csv_upload"
 import GameKeyboard from "./hooks/game_keyboard"
 import RopeFeedback from "./hooks/rope_feedback"
 import SegmentedControl from "./hooks/segmented_control"
@@ -23,6 +24,7 @@ initFlashFocusReveal()
 initPreferences()
 
 const Hooks = {
+  EmptyCsvUpload,
   GameKeyboard,
   MatchPreferences,
   ResultsConfetti,
