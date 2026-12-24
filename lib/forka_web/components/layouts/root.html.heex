@@ -17,6 +17,9 @@
           } else {
             document.documentElement.removeAttribute("data-theme");
           }
+          if (localStorage.getItem("forka:animations") === "off") {
+            document.documentElement.setAttribute("data-animations", "off");
+          }
         } catch (_) {}
       })();
     </script>

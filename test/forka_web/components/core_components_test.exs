@@ -308,6 +308,35 @@ defmodule ForkaWeb.CoreComponentsTest do
       assert LazyHTML.text(doc) =~ "Tocar efeitos sonoros"
     end
 
+    test "AC-01: a switch is a 44px target, says its help line, and takes its look from aria-checked alone" do
+      doc =
+        for checked <- [true, false] do
+          render_component(&switch/1, %{
+            id: "game-switch",
+            checked: checked,
+            label: "Animações",
+            description: "Corda, confete e pódio."
+          })
+          |> LazyHTML.from_fragment()
+        end
+
+      [on, off] = Enum.map(doc, &LazyHTML.query(&1, "button#game-switch"))
+      assert LazyHTML.attribute(on, "aria-describedby") == ["game-switch-description"]
+
+      assert LazyHTML.text(LazyHTML.query(hd(doc), "#game-switch-description")) =~
+               "Corda, confete e pódio."
+
+      assert "h-11" in String.split(hd(LazyHTML.attribute(on, "class")))
+
+      # Only aria-checked may differ: a client hook changes nothing else.
+      assert LazyHTML.to_html(on) ==
+               String.replace(
+                 LazyHTML.to_html(off),
+                 ~s|aria-checked="false"|,
+                 ~s|aria-checked="true"|
+               )
+    end
+
     test "segmented_control renders radiogroup and radio options" do
       html =
         render_component(&segmented_control/1, %{

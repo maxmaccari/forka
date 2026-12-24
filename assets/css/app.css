@@ -24,6 +24,12 @@
   }
 }
 
+/* Game motion stopped: by the player's switch or by the device */
+@custom-variant still {
+  &:where([data-animations="off"] #match-shell *) { @slot; }
+  @media (prefers-reduced-motion: reduce) { @slot; }
+}
+
 /* Self-hosted OFL variable fonts (Latin + Latin Extended for pt-BR) */
 @font-face {
   font-family: "Fredoka";
@@ -345,6 +351,12 @@ body:has(> header[data-player-header]) {
   40% { opacity: 1; transform: scale(1); }
 }
 
+@keyframes forka-confetti-fall {
+  0% { translate: 0 -2.5rem; opacity: 0; }
+  15% { opacity: 1; }
+  100% { translate: 0 13.75rem; opacity: 0; }
+}
+
 .forka-pop {
   animation: forka-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
@@ -396,24 +408,56 @@ body:has(> header[data-player-header]) {
 .forka-dots > i:nth-child(2) { animation-delay: 0.2s; }
 .forka-dots > i:nth-child(3) { animation-delay: 0.4s; }
 
-@media (prefers-reduced-motion: reduce) {
-  .forka-pop,
-  .forka-rise,
-  .forka-draw-rise,
-  .forka-rope-hit,
-  .forka-rope-fray,
-  .forka-dots > i {
-    animation: none !important;
-    animation-delay: 0s !important;
-  }
+.forka-confetti > i {
+  position: absolute;
+  left: var(--confetti-x);
+  top: var(--confetti-y);
+  width: 0.5rem;
+  height: 0.875rem;
+  border-radius: 0.125rem;
+  rotate: var(--confetti-turn);
+  opacity: 0;
+}
 
-  .forka-rope-snap-l {
+.forka-confetti.is-playing > i {
+  animation: forka-confetti-fall 2.6s ease-in var(--confetti-wait) 1 both;
+}
+
+/* Animations switched off in the Match menu, or reduced motion on the device */
+.forka-pop,
+.forka-rise,
+.forka-draw-rise,
+.forka-rope-hit,
+.forka-rope-fray,
+.forka-dots > i {
+  @variant still {
+    animation: none !important;
+  }
+}
+
+.forka-rope-snap-l {
+  @variant still {
     animation: none !important;
     transform: translate(-2px, 1.5px) rotate(-7deg);
   }
+}
 
-  .forka-rope-snap-r {
+.forka-rope-snap-r {
+  @variant still {
     animation: none !important;
     transform: translate(2px, 1.5px) rotate(7deg);
+  }
+}
+
+.forka-confetti {
+  @variant still {
+    display: none;
+  }
+}
+
+/* Reduced motion only: a pressed button or key keeps its place */
+@media (prefers-reduced-motion: reduce) {
+  html[data-forka-surface="player"] :is(a, button):active {
+    translate: none;
   }
 }

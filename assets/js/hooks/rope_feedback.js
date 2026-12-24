@@ -1,3 +1,5 @@
+import { gameMotionStopped } from "../preferences"
+
 const RopeFeedback = {
   mounted() {
     this.tries = Number(this.el.dataset.tries)
@@ -5,14 +7,11 @@ const RopeFeedback = {
 
   updated() {
     const nextTries = Number(this.el.dataset.tries)
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const still = gameMotionStopped()
     const svg = this.el.querySelector("svg")
 
     if (Number.isFinite(this.tries) && Number.isFinite(nextTries) && svg) {
-      if (nextTries < this.tries && !reduced) {
+      if (nextTries < this.tries && !still) {
         svg.classList.remove("forka-rope-hit")
         void svg.offsetWidth
         svg.classList.add("forka-rope-hit")
@@ -20,7 +19,7 @@ const RopeFeedback = {
         this._hitTimer = setTimeout(() => {
           svg.classList.remove("forka-rope-hit")
         }, 400)
-      } else if (reduced || nextTries > this.tries) {
+      } else if (still || nextTries > this.tries) {
         clearTimeout(this._hitTimer)
         svg.classList.remove("forka-rope-hit")
       }

@@ -2579,4 +2579,220 @@ defmodule ForkaWeb.MatchLiveTest do
       assert {:ok, %{player_count: 1}} = Games.get_room_lobby(owner_scope, game.id)
     end
   end
+
+  describe "confetti on a fresh finish" do
+    # Lia and Bruno close two three-letter words each: a tie, with "U" left to guess.
+    defp tie_match_fixture do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+      words = ~w(sol mar lua céu)
+      for text <- words, do: insert(:word, text: text, category: cat)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Empate",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      owner_scope = Scope.for_player(owner)
+      guest_scope = Scope.for_player(guest)
+      {:ok, :joined} = Games.join_room(guest_scope, game.id)
+      fix_match_draw(player_order: [guest.id, owner.id], word_order: words)
+      :ok = Games.start_game(owner_scope, game.id)
+      play_tie_to_last_letter(game, owner_scope, guest_scope)
+
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      }
+    end
+
+    defp play_tie_to_last_letter(game, owner_scope, guest_scope) do
+      for {scope, letters} <- [
+            {guest_scope, ~w(s o l)},
+            {owner_scope, ~w(m a r)},
+            {guest_scope, ~w(l u a)},
+            {owner_scope, ~w(c e)}
+          ],
+          letter <- letters,
+          do: :ok = Games.guess(scope, game.id, letter)
+    end
+
+    defp open_match(player, game) do
+      {:ok, lv, _} =
+        build_conn() |> log_in_player(player) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      lv
+    end
+
+    test "AC-03, EDGE-01: a tie drops confetti for every player once the last sheet closes, and never after a reload" do
+      %{game: game, owner: owner, guest: guest, owner_scope: owner_scope} = tie_match_fixture()
+      lvs = [open_match(owner, game), open_match(guest, game)]
+
+      :ok = Games.guess(owner_scope, game.id, "u")
+
+      for lv <- lvs do
+        assert has_element?(lv, "#match-word-complete-stage")
+        assert has_element?(lv, "#match-results")
+        refute has_element?(lv, "#results-confetti")
+
+        lv |> element("#word-complete-continue-button") |> render_click()
+        assert has_element?(lv, "#results-confetti")
+      end
+
+      reloaded = open_match(owner, game)
+      assert has_element?(reloaded, "#match-results")
+      refute has_element?(reloaded, "#results-confetti")
+    end
+
+    test "EDGE-03: when every rope snaps on the last word, neither player sees confetti" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } =
+        one_miss_from_elimination_fixture(last_word?: true)
+
+      lvs = [open_match(owner, game), open_match(guest, game)]
+      :ok = Games.guess(owner_scope, game.id, "n")
+      :ok = Games.guess(guest_scope, game.id, "p")
+
+      for lv <- lvs do
+        assert has_element?(lv, "#match-word-unsolved-stage")
+        refute has_element?(lv, "#results-confetti")
+
+        lv |> element("#word-unsolved-continue-button") |> render_click()
+        refute has_element?(lv, "#results-confetti")
+      end
+    end
+
+    test "AC-03: a solved last word still drops confetti even if one player's rope snapped" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } =
+        one_miss_from_elimination_fixture(last_word?: true)
+
+      lvs = [open_match(owner, game), open_match(guest, game)]
+      :ok = Games.guess(owner_scope, game.id, "n")
+      for l <- ~w(l i o), do: :ok = Games.guess(guest_scope, game.id, l)
+
+      for lv <- lvs do
+        assert has_element?(lv, "#match-word-complete-stage")
+        refute has_element?(lv, "#results-confetti")
+
+        lv |> element("#word-complete-continue-button") |> render_click()
+        assert has_element?(lv, "#results-confetti")
+      end
+    end
+
+    test "EDGE-03: Todo mundo caiu! has no confetti" do
+      %{game: game, owner: owner, owner_scope: owner_scope, guest_scope: guest_scope} =
+        menu_match_fixture()
+
+      lv = open_match(owner, game)
+      :ok = Games.give_up_game(guest_scope, game.id)
+      :ok = Games.give_up_game(owner_scope, game.id)
+
+      assert has_element?(lv, "#match-all-out-stage")
+      lv |> element("#all-out-continue-button") |> render_click()
+      assert has_element?(lv, "h1#match-results-heading", "Todo mundo caiu!")
+      refute has_element?(lv, "#results-confetti")
+    end
+
+    test "EDGE-02: a rematch that ends in a win drops confetti again" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } =
+        tie_match_fixture()
+
+      :ok = Games.guess(owner_scope, game.id, "u")
+      :ok = Games.restart_game(owner_scope, game.id)
+      fix_match_draw(player_order: [guest.id, owner.id], word_order: ~w(sol mar lua céu))
+      :ok = Games.start_game(owner_scope, game.id)
+      play_tie_to_last_letter(game, owner_scope, guest_scope)
+
+      lv = open_match(guest, game)
+      :ok = Games.guess(owner_scope, game.id, "u")
+      assert has_element?(lv, "#match-word-complete-stage")
+      lv |> element("#word-complete-continue-button") |> render_click()
+      assert has_element?(lv, "#results-confetti")
+    end
+  end
+
+  describe "buzz when the viewer's own rope wears out" do
+    test "AC-05: each player's wrong guess reaches only that player's screen; right guesses reach none" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } =
+        menu_match_fixture()
+
+      owner_lv = open_match(owner, game)
+      guest_lv = open_match(guest, game)
+
+      :ok = Games.guess(owner_scope, game.id, "l")
+      _ = render(owner_lv)
+      refute_push_event(owner_lv, "rope-worn", %{})
+
+      :ok = Games.guess(owner_scope, game.id, "z")
+      _ = render(guest_lv)
+      assert_push_event(owner_lv, "rope-worn", %{})
+      refute_push_event(guest_lv, "rope-worn", %{})
+
+      :ok = Games.guess(guest_scope, game.id, "x")
+      _ = render(owner_lv)
+      assert_push_event(guest_lv, "rope-worn", %{})
+      refute_push_event(owner_lv, "rope-worn", %{})
+    end
+
+    test "AC-05: the sixth miss counts, even when it ends the word and renews the rope" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } =
+        one_miss_from_elimination_fixture()
+
+      owner_lv = open_match(owner, game)
+      guest_lv = open_match(guest, game)
+
+      :ok = Games.guess(owner_scope, game.id, "n")
+      assert has_element?(owner_lv, "#match-eliminated-stage")
+      assert_push_event(owner_lv, "rope-worn", %{})
+
+      :ok = Games.guess(guest_scope, game.id, "p")
+      assert has_element?(guest_lv, "#match-word-unsolved-stage")
+      assert has_element?(guest_lv, "#match-viewer-rope", "6 de 6")
+      assert_push_event(guest_lv, "rope-worn", %{})
+    end
+
+    test "AC-05: giving up empties the rope without a buzz" do
+      %{game: game, owner: owner, owner_scope: owner_scope} = menu_match_fixture()
+      lv = open_match(owner, game)
+
+      :ok = Games.give_up_game(owner_scope, game.id)
+      assert has_element?(lv, "#match-give-up-notice")
+      refute_push_event(lv, "rope-worn", %{})
+    end
+  end
 end

@@ -110,6 +110,7 @@ defmodule ForkaWeb.MatchLive do
     |> assign_new(:dismissed_elimination_tick, fn -> nil end)
     |> assign_new(:elimination_announcement, fn -> nil end)
     |> assign_new(:all_out?, fn -> false end)
+    |> assign_new(:fresh_finish?, fn -> false end)
     |> assign_new(:match_menu, fn -> nil end)
     |> assign_new(:match_notice, fn -> nil end)
     |> assign_new(:match_state, fn -> :ready end)
@@ -534,8 +535,39 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:all_out?, overlays.all_out?)
     |> assign(:match_menu, overlays.match_menu)
     |> assign(:match_notice, overlays.match_notice)
+    |> assign(:fresh_finish?, fresh_finish?(match, prev_assigns))
+    |> push_rope_worn(prev_assigns.match, match, viewer_id)
     |> assign_countdown()
   end
+
+  # True from the live :playing -> :finished step on, when the last word was solved. A reload,
+  # an already-ended Match, "Todo mundo caiu!" (:game_over), or a final word where everyone's
+  # rope snapped (:word_unsolved) gets no confetti.
+  defp fresh_finish?(%MatchView{status: :finished, word_unsolved: nil}, %{
+         match: %MatchView{status: :playing}
+       }),
+       do: true
+
+  defp fresh_finish?(%MatchView{status: :finished, word_unsolved: nil}, %{fresh_finish?: fresh?}),
+    do: fresh?
+
+  defp fresh_finish?(_match, _assigns), do: false
+
+  # Tells the browser about the viewer's own new miss, so it can buzz. Read from the moves: a
+  # sixth miss that ends the word renews the rope in the same update, and a give-up empties
+  # the rope without a miss.
+  defp push_rope_worn(socket, prev_match, match, viewer_id) do
+    seen = newest_move_tick(prev_match.moves) || 0
+
+    if Enum.any?(match.moves, &own_miss_after?(&1, viewer_id, seen)),
+      do: push_event(socket, "rope-worn", %{}),
+      else: socket
+  end
+
+  defp own_miss_after?(%{kind: :wrong, player_id: viewer_id, tick: tick}, viewer_id, seen),
+    do: tick > seen
+
+  defp own_miss_after?(_move, _viewer_id, _seen), do: false
 
   defp next_overlay_states(match, viewer_id, prev_assigns) do
     {completion, show_draw?} =
@@ -836,6 +868,7 @@ defmodule ForkaWeb.MatchLive do
       match={@match}
       viewer_id={Scope.actor_id(@current_scope)}
       current_player={@current_player}
+      celebrate?={@fresh_finish? and is_nil(@word_completion) and is_nil(@word_unsolved)}
     />
     <.word_complete_stage :if={@word_completion} completion={@word_completion} />
     <.word_unsolved_stage :if={@word_unsolved} unsolved={@word_unsolved} />

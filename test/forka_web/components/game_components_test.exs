@@ -1731,6 +1731,34 @@ defmodule ForkaWeb.GameComponentsTest do
       assert Enum.empty?(LazyHTML.query(watcher_doc, "#match-menu-give-up-button"))
     end
 
+    test "AC-01: the menu has the Vibração and Animações switches with their help lines in Portuguese and English" do
+      for {locale, vibration, vibration_help, animations, animations_help} <- [
+            {"pt_BR", "Vibração", "Um toque curto quando a corda desgasta (celular).",
+             "Animações",
+             "Corda, confete e pódio. Com “reduzir movimento” no aparelho, ficam paradas."},
+            {"en", "Vibration", "A short buzz when your rope wears out (phone).", "Animations",
+             "Rope, confetti and podium. With “reduce motion” on your device, they stay still."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        doc =
+          LazyHTML.from_fragment(render_component(&match_menu_sheet/1, %{can_give_up?: false}))
+
+        text = &(doc |> LazyHTML.query(&1) |> LazyHTML.text() |> String.trim())
+
+        assert text.("#match-vibration-switch-label") == vibration
+        assert text.("#match-vibration-switch-description") == vibration_help
+        assert text.("#match-animations-switch-label") == animations
+        assert text.("#match-animations-switch-description") == animations_help
+
+        # The defaults: vibration off (and hidden until the browser says it can), animations on
+        checked = &(doc |> LazyHTML.query(&1) |> LazyHTML.attribute("aria-checked"))
+        assert checked.("#match-vibration-switch") == ["false"]
+        assert checked.("#match-animations-switch") == ["true"]
+        assert Enum.count(LazyHTML.query(doc, "#match-vibration-row[hidden]")) == 1
+      end
+    end
+
     test "give_up_confirm_sheet renders MenuDesistir.dc.html alertdialog with score, stacked buttons, safe Cancel focus, and phx-disable-with" do
       html = render_component(&give_up_confirm_sheet/1, %{score: 150})
       doc = LazyHTML.from_fragment(html)
@@ -1852,6 +1880,30 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(right_row) =~ "+30"
       assert Enum.count(LazyHTML.query(right_row, "span.bg-player-1.size-6")) == 1
       assert Enum.count(LazyHTML.query(right_row, "span.bg-success-soft.text-success-ink")) == 1
+    end
+  end
+
+  describe "confetti in match_results/1" do
+    test "AC-03: celebrate? drops 18 decorative pieces over the hero; without it there are none" do
+      render_results = fn celebrate? ->
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{
+            match: ended_match_view(),
+            viewer_id: "p1",
+            celebrate?: celebrate?
+          })
+        )
+      end
+
+      doc = render_results.(true)
+      confetti = LazyHTML.query(doc, "section > #results-confetti")
+      assert LazyHTML.attribute(confetti, "aria-hidden") == ["true"]
+      assert Enum.count(LazyHTML.query(confetti, "i")) == 18
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(confetti, "i"), "style")) ==
+               "--confetti-x: 0%; --confetti-y: 0%; --confetti-turn: 0deg; --confetti-wait: 0ms"
+
+      assert Enum.empty?(LazyHTML.query(render_results.(false), "#results-confetti"))
     end
   end
 
