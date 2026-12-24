@@ -18,6 +18,14 @@ defmodule Forka.Words do
           reason: WordText.broken_rule() | :duplicate
         }
 
+  @typedoc "A row rejected by `replace_words/1`, and why."
+  @type replace_error :: %{
+          name: term(),
+          category: term(),
+          language: term(),
+          reason: WordText.broken_rule() | :duplicate | :invalid_category | :category_casing
+        }
+
   @doc """
   Imports words from a list of maps.
 
@@ -55,6 +63,61 @@ defmodule Forka.Words do
     {:ok, %{inserted: Repo.preload(words, :category), left_out: left_out}}
   end
 
+  @doc """
+  Replaces the whole catalog: afterwards it holds exactly the words and categories of
+  `words_data` (rows as in `import_words/1`, with an explicit `language`), and nothing an admin
+  added.
+
+  A category with the same name and language keeps its id. A list the catalog already matches
+  changes nothing. An empty list, or one with an invalid category, two spellings of one
+  category name within a language, or a word `import_words/1` would leave out, is refused as
+  a whole. It is one transaction: players read the old catalog or the new one.
+  """
+  @spec replace_words([map()]) :: {:ok, :replaced | :unchanged} | {:error, [replace_error()]}
+  def replace_words(words_data) when is_list(words_data) do
+    case words_data |> Enum.map(&replace_row/1) |> split_replace_rows() do
+      {[_ | _] = rows, []} -> Repo.transact(fn -> {:ok, replace_catalog(rows)} end)
+      {_rows, errors} -> {:error, errors}
+    end
+  end
+
+  # The lock holds back other writers (an admin, a second boot); readers go on.
+  defp replace_catalog(rows) do
+    Repo.query!("LOCK TABLE categories, words IN SHARE ROW EXCLUSIVE MODE")
+    if stored_catalog() == catalog(rows), do: :unchanged, else: write_catalog(rows)
+  end
+
+  defp write_catalog(rows) do
+    Repo.delete_all(Word)
+    delete_other_categories(rows)
+    category_ids = ensure_categories(rows)
+    Repo.insert_all(Word, Enum.map(rows, &word_row(&1, category_ids)))
+    :replaced
+  end
+
+  defp delete_other_categories(rows) do
+    kept = MapSet.new(rows, &{&1.category.language, &1.category.name})
+    gone = for c <- list_categories(), {c.language, c.name} not in kept, do: c.id
+    Repo.delete_all(from c in Category, where: c.id in ^gone)
+  end
+
+  # Both catalogs as sorted `{categories, words}` lists, so they compare with `==`.
+  defp catalog(rows) do
+    categories = for %{category: c} <- rows, uniq: true, do: {c.language, c.name}
+    words = for %{category: c} = row <- rows, do: {c.language, c.name, row.text, row.hint}
+    {Enum.sort(categories), Enum.sort(words)}
+  end
+
+  defp stored_catalog do
+    query =
+      from w in Word,
+        join: c in assoc(w, :category),
+        select: {c.language, c.name, w.text, w.hint}
+
+    categories = for c <- list_categories(), do: {c.language, c.name}
+    {Enum.sort(categories), Enum.sort(Repo.all(query))}
+  end
+
   defp import_row(data) do
     %{
       name: data["name"] || data[:name],
@@ -64,6 +127,70 @@ defmodule Forka.Words do
         language: data["language"] || data[:language] || "en"
       }
     }
+  end
+
+  defp replace_row(data) do
+    %{
+      name: row_value(data, "name", :name),
+      hint: row_value(data, "hint", :hint),
+      category: %{
+        name: row_value(data, "category", :category),
+        language: row_value(data, "language", :language)
+      }
+    }
+  end
+
+  defp row_value(data, string_key, atom_key) do
+    case Map.fetch(data, string_key) do
+      {:ok, value} -> value
+      :error -> Map.get(data, atom_key)
+    end
+  end
+
+  defp split_replace_rows(rows) do
+    {kept, errors, _taken, _categories} =
+      Enum.reduce(rows, {[], [], MapSet.new(), %{}}, &keep_or_reject_replace/2)
+
+    {Enum.reverse(kept), Enum.reverse(errors)}
+  end
+
+  defp keep_or_reject_replace(row, {kept, errors, taken, categories}) do
+    {categories, result} = validate_replace_row(row, taken, categories)
+
+    case result do
+      {:ok, row} -> {[row | kept], errors, MapSet.put(taken, word_key(row)), categories}
+      {:error, reason} -> {kept, [left_out(row, reason) | errors], taken, categories}
+    end
+  end
+
+  defp validate_replace_row(row, taken, categories) do
+    with :ok <- validate_category(row.category),
+         {categories, :ok} <- check_category_casing(row.category, categories) do
+      {categories, judge_row(row, nil, taken)}
+    else
+      {:error, reason} -> {categories, {:error, reason}}
+      {categories, {:error, reason}} -> {categories, {:error, reason}}
+    end
+  end
+
+  defp validate_category(%{name: name, language: language})
+       when is_binary(name) and is_binary(language) do
+    if String.trim(language) != "" and
+         Category.changeset(%Category{}, %{name: name, language: language}).valid?,
+       do: :ok,
+       else: {:error, :invalid_category}
+  end
+
+  defp validate_category(_category), do: {:error, :invalid_category}
+
+  defp check_category_casing(category, categories) do
+    key = category_key(category)
+
+    case Map.fetch(categories, key) do
+      :error -> {Map.put(categories, key, category.name), :ok}
+      {:ok, existing} when existing == category.name -> {categories, :ok}
+      {:ok, _existing} -> {categories, {:error, :category_casing}}
+    end
   end
 
   # Decides each row in order, against the stored words and the rows kept before it.
@@ -87,9 +214,14 @@ defmodule Forka.Words do
       row = Map.put(row, :text, text)
 
       cond do
-        MapSet.member?(stored_keys, {category_key(row.category), text}) -> :stored
-        MapSet.member?(taken, word_key(row)) -> {:error, :duplicate}
-        true -> {:ok, row}
+        stored_keys != nil and MapSet.member?(stored_keys, {category_key(row.category), text}) ->
+          :stored
+
+        MapSet.member?(taken, word_key(row)) ->
+          {:error, :duplicate}
+
+        true ->
+          {:ok, row}
       end
     end
   end

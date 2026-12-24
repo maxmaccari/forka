@@ -259,6 +259,119 @@ defmodule Forka.WordsTest do
     end
   end
 
+  describe "replace_words/1" do
+    setup do
+      music = insert(:category, name: "Música", language: "pt")
+      insert(:word, text: "violão", hint: "Dica antiga", category: music)
+      insert(:word, text: "átomo", category: insert(:category, name: "Física", language: "pt"))
+
+      rows = [
+        %{"category" => "Música", "language" => "pt", "name" => "violão", "hint" => "Dica nova"},
+        %{"category" => "Animais", "language" => "pt", "name" => "gato", "hint" => "Mia"},
+        %{"category" => "Animals", "language" => "en", "name" => "cat", "hint" => "Meows"}
+      ]
+
+      %{music: music, rows: rows}
+    end
+
+    test "AC-02, AC-03: leaves exactly the given words and categories", %{
+      music: music,
+      rows: rows
+    } do
+      assert Words.replace_words(rows) == {:ok, :replaced}
+
+      assert stored_catalog() == [
+               {"en", "Animals", "cat", "Meows"},
+               {"pt", "Animais", "gato", "Mia"},
+               {"pt", "Música", "violão", "Dica nova"}
+             ]
+
+      names = Enum.map(Words.list_categories(), & &1.name)
+      assert Enum.sort(names) == ["Animais", "Animals", "Música"]
+      assert [%{name: "Música"}] = Words.list_categories_by_ids([music.id])
+    end
+
+    test "D-1: the same words again change nothing", %{rows: rows} do
+      assert Words.replace_words(rows) == {:ok, :replaced}
+      words = Enum.sort(Repo.all(Word))
+
+      assert Words.replace_words(rows) == {:ok, :unchanged}
+      assert Enum.sort(Repo.all(Word)) == words
+    end
+
+    test "D-2: a list with a bad or repeated word, or none, changes nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      bad = [
+        %{"category" => "Música", "language" => "pt", "name" => "impressão 3D"},
+        %{"category" => "Bichos", "language" => "pt", "name" => "Gato"}
+      ]
+
+      assert {:error, left_out} = Words.replace_words(rows ++ bad)
+
+      assert Enum.map(left_out, &{&1.name, &1.reason}) ==
+               [{"impressão 3D", :characters}, {"Gato", :duplicate}]
+
+      assert Words.replace_words([]) == {:error, []}
+      assert stored_catalog() == before
+    end
+
+    test "F-01: rows with missing or invalid category fields change nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      invalid_rows = [
+        %{"category" => nil, "language" => "pt", "name" => "pato"},
+        %{"category" => "  ", "language" => "pt", "name" => "lobo"},
+        %{"category" => "A", "language" => "pt", "name" => "urso"},
+        %{"category" => "Animais", "name" => "sapo"},
+        %{"category" => "Animais", "language" => "", "name" => "zebra"},
+        %{"category" => "Animais", "language" => "PT", "name" => "leão"},
+        %{"category" => "Animais", "language" => "portuguese", "name" => "tigre"}
+      ]
+
+      for bad <- invalid_rows do
+        assert {:error, [%{reason: :invalid_category}]} = Words.replace_words([bad | rows])
+        assert stored_catalog() == before
+      end
+    end
+
+    test "F-02: two spellings of one category in a language change nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      mixed_case = [
+        %{"category" => "animais", "language" => "pt", "name" => "cachorro", "hint" => "Late"}
+      ]
+
+      assert {:error, [%{name: "cachorro", category: "animais", language: "pt", reason: reason}]} =
+               Words.replace_words(rows ++ mixed_case)
+
+      assert reason == :category_casing
+      assert stored_catalog() == before
+
+      # The same category word with different casing across languages is still allowed.
+      cross_language = [
+        %{"category" => "Comida", "language" => "pt", "name" => "pão", "hint" => "Assado"},
+        %{"category" => "comida", "language" => "en", "name" => "bread", "hint" => "Baked"}
+      ]
+
+      assert Words.replace_words(cross_language) == {:ok, :replaced}
+    end
+
+    test "D-2: a failure halfway keeps the old catalog", %{rows: rows} do
+      before = stored_catalog()
+      # The hint column holds 255 characters, so the insert fails after the delete.
+      too_long = %{
+        "category" => "Animais",
+        "language" => "pt",
+        "name" => "pato",
+        "hint" => String.duplicate("a", 256)
+      }
+
+      assert_raise Postgrex.Error, fn -> Words.replace_words([too_long | rows]) end
+      assert stored_catalog() == before
+    end
+  end
+
   describe "change_word/3" do
     setup do
       food = insert(:category, name: "Comida", language: "pt")
@@ -417,5 +530,14 @@ defmodule Forka.WordsTest do
         order_by: w.text,
         select: {w.text, c.name, c.language}
     )
+  end
+
+  defp stored_catalog do
+    query =
+      from w in Word,
+        join: c in assoc(w, :category),
+        select: {c.language, c.name, w.text, w.hint}
+
+    Enum.sort(Repo.all(query))
   end
 end
