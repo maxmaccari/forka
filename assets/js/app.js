@@ -13,7 +13,7 @@ import {
   ResultsConfetti,
   prefersReducedMotion
 } from "./preferences"
-import { initMatchSounds } from "./match_sounds"
+import { MatchSounds } from "./match_sounds"
 import EmptyCsvUpload from "./hooks/empty_csv_upload"
 import GameKeyboard from "./hooks/game_keyboard"
 import RopeFeedback from "./hooks/rope_feedback"
@@ -23,12 +23,12 @@ import ShareInvite from "./hooks/share_invite"
 initThemeToggle()
 initFlashFocusReveal()
 initPreferences()
-initMatchSounds()
 
 const Hooks = {
   EmptyCsvUpload,
   GameKeyboard,
   MatchPreferences,
+  MatchSounds,
   ResultsConfetti,
   RopeFeedback,
   SegmentedControl,

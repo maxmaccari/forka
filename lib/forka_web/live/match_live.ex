@@ -899,6 +899,7 @@ defmodule ForkaWeb.MatchLive do
   def render(%{match: %MatchView{status: status}} = assigns)
       when status in [:finished, :game_over] do
     ~H"""
+    <div id="match-sounds" phx-hook="MatchSounds" hidden aria-hidden="true"></div>
     <p id="match-word-complete-status" role="status" class="sr-only">
       <%= if @word_completion do %>
         {gettext("Word complete! %{name} guessed %{letter} and scored %{points} points.",
@@ -925,6 +926,7 @@ defmodule ForkaWeb.MatchLive do
 
   def render(assigns) do
     ~H"""
+    <div id="match-sounds" phx-hook="MatchSounds" hidden aria-hidden="true"></div>
     <p id="match-word-complete-status" role="status" class="sr-only">
       <%= if @word_completion do %>
         {gettext("Word complete! %{name} guessed %{letter} and scored %{points} points.",

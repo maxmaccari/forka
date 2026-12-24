@@ -33,10 +33,20 @@ defmodule ForkaWeb.E2E.MatchSoundsTest do
       bytes.sound = sound;
       return {ok: response.ok, status: response.status, arrayBuffer: async () => bytes};
     };
+    window.audioCreated = 0;
+    window.resumeCalls = 0;
+    window.lastAudioContext = null;
     window.AudioContext = class {
       state = "suspended";
       destination = {};
-      async resume() { this.state = "running"; }
+      constructor() {
+        window.audioCreated += 1;
+        window.lastAudioContext = this;
+      }
+      async resume() {
+        window.resumeCalls += 1;
+        this.state = "running";
+      }
       async decodeAudioData(bytes) { return {sound: bytes.sound}; }
       createBufferSource() {
         return {
@@ -373,5 +383,75 @@ defmodule ForkaWeb.E2E.MatchSoundsTest do
         end
       end)
     end
+  end
+
+  @tag browser_context_opts: @phone
+  test "F-01: listeners live only while the Match hook is mounted", %{conn: conn} do
+    %{game: game, p1: p1} = stage_match()
+
+    # Outside the Match screen, even with Sons already saved as on before load, no listener runs.
+    session =
+      conn
+      |> log_in(p1)
+      |> visit(~p"/")
+      |> assert_has(@connected)
+      |> evaluate(~s|() => localStorage.setItem("forka:sound", "on")|, is_function: true)
+      |> visit(~p"/")
+      |> assert_has(@connected)
+      |> assert_js("() => Boolean(document.querySelector('#match-sounds'))", false)
+      |> fake_audio()
+      |> evaluate(
+        """
+        () => {
+          document.body.click();
+          window.dispatchEvent(new KeyboardEvent("keydown", {key: "a"}));
+          window.dispatchEvent(new CustomEvent("phx:match-sound", {detail: {url: "/sounds/hit.mp3"}}));
+        }
+        """,
+        is_function: true
+      )
+      |> assert_js("() => [window.audioCreated, window.resumeCalls, window.soundFiles]", [
+        0,
+        0,
+        []
+      ])
+      |> refute_has("html[data-sounds]")
+
+    # On the Match screen, the hook mounts, unlocks on the tap, and plays.
+    session
+    |> visit(~p"/rooms/#{game.id}/match")
+    |> assert_has(@connected)
+    |> assert_js("() => Boolean(document.querySelector('#match-sounds'))", true)
+    |> fake_audio()
+    |> open_menu()
+    |> assert_has("#match-sound-switch[aria-checked='true']")
+    |> close_menu()
+    |> press_key("S")
+    |> assert_heard("hit")
+    # Tear down the Match view on the same document (no reload) so destroyed() must clean up.
+    |> evaluate(
+      """
+      () => {
+        window.liveSocket.destroyViewByEl(document.querySelector("[data-phx-main]"));
+        window.lastAudioContext.state = "suspended";
+        window.resumeCalls = 0;
+        window.soundFiles = [];
+        delete document.documentElement.dataset.sounds;
+      }
+      """,
+      is_function: true
+    )
+    |> evaluate("() => document.body.click()", is_function: true)
+    |> assert_js("() => window.resumeCalls", 0)
+    |> evaluate(~s|() => window.dispatchEvent(new KeyboardEvent("keydown", {key: "a"}))|,
+      is_function: true
+    )
+    |> assert_js("() => window.resumeCalls", 0)
+    |> evaluate(
+      ~s|() => window.dispatchEvent(new CustomEvent("phx:match-sound", {detail: {url: "/sounds/hit.mp3"}}))|,
+      is_function: true
+    )
+    |> assert_js("() => window.soundFiles", [])
+    |> refute_has("html[data-sounds]")
   end
 end

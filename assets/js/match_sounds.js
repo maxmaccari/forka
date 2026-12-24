@@ -44,9 +44,19 @@ async function play(url) {
   } catch (_) {}
 }
 
-export function initMatchSounds() {
-  window.addEventListener("click", unlock)
-  window.addEventListener("keydown", unlock)
-  // Pushed by MatchLive for each new move, and for the win.
-  window.addEventListener("phx:match-sound", (e) => play(e.detail.url))
+export const MatchSounds = {
+  mounted() {
+    this._onUnlock = () => unlock()
+    this._onSound = (e) => play(e.detail.url)
+    window.addEventListener("click", this._onUnlock)
+    window.addEventListener("keydown", this._onUnlock)
+    // Pushed by MatchLive for each new move, and for the win.
+    window.addEventListener("phx:match-sound", this._onSound)
+  },
+
+  destroyed() {
+    window.removeEventListener("click", this._onUnlock)
+    window.removeEventListener("keydown", this._onUnlock)
+    window.removeEventListener("phx:match-sound", this._onSound)
+  }
 }
