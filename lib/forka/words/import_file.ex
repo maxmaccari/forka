@@ -36,8 +36,10 @@ defmodule Forka.Words.ImportFile do
           | :hint_long
           | WordText.broken_rule()
 
+  @typedoc "`last_line` is past `line` only in a refused row that covers several lines."
   @type row :: %{
           line: pos_integer(),
+          last_line: pos_integer(),
           raw: String.t(),
           category: %{name: String.t(), language: String.t()},
           name: String.t(),
@@ -45,7 +47,7 @@ defmodule Forka.Words.ImportFile do
           error: row_error() | nil
         }
 
-  @doc "Reads the file's rows, each with its line number and the first thing wrong with it."
+  @doc "Reads the file's rows, each with the lines it covers and the first thing wrong with it."
   @spec parse(binary()) :: {:ok, [row()]} | {:error, file_error()}
   def parse(content) when is_binary(content) do
     # Postgres can't store a NUL, which is valid UTF-8 and common in UTF-16 files.
@@ -101,9 +103,9 @@ defmodule Forka.Words.ImportFile do
   defp accumulate_record({text, line, _cont, closer_ahead?}, {acc, nil}) do
     cond do
       String.trim(text) == "" -> {acc, nil}
-      scan_quotes(text, :field_start) != :quoted -> {[{text, line, false} | acc], nil}
+      scan_quotes(text, :field_start) != :quoted -> {[{text, line..line, false} | acc], nil}
       closer_ahead? -> {acc, {text, line}}
-      true -> {[{text, line, true} | acc], nil}
+      true -> {[{text, line..line, true} | acc], nil}
     end
   end
 
@@ -111,10 +113,10 @@ defmodule Forka.Words.ImportFile do
     do: {acc, pending}
 
   defp accumulate_record(
-         {_text, _line, :field_start, _closer_ahead?},
+         {_text, line, :field_start, _closer_ahead?},
          {acc, {first, start_line}}
        ),
-       do: {[{first, start_line, true} | acc], nil}
+       do: {[{first, start_line..line, true} | acc], nil}
 
   defp scan_quotes(<<>>, :quoted), do: :quoted
   defp scan_quotes(<<>>, _state), do: :field_start
@@ -139,7 +141,7 @@ defmodule Forka.Words.ImportFile do
 
   defp parse_lines([]), do: {:error, {:missing_columns, @columns}}
 
-  defp parse_lines([{header, _line, multiline?} | lines]) do
+  defp parse_lines([{header, _lines, multiline?} | lines]) do
     header = if multiline?, do: [], else: header |> fields() |> Enum.map(&String.downcase/1)
 
     case @columns -- header do
@@ -158,12 +160,13 @@ defmodule Forka.Words.ImportFile do
     end
   end
 
-  defp row({raw, line, multiline?}, header) do
+  defp row({raw, first..last//_, multiline?}, header) do
     fields = if multiline?, do: [], else: fields(raw)
     [category, language, name, hint] = Enum.map(@columns, &field(fields, header, &1))
 
     row = %{
-      line: line,
+      line: first,
+      last_line: last,
       raw: String.slice(raw, 0, @max_raw),
       category: %{name: category, language: String.downcase(language)},
       name: name,

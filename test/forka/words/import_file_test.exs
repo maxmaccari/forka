@@ -13,6 +13,7 @@ defmodule Forka.Words.ImportFileTest do
               [
                 %{
                   line: 3,
+                  last_line: 3,
                   raw: " Rei e rainha , Xadrez ,PT, Jogos ",
                   category: %{name: "Jogos", language: "pt"},
                   name: "Xadrez",
@@ -144,6 +145,32 @@ defmodule Forka.Words.ImportFileTest do
               %{line: 2, raw: ~s|Jogos,pt,xadrez,"primeira linha|, error: :quotes},
               %{line: 5, raw: "Jogos,pt,dominó,", name: "dominó", error: nil}
             ]} = ImportFile.parse(trailing_space)
+  end
+
+  test "B-03: a refused record says the last line it covers, a one-line row its own" do
+    # Line 2 opens a quote that only the end of line 8 closes.
+    content = """
+    category,language,name,hint
+    Oceano,pt,cachalote,"Mergulha fundo
+    Oceano,pt,arraia,Vive no mar
+    Oceano,pt,moreia,Vive no mar
+    Oceano,pt,garoupa,Vive no mar
+    Oceano,pt,robalo,Vive no mar
+    Oceano,pt,linguado,Vive no mar
+    Oceano,pt,enguia,Parece uma cobra"
+    Oceano,pt,sardinha,Anda em cardume
+    """
+
+    for content <- [content, String.replace(content, "\n", "\r\n")] do
+      assert {:ok,
+              [
+                %{line: 2, last_line: 8, error: :quotes},
+                %{line: 9, last_line: 9, name: "sardinha", error: nil}
+              ]} = ImportFile.parse(content)
+    end
+
+    assert {:ok, [%{line: 2, last_line: 2, error: :quotes}, %{line: 3, last_line: 3}]} =
+             ImportFile.parse(@header <> ~s|Oceano,pt,orca,"Preta\nOceano,pt,arraia,|)
   end
 
   test "DW-1, D-2, D-3, D-6: says the first thing wrong with each row" do
