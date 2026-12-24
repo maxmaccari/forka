@@ -2,6 +2,8 @@ defmodule ForkaWeb.Admin.WordLive do
   alias Forka.Words
   alias Forka.Words.Word
 
+  use ForkaWeb, :verified_routes
+
   use Backpex.LiveResource,
     adapter_config: [
       schema: Word,
@@ -22,6 +24,15 @@ defmodule ForkaWeb.Admin.WordLive do
 
   @impl Backpex.LiveResource
   def plural_name, do: "Words"
+
+  @impl Backpex.LiveResource
+  def render_resource_slot(assigns, :index, :before_actions) do
+    ~H"""
+    <.link id="import-words" href={~p"/admin/words/import"} class="btn btn-sm btn-primary mb-2">
+      Import from a CSV file
+    </.link>
+    """
+  end
 
   @impl Backpex.LiveResource
   def fields do
