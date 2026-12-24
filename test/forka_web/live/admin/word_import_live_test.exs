@@ -79,6 +79,30 @@ defmodule ForkaWeb.Admin.WordImportLiveTest do
       assert has_element?(view, "#confirm-import[disabled]")
     end
 
+    test "B-03: a refused record names every line it covers, in preview and result", %{view: view} do
+      upload(
+        view,
+        @header <>
+          """
+          Oceano,pt,cachalote,"Mergulha fundo
+          Oceano,pt,arraia,Vive no mar
+          Oceano,pt,enguia,Parece uma cobra"
+          Oceano,pt,,Sem nome
+          Oceano,pt,sardinha,Anda em cardume
+          """
+      )
+
+      assert has_element?(view, "#error-rows li", ~r/Linhas 2 a 4:\s+as aspas não fecham/)
+      assert has_element?(view, "#error-rows li", ~r/Linha 5:\s+falta o nome/)
+
+      view |> element("#confirm-import", "Importar 1 palavra") |> render_click()
+      view |> element("#show-left-out") |> render_click()
+
+      assert has_element?(view, "#import-result")
+      assert has_element?(view, "#error-rows li", ~r/Linhas 2 a 4:\s+as aspas não fecham/)
+      assert has_element?(view, "#error-rows li", ~r/Linha 5:\s+falta o nome/)
+    end
+
     test "EDGE: a file with no valid row can't be confirmed, even by force", %{view: view} do
       upload(view, @header <> "Jogos,es,xadrez,")
       assert has_element?(view, "#confirm-import[disabled]")

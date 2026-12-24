@@ -1192,3 +1192,13 @@ msgstr "%{name} estava sem conexão e perdeu a vez."
 #, elixir-autogen, elixir-format
 msgid "You were offline and lost your turn."
 msgstr "Você estava sem conexão e perdeu a vez."
+
+#: lib/forka_web/live/admin/word_import_components.ex:259
+#, elixir-autogen, elixir-format
+msgid "Line %{line}"
+msgstr "Linha %{line}"
+
+#: lib/forka_web/live/admin/word_import_components.ex:262
+#, elixir-autogen, elixir-format
+msgid "Lines %{first} to %{last}"
+msgstr "Linhas %{first} a %{last}"

@@ -1201,3 +1201,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "You were offline and lost your turn."
 msgstr ""
+
+#: lib/forka_web/live/admin/word_import_components.ex:259
+#, elixir-autogen, elixir-format
+msgid "Line %{line}"
+msgstr ""
+
+#: lib/forka_web/live/admin/word_import_components.ex:262
+#, elixir-autogen, elixir-format
+msgid "Lines %{first} to %{last}"
+msgstr ""

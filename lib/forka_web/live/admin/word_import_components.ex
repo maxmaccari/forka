@@ -1,6 +1,7 @@
 defmodule ForkaWeb.Admin.WordImportComponents do
   @moduledoc "The pieces and the pt-BR messages of the word import screen."
   use Phoenix.Component
+  use Gettext, backend: ForkaWeb.Gettext
   use ForkaWeb, :verified_routes
 
   import ForkaWeb.CoreComponents
@@ -123,7 +124,7 @@ defmodule ForkaWeb.Admin.WordImportComponents do
         <h3 class="font-bold text-ink">{title}</h3>
         <ul class="mt-2 flex flex-col gap-2">
           <li :for={row <- rows} class={["wrap-anywhere rounded-sm p-3 text-sm", tone]}>
-            <strong>Linha {row.line}:</strong>
+            <strong>{line_label(row)}:</strong>
             {reason(row)}
             <span class="block font-mono text-xs">{row.raw}</span>
           </li>
@@ -254,6 +255,11 @@ defmodule ForkaWeb.Admin.WordImportComponents do
   end
 
   def file_error(_other), do: "Não deu para ler o arquivo. Tente de novo."
+
+  defp line_label(%{line: line, last_line: line}), do: gettext("Line %{line}", line: line)
+
+  defp line_label(%{line: first, last_line: last}),
+    do: gettext("Lines %{first} to %{last}", first: first, last: last)
 
   defp reason(%{reason: :language, language: ""}), do: "falta o idioma. Use pt ou en."
 
