@@ -1902,7 +1902,7 @@ defmodule ForkaWeb.GameComponents do
         </p>
       </div>
       <.match_preferences />
-      <div :if={@can_give_up?} class="mt-4">
+      <div :if={@can_give_up?} class="mt-2">
         <.button
           id="match-menu-give-up-button"
           type="button"
@@ -1926,8 +1926,14 @@ defmodule ForkaWeb.GameComponents do
       id="match-preferences"
       phx-hook="MatchPreferences"
       phx-update="ignore"
-      class="mt-6 flex flex-col gap-3 border-t border-line pt-4"
+      class="mt-4 flex flex-col gap-3 border-t border-line pt-3"
     >
+      <.switch
+        id="match-sound-switch"
+        label={gettext("Sounds")}
+        description={gettext("Correct, wrong, snapped rope and win. Off by default.")}
+        data-preference="sound"
+      />
       <div id="match-vibration-row" data-vibration-row hidden>
         <.switch
           id="match-vibration-switch"

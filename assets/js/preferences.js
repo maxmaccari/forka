@@ -1,7 +1,11 @@
-// The player's choices in the Match menu: animations (on unless turned off) and vibration (off
-// unless turned on). They live in this browser only, for accounts and guests alike.
-const KEYS = { animations: "forka:animations", vibration: "forka:vibration" }
-const DEFAULTS = { animations: true, vibration: false }
+// The player's choices in the Match menu: animations (on unless turned off), vibration and
+// sound (off unless turned on). They live in this browser only, for accounts and guests alike.
+const KEYS = {
+  animations: "forka:animations",
+  vibration: "forka:vibration",
+  sound: "forka:sound"
+}
+const DEFAULTS = { animations: true, vibration: false, sound: false }
 const BUZZ_MS = 50
 
 const choices = { ...DEFAULTS }
@@ -56,6 +60,10 @@ export function prefersReducedMotion() {
 
 export function gameMotionStopped() {
   return prefersReducedMotion() || !choices.animations
+}
+
+export function soundsOn() {
+  return choices.sound
 }
 
 export function initPreferences() {

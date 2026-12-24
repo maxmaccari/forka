@@ -238,7 +238,7 @@ defmodule ForkaWeb.E2E.MatchPreferencesTest do
       """,
       [is_function: true],
       fn boxes ->
-        assert length(boxes) == 2
+        assert length(boxes) == 3
         assert Enum.all?(List.flatten(boxes), &(&1 >= 44)), "too small: #{inspect(boxes)}"
       end
     )
