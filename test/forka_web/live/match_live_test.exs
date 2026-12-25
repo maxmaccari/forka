@@ -2795,4 +2795,151 @@ defmodule ForkaWeb.MatchLiveTest do
       refute_push_event(lv, "rope-worn", %{})
     end
   end
+
+  describe "sounds of the Match" do
+    # The screen got this sound and no other since the last check.
+    defp assert_only_sound(lv, sound) do
+      url = "/sounds/#{sound}.mp3"
+      _ = render(lv)
+      assert_push_event(lv, "match-sound", %{url: ^url})
+      refute_push_event(lv, "match-sound", %{})
+    end
+
+    defp refute_sound(lv) do
+      _ = render(lv)
+      refute_push_event(lv, "match-sound", %{})
+    end
+
+    test "AC-02: both players get the hit and the miss of either player" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } = menu_match_fixture()
+
+      lvs = [open_match(owner, game), open_match(guest, game)]
+
+      for {scope, letter, sound} <- [
+            {owner_scope, "l", "hit"},
+            {owner_scope, "z", "miss"},
+            {guest_scope, "i", "hit"},
+            {guest_scope, "x", "miss"}
+          ] do
+        :ok = Games.guess(scope, game.id, letter)
+        for lv <- lvs, do: assert_only_sound(lv, sound)
+      end
+    end
+
+    test "EDGE-02: a miss that snaps the rope is the snap alone, even when it ends the word" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } = one_miss_from_elimination_fixture()
+
+      lvs = [open_match(owner, game), open_match(guest, game)]
+
+      for {scope, letter} <- [{owner_scope, "n"}, {guest_scope, "p"}] do
+        :ok = Games.guess(scope, game.id, letter)
+        for lv <- lvs, do: assert_only_sound(lv, "snap")
+      end
+    end
+
+    test "EDGE-01: opening or reloading a Match, or an update with no new move, replays nothing" do
+      %{
+        game: game,
+        owner: owner,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } = menu_match_fixture()
+
+      # Two hits are already in the move log.
+      _first = open_match(owner, game)
+      lv = open_match(owner, game)
+      refute_sound(lv)
+
+      :ok = Games.give_up_game(guest_scope, game.id)
+      refute_sound(lv)
+
+      :ok = Games.guess(owner_scope, game.id, "l")
+      assert_only_sound(lv, "hit")
+    end
+
+    test "EDGE-01: an older snapshot cannot rearm sound for an already heard move" do
+      %{game: game, owner: owner, owner_scope: scope} = menu_match_fixture()
+      {:ok, initial} = Games.get_match_view(scope, game.id)
+      :ok = Games.subscribe_to_match_view(scope, initial)
+      lv = open_match(owner, game)
+
+      :ok = Games.guess(scope, game.id, "l")
+      assert_receive {:match_updated, older}
+      assert_only_sound(lv, "hit")
+
+      :ok = Games.guess(scope, game.id, "z")
+      assert_receive {:match_updated, newer}
+      assert_only_sound(lv, "miss")
+
+      send(lv.pid, {:match_updated, older})
+      send(lv.pid, {:match_updated, newer})
+      refute_sound(lv)
+    end
+
+    test "AC-02: a tie sends the win to each player when they close the last sheet, once" do
+      %{game: game, owner: owner, guest: guest, owner_scope: owner_scope} = tie_match_fixture()
+      lvs = [open_match(owner, game), open_match(guest, game)]
+
+      :ok = Games.guess(owner_scope, game.id, "u")
+      for lv <- lvs, do: assert_only_sound(lv, "hit")
+
+      for lv <- lvs do
+        lv |> element("#word-complete-continue-button") |> render_click()
+        assert_only_sound(lv, "win")
+      end
+
+      reloaded = open_match(owner, game)
+      assert has_element?(reloaded, "#match-results")
+      refute_sound(reloaded)
+    end
+
+    test "AC-02: a Match with a winner sends the win when nobody solved the last word" do
+      %{
+        game: game,
+        owner: owner,
+        guest: guest,
+        owner_scope: owner_scope,
+        guest_scope: guest_scope
+      } = one_miss_from_elimination_fixture(last_word?: true)
+
+      lvs = [open_match(owner, game), open_match(guest, game)]
+
+      for {scope, letter} <- [{owner_scope, "n"}, {guest_scope, "p"}] do
+        :ok = Games.guess(scope, game.id, letter)
+        for lv <- lvs, do: assert_only_sound(lv, "snap")
+      end
+
+      for lv <- lvs do
+        lv |> element("#word-unsolved-continue-button") |> render_click()
+        assert has_element?(lv, "#match-results")
+        assert_only_sound(lv, "win")
+      end
+    end
+
+    test "AC-02: Todo mundo caiu! has no win" do
+      %{game: game, owner: owner, owner_scope: owner_scope, guest_scope: guest_scope} =
+        menu_match_fixture()
+
+      lv = open_match(owner, game)
+      :ok = Games.give_up_game(guest_scope, game.id)
+      :ok = Games.give_up_game(owner_scope, game.id)
+
+      assert has_element?(lv, "#match-all-out-stage")
+      lv |> element("#all-out-continue-button") |> render_click()
+      assert has_element?(lv, "h1#match-results-heading", "Todo mundo caiu!")
+      refute_sound(lv)
+    end
+  end
 end

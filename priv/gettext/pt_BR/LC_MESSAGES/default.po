@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Language: pt_BR\n"
 
-#: lib/forka_web/components/core_components.ex:1336
+#: lib/forka_web/components/core_components.ex:1338
 #, elixir-autogen, elixir-format
 msgid "Actions"
 msgstr ""
@@ -54,12 +54,12 @@ msgstr "Poucas palavras para começar (%{available} disponíveis, %{required} ne
 msgid "Only the room owner can start the match."
 msgstr "Apenas quem comanda a sala pode começar a partida."
 
-#: lib/forka_web/components/room_components.ex:574
+#: lib/forka_web/components/room_components.ex:599
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr "Começar partida"
 
-#: lib/forka_web/components/room_components.ex:570
+#: lib/forka_web/components/room_components.ex:595
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr "Começando..."
@@ -69,7 +69,7 @@ msgstr "Começando..."
 msgid "The match has already started."
 msgstr "A partida já começou."
 
-#: lib/forka_web/components/room_components.ex:577
+#: lib/forka_web/components/room_components.ex:602
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr "A ordem é sorteada quando você começar."
@@ -103,7 +103,7 @@ msgstr[1] "%{count} palavras"
 msgid "%{name}'s turn"
 msgstr "Vez de %{name}"
 
-#: lib/forka_web/live/match_live.ex:979
+#: lib/forka_web/live/match_live.ex:1028
 #, elixir-autogen, elixir-format
 msgid "1 letter"
 msgid_plural "%{count} letters"
@@ -131,12 +131,12 @@ msgstr "Na vez"
 msgid "Position"
 msgstr "Posição"
 
-#: lib/forka_web/live/match_live.ex:966
+#: lib/forka_web/live/match_live.ex:1015
 #, elixir-autogen, elixir-format
 msgid "Word"
 msgstr "Palavra"
 
-#: lib/forka_web/live/match_live.ex:1145
+#: lib/forka_web/live/match_live.ex:1194
 #, elixir-autogen, elixir-format
 msgid "Word %{current} of %{total}"
 msgstr "Palavra %{current} de %{total}"
@@ -182,13 +182,13 @@ msgid "Back to the room"
 msgstr "Voltar para a sala"
 
 #: lib/forka_web/components/seat_components.ex:216
-#: lib/forka_web/live/room_directory_live.ex:563
+#: lib/forka_web/live/room_directory_live.ex:627
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr "Cancelar"
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:499
+#: lib/forka_web/live/room_directory_live.ex:563
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr "Sair da sala"
@@ -223,7 +223,7 @@ msgstr "Você é a última pessoa na sala. Ao sair, ela será arquivada."
 msgid "You can come back through the invite link."
 msgstr "Você pode voltar pelo link de convite."
 
-#: lib/forka_web/live/room_directory_live.ex:328
+#: lib/forka_web/live/room_directory_live.ex:384
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr "Você saiu da sala."
@@ -286,20 +286,20 @@ msgstr "Vez"
 msgid "You"
 msgstr "Você"
 
-#: lib/forka_web/live/match_live.ex:1095
-#: lib/forka_web/live/match_live.ex:1114
+#: lib/forka_web/live/match_live.ex:1144
+#: lib/forka_web/live/match_live.ex:1163
 #: lib/forka_web/live/room_invite_live.ex:380
 #, elixir-autogen, elixir-format
 msgid "Back to rooms"
 msgstr "Voltar para as salas"
 
-#: lib/forka_web/live/match_live.ex:918
-#: lib/forka_web/live/match_live.ex:922
+#: lib/forka_web/live/match_live.ex:967
+#: lib/forka_web/live/match_live.ex:971
 #, elixir-autogen, elixir-format
 msgid "Players"
 msgstr "Jogadores"
 
-#: lib/forka_web/live/match_live.ex:1018
+#: lib/forka_web/live/match_live.ex:1067
 #, elixir-autogen, elixir-format
 msgid "Your rope"
 msgstr "Sua corda"
@@ -326,18 +326,18 @@ msgstr "Letras"
 
 #: lib/forka_web/components/game_components.ex:658
 #: lib/forka_web/components/game_components.ex:659
-#: lib/forka_web/live/match_live.ex:1193
-#: lib/forka_web/live/match_live.ex:1235
+#: lib/forka_web/live/match_live.ex:1242
+#: lib/forka_web/live/match_live.ex:1284
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn"
 msgstr "Aguarde sua vez"
 
-#: lib/forka_web/live/match_live.ex:1239
+#: lib/forka_web/live/match_live.ex:1288
 #, elixir-autogen, elixir-format
 msgid "Click a letter or type on your keyboard. Accents and Ç count as the base letter."
 msgstr "Clique numa letra ou digite no teclado. Acentos e Ç contam como a letra base."
 
-#: lib/forka_web/live/match_live.ex:1232
+#: lib/forka_web/live/match_live.ex:1281
 #, elixir-autogen, elixir-format
 msgid "Wait for your turn. %{name}'s letters appear here live."
 msgstr "Aguarde sua vez. As letras de %{name} aparecem aqui ao vivo."
@@ -419,8 +419,8 @@ msgstr[1] "bônus, %{count} letras"
 msgid "letter %{letter}"
 msgstr "letra %{letter}"
 
-#: lib/forka_web/live/match_live.ex:857
-#: lib/forka_web/live/match_live.ex:883
+#: lib/forka_web/live/match_live.ex:905
+#: lib/forka_web/live/match_live.ex:932
 #, elixir-autogen, elixir-format
 msgid "Word complete! %{name} guessed %{letter} and scored %{points} points."
 msgstr "Palavra completa! %{name} acertou o %{letter} e fez %{points} pontos."
@@ -430,7 +430,7 @@ msgstr "Palavra completa! %{name} acertou o %{letter} e fez %{points} pontos."
 msgid "Live standings"
 msgstr "Placar ao vivo"
 
-#: lib/forka_web/live/match_live.ex:1191
+#: lib/forka_web/live/match_live.ex:1240
 #, elixir-autogen, elixir-format
 msgid "You are out"
 msgstr "Você está fora"
@@ -457,12 +457,12 @@ msgstr "você, fora"
 
 #: lib/forka_web/components/game_components.ex:1327
 #: lib/forka_web/components/game_components.ex:1648
-#: lib/forka_web/components/game_components.ex:2448
+#: lib/forka_web/components/game_components.ex:2454
 #, elixir-autogen, elixir-format
 msgid "Everyone is out!"
 msgstr "Todo mundo caiu!"
 
-#: lib/forka_web/live/match_live.ex:763
+#: lib/forka_web/live/match_live.ex:810
 #, elixir-autogen, elixir-format
 msgid "Everyone is out! Nobody was left to complete the word."
 msgstr "Todo mundo caiu! Ninguém sobrou para fechar a palavra."
@@ -477,7 +477,7 @@ msgstr "Ninguém sobrou para fechar a palavra."
 msgid "Nobody was left to complete the word. %{name} finishes ahead with %{points} points."
 msgstr "Ninguém sobrou para fechar a palavra. %{name} termina na frente com %{points} pontos."
 
-#: lib/forka_web/live/match_live.ex:820
+#: lib/forka_web/live/match_live.ex:867
 #, elixir-autogen, elixir-format
 msgid "%{name} gave up the match with %{points} pts locked."
 msgstr "%{name} desistiu da partida com %{points} pts travados."
@@ -502,7 +502,7 @@ msgstr "Fechou a palavra:"
 msgid "Correct guess:"
 msgstr "Acertou:"
 
-#: lib/forka_web/components/game_components.ex:1997
+#: lib/forka_web/components/game_components.ex:2003
 #, elixir-autogen, elixir-format
 msgid "Give up"
 msgstr "Desistir"
@@ -512,24 +512,24 @@ msgstr "Desistir"
 msgid "Give up match"
 msgstr "Desistir da partida"
 
-#: lib/forka_web/components/game_components.ex:1977
+#: lib/forka_web/components/game_components.ex:1983
 #, elixir-autogen, elixir-format
 msgid "Give up match?"
 msgstr "Desistir da partida?"
 
-#: lib/forka_web/components/game_components.ex:1995
+#: lib/forka_web/components/game_components.ex:2001
 #, elixir-autogen, elixir-format
 msgid "Giving up..."
 msgstr "Desistindo..."
 
-#: lib/forka_web/components/game_components.ex:2008
+#: lib/forka_web/components/game_components.ex:2014
 #, elixir-autogen, elixir-format
 msgid "Keep playing"
 msgstr "Continuar jogando"
 
 #: lib/forka_web/components/game_components.ex:1881
-#: lib/forka_web/live/match_live.ex:1159
-#: lib/forka_web/live/match_live.ex:1164
+#: lib/forka_web/live/match_live.ex:1208
+#: lib/forka_web/live/match_live.ex:1213
 #, elixir-autogen, elixir-format
 msgid "Match menu"
 msgstr "Menu da partida"
@@ -539,22 +539,22 @@ msgstr "Menu da partida"
 msgid "Wrong guess:"
 msgstr "Errou:"
 
-#: lib/forka_web/live/match_live.ex:1227
+#: lib/forka_web/live/match_live.ex:1276
 #, elixir-autogen, elixir-format
 msgid "You are out for the rest of the match."
 msgstr "Você está fora até o fim da partida."
 
-#: lib/forka_web/live/match_live.ex:1223
+#: lib/forka_web/live/match_live.ex:1272
 #, elixir-autogen, elixir-format
 msgid "You are out. You are watching %{name}'s letters live."
 msgstr "Você está fora. Você acompanha as letras de %{name} ao vivo."
 
-#: lib/forka_web/live/match_live.ex:668
+#: lib/forka_web/live/match_live.ex:715
 #, elixir-autogen, elixir-format
 msgid "You gave up. Your points are locked."
 msgstr "Você desistiu. Seus pontos ficaram travados."
 
-#: lib/forka_web/components/game_components.ex:1980
+#: lib/forka_web/components/game_components.ex:1986
 #, elixir-autogen, elixir-format
 msgid "You will be out until the end of this match and your %{points} points will be locked. You can't come back."
 msgstr "Você fica fora até o fim desta partida e seus %{points} pontos ficam travados. Não dá para voltar."
@@ -565,13 +565,13 @@ msgid "the rope wears out and the turn passes."
 msgstr "a corda desgasta e a vez passa."
 
 #: lib/forka_web/controllers/room_guest_controller.ex:68
-#: lib/forka_web/live/match_live.ex:181
-#: lib/forka_web/live/match_live.ex:230
-#: lib/forka_web/live/match_live.ex:397
-#: lib/forka_web/live/match_live.ex:412
-#: lib/forka_web/live/match_live.ex:450
-#: lib/forka_web/live/room_directory_live.ex:257
-#: lib/forka_web/live/room_directory_live.ex:339
+#: lib/forka_web/live/match_live.ex:183
+#: lib/forka_web/live/match_live.ex:232
+#: lib/forka_web/live/match_live.ex:401
+#: lib/forka_web/live/match_live.ex:416
+#: lib/forka_web/live/match_live.ex:454
+#: lib/forka_web/live/room_directory_live.ex:313
+#: lib/forka_web/live/room_directory_live.ex:395
 #: lib/forka_web/live/room_form_live.ex:288
 #: lib/forka_web/live/room_invite_live.ex:83
 #: lib/forka_web/live/room_live.ex:314
@@ -580,22 +580,22 @@ msgstr "a corda desgasta e a vez passa."
 msgid "The room took too long to respond. Try again."
 msgstr "A sala demorou demais para responder. Tente novamente."
 
-#: lib/forka_web/components/game_components.ex:2037
+#: lib/forka_web/components/game_components.ex:2043
 #, elixir-autogen, elixir-format
 msgid "Moves"
 msgstr "Lances"
 
-#: lib/forka_web/components/game_components.ex:2052
+#: lib/forka_web/components/game_components.ex:2058
 #, elixir-autogen, elixir-format
 msgid "No moves yet."
 msgstr "Nenhum lance ainda."
 
-#: lib/forka_web/components/game_components.ex:2074
+#: lib/forka_web/components/game_components.ex:2080
 #, elixir-autogen, elixir-format
 msgid "guessed %{letter}"
 msgstr "chutou %{letter}"
 
-#: lib/forka_web/components/game_components.ex:2090
+#: lib/forka_web/components/game_components.ex:2096
 #, elixir-autogen, elixir-format
 msgid "missed"
 msgstr "errou"
@@ -605,18 +605,18 @@ msgstr "errou"
 msgid "Checking your room…"
 msgstr "Verificando sua sala…"
 
-#: lib/forka_web/live/match_live.ex:1076
+#: lib/forka_web/live/match_live.ex:1125
 #, elixir-autogen, elixir-format
 msgid "Loading the match…"
 msgstr "Carregando a partida…"
 
-#: lib/forka_web/live/match_live.ex:1087
+#: lib/forka_web/live/match_live.ex:1136
 #, elixir-autogen, elixir-format
 msgid "The room is not answering"
 msgstr "A sala não está respondendo"
 
 #: lib/forka_web/components/seat_components.ex:105
-#: lib/forka_web/live/match_live.ex:1092
+#: lib/forka_web/live/match_live.ex:1141
 #, elixir-autogen, elixir-format
 msgid "Try again"
 msgstr "Tentar de novo"
@@ -631,67 +631,67 @@ msgstr "Não conseguimos verificar se você está em uma sala. Tente de novo."
 msgid "Your room did not answer"
 msgstr "Sua sala não respondeu"
 
-#: lib/forka_web/live/match_live.ex:1088
+#: lib/forka_web/live/match_live.ex:1137
 #, elixir-autogen, elixir-format
 msgid "Your seat is safe. Try again in a moment."
 msgstr "Seu lugar está garantido. Tente de novo em instantes."
 
-#: lib/forka_web/components/game_components.ex:2489
-#: lib/forka_web/components/game_components.ex:2493
+#: lib/forka_web/components/game_components.ex:2495
+#: lib/forka_web/components/game_components.ex:2499
 #, elixir-autogen, elixir-format
 msgid "%{a} and %{b}"
 msgstr "%{a} e %{b}"
 
-#: lib/forka_web/components/game_components.ex:2440
+#: lib/forka_web/components/game_components.ex:2446
 #, elixir-autogen, elixir-format
 msgid "%{completed} of %{total} words"
 msgstr "%{completed} de %{total} palavras"
 
-#: lib/forka_web/components/game_components.ex:2485
+#: lib/forka_web/components/game_components.ex:2491
 #, elixir-autogen, elixir-format
 msgid "%{names} tied with %{points} points."
 msgstr "%{names} empataram com %{points} pontos."
 
-#: lib/forka_web/components/game_components.ex:2456
+#: lib/forka_web/components/game_components.ex:2462
 #, elixir-autogen, elixir-format
 msgid "%{name} won!"
 msgstr "%{name} venceu!"
 
-#: lib/forka_web/components/game_components.ex:2176
+#: lib/forka_web/components/game_components.ex:2182
 #, elixir-autogen, elixir-format
 msgid "1st place!"
 msgstr "1º lugar!"
 
-#: lib/forka_web/components/game_components.ex:2468
+#: lib/forka_web/components/game_components.ex:2474
 #, elixir-autogen, elixir-format
 msgid "Closed 1 word and finished with an intact rope."
 msgid_plural "Closed %{count} words and finished with an intact rope."
 msgstr[0] "Fechou 1 palavra e terminou com a corda inteira."
 msgstr[1] "Fechou %{count} palavras e terminou com a corda inteira."
 
-#: lib/forka_web/components/game_components.ex:2476
+#: lib/forka_web/components/game_components.ex:2482
 #, elixir-autogen, elixir-format
 msgid "Closed 1 word."
 msgid_plural "Closed %{count} words."
 msgstr[0] "Fechou 1 palavra."
 msgstr[1] "Fechou %{count} palavras."
 
-#: lib/forka_web/components/game_components.ex:2347
+#: lib/forka_web/components/game_components.ex:2353
 #, elixir-autogen, elixir-format
 msgid "Closed by %{name}"
 msgstr "Fechada por %{name}"
 
-#: lib/forka_web/components/game_components.ex:2327
+#: lib/forka_web/components/game_components.ex:2333
 #, elixir-autogen, elixir-format
 msgid "Completed words"
 msgstr "Palavras concluídas"
 
-#: lib/forka_web/components/game_components.ex:2305
+#: lib/forka_web/components/game_components.ex:2311
 #, elixir-autogen, elixir-format
 msgid "Final standings"
 msgstr "Placar final"
 
-#: lib/forka_web/components/game_components.ex:2480
+#: lib/forka_web/components/game_components.ex:2486
 #, elixir-autogen, elixir-format
 msgid "Finished with %{points} points."
 msgstr "Terminou com %{points} pontos."
@@ -706,7 +706,7 @@ msgstr "Desistiu na palavra %{number} · pontos travados"
 msgid "No words closed"
 msgstr "Nenhuma palavra fechada"
 
-#: lib/forka_web/components/game_components.ex:2332
+#: lib/forka_web/components/game_components.ex:2338
 #, elixir-autogen, elixir-format
 msgid "No words were completed."
 msgstr "Nenhuma palavra foi concluída."
@@ -716,8 +716,8 @@ msgstr "Nenhuma palavra foi concluída."
 msgid "Out · locked score"
 msgstr "Fora · pontos travados"
 
-#: lib/forka_web/components/game_components.ex:2464
-#: lib/forka_web/live/match_live.ex:79
+#: lib/forka_web/components/game_components.ex:2470
+#: lib/forka_web/live/match_live.ex:80
 #, elixir-autogen, elixir-format
 msgid "Results"
 msgstr "Resultado"
@@ -727,18 +727,18 @@ msgstr "Resultado"
 msgid "Rope snapped on word %{number} · locked score"
 msgstr "Corda rompeu na palavra %{number} · pontos travados"
 
-#: lib/forka_web/components/game_components.ex:2460
+#: lib/forka_web/components/game_components.ex:2466
 #, elixir-autogen, elixir-format
 msgid "Tie for 1st place!"
 msgstr "Empate no 1º lugar!"
 
-#: lib/forka_web/components/game_components.ex:2390
-#: lib/forka_web/components/game_components.ex:2426
+#: lib/forka_web/components/game_components.ex:2396
+#: lib/forka_web/components/game_components.ex:2432
 #, elixir-autogen, elixir-format
 msgid "View other rooms"
 msgstr "Ver outras salas"
 
-#: lib/forka_web/components/game_components.ex:2452
+#: lib/forka_web/components/game_components.ex:2458
 #, elixir-autogen, elixir-format
 msgid "You won, %{name}!"
 msgstr "Você venceu, %{name}!"
@@ -748,44 +748,44 @@ msgstr "Você venceu, %{name}!"
 msgid "points"
 msgstr "pontos"
 
-#: lib/forka_web/components/game_components.ex:2406
+#: lib/forka_web/components/game_components.ex:2412
 #, elixir-autogen, elixir-format
 msgid "\"Play again\" takes everyone back to the room, with scores and ropes reset."
 msgstr "\"Jogar de novo\" leva todo mundo de volta para a sala, com pontos e cordas zerados."
 
-#: lib/forka_web/components/game_components.ex:2402
+#: lib/forka_web/components/game_components.ex:2408
 #, elixir-autogen, elixir-format
 msgid "Play again"
 msgstr "Jogar de novo"
 
-#: lib/forka_web/components/game_components.ex:2399
+#: lib/forka_web/components/game_components.ex:2405
 #, elixir-autogen, elixir-format
 msgid "Restarting..."
 msgstr "Reiniciando..."
 
-#: lib/forka_web/components/game_components.ex:2432
+#: lib/forka_web/components/game_components.ex:2438
 #: lib/forka_web/components/seat_components.ex:73
 #, elixir-autogen, elixir-format
 msgid "Waiting for %{name} to restart the room"
 msgstr "Esperando %{name} reiniciar a sala"
 
-#: lib/forka_web/components/game_components.ex:2436
+#: lib/forka_web/components/game_components.ex:2442
 #: lib/forka_web/components/seat_components.ex:75
 #, elixir-autogen, elixir-format
 msgid "Waiting for the host to restart the room"
 msgstr "Esperando quem comanda reiniciar a sala"
 
-#: lib/forka_web/live/match_live.ex:442
+#: lib/forka_web/live/match_live.ex:446
 #, elixir-autogen, elixir-format
 msgid "Only the room owner can restart the room."
 msgstr "Apenas quem comanda a sala pode reiniciar a partida."
 
-#: lib/forka_web/live/match_live.ex:512
+#: lib/forka_web/live/match_live.ex:516
 #, elixir-autogen, elixir-format
 msgid "You are already in another room, so you did not return to this one."
 msgstr "Você já está em outra sala, por isso não voltou para esta."
 
-#: lib/forka_web/live/match_live.ex:437
+#: lib/forka_web/live/match_live.ex:441
 #, elixir-autogen, elixir-format
 msgid "You are already in another room. Leave it before playing again."
 msgstr "Você já está em outra sala. Saia dela antes de jogar de novo."
@@ -797,7 +797,7 @@ msgstr "Você pode criar outra sala quando sair desta."
 
 #: lib/forka_web/components/game_components.ex:919
 #: lib/forka_web/components/game_components.ex:1446
-#: lib/forka_web/live/match_live.ex:1188
+#: lib/forka_web/live/match_live.ex:1237
 #, elixir-autogen, elixir-format
 msgid "Out for this word"
 msgstr "Fora desta palavra"
@@ -827,22 +827,22 @@ msgstr "volta na próxima"
 msgid "you, back on the next one"
 msgstr "você, volta na próxima"
 
-#: lib/forka_web/live/match_live.ex:796
+#: lib/forka_web/live/match_live.ex:843
 #, elixir-autogen, elixir-format
 msgid "%{name} is out for this word and returns on the next word."
 msgstr "%{name} ficou fora desta palavra e volta na próxima."
 
-#: lib/forka_web/live/match_live.ex:1212
+#: lib/forka_web/live/match_live.ex:1261
 #, elixir-autogen, elixir-format
 msgid "Out for this word. You return on the next word while watching %{name} live."
 msgstr "Fora desta palavra. Você volta na próxima enquanto acompanha %{name} ao vivo."
 
-#: lib/forka_web/live/match_live.ex:1218
+#: lib/forka_web/live/match_live.ex:1267
 #, elixir-autogen, elixir-format
 msgid "Out for this word. You return on the next word with a new rope."
 msgstr "Fora desta palavra. Você volta na próxima com a corda nova."
 
-#: lib/forka_web/live/match_live.ex:785
+#: lib/forka_web/live/match_live.ex:832
 #, elixir-autogen, elixir-format
 msgid "Out for this word. Your %{points} pts still count. You return on the next word with a new rope."
 msgstr "Fora desta palavra. Seus %{points} pts continuam valendo. Você volta na próxima com a corda nova."
@@ -872,12 +872,12 @@ msgstr "0 letras certas"
 msgid "No words left. Check the final score."
 msgstr "Não restam palavras. Veja o placar final."
 
-#: lib/forka_web/live/match_live.ex:810
+#: lib/forka_web/live/match_live.ex:857
 #, elixir-autogen, elixir-format
 msgid "Nobody completed the word %{word}. %{name} starts the next one."
 msgstr "Ninguém fechou a palavra %{word}. %{name} começa a próxima."
 
-#: lib/forka_web/live/match_live.ex:804
+#: lib/forka_web/live/match_live.ex:851
 #, elixir-autogen, elixir-format
 msgid "Nobody completed the word %{word}. Final word of the match!"
 msgstr "Ninguém fechou a palavra %{word}. Última palavra da partida!"
@@ -900,22 +900,22 @@ msgid_plural "sat out %{count} words"
 msgstr[0] "ficou fora de %{count} palavra"
 msgstr[1] "ficou fora de %{count} palavras"
 
-#: lib/forka_web/live/match_live.ex:755
+#: lib/forka_web/live/match_live.ex:802
 #, elixir-autogen, elixir-format
 msgid "%{name} is out for the last word."
 msgstr "%{name} ficou fora da última palavra."
 
-#: lib/forka_web/live/match_live.ex:1202
+#: lib/forka_web/live/match_live.ex:1251
 #, elixir-autogen, elixir-format
 msgid "Out for this word. It was the last word."
 msgstr "Fora desta palavra. Era a última palavra."
 
-#: lib/forka_web/live/match_live.ex:1201
+#: lib/forka_web/live/match_live.ex:1250
 #, elixir-autogen, elixir-format
 msgid "Out for this word. Watch %{name} live until the end of the match."
 msgstr "Fora desta palavra. Acompanhe %{name} ao vivo até o fim da partida."
 
-#: lib/forka_web/live/match_live.ex:750
+#: lib/forka_web/live/match_live.ex:797
 #, elixir-autogen, elixir-format
 msgid "Out for this word. Your %{points} pts still count. It was the last word."
 msgstr "Fora desta palavra. Seus %{points} pts continuam valendo. Era a última palavra."
@@ -957,7 +957,7 @@ msgstr "Nova palavra:"
 
 #: lib/forka_web/components/game_components.ex:774
 #: lib/forka_web/components/game_components.ex:1901
-#: lib/forka_web/live/match_live.ex:943
+#: lib/forka_web/live/match_live.ex:992
 #, elixir-autogen, elixir-format
 msgid "The order rotates each word: whoever comes next in order opens the next one."
 msgstr "A ordem gira a cada palavra: quem vem depois na ordem começa a próxima."
@@ -977,7 +977,7 @@ msgstr "Ordem da próxima palavra"
 msgid "Next word, new order"
 msgstr "Próxima palavra, nova ordem"
 
-#: lib/forka_web/components/room_components.ex:294
+#: lib/forka_web/components/room_components.ex:319
 #, elixir-autogen, elixir-format
 msgid "Finished"
 msgstr "Terminada"
@@ -992,12 +992,12 @@ msgstr "Esta partida já terminou."
 msgid "Already playing"
 msgstr "Já estão jogando"
 
-#: lib/forka_web/components/room_components.ex:292
+#: lib/forka_web/components/room_components.ex:317
 #, elixir-autogen, elixir-format
 msgid "In the room"
 msgstr "Na sala"
 
-#: lib/forka_web/components/room_components.ex:293
+#: lib/forka_web/components/room_components.ex:318
 #, elixir-autogen, elixir-format
 msgid "Playing"
 msgstr "Jogando"
@@ -1045,12 +1045,12 @@ msgstr "Tempo por jogada"
 msgid "When time runs out, the turn passes to the next player. Nobody loses rope."
 msgstr "Quando o tempo acaba, a vez passa para o próximo jogador. Ninguém perde corda."
 
-#: lib/forka_web/live/match_live.ex:694
+#: lib/forka_web/live/match_live.ex:741
 #, elixir-autogen, elixir-format
 msgid "%{name} ran out of time and lost the turn."
 msgstr "%{name} ficou sem tempo e perdeu a vez."
 
-#: lib/forka_web/live/match_live.ex:688
+#: lib/forka_web/live/match_live.ex:735
 #, elixir-autogen, elixir-format
 msgid "You ran out of time and lost your turn."
 msgstr "Você ficou sem tempo e perdeu a vez."
@@ -1060,49 +1060,49 @@ msgstr "Você ficou sem tempo e perdeu a vez."
 msgid "Hint:"
 msgstr "Dica:"
 
-#: lib/forka_web/components/room_components.ex:373
+#: lib/forka_web/components/room_components.ex:398
 #, elixir-autogen, elixir-format
 msgid "Code copied! Read it out to the group."
 msgstr "Código copiado! Passe para a turma."
 
-#: lib/forka_web/components/room_components.ex:391
+#: lib/forka_web/components/room_components.ex:416
 #, elixir-autogen, elixir-format
 msgid "Copy code"
 msgstr "Copiar código"
 
-#: lib/forka_web/components/room_components.ex:374
+#: lib/forka_web/components/room_components.ex:399
 #, elixir-autogen, elixir-format
 msgid "Could not copy the code. Read it from the screen."
 msgstr "Não foi possível copiar o código. Leia na tela."
 
-#: lib/forka_web/components/room_components.ex:384
-#: lib/forka_web/live/room_directory_live.ex:532
+#: lib/forka_web/components/room_components.ex:409
+#: lib/forka_web/live/room_directory_live.ex:596
 #, elixir-autogen, elixir-format
 msgid "Room code"
 msgstr "Código da sala"
 
-#: lib/forka_web/live/room_directory_live.ex:533
+#: lib/forka_web/live/room_directory_live.ex:597
 #, elixir-autogen, elixir-format
 msgid "6 letters or numbers. Upper or lower case, either works."
 msgstr "6 letras ou números. Maiúsculas e minúsculas tanto faz."
 
-#: lib/forka_web/live/room_directory_live.ex:520
+#: lib/forka_web/live/room_directory_live.ex:584
 #, elixir-autogen, elixir-format
 msgid "Ask whoever created the room for the code. It shows in the waiting room."
 msgstr "Peça o código para quem criou a sala. Ele aparece na sala de espera."
 
-#: lib/forka_web/live/room_directory_live.ex:553
+#: lib/forka_web/live/room_directory_live.ex:617
 #, elixir-autogen, elixir-format
 msgid "Join the room"
 msgstr "Entrar na sala"
 
-#: lib/forka_web/live/room_directory_live.ex:474
-#: lib/forka_web/live/room_directory_live.ex:517
+#: lib/forka_web/live/room_directory_live.ex:538
+#: lib/forka_web/live/room_directory_live.ex:581
 #, elixir-autogen, elixir-format
 msgid "Join with a code"
 msgstr "Entrar com código"
 
-#: lib/forka_web/live/room_directory_live.ex:551
+#: lib/forka_web/live/room_directory_live.ex:615
 #, elixir-autogen, elixir-format
 msgid "Joining..."
 msgstr "Entrando..."
@@ -1193,22 +1193,22 @@ msgstr "%{name} estava sem conexão e perdeu a vez."
 msgid "You were offline and lost your turn."
 msgstr "Você estava sem conexão e perdeu a vez."
 
-#: lib/forka_web/components/game_components.ex:1935
+#: lib/forka_web/components/game_components.ex:1941
 #, elixir-autogen, elixir-format
 msgid "A short buzz when your rope wears out (phone)."
 msgstr "Um toque curto quando a corda desgasta (celular)."
 
-#: lib/forka_web/components/game_components.ex:1942
+#: lib/forka_web/components/game_components.ex:1948
 #, elixir-autogen, elixir-format
 msgid "Animations"
 msgstr "Animações"
 
-#: lib/forka_web/components/game_components.ex:1944
+#: lib/forka_web/components/game_components.ex:1950
 #, elixir-autogen, elixir-format
 msgid "Rope, confetti and podium. With “reduce motion” on your device, they stay still."
 msgstr "Corda, confete e pódio. Com “reduzir movimento” no aparelho, ficam paradas."
 
-#: lib/forka_web/components/game_components.ex:1934
+#: lib/forka_web/components/game_components.ex:1940
 #, elixir-autogen, elixir-format
 msgid "Vibration"
 msgstr "Vibração"
@@ -1223,22 +1223,32 @@ msgstr "Linha %{line}"
 msgid "Lines %{first} to %{last}"
 msgstr "Linhas %{first} a %{last}"
 
-#: lib/forka_web/components/room_components.ex:222
+#: lib/forka_web/components/game_components.ex:1934
+#, elixir-autogen, elixir-format
+msgid "Correct, wrong, snapped rope and win. Off by default."
+msgstr "Acerto, erro, corda rompendo e vitória. Desligado por padrão."
+
+#: lib/forka_web/components/game_components.ex:1933
+#, elixir-autogen, elixir-format
+msgid "Sounds"
+msgstr "Sons"
+
+#: lib/forka_web/components/room_components.ex:232
 #, elixir-autogen, elixir-format
 msgid "Could not load more rooms. Try again."
 msgstr "Não foi possível carregar mais salas. Tente de novo."
 
-#: lib/forka_web/components/room_components.ex:233
+#: lib/forka_web/components/room_components.ex:257
 #, elixir-autogen, elixir-format
 msgid "Load more"
 msgstr "Carregar mais"
 
-#: lib/forka_web/components/room_components.ex:233
+#: lib/forka_web/components/room_components.ex:257
 #, elixir-autogen, elixir-format
 msgid "Loading rooms..."
 msgstr "Carregando salas..."
 
-#: lib/forka_web/components/room_components.ex:224
+#: lib/forka_web/components/room_components.ex:240
 #, elixir-autogen, elixir-format
 msgid "There are no more rooms."
 msgstr "Não há mais salas."

@@ -63,6 +63,7 @@ defmodule ForkaWeb.MatchLive do
       socket
       |> stream(:moves, initial_moves, reset: true)
       |> assign(:last_move_tick, newest_move_tick(initial_moves))
+      |> assign(:sound_move_tick, newest_move_tick(match.moves) || 0)
       |> assign(:dismissed_completion_tick, overlay_tick(match.word_completion))
       |> assign(:dismissed_unsolved_tick, overlay_tick(match.word_unsolved))
       |> assign(:dismissed_elimination_tick, overlay_tick(match.elimination))
@@ -111,6 +112,7 @@ defmodule ForkaWeb.MatchLive do
     |> assign_new(:elimination_announcement, fn -> nil end)
     |> assign_new(:all_out?, fn -> false end)
     |> assign_new(:fresh_finish?, fn -> false end)
+    |> assign_new(:win_pending?, fn -> false end)
     |> assign_new(:match_menu, fn -> nil end)
     |> assign_new(:match_notice, fn -> nil end)
     |> assign_new(:match_state, fn -> :ready end)
@@ -263,7 +265,8 @@ defmodule ForkaWeb.MatchLive do
     {:noreply,
      socket
      |> assign(:word_completion, nil)
-     |> assign(:dismissed_completion_tick, tick)}
+     |> assign(:dismissed_completion_tick, tick)
+     |> push_win_once_revealed()}
   end
 
   def handle_event("dismiss_word_unsolved", _params, socket) do
@@ -276,7 +279,8 @@ defmodule ForkaWeb.MatchLive do
     {:noreply,
      socket
      |> assign(:word_unsolved, nil)
-     |> assign(:dismissed_unsolved_tick, tick)}
+     |> assign(:dismissed_unsolved_tick, tick)
+     |> push_win_once_revealed()}
   end
 
   def handle_event("dismiss_elimination", _params, socket) do
@@ -537,6 +541,9 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:match_notice, overlays.match_notice)
     |> assign(:fresh_finish?, fresh_finish?(match, prev_assigns))
     |> push_rope_worn(prev_assigns.match, match, viewer_id)
+    |> push_match_sound(match)
+    |> assign(:win_pending?, win_pending?(match, prev_assigns))
+    |> push_win_once_revealed()
     |> assign_countdown()
   end
 
@@ -568,6 +575,46 @@ defmodule ForkaWeb.MatchLive do
     do: tick > seen
 
   defp own_miss_after?(_move, _viewer_id, _seen), do: false
+
+  # Tells every screen the sound of the newest move it has not sent audio for, whoever made it. The
+  # browser plays it only when its player turned Sons on.
+  defp push_match_sound(socket, match) do
+    seen = socket.assigns.sound_move_tick
+
+    case match.moves do
+      [%{tick: tick} = move | _] when tick > seen ->
+        socket |> assign(:sound_move_tick, tick) |> push_sound(move_sound_url(move))
+
+      _nothing_new ->
+        socket
+    end
+  end
+
+  defp push_sound(socket, url), do: push_event(socket, "match-sound", %{url: url})
+
+  # The miss that snaps the rope is the snap alone.
+  defp move_sound_url(%{snapped?: true}), do: ~p"/sounds/snap.mp3"
+  defp move_sound_url(%{kind: :wrong}), do: ~p"/sounds/miss.mp3"
+  defp move_sound_url(%{kind: :correct}), do: ~p"/sounds/hit.mp3"
+
+  # True from the live :playing -> :finished step until the win sound is sent. Every finished
+  # Match has a winner or a tie, also when nobody solved the last word; "Todo mundo caiu!"
+  # (:game_over) has neither, and a reload never sees the step.
+  defp win_pending?(%MatchView{status: :finished}, %{match: %MatchView{status: :playing}}),
+    do: true
+
+  defp win_pending?(%MatchView{status: :finished}, %{win_pending?: pending?}), do: pending?
+  defp win_pending?(_match, _assigns), do: false
+
+  # The win waits for the last word's sheet to close, so it follows the last move's event.
+  # It does not depend on Animações or reduced motion, unlike the confetti.
+  defp push_win_once_revealed(
+         %{assigns: %{win_pending?: true, word_completion: nil, word_unsolved: nil}} = socket
+       ) do
+    socket |> assign(:win_pending?, false) |> push_sound(~p"/sounds/win.mp3")
+  end
+
+  defp push_win_once_revealed(socket), do: socket
 
   defp next_overlay_states(match, viewer_id, prev_assigns) do
     {completion, show_draw?} =
@@ -852,6 +899,7 @@ defmodule ForkaWeb.MatchLive do
   def render(%{match: %MatchView{status: status}} = assigns)
       when status in [:finished, :game_over] do
     ~H"""
+    <div id="match-sounds" phx-hook="MatchSounds" hidden aria-hidden="true"></div>
     <p id="match-word-complete-status" role="status" class="sr-only">
       <%= if @word_completion do %>
         {gettext("Word complete! %{name} guessed %{letter} and scored %{points} points.",
@@ -878,6 +926,7 @@ defmodule ForkaWeb.MatchLive do
 
   def render(assigns) do
     ~H"""
+    <div id="match-sounds" phx-hook="MatchSounds" hidden aria-hidden="true"></div>
     <p id="match-word-complete-status" role="status" class="sr-only">
       <%= if @word_completion do %>
         {gettext("Word complete! %{name} guessed %{letter} and scored %{points} points.",

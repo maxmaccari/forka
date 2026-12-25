@@ -71,7 +71,7 @@ defmodule ForkaWeb.E2E.RoomGuestTest do
       |> assert_has("#match-player-#{guest_id}[aria-current='true']", text: @guest)
       |> assert_has(score, text: "20 pts")
       |> assert_phone_fit("guest-match", "#match-stage")
-      |> turn_animations_off_and_reload(match)
+      |> change_choices_and_reload(match)
 
     phone =
       phone
@@ -117,16 +117,19 @@ defmodule ForkaWeb.E2E.RoomGuestTest do
     |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
   end
 
-  # MAX-37: a guest's choice lives in the browser and survives a reload.
-  defp turn_animations_off_and_reload(session, match) do
+  # MAX-37, MAX-108: a guest's choices live in the browser and survive a reload.
+  defp change_choices_and_reload(session, match) do
     session
     |> click("#match-menu-button")
     |> click("#match-animations-switch")
     |> assert_has("#match-animations-switch[aria-checked='false']")
+    |> click("#match-sound-switch")
+    |> assert_has("#match-sound-switch[aria-checked='true']")
     |> visit(match)
     |> assert_has(@connected)
     |> click("#match-menu-button")
     |> assert_has("#match-animations-switch[aria-checked='false']")
+    |> assert_has("#match-sound-switch[aria-checked='true']")
     |> click("#match-menu-sheet-close")
     |> refute_has("#match-menu-sheet")
   end

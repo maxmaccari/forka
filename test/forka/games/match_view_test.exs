@@ -1042,7 +1042,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "lia",
           player_index: 2,
           letter: "Q",
-          points: 0
+          points: 0,
+          snapped?: false
         },
         %{
           tick: s7.tick,
@@ -1051,7 +1052,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "bruno",
           player_index: 1,
           letter: "O",
-          points: 60
+          points: 60,
+          snapped?: false
         },
         %{
           tick: s6.tick,
@@ -1060,7 +1062,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "bruno",
           player_index: 1,
           letter: "I",
-          points: 10
+          points: 10,
+          snapped?: false
         },
         %{
           tick: s5.tick,
@@ -1069,7 +1072,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "bruno",
           player_index: 1,
           letter: "L",
-          points: 10
+          points: 10,
+          snapped?: false
         },
         %{
           tick: s4.tick,
@@ -1078,7 +1082,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "lia",
           player_index: 2,
           letter: "X",
-          points: 0
+          points: 0,
+          snapped?: false
         },
         %{
           tick: s3.tick,
@@ -1087,7 +1092,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "lia",
           player_index: 2,
           letter: "A",
-          points: 10
+          points: 10,
+          snapped?: false
         },
         %{
           tick: s2.tick,
@@ -1096,7 +1102,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "bruno",
           player_index: 1,
           letter: "Z",
-          points: 0
+          points: 0,
+          snapped?: false
         },
         %{
           tick: s1.tick,
@@ -1105,7 +1112,8 @@ defmodule Forka.Games.MatchViewTest do
           username: "bruno",
           player_index: 1,
           letter: "C",
-          points: 10
+          points: 10,
+          snapped?: false
         }
       ]
 
@@ -1149,6 +1157,37 @@ defmodule Forka.Games.MatchViewTest do
 
       assert Enum.map(remaining_view.moves, &{&1.username, &1.player_index, &1.letter, &1.kind}) ==
                [{"lia", 1, "Q", :wrong}, {"lia", 1, "X", :wrong}, {"lia", 1, "A", :correct}]
+    end
+
+    test "MAX-108: snapped? marks only the miss that empties a rope, even when it ends the word" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      {:ok, state} = Core.new(owner, "Cordas", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      words = for w <- ~w(sol mar lua vento), do: Word.new(w, "Clima", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([owner.id, guest.id])
+        |> Core.start_game(owner.id)
+
+      # Six misses each, in turns: lia's sixth is P; bruno's sixth, Q, also ends the word.
+      misses = Enum.zip(Stream.cycle([owner.id, guest.id]), ~w(b c d e f g h i j k p q))
+
+      ended =
+        Enum.reduce(misses, playing, fn {player_id, letter}, acc ->
+          {:ok, next} = Core.guess(acc, player_id, letter, ~U[2026-01-02 03:04:05Z])
+          next
+        end)
+
+      {:ok, view} = MatchView.from_payload(scope_for(owner), MatchView.payload(ended, ["Clima"]))
+
+      assert for(%{snapped?: true, letter: letter} <- view.moves, do: letter) == ["Q", "P"]
+      assert Enum.count(view.moves, &(&1.snapped? == false)) == 10
+      # The word ended and the ropes are new: lives alone would not tell.
+      assert view.word_number == 2
+      assert Enum.map(view.players, & &1.lives) == [6, 6]
     end
 
     property "moves are always strictly descending by tick and match total guesses made in the match" do
