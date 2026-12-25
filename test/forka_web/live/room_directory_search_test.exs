@@ -132,7 +132,7 @@ defmodule ForkaWeb.RoomDirectorySearchTest do
     refute has_element?(lv, "#rooms-#{family.id}")
   end
 
-  test "a new search drops the page still in flight for the old one",
+  test "a new search cancels the page still in flight for the old one",
        %{conn: conn, owner: owner} do
     for n <- 1..61, do: insert_room(owner, "Família #{n}", n)
     turma = insert_room(owner, "Turma do RPG")
@@ -142,14 +142,14 @@ defmodule ForkaWeb.RoomDirectorySearchTest do
     ref = Process.monitor(read)
     search_read = PageRead.hold(lv.pid, fn -> type(lv, "turma") end)
     search_ref = Process.monitor(search_read)
+    assert_receive {:DOWN, ^ref, :process, ^read, {:shutdown, :cancel}}, 5_000
+
     PageRead.release(search_read)
     assert_receive {:DOWN, ^search_ref, :process, ^search_read, :normal}, 5_000
-    assert has_element?(lv, "#rooms-#{turma.id}")
-
-    PageRead.release(read)
-    assert_receive {:DOWN, ^ref, :process, ^read, :normal}, 5_000
     _ = render_async(lv)
 
+    refute has_element?(lv, "#rooms-error")
+    refute has_element?(lv, "#rooms-more-error")
     assert has_element?(lv, "#rooms-live-status", "Ao vivo · 1 sala")
     assert has_element?(lv, "#rooms-#{turma.id}")
     assert has_element?(lv, "#rooms-end")

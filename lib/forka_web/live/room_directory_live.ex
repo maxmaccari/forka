@@ -52,9 +52,9 @@ defmodule ForkaWeb.RoomDirectoryLive do
   end
 
   # `:load` is the read in flight: `:first` (shows the skeleton), `:search` (the old list stays
-  # until the new one is there), `:more` or nil. Every read has the same async name, so a new
-  # search supersedes the read before it, whose late result LiveView drops. Live events wait in
-  # `:pending_events` meanwhile, so a page never overwrites a newer event.
+  # until the new one is there), `:more` or nil. Cancels any running read before starting its
+  # replacement so superseded queries stop executing. Live events wait in `:pending_events`
+  # meanwhile, so a page never overwrites a newer event.
   defp start_load(socket, load, focus_more? \\ false) do
     opts = page_opts(load, socket.assigns)
 
@@ -65,6 +65,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
     |> assign(:focus_more?, focus_more?)
     |> assign(:focus_room_id, nil)
     |> assign(:focus_end?, false)
+    |> cancel_async(:load_rooms)
     |> start_async(:load_rooms, fn -> Games.list_directory_rooms_page(opts) end)
   end
 

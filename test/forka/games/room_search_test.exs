@@ -80,6 +80,11 @@ defmodule Forka.Games.RoomSearchTest do
     assert Games.normalize_room_search(String.duplicate("é", max + 1)) ==
              String.duplicate("é", max)
 
+    assert Games.normalize_room_search(String.duplicate("a", 8_192)) ==
+             String.duplicate("a", max)
+
+    assert Games.normalize_room_search(String.duplicate("a", 8_193)) == ""
+
     assert Games.normalize_room_search(<<255>>) == ""
     assert Games.normalize_room_search(%{"x" => "y"}) == ""
     assert Games.normalize_room_search(nil) == ""

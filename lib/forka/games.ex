@@ -48,6 +48,7 @@ defmodule Forka.Games do
 
   @directory_limit 60
   @room_search_max_length 60
+  @room_search_max_input_bytes 8_192
   @rematch_window_seconds 86_400
 
   @doc """
@@ -180,10 +181,11 @@ defmodule Forka.Games do
   @doc """
   Cleans the text typed in the room search: drops control characters (PostgreSQL refuses a
   null one), cuts it to `room_search_max_length/0` code points and trims it. Anything that is
-  not valid text is an empty search, which lists every room.
+  not valid text or exceeds the raw byte limit is an empty search, which lists every room.
   """
   @spec normalize_room_search(term()) :: String.t()
-  def normalize_room_search(text) when is_binary(text) do
+  def normalize_room_search(text)
+      when is_binary(text) and byte_size(text) <= @room_search_max_input_bytes do
     if String.valid?(text) do
       text
       |> String.replace(~r/[[:cntrl:]]/u, "")
