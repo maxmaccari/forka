@@ -91,6 +91,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       socket = %Phoenix.LiveView.Socket{
         assigns: %{
           __changed__: %{},
+          search: "",
           load: :first,
           load_error: nil,
           more_error?: false,
@@ -121,6 +122,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
           assigns: %{
             __changed__: %{},
             current_player: nil,
+            search: "",
             load: :first,
             load_error: nil,
             more_error?: false,
@@ -249,6 +251,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
         %Phoenix.LiveView.Socket{
           assigns: %{
             __changed__: %{},
+            search: "",
             load: :first,
             load_error: nil,
             more_error?: false,

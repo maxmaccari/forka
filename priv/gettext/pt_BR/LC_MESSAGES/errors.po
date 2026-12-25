@@ -129,42 +129,42 @@ msgstr "deve conter @ e não ter espaços"
 msgid "only letters, numbers, and underscores allowed"
 msgstr "use apenas letras, números e underline (_)"
 
-#: lib/forka_web/live/room_directory_live.ex:439
+#: lib/forka_web/live/room_directory_live.ex:475
 #, elixir-autogen, elixir-format
 msgid "The code has only 6 letters or numbers."
 msgstr "O código tem só 6 letras ou números."
 
-#: lib/forka_web/live/room_directory_live.ex:490
+#: lib/forka_web/live/room_directory_live.ex:526
 #, elixir-autogen, elixir-format
 msgid "No room has this code. Check it with whoever created the room."
 msgstr "Nenhuma sala tem este código. Confira com quem criou a sala."
 
-#: lib/forka_web/live/room_directory_live.ex:474
+#: lib/forka_web/live/room_directory_live.ex:510
 #, elixir-autogen, elixir-format
 msgid "The code has 6 letters or numbers."
 msgstr "O código tem 6 letras ou números."
 
-#: lib/forka_web/live/room_directory_live.ex:487
+#: lib/forka_web/live/room_directory_live.ex:523
 #, elixir-autogen, elixir-format
 msgid "The room took too long to respond. Try again."
 msgstr "A sala demorou demais para responder. Tente novamente."
 
-#: lib/forka_web/live/room_directory_live.ex:476
+#: lib/forka_web/live/room_directory_live.ex:512
 #, elixir-autogen, elixir-format
 msgid "This room is full."
 msgstr "Esta sala está cheia."
 
-#: lib/forka_web/live/room_directory_live.ex:484
+#: lib/forka_web/live/room_directory_live.ex:520
 #, elixir-autogen, elixir-format
 msgid "This room was closed."
 msgstr "Esta sala foi encerrada."
 
-#: lib/forka_web/live/room_directory_live.ex:482
+#: lib/forka_web/live/room_directory_live.ex:518
 #, elixir-autogen, elixir-format
 msgid "This room's match has already finished."
 msgstr "A partida desta sala já terminou."
 
-#: lib/forka_web/live/room_directory_live.ex:479
+#: lib/forka_web/live/room_directory_live.ex:515
 #, elixir-autogen, elixir-format
 msgid "This room's match has already started."
 msgstr "A partida desta sala já começou."

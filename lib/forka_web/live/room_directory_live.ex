@@ -14,6 +14,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
     socket =
       socket
       |> assign(:page_title, "Salas")
+      |> assign(:search, nil)
       |> assign(:load, :first)
       |> assign(:load_error, nil)
       |> assign(:more_error?, false)
@@ -28,20 +29,33 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> assign(:seat_topic_id, nil)
       |> assign_code_sheet(false)
 
-    {:ok, socket |> SeatLoader.mount(&read_seat/1) |> maybe_load_rooms()}
+    if connected?(socket), do: :ok = Games.subscribe_to_game_list()
+
+    {:ok, SeatLoader.mount(socket, &read_seat/1)}
   end
 
-  defp maybe_load_rooms(socket) do
-    if connected?(socket) do
-      :ok = Games.subscribe_to_game_list()
-      start_load(socket, :first)
-    else
-      socket
+  @impl true
+  def handle_params(params, _uri, socket),
+    do: {:noreply, show_search(socket, Games.normalize_room_search(params["q"]))}
+
+  defp show_search(%{assigns: %{search: search}} = socket, search), do: socket
+
+  # Runs once after mount too, where `:search` is nil: it starts the first load.
+  defp show_search(socket, search) do
+    %{load: load, load_error: load_error} = socket.assigns
+    socket = assign(socket, :search, search)
+
+    cond do
+      not connected?(socket) -> socket
+      load == :first or load_error != nil -> start_load(socket, :first)
+      true -> start_load(socket, :search)
     end
   end
 
-  # `:load` is the read in flight: `:first`, `:more` or nil. Live events wait in
-  # `:pending_events` meanwhile, so a page never overwrites a newer event.
+  # `:load` is the read in flight: `:first` (shows the skeleton), `:search` (the old list stays
+  # until the new one is there), `:more` or nil. Cancels any running read before starting its
+  # replacement so superseded queries stop executing. Live events wait in `:pending_events`
+  # meanwhile, so a page never overwrites a newer event.
   defp start_load(socket, load, focus_more? \\ false) do
     opts = page_opts(load, socket.assigns)
 
@@ -53,11 +67,12 @@ defmodule ForkaWeb.RoomDirectoryLive do
     |> assign(:focus_more?, focus_more?)
     |> assign(:focus_room_id, nil)
     |> assign(:focus_end?, false)
+    |> cancel_async(:load_rooms)
     |> start_async(:load_rooms, fn -> Games.list_directory_rooms_page(opts) end)
   end
 
-  defp page_opts(:more, %{window: window}), do: [after: window.cursor]
-  defp page_opts(:first, _assigns), do: []
+  defp page_opts(:more, %{window: window}), do: [search: window.search, after: window.cursor]
+  defp page_opts(_load, %{search: search}), do: [search: search]
 
   @impl true
   def handle_async(:load_rooms, {:ok, page}, %{assigns: %{load: :more}} = socket) do
@@ -66,11 +81,13 @@ defmodule ForkaWeb.RoomDirectoryLive do
   end
 
   def handle_async(:load_rooms, {:ok, page}, socket) do
+    window = %{socket.assigns.window | search: socket.assigns.search}
+
     {:noreply,
      socket
      |> assign(:more_focused?, false)
      |> stream(:rooms, [], reset: true)
-     |> merge_rooms(&RoomDirectoryWindow.first_page(socket.assigns.window, page, &1))}
+     |> merge_rooms(&RoomDirectoryWindow.first_page(window, page, &1))}
   end
 
   def handle_async(:load_seat, result, socket),
@@ -109,8 +126,13 @@ defmodule ForkaWeb.RoomDirectoryLive do
     old_ids = MapSet.new(socket.assigns.window.keys, &elem(&1, 1))
     payloads = Enum.reverse(socket.assigns.pending_events)
 
+    search =
+      if socket.assigns.load == :more,
+        do: socket.assigns.window.search,
+        else: socket.assigns.search
+
     {window, %{insert: inserts}} =
-      changes = payloads |> Enum.map(&Games.room_list_item_from_event/1) |> merge.()
+      changes = payloads |> directory_events(search) |> merge.()
 
     {focus_room_id, focus_end?} =
       more_focus_target(socket.assigns.focus_more?, old_ids, window, inserts)
@@ -125,6 +147,12 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> put_window(changes)
 
     Enum.reduce(payloads, socket, &maybe_refresh_seat(&2, &1))
+  end
+
+  defp directory_events(payloads, search) do
+    items = Enum.map(payloads, &Games.room_list_item_from_event/1)
+    matches = Games.room_directory_matching_names(Enum.map(items, & &1.name), search)
+    Enum.map(items, &%{&1 | directory_match?: MapSet.member?(matches, &1.name)})
   end
 
   defp more_focus_target(false, _old_ids, _window, _inserts), do: {nil, false}
@@ -162,10 +190,8 @@ defmodule ForkaWeb.RoomDirectoryLive do
   end
 
   def handle_info({:game_list_updated, payload}, socket) do
-    changes =
-      RoomDirectoryWindow.apply_events(socket.assigns.window, [
-        Games.room_list_item_from_event(payload)
-      ])
+    events = directory_events([payload], socket.assigns.window.search)
+    changes = RoomDirectoryWindow.apply_events(socket.assigns.window, events)
 
     {:noreply,
      socket
@@ -245,6 +271,16 @@ defmodule ForkaWeb.RoomDirectoryLive do
     do: {:noreply, start_load(socket, :first)}
 
   def handle_event("retry_load", _params, socket), do: {:noreply, socket}
+
+  def handle_event("search", %{"q" => text}, socket) when is_binary(text) do
+    case Games.normalize_room_search(text) do
+      search when search == socket.assigns.search -> {:noreply, socket}
+      "" -> {:noreply, push_patch(socket, to: ~p"/", replace: true)}
+      search -> {:noreply, push_patch(socket, to: ~p"/?#{[q: search]}", replace: true)}
+    end
+  end
+
+  def handle_event("search", _params, socket), do: {:noreply, socket}
 
   # Sent by scrolling to the last card. Ignores browser params. One read at a time.
   # Paused while "Carregar mais" has focus so Tabbing to it never steals focus.
@@ -500,7 +536,11 @@ defmodule ForkaWeb.RoomDirectoryLive do
     <section class="flex flex-col gap-6 pb-24 sm:pb-0">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div class="flex flex-col gap-1">
-          <h1 class="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+          <h1
+            id="rooms-title"
+            tabindex="-1"
+            class="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl"
+          >
             Salas
           </h1>
           <p
@@ -629,6 +669,8 @@ defmodule ForkaWeb.RoomDirectoryLive do
         </:actions>
       </.bottom_sheet>
 
+      <.rooms_search search={@search} max_length={Games.room_search_max_length()} />
+
       <%= cond do %>
         <% @load == :first -> %>
           <.rooms_loading_skeleton />
@@ -636,7 +678,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
           <.rooms_error_state message={@load_error} />
         <% true -> %>
           <div :if={@rooms_count == 0 and not @more?} id="rooms-empty">
-            <.rooms_empty_state />
+            <.rooms_empty_state search={@window.search} />
           </div>
 
           <div

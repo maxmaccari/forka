@@ -47,6 +47,8 @@ defmodule Forka.Games do
   alias Forka.WordText
 
   @directory_limit 60
+  @room_search_max_length 60
+  @room_search_max_input_bytes 8_192
   @rematch_window_seconds 86_400
 
   @doc """
@@ -63,6 +65,9 @@ defmodule Forka.Games do
   the last one. Pass it back as `:after` to read the next page. A cursor stays valid when its
   room is archived, and rooms created in the same second are neither skipped nor repeated.
 
+  `:search` keeps the rooms whose name contains the text, in any letter case. Accents count.
+  The text goes through `normalize_room_search/1` first.
+
   Excludes `:archived` and ownerless games, orders them newest first, aggregates current
   player counts, and resolves word category names in a single batched call to `Forka.Words`.
   Queries `limit + 1` rows (with `limit` capped server-side at `directory_limit/0`)
@@ -75,7 +80,8 @@ defmodule Forka.Games do
         }
   def list_directory_rooms_page(opts \\ []) do
     limit = opts |> Keyword.get(:limit, @directory_limit) |> cap_directory_limit()
-    rows = fetch_directory_rows(limit, Keyword.get(opts, :after))
+    search = opts |> Keyword.get(:search) |> normalize_room_search()
+    rows = fetch_directory_rows(limit, Keyword.get(opts, :after), search)
 
     {page_rows, extra_rows} = Enum.split(rows, limit)
 
@@ -104,7 +110,7 @@ defmodule Forka.Games do
     %{rooms: rooms, has_more?: has_more?, next_cursor: next_cursor}
   end
 
-  defp fetch_directory_rows(limit, cursor) do
+  defp fetch_directory_rows(limit, cursor, search) do
     visible_statuses = RoomListItem.visible_statuses()
 
     from(g in Game,
@@ -123,6 +129,7 @@ defmodule Forka.Games do
       }
     )
     |> older_than(cursor)
+    |> named_like(search)
     |> Repo.all()
     |> put_owner_usernames()
   end
@@ -134,6 +141,65 @@ defmodule Forka.Games do
       where: g.inserted_at < ^inserted_at or (g.inserted_at == ^inserted_at and g.id < ^id)
     )
   end
+
+  defp named_like(query, ""), do: query
+
+  # `%`, `_` and the escape character itself match literally.
+  defp named_like(query, search) do
+    pattern = room_search_pattern(search)
+    from(g in query, where: ilike(g.name, ^pattern))
+  end
+
+  defp room_search_pattern(search) do
+    "%" <> String.replace(search, ["\\", "%", "_"], &"\\#{&1}") <> "%"
+  end
+
+  @doc """
+  Returns which event names match the normalized directory search. PostgreSQL applies
+  the same matching rules to event snapshots and rows selected for a page.
+  """
+  @spec room_directory_matching_names([String.t()], String.t()) :: MapSet.t(String.t())
+  def room_directory_matching_names(names, ""),
+    do: for(name <- names, into: MapSet.new(), do: name)
+
+  def room_directory_matching_names([], _search), do: MapSet.new()
+
+  def room_directory_matching_names(names, search) do
+    %{rows: rows} =
+      Repo.query!(
+        "SELECT name FROM unnest($1::text[]) AS names(name) WHERE name ILIKE $2::text",
+        [Enum.uniq(names), room_search_pattern(search)]
+      )
+
+    for [name] <- rows, into: MapSet.new(), do: name
+  end
+
+  @doc "Returns the longest search text the room directory reads: a room name's length."
+  @spec room_search_max_length() :: pos_integer()
+  def room_search_max_length, do: @room_search_max_length
+
+  @doc """
+  Cleans the text typed in the room search: drops control characters (PostgreSQL refuses a
+  null one), cuts it to `room_search_max_length/0` code points and trims it. Anything that is
+  not valid text or exceeds the raw byte limit is an empty search, which lists every room.
+  """
+  @spec normalize_room_search(term()) :: String.t()
+  def normalize_room_search(text)
+      when is_binary(text) and byte_size(text) <= @room_search_max_input_bytes do
+    if String.valid?(text) do
+      text
+      |> String.replace(~r/[[:cntrl:]]/u, "")
+      |> String.trim_leading()
+      |> String.codepoints()
+      |> Enum.take(@room_search_max_length)
+      |> Enum.join()
+      |> String.trim_trailing()
+    else
+      ""
+    end
+  end
+
+  def normalize_room_search(_text), do: ""
 
   defp cap_directory_limit(limit) when is_integer(limit) and limit > 0,
     do: min(limit, @directory_limit)

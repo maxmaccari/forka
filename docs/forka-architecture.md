@@ -92,6 +92,10 @@ oldest one and the cursor moves up, so the next page brings it back; after a sec
 nothing is dropped. No index serves this order: few rooms are open at once, because idle ones
 archive themselves.
 
+The search (`?q=`) is by room name only: a parameterised `ILIKE` with `%`, `_` and `\`
+escaped, 60 characters at most, accents counted. `Games.room_directory_matching_names/2`
+applies the same PostgreSQL predicate to live event names.
+
 ## Verified gaps
 
 | Priority | Gap | Follow-up |
