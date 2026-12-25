@@ -133,6 +133,33 @@ defmodule ForkaWeb.E2E.RoomDirectoryPagesTest do
     |> refute_has("#rooms-more-error")
   end
 
+  test "Tabbing to the last card keeps focus through auto-load and reaches new rooms", %{
+    conn: conn
+  } do
+    owner = insert(:player, username: "lia")
+    rooms = insert_rooms(owner, 75, &"Sala #{&1}")
+    newest_first = Enum.reverse(rooms)
+    last_page_1 = Enum.at(newest_first, 59)
+    first_page_2 = Enum.at(newest_first, 60)
+
+    session =
+      conn
+      |> log_in(owner)
+      |> assert_has("#rooms-live-status", text: "Ao vivo · 60 salas")
+      |> evaluate("document.querySelector('#rooms-list > article:nth-child(54) button').focus()")
+      |> assert_has("#rooms-list > article:nth-child(54) button:focus")
+
+    session = Enum.reduce(1..6, session, fn _, s -> page_press(s, "Tab") end)
+
+    session
+    |> assert_has("#rooms-live-status", text: "Ao vivo · 75 salas")
+    |> assert_has("#rooms-end", text: "Não há mais salas.")
+    |> refute_has("#rooms-load-more")
+    |> assert_has("#rooms-#{last_page_1.id} button:focus")
+    |> page_press("Tab")
+    |> assert_has("#rooms-#{first_page_2.id} button:focus")
+  end
+
   @tag browser_context_opts: @phone
   test "long room list fits phones", %{conn: conn} do
     owner = insert(:player, username: long_username())
