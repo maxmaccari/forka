@@ -1300,6 +1300,44 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(btn) =~ "Próxima palavra"
     end
 
+    test "tells the viewer the tries they got back, in both languages and in the dialog's description" do
+      for {locale, count, sentence} <- [
+            {"pt_BR", 1, "Você recuperou 1 tentativa."},
+            {"pt_BR", 2, "Você recuperou 2 tentativas."},
+            {"en", 1, "You got 1 try back."},
+            {"en", 2, "You got 2 tries back."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        doc =
+          (&word_complete_stage/1)
+          |> render_component(%{completion: sample_completion(), tries_restored: count})
+          |> LazyHTML.from_fragment()
+
+        line = LazyHTML.query(doc, "p#word-complete-tries-restored")
+        assert line |> LazyHTML.text() |> String.trim() == sentence
+
+        assert doc
+               |> LazyHTML.query(~s|#match-word-complete-stage [role="dialog"]|)
+               |> LazyHTML.attribute("aria-describedby") ==
+                 ["word-complete-subtitle word-complete-tries-restored"]
+      end
+    end
+
+    test "says nothing about tries to a viewer who got none back" do
+      doc =
+        (&word_complete_stage/1)
+        |> render_component(%{completion: sample_completion(), tries_restored: 0})
+        |> LazyHTML.from_fragment()
+
+      assert Enum.empty?(LazyHTML.query(doc, "#word-complete-tries-restored"))
+      refute LazyHTML.text(doc) =~ "recuperou"
+
+      assert doc
+             |> LazyHTML.query(~s|#match-word-complete-stage [role="dialog"]|)
+             |> LazyHTML.attribute("aria-describedby") == ["word-complete-subtitle"]
+    end
+
     test "renders final-word variant with Ver placar final CTA and no closer-starts-next box" do
       html =
         render_component(&word_complete_stage/1, %{
@@ -1681,6 +1719,27 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "match_menu_sheet/1 and give_up_confirm_sheet/1" do
+    test "the rules say what a player who found letters gets back, in both languages" do
+      for {locale, rule} <- [
+            {"pt_BR",
+             "Achou letras, mas não fechou: recupera 1 tentativa por letra, até 5 de 6."},
+            {"en",
+             "Found letters, but did not complete the word: 1 try back per letter, up to 5 of 6."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        rules =
+          (&match_menu_sheet/1)
+          |> render_component(%{can_give_up?: true})
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.query("#match-menu-rules > p")
+          |> Enum.map(&(&1 |> LazyHTML.text() |> String.split() |> Enum.join(" ")))
+
+        assert Enum.at(rules, 3) == rule
+        assert length(rules) == 5
+      end
+    end
+
     test "match_menu_sheet renders Partida.dc.html rules, close button, and give-up link only when can_give_up? is true" do
       html = render_component(&match_menu_sheet/1, %{can_give_up?: true})
       doc = LazyHTML.from_fragment(html)

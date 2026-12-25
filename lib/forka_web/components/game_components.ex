@@ -936,8 +936,11 @@ defmodule ForkaWeb.GameComponents do
   @doc """
   Renders the word-complete celebration dialog (`Cura.dc.html`) over the match board.
 
-  On open, focus moves to the continue button and the dialog is announced by its heading
-  and subtitle; on close (button, Escape or auto-clear), focus returns to the turn heading.
+  A viewer who got tries back for the letters they found (`tries_restored`) reads it under
+  the subtitle. Nobody else sees that line.
+
+  On open, focus moves to the continue button and the dialog is announced by its heading,
+  subtitle and tries line; on close (button, Escape or auto-clear), focus returns to the turn heading.
   The live announcement lives in `MatchLive`'s persistent `#match-word-complete-status`.
 
   Uses enabled UI profile exceptions (`.agents/rules/ui-profile.md` §6):
@@ -945,6 +948,10 @@ defmodule ForkaWeb.GameComponents do
   - `EX-08`: single tilted `+pts` sticker tag (`-rotate-2 bg-accent text-on-player`).
   """
   attr :completion, :map, required: true
+
+  attr :tries_restored, :integer,
+    default: 0,
+    doc: "tries this viewer got back (`MatchView.tries_restored/2`)"
 
   def word_complete_stage(assigns) do
     ~H"""
@@ -954,7 +961,12 @@ defmodule ForkaWeb.GameComponents do
       variant="cura"
       on_cancel={JS.push("dismiss_word_completion")}
       aria_labelledby="word-complete-heading"
-      aria_describedby="word-complete-subtitle"
+      aria_describedby={
+        if(@tries_restored > 0,
+          do: "word-complete-subtitle word-complete-tries-restored",
+          else: "word-complete-subtitle"
+        )
+      }
       focus_on_open="#word-complete-continue-button"
       focus_on_close={
         if(@completion.final_word?, do: "#match-results-heading", else: "#match-turn-heading")
@@ -982,6 +994,13 @@ defmodule ForkaWeb.GameComponents do
               name: @completion.closer_username,
               letter: @completion.letter
             )}
+          </p>
+          <p
+            :if={@tries_restored > 0}
+            id="word-complete-tries-restored"
+            class="text-base font-extrabold text-hero-ink"
+          >
+            {ngettext("You got 1 try back.", "You got %{count} tries back.", @tries_restored)}
           </p>
         </div>
 
@@ -1896,13 +1915,20 @@ defmodule ForkaWeb.GameComponents do
           {gettext("10-point bonus per letter and a new rope.")}
         </p>
         <p>
+          <strong class="font-extrabold text-ink">
+            {gettext("Found letters, but did not complete the word:")}
+          </strong>
+          {" "}
+          {gettext("1 try back per letter, up to 5 of 6.")}
+        </p>
+        <p>
           <strong class="font-extrabold text-ink">{gettext("New word:")}</strong>
           {" "}
           {gettext("The order rotates each word: whoever comes next in order opens the next one.")}
         </p>
       </div>
       <.match_preferences />
-      <div :if={@can_give_up?} class="mt-2">
+      <div :if={@can_give_up?} class="sticky bottom-0 z-10 mt-2 bg-surface">
         <.button
           id="match-menu-give-up-button"
           type="button"
