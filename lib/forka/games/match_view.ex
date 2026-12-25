@@ -89,7 +89,8 @@ defmodule Forka.Games.MatchView do
           username: String.t(),
           player_index: pos_integer(),
           letter: String.t(),
-          points: non_neg_integer()
+          points: non_neg_integer(),
+          snapped?: boolean()
         }
 
   @type next_order_entry :: %{
@@ -760,7 +761,8 @@ defmodule Forka.Games.MatchView do
         username: player.username,
         player_index: player_index,
         letter: String.upcase(guess.letter),
-        points: if(guess.correct?, do: score_points_for_tick(tick_events), else: 0)
+        points: if(guess.correct?, do: score_points_for_tick(tick_events), else: 0),
+        snapped?: Enum.any?(tick_events, &(&1.type == :player_out_for_word))
       }
     else
       _other -> nil

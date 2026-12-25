@@ -1759,6 +1759,31 @@ defmodule ForkaWeb.GameComponentsTest do
       end
     end
 
+    test "MAX-108 AC-01: the menu starts with Sons, off, with its help line in Portuguese and English" do
+      for {locale, label, help} <- [
+            {"pt_BR", "Sons", "Acerto, erro, corda rompendo e vitória. Desligado por padrão."},
+            {"en", "Sounds", "Correct, wrong, snapped rope and win. Off by default."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        doc =
+          LazyHTML.from_fragment(render_component(&match_menu_sheet/1, %{can_give_up?: false}))
+
+        text = &(doc |> LazyHTML.query(&1) |> LazyHTML.text() |> String.trim())
+        switch = LazyHTML.query(doc, "#match-sound-switch")
+
+        assert text.("#match-sound-switch-label") == label
+        assert text.("#match-sound-switch-description") == help
+        assert LazyHTML.attribute(switch, "aria-checked") == ["false"]
+        assert LazyHTML.attribute(switch, "data-preference") == ["sound"]
+
+        assert doc
+               |> LazyHTML.query("#match-preferences [role=switch]")
+               |> LazyHTML.attribute("id") ==
+                 ["match-sound-switch", "match-vibration-switch", "match-animations-switch"]
+      end
+    end
+
     test "give_up_confirm_sheet renders MenuDesistir.dc.html alertdialog with score, stacked buttons, safe Cancel focus, and phx-disable-with" do
       html = render_component(&give_up_confirm_sheet/1, %{score: 150})
       doc = LazyHTML.from_fragment(html)

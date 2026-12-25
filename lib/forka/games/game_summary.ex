@@ -21,7 +21,7 @@ defmodule Forka.Games.GameSummary do
   alias Forka.Games.GameSummary.WordSummary
   alias Forka.Games.Schemas.{Event, GamePlayer, GameWord, Guess, Player, WordOptions}
 
-  @move_event_types [:player_guessed, :player_scored]
+  @move_event_types [:player_guessed, :player_scored, :player_out_for_word]
 
   @type completed_word :: %{
           position: pos_integer(),
