@@ -160,7 +160,12 @@ defmodule ForkaWeb.E2E.RoomDirectoryPagesTest do
 
   defp tab_to_load_more(session) do
     session
-    |> evaluate("document.querySelector('#rooms-list > article:last-child button').focus()")
+    # Focus the last card without scrolling it into the viewport so the Tab press
+    # itself is what scrolls "Carregar mais" into view (plain el.focus() scrolls
+    # the card to center, triggering phx-viewport-bottom before Tab is pressed).
+    |> evaluate(
+      "document.querySelector('#rooms-list > article:last-child button').focus({preventScroll: true})"
+    )
     |> assert_has("#rooms-list > article:last-child button:focus")
     |> page_press("Tab")
     |> assert_has("#rooms-load-more:focus")
