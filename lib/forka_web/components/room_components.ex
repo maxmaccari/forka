@@ -12,6 +12,7 @@ defmodule ForkaWeb.RoomComponents do
 
   alias Forka.Games.RoomListItem
   alias Forka.Games.WordAvailability
+  alias Phoenix.LiveView.JS
 
   @doc "Renders a room status pill using Forka's `<.badge>` primitive."
   attr :status, :atom,
@@ -38,6 +39,7 @@ defmodule ForkaWeb.RoomComponents do
   attr :id, :string, required: true
   attr :room, RoomListItem, required: true
   attr :current_player, :any, default: nil
+  attr :focus_on_mount?, :boolean, default: false
 
   def room_card(assigns) do
     owner_name = assigns.room.owner_username || "Anônimo"
@@ -52,7 +54,14 @@ defmodule ForkaWeb.RoomComponents do
       |> assign(:categories_text, categories_label(assigns.room.category_names))
 
     ~H"""
-    <.card id={@id} padding="responsive" layout="inline_header" bordered>
+    <.card
+      id={@id}
+      padding="responsive"
+      layout="inline_header"
+      bordered
+      tabindex={@focus_on_mount? && "-1"}
+      phx-mounted={@focus_on_mount? && JS.focus(to: "##{@id}")}
+    >
       <:title>{@room.name}</:title>
       <:badge>
         <.room_status_badge status={@room.status} />
@@ -202,6 +211,53 @@ defmodule ForkaWeb.RoomComponents do
       </:illustration>
       Crie uma sala e mande o link para a turma. Ela aparece aqui para todo mundo na hora.
     </.empty_state>
+    """
+  end
+
+  @doc """
+  Renders what follows the last loaded room: a button that loads older rooms, or a line that
+  says there are none. The polite live region is always there, so a screen reader hears the
+  end of the list and a failed load.
+  """
+  attr :more?, :boolean, required: true
+  attr :loading?, :boolean, default: false
+  attr :error?, :boolean, default: false
+  attr :focus_end?, :boolean, default: false
+
+  def rooms_list_end(assigns) do
+    ~H"""
+    <div class="flex flex-col items-center gap-3 text-center">
+      <p id="rooms-end-status" aria-live="polite" class="text-sm font-semibold text-ink-subtle">
+        <span :if={@error?} id="rooms-more-error" class="text-danger-ink">
+          {gettext("Could not load more rooms. Try again.")}
+        </span>
+        <span
+          :if={not @more?}
+          id="rooms-end"
+          tabindex={@focus_end? && "-1"}
+          phx-mounted={@focus_end? && JS.focus(to: "#rooms-end")}
+        >
+          {gettext("There are no more rooms.")}
+        </span>
+      </p>
+      <%!-- phx-click sits on the wrapper so phx-focus locking the button never drops a fast Enter or click. --%>
+      <div
+        :if={@more?}
+        id="rooms-load-more-action"
+        phx-click="load_more_button"
+        class="inline-flex"
+      >
+        <.button
+          id="rooms-load-more"
+          type="button"
+          variant="secondary"
+          phx-focus="load_more_focus"
+          phx-blur="load_more_blur"
+        >
+          {if @loading?, do: gettext("Loading rooms..."), else: gettext("Load more")}
+        </.button>
+      </div>
+    </div>
     """
   end
 

@@ -55,7 +55,8 @@ defmodule Forka.Factory do
       owner_id: attrs[:owner_id] || owner.id,
       game_players: attrs[:game_player] || [],
       game_words: attrs[:game_words] || [],
-      word_options: attrs[:word_options] || WordOptions.new(%{language: "en"})
+      word_options: attrs[:word_options] || WordOptions.new(%{language: "en"}),
+      inserted_at: attrs[:inserted_at]
     }
   end
 

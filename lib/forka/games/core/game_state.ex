@@ -14,6 +14,7 @@ defmodule Forka.Games.Core.GameState do
   - Game owner (the player who created the game)
   - Last event that occurred in the game
   - Word options for filtering words (language, category_ids)
+  - When the room was created (`inserted_at`), read from its row and never written back
   - Who is offline (offline_ids): runtime only, read from Presence by the room process, never saved
 
   The game starts in :lobby status where players can join/leave.
@@ -42,6 +43,7 @@ defmodule Forka.Games.Core.GameState do
           word_options: WordOptions.t() | keyword() | nil,
           tick: non_neg_integer(),
           events: [Event.t()] | Ecto.Association.NotLoaded.t(),
+          inserted_at: DateTime.t() | nil,
           offline_ids: MapSet.t(Ecto.UUID.t())
         }
 
@@ -61,5 +63,6 @@ defmodule Forka.Games.Core.GameState do
             word_options: [language: "en"],
             tick: 0,
             events: [],
+            inserted_at: nil,
             offline_ids: MapSet.new()
 end

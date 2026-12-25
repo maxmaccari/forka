@@ -13,8 +13,12 @@ defmodule Forka.Games.RoomListItem do
 
   @type availability :: :open | :full | :playing | :ended
 
+  @typedoc "A room's place in the directory: newest first, and by id within one second."
+  @type cursor :: {DateTime.t(), Ecto.UUID.t()}
+
   @type t :: %__MODULE__{
           id: Ecto.UUID.t(),
+          inserted_at: DateTime.t() | nil,
           name: String.t(),
           status: GameState.status(),
           player_count: non_neg_integer(),
@@ -25,6 +29,7 @@ defmodule Forka.Games.RoomListItem do
         }
 
   defstruct id: nil,
+            inserted_at: nil,
             name: "",
             status: :lobby,
             player_count: 0,
@@ -40,6 +45,23 @@ defmodule Forka.Games.RoomListItem do
   @doc "Returns true when a room with the given status should appear in the room directory."
   @spec visible_status?(GameState.status()) :: boolean()
   def visible_status?(status), do: status in @visible_statuses
+
+  @doc "Returns the room's place in the directory order."
+  @spec cursor(t()) :: cursor()
+  def cursor(%__MODULE__{inserted_at: %DateTime{} = inserted_at, id: id}), do: {inserted_at, id}
+
+  @doc """
+  Returns true when the first cursor comes before the second in the directory. It is the
+  order of the directory query: PostgreSQL compares UUIDs byte by byte, as their text does.
+  """
+  @spec newer?(cursor(), cursor()) :: boolean()
+  def newer?({inserted_at, id}, {other_inserted_at, other_id}) do
+    case DateTime.compare(inserted_at, other_inserted_at) do
+      :gt -> true
+      :lt -> false
+      :eq -> id > other_id
+    end
+  end
 
   @doc "Returns true when a room is in the lobby and still has at least one open seat."
   @spec joinable?(t()) :: boolean()
@@ -74,6 +96,7 @@ defmodule Forka.Games.RoomListItem do
 
     %__MODULE__{
       id: game.id,
+      inserted_at: game.inserted_at,
       name: game.name || "",
       status: game.status,
       player_count: player_count,
@@ -86,7 +109,7 @@ defmodule Forka.Games.RoomListItem do
 
   @doc "Builds a RoomListItem from a `:game_list_updated` broadcast payload."
   @spec from_event(map()) :: t()
-  def from_event(%{id: id, name: name, status: status} = payload) do
+  def from_event(%{id: id, name: name, status: status, inserted_at: inserted_at} = payload) do
     owner_username =
       Map.get(payload, :owner_username) ||
         case Map.get(payload, :owner) do
@@ -96,6 +119,7 @@ defmodule Forka.Games.RoomListItem do
 
     %__MODULE__{
       id: id,
+      inserted_at: inserted_at,
       name: name || "",
       status: status,
       player_count: Map.get(payload, :player_count, 0),

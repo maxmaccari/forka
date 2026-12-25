@@ -59,6 +59,10 @@ defmodule Forka.Games do
   Lists a bounded page of rooms visible in the public live room directory along with
   whether additional older rooms exist beyond the page cap.
 
+  `next_cursor` is the last room's place when older rooms exist, and `nil` when this page is
+  the last one. Pass it back as `:after` to read the next page. A cursor stays valid when its
+  room is archived, and rooms created in the same second are neither skipped nor repeated.
+
   Excludes `:archived` and ownerless games, orders them newest first, aggregates current
   player counts, and resolves word category names in a single batched call to `Forka.Words`.
   Queries `limit + 1` rows (with `limit` capped server-side at `directory_limit/0`)
@@ -66,11 +70,12 @@ defmodule Forka.Games do
   """
   @spec list_directory_rooms_page(keyword()) :: %{
           rooms: [RoomListItem.t()],
-          has_more?: boolean()
+          has_more?: boolean(),
+          next_cursor: RoomListItem.cursor() | nil
         }
   def list_directory_rooms_page(opts \\ []) do
     limit = opts |> Keyword.get(:limit, @directory_limit) |> cap_directory_limit()
-    rows = fetch_directory_rows(limit)
+    rows = fetch_directory_rows(limit, Keyword.get(opts, :after))
 
     {page_rows, extra_rows} = Enum.split(rows, limit)
 
@@ -93,10 +98,13 @@ defmodule Forka.Games do
         RoomListItem.from_game(game, player_count, owner_username, categories_by_id)
       end)
 
-    %{rooms: rooms, has_more?: extra_rows != []}
+    has_more? = extra_rows != []
+    next_cursor = if has_more?, do: rooms |> List.last() |> RoomListItem.cursor()
+
+    %{rooms: rooms, has_more?: has_more?, next_cursor: next_cursor}
   end
 
-  defp fetch_directory_rows(limit) do
+  defp fetch_directory_rows(limit, cursor) do
     visible_statuses = RoomListItem.visible_statuses()
 
     from(g in Game,
@@ -114,8 +122,17 @@ defmodule Forka.Games do
         player_count: count(gp.id)
       }
     )
+    |> older_than(cursor)
     |> Repo.all()
     |> put_owner_usernames()
+  end
+
+  defp older_than(query, nil), do: query
+
+  defp older_than(query, {%DateTime{} = inserted_at, id}) do
+    from(g in query,
+      where: g.inserted_at < ^inserted_at or (g.inserted_at == ^inserted_at and g.id < ^id)
+    )
   end
 
   defp cap_directory_limit(limit) when is_integer(limit) and limit > 0,
