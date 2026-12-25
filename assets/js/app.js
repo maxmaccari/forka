@@ -13,6 +13,7 @@ import {
   ResultsConfetti,
   prefersReducedMotion
 } from "./preferences"
+import { MatchSounds } from "./match_sounds"
 import EmptyCsvUpload from "./hooks/empty_csv_upload"
 import GameKeyboard from "./hooks/game_keyboard"
 import RopeFeedback from "./hooks/rope_feedback"
@@ -27,6 +28,7 @@ const Hooks = {
   EmptyCsvUpload,
   GameKeyboard,
   MatchPreferences,
+  MatchSounds,
   ResultsConfetti,
   RopeFeedback,
   SegmentedControl,
