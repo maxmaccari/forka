@@ -287,6 +287,7 @@ defmodule Forka.Games.Schemas.Game do
       turn_seconds: game.turn_seconds,
       turn_deadline_at: game.turn_deadline_at,
       tick: game.tick,
+      inserted_at: game.inserted_at,
       current_game_word_index: game.current_game_word_index,
       current_game_player_index:
         resolve_current_player_index(game.current_game_player_index, sorted_players),
