@@ -39,6 +39,7 @@ defmodule ForkaWeb.RoomComponents do
   attr :id, :string, required: true
   attr :room, RoomListItem, required: true
   attr :current_player, :any, default: nil
+  attr :focus_on_mount?, :boolean, default: false
 
   def room_card(assigns) do
     owner_name = assigns.room.owner_username || "Anônimo"
@@ -53,7 +54,14 @@ defmodule ForkaWeb.RoomComponents do
       |> assign(:categories_text, categories_label(assigns.room.category_names))
 
     ~H"""
-    <.card id={@id} padding="responsive" layout="inline_header" bordered>
+    <.card
+      id={@id}
+      padding="responsive"
+      layout="inline_header"
+      bordered
+      tabindex={@focus_on_mount? && "-1"}
+      phx-mounted={@focus_on_mount? && JS.focus(to: "##{@id}")}
+    >
       <:title>{@room.name}</:title>
       <:badge>
         <.room_status_badge status={@room.status} />
@@ -274,6 +282,7 @@ defmodule ForkaWeb.RoomComponents do
   attr :more?, :boolean, required: true
   attr :loading?, :boolean, default: false
   attr :error?, :boolean, default: false
+  attr :focus_end?, :boolean, default: false
 
   def rooms_list_end(assigns) do
     ~H"""
@@ -282,14 +291,21 @@ defmodule ForkaWeb.RoomComponents do
         <span :if={@error?} id="rooms-more-error" class="text-danger-ink">
           {gettext("Could not load more rooms. Try again.")}
         </span>
-        <span :if={not @more?} id="rooms-end">{gettext("There are no more rooms.")}</span>
+        <span
+          :if={not @more?}
+          id="rooms-end"
+          tabindex={@focus_end? && "-1"}
+          phx-mounted={@focus_end? && JS.focus(to: "#rooms-end")}
+        >
+          {gettext("There are no more rooms.")}
+        </span>
       </p>
       <.button
         :if={@more?}
         id="rooms-load-more"
         type="button"
         variant="secondary"
-        phx-click="load_more"
+        phx-click="load_more_button"
       >
         {if @loading?, do: gettext("Loading rooms..."), else: gettext("Load more")}
       </.button>

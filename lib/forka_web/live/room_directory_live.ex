@@ -18,6 +18,9 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> assign(:load, :first)
       |> assign(:load_error, nil)
       |> assign(:more_error?, false)
+      |> assign(:focus_more?, false)
+      |> assign(:focus_room_id, nil)
+      |> assign(:focus_end?, false)
       |> assign(:window, %RoomDirectoryWindow{limit: Games.directory_limit()})
       |> assign(:pending_events, [])
       |> stream(:rooms, [])
@@ -52,13 +55,16 @@ defmodule ForkaWeb.RoomDirectoryLive do
   # until the new one is there), `:more` or nil. Every read has the same async name, so a new
   # search supersedes the read before it, whose late result LiveView drops. Live events wait in
   # `:pending_events` meanwhile, so a page never overwrites a newer event.
-  defp start_load(socket, load) do
+  defp start_load(socket, load, focus_more? \\ false) do
     opts = page_opts(load, socket.assigns)
 
     socket
     |> assign(:load, load)
     |> assign(:load_error, nil)
     |> assign(:more_error?, false)
+    |> assign(:focus_more?, focus_more?)
+    |> assign(:focus_room_id, nil)
+    |> assign(:focus_end?, false)
     |> start_async(:load_rooms, fn -> Games.list_directory_rooms_page(opts) end)
   end
 
@@ -94,6 +100,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_async(:load_rooms, {:exit, _reason}, %{assigns: %{load: :more}} = socket) do
     {:noreply,
      socket
+     |> assign(:focus_more?, false)
      |> merge_rooms(&RoomDirectoryWindow.apply_events(socket.assigns.window, &1))
      |> assign(:more_error?, true)}
   end
@@ -103,11 +110,15 @@ defmodule ForkaWeb.RoomDirectoryLive do
      socket
      |> assign(:load, nil)
      |> assign(:load_error, "Não foi possível carregar as salas agora.")
+     |> assign(:focus_more?, false)
+     |> assign(:focus_room_id, nil)
+     |> assign(:focus_end?, false)
      |> assign(:pending_events, [])}
   end
 
   # Ends a read: merges it with the events that waited for it.
   defp merge_rooms(socket, merge) do
+    old_ids = MapSet.new(socket.assigns.window.keys, &elem(&1, 1))
     payloads = Enum.reverse(socket.assigns.pending_events)
 
     search =
@@ -115,9 +126,21 @@ defmodule ForkaWeb.RoomDirectoryLive do
         do: socket.assigns.window.search,
         else: socket.assigns.search
 
-    changes = payloads |> directory_events(search) |> merge.()
+    {window, %{insert: inserts}} =
+      changes = payloads |> directory_events(search) |> merge.()
 
-    socket = socket |> assign(:load, nil) |> assign(:pending_events, []) |> put_window(changes)
+    {focus_room_id, focus_end?} =
+      more_focus_target(socket.assigns.focus_more?, old_ids, window, inserts)
+
+    socket =
+      socket
+      |> assign(:load, nil)
+      |> assign(:pending_events, [])
+      |> assign(:focus_more?, false)
+      |> assign(:focus_room_id, focus_room_id)
+      |> assign(:focus_end?, focus_end?)
+      |> put_window(changes)
+
     Enum.reduce(payloads, socket, &maybe_refresh_seat(&2, &1))
   end
 
@@ -125,6 +148,15 @@ defmodule ForkaWeb.RoomDirectoryLive do
     items = Enum.map(payloads, &Games.room_list_item_from_event/1)
     matches = Games.room_directory_matching_names(Enum.map(items, & &1.name), search)
     Enum.map(items, &%{&1 | directory_match?: MapSet.member?(matches, &1.name)})
+  end
+
+  defp more_focus_target(false, _old_ids, _window, _inserts), do: {nil, false}
+
+  defp more_focus_target(true, old_ids, window, inserts) do
+    first_new_id =
+      Enum.find_value(inserts, fn {_pos, room} -> if room.id not in old_ids, do: room.id end)
+
+    {first_new_id, is_nil(first_new_id) and not RoomDirectoryWindow.more?(window)}
   end
 
   defp put_window(socket, {window, %{delete: deleted_ids, insert: inserts}}) do
@@ -153,7 +185,12 @@ defmodule ForkaWeb.RoomDirectoryLive do
     events = directory_events([payload], socket.assigns.window.search)
     changes = RoomDirectoryWindow.apply_events(socket.assigns.window, events)
 
-    {:noreply, socket |> put_window(changes) |> maybe_refresh_seat(payload)}
+    {:noreply,
+     socket
+     |> assign(:focus_room_id, nil)
+     |> assign(:focus_end?, false)
+     |> put_window(changes)
+     |> maybe_refresh_seat(payload)}
   end
 
   def handle_info(
@@ -237,14 +274,11 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   def handle_event("search", _params, socket), do: {:noreply, socket}
 
-  # Sent by the button and by scrolling to the last card. One read at a time.
-  def handle_event("load_more", _params, %{assigns: %{load: nil, load_error: nil}} = socket) do
-    if RoomDirectoryWindow.more?(socket.assigns.window),
-      do: {:noreply, start_load(socket, :more)},
-      else: {:noreply, socket}
-  end
+  # Sent by scrolling to the last card. Ignores browser params. One read at a time.
+  def handle_event("load_more", _params, socket), do: maybe_load_more(socket, false)
 
-  def handle_event("load_more", _params, socket), do: {:noreply, socket}
+  # Sent by the "Carregar mais" button. Moves focus after the page arrives.
+  def handle_event("load_more_button", _params, socket), do: maybe_load_more(socket, true)
 
   def handle_event("create_room", _params, %{assigns: %{current_player: nil}} = socket) do
     {:noreply, push_navigate(socket, to: ~p"/players/log_in")}
@@ -382,6 +416,14 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   def handle_event("confirm_leave_seat", _params, socket),
     do: {:noreply, assign(socket, :confirm_leave_seat?, false)}
+
+  defp maybe_load_more(%{assigns: %{load: nil, load_error: nil}} = socket, focus_more?) do
+    if RoomDirectoryWindow.more?(socket.assigns.window),
+      do: {:noreply, start_load(socket, :more, focus_more?)},
+      else: {:noreply, socket}
+  end
+
+  defp maybe_load_more(socket, _focus_more?), do: {:noreply, socket}
 
   defp assign_code_sheet(socket, open?) do
     socket
@@ -631,6 +673,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
               id={dom_id}
               room={room}
               current_player={@current_player}
+              focus_on_mount?={room.id == @focus_room_id}
             />
           </div>
 
@@ -639,6 +682,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
             more?={@more?}
             loading?={@load == :more}
             error?={@more_error?}
+            focus_end?={@focus_end?}
           />
       <% end %>
 
