@@ -19,6 +19,7 @@ defmodule Forka.Games.RoomListItem do
   @type t :: %__MODULE__{
           id: Ecto.UUID.t(),
           inserted_at: DateTime.t() | nil,
+          directory_match?: boolean(),
           name: String.t(),
           status: GameState.status(),
           player_count: non_neg_integer(),
@@ -30,6 +31,7 @@ defmodule Forka.Games.RoomListItem do
 
   defstruct id: nil,
             inserted_at: nil,
+            directory_match?: true,
             name: "",
             status: :lobby,
             player_count: 0,
