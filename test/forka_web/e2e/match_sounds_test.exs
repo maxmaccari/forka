@@ -454,4 +454,131 @@ defmodule ForkaWeb.E2E.MatchSoundsTest do
     |> assert_js("() => window.soundFiles", [])
     |> refute_has("html[data-sounds]")
   end
+
+  # iOS as WebKit describes it: Web Audio is mute in Silent Mode unless the page's audio session
+  # is "playback", and a context can say "running" while its audio unit is stopped. `resume` alone
+  # does not restart the unit; `suspend` then `resume` does (WebKit bug 276687).
+  @fake_iphone ~S"""
+  () => {
+    const Fake = window.AudioContext;
+    const session = {type: "auto"};
+    Object.defineProperty(navigator, "audioSession", {value: session, configurable: true});
+    window.unitStopped = false;
+    window.suspendCalls = 0;
+    window.AudioContext = class extends Fake {
+      async suspend() {
+        window.suspendCalls += 1;
+        this.state = "suspended";
+        window.unitStopped = false;
+      }
+      createBufferSource() {
+        const source = super.createBufferSource();
+        const start = source.start;
+        source.start = function () {
+          if (session.type === "playback" && !window.unitStopped) start.call(this);
+        };
+        return source;
+      }
+    };
+  }
+  """
+
+  defp fake_iphone(session),
+    do: session |> fake_audio() |> evaluate(@fake_iphone, is_function: true)
+
+  @tag browser_context_opts: @phone
+  test "MAX-109: plays in Silent Mode", %{conn: conn} do
+    %{game: game, p1: p1} = stage_match()
+
+    conn
+    |> open_match(p1, game)
+    |> fake_iphone()
+    |> open_menu()
+    |> close_menu()
+    |> assert_js("() => navigator.audioSession.type", "auto")
+    |> turn_sounds_on()
+    |> press_key("S")
+    |> assert_has(~s|#match-keyboard button[data-letter="S"][disabled]|)
+    |> assert_heard("hit")
+    |> open_menu()
+    |> click("#match-sound-switch")
+    |> assert_has("#match-sound-switch[aria-checked='false']")
+    |> assert_js("() => navigator.audioSession.type", "auto")
+    |> assert_js("() => window.lastAudioContext.state", "suspended")
+    |> close_menu()
+    |> press_key("B")
+    |> assert_has("#match-viewer-rope", text: "5 de 6")
+    |> assert_js("() => window.soundFiles", ["hit"])
+    |> assert_heard("hit")
+  end
+
+  @tag browser_context_opts: @phone
+  test "MAX-109: plays after coming back", %{conn: conn} do
+    %{game: game, p1: p1} = stage_match()
+
+    conn
+    |> open_match(p1, game)
+    |> fake_iphone()
+    |> evaluate("() => { navigator.audioSession.type = 'playback' }", is_function: true)
+    |> turn_sounds_on()
+    |> press_key("S")
+    |> assert_heard("hit")
+    |> evaluate(
+      """
+      () => {
+        window.unitStopped = true;
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      """,
+      is_function: true
+    )
+    |> press_key("B")
+    |> assert_has("#match-viewer-rope", text: "5 de 6")
+    |> assert_heard("hit miss")
+  end
+
+  @tag browser_context_opts: @phone
+  test "MAX-109: leaving releases audio", %{conn: conn} do
+    %{game: game, p1: p1} = stage_match()
+
+    conn
+    |> open_match(p1, game)
+    |> fake_iphone()
+    |> turn_sounds_on()
+    |> press_key("S")
+    |> assert_heard("hit")
+    |> assert_js("() => navigator.audioSession.type", "playback")
+    |> assert_js("() => window.lastAudioContext.state", "running")
+    |> evaluate(
+      """
+      () => {
+        window.liveSocket.destroyViewByEl(document.querySelector("[data-phx-main]"));
+      }
+      """,
+      is_function: true
+    )
+    |> assert_js("() => navigator.audioSession.type", "auto")
+    |> assert_js("() => window.lastAudioContext.state", "suspended")
+    |> evaluate(
+      """
+      () => {
+        window.resumeCalls = 0;
+        window.suspendCalls = 0;
+        window.soundFiles = [];
+        delete document.documentElement.dataset.sounds;
+        document.body.click();
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "a"}));
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new CustomEvent("phx:match-sound", {detail: {url: "/sounds/hit.mp3"}}));
+      }
+      """,
+      is_function: true
+    )
+    |> assert_js("() => [window.resumeCalls, window.suspendCalls, window.soundFiles]", [
+      0,
+      0,
+      []
+    ])
+    |> refute_has("html[data-sounds]")
+  end
 end
