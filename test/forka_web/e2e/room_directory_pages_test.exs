@@ -7,6 +7,7 @@ defmodule ForkaWeb.E2E.RoomDirectoryPagesTest do
   import Forka.WorstCaseContent
 
   alias Forka.Games
+  alias Forka.PageRead
   alias PhoenixTest.Playwright.Config
   alias PlaywrightEx.Connection
   alias PlaywrightEx.Supervisor
@@ -53,14 +54,41 @@ defmodule ForkaWeb.E2E.RoomDirectoryPagesTest do
     conn
     |> log_in(owner)
     |> assert_has("#rooms-live-status", text: "Ao vivo · 60 salas")
-    |> activate_load_more_by_keyboard()
+    |> tab_to_load_more()
+    |> assert_has("#rooms-list:not([phx-viewport-bottom])")
+    |> assert_has("#rooms-live-status", text: "Ao vivo · 60 salas")
+    |> assert_has("#rooms-load-more:focus")
+    |> page_press("Enter")
     |> assert_has("#rooms-live-status", text: "Ao vivo · 120 salas")
     |> assert_active_element("rooms-#{first_page_2.id}")
-    |> activate_load_more_by_keyboard()
+    |> assert_has(~s|#rooms-list[phx-viewport-bottom="load_more"]|)
+    |> tab_to_load_more()
+    |> assert_has("#rooms-list:not([phx-viewport-bottom])")
+    |> assert_has("#rooms-live-status", text: "Ao vivo · 120 salas")
+    |> page_press("Enter")
     |> assert_has("#rooms-live-status", text: "Ao vivo · 125 salas")
     |> assert_has("#rooms-end", text: "Não há mais salas.")
     |> refute_has("#rooms-load-more")
     |> assert_active_element("rooms-#{first_page_3.id}")
+  end
+
+  test "Tabbing to Carregar mais with one more page keeps focus until Enter", %{conn: conn} do
+    owner = insert(:player, username: "lia")
+    rooms = insert_rooms(owner, 75, &"Sala #{&1}")
+    first_page_2 = rooms |> Enum.reverse() |> Enum.at(60)
+
+    conn
+    |> log_in(owner)
+    |> assert_has("#rooms-live-status", text: "Ao vivo · 60 salas")
+    |> tab_to_load_more()
+    |> assert_has("#rooms-list:not([phx-viewport-bottom])")
+    |> assert_has("#rooms-live-status", text: "Ao vivo · 60 salas")
+    |> assert_has("#rooms-load-more:focus")
+    |> page_press("Enter")
+    |> assert_has("#rooms-live-status", text: "Ao vivo · 75 salas")
+    |> assert_has("#rooms-end", text: "Não há mais salas.")
+    |> refute_has("#rooms-load-more")
+    |> assert_active_element("rooms-#{first_page_2.id}")
   end
 
   test "Carregar mais moves focus to the end line when the last page adds nothing", %{conn: conn} do
@@ -75,10 +103,34 @@ defmodule ForkaWeb.E2E.RoomDirectoryPagesTest do
     :ok = archive_idle_room!(oldest.id)
 
     session
-    |> activate_load_more_by_keyboard()
+    |> tab_to_load_more()
+    |> page_press("Enter")
     |> assert_has("#rooms-end", text: "Não há mais salas.")
     |> refute_has("#rooms-load-more")
     |> assert_active_element("rooms-end")
+  end
+
+  test "clicking Carregar mais with the mouse after a failed load fetches the next page", %{
+    conn: conn
+  } do
+    owner = insert(:player, username: "lia")
+    insert_rooms(owner, 65, &"Sala #{&1}")
+
+    session =
+      conn
+      |> log_in(owner)
+      |> assert_has("#rooms-live-status", text: "Ao vivo · 60 salas")
+
+    [{lv_pid, _}] = Registry.lookup(Forka.PubSub, "game_list")
+    PageRead.hold(lv_pid, fn -> scroll_to_bottom(session) end) |> PageRead.fail()
+
+    session
+    |> assert_has("#rooms-more-error")
+    |> assert_has("#rooms-list:not([phx-viewport-bottom])")
+    |> click_button("Carregar mais")
+    |> assert_has("#rooms-live-status", text: "Ao vivo · 65 salas")
+    |> assert_has("#rooms-end", text: "Não há mais salas.")
+    |> refute_has("#rooms-more-error")
   end
 
   @tag browser_context_opts: @phone
@@ -106,11 +158,12 @@ defmodule ForkaWeb.E2E.RoomDirectoryPagesTest do
   defp scroll_to_bottom(session),
     do: evaluate(session, "window.scrollTo(0, document.documentElement.scrollHeight)")
 
-  defp activate_load_more_by_keyboard(session) do
+  defp tab_to_load_more(session) do
     session
-    |> evaluate("document.getElementById('rooms-load-more').focus({preventScroll: true})")
+    |> evaluate("document.querySelector('#rooms-list > article:last-child button').focus()")
+    |> assert_has("#rooms-list > article:last-child button:focus")
+    |> page_press("Tab")
     |> assert_has("#rooms-load-more:focus")
-    |> page_press("Enter")
   end
 
   defp page_press(session, key) do

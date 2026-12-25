@@ -18,6 +18,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
       |> assign(:load, :first)
       |> assign(:load_error, nil)
       |> assign(:more_error?, false)
+      |> assign(:more_focused?, false)
       |> assign(:focus_more?, false)
       |> assign(:focus_room_id, nil)
       |> assign(:focus_end?, false)
@@ -62,6 +63,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
     |> assign(:load, load)
     |> assign(:load_error, nil)
     |> assign(:more_error?, false)
+    |> assign(:more_focused?, if(load == :more, do: socket.assigns.more_focused?, else: false))
     |> assign(:focus_more?, focus_more?)
     |> assign(:focus_room_id, nil)
     |> assign(:focus_end?, false)
@@ -83,6 +85,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
     {:noreply,
      socket
+     |> assign(:more_focused?, false)
      |> stream(:rooms, [], reset: true)
      |> merge_rooms(&RoomDirectoryWindow.first_page(window, page, &1))}
   end
@@ -111,6 +114,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
      socket
      |> assign(:load, nil)
      |> assign(:load_error, "Não foi possível carregar as salas agora.")
+     |> assign(:more_focused?, false)
      |> assign(:focus_more?, false)
      |> assign(:focus_room_id, nil)
      |> assign(:focus_end?, false)
@@ -161,7 +165,10 @@ defmodule ForkaWeb.RoomDirectoryLive do
   end
 
   defp put_window(socket, {window, %{delete: deleted_ids, insert: inserts}}) do
-    socket = assign(socket, :window, window)
+    socket =
+      socket
+      |> assign(:window, window)
+      |> update(:more_focused?, &(&1 and RoomDirectoryWindow.more?(window)))
 
     socket =
       Enum.reduce(deleted_ids, socket, &stream_delete_by_dom_id(&2, :rooms, "rooms-#{&1}"))
@@ -276,10 +283,24 @@ defmodule ForkaWeb.RoomDirectoryLive do
   def handle_event("search", _params, socket), do: {:noreply, socket}
 
   # Sent by scrolling to the last card. Ignores browser params. One read at a time.
+  # Paused while "Carregar mais" has focus so Tabbing to it never steals focus.
+  def handle_event("load_more", _params, %{assigns: %{more_focused?: true}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("load_more", _params, socket), do: maybe_load_more(socket, false)
 
   # Sent by the "Carregar mais" button. Moves focus after the page arrives.
   def handle_event("load_more_button", _params, socket), do: maybe_load_more(socket, true)
+
+  def handle_event("load_more_focus", _params, socket) do
+    if socket.assigns.load != :first and is_nil(socket.assigns.load_error) and
+         RoomDirectoryWindow.more?(socket.assigns.window),
+       do: {:noreply, assign(socket, :more_focused?, true)},
+       else: {:noreply, socket}
+  end
+
+  def handle_event("load_more_blur", _params, socket),
+    do: {:noreply, assign(socket, :more_focused?, false)}
 
   def handle_event("create_room", _params, %{assigns: %{current_player: nil}} = socket) do
     {:noreply, push_navigate(socket, to: ~p"/players/log_in")}
@@ -663,7 +684,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
           <div
             id="rooms-list"
             phx-update="stream"
-            phx-viewport-bottom={@more? && !@more_error? && "load_more"}
+            phx-viewport-bottom={@more? && !@more_error? && !@more_focused? && "load_more"}
             class={[
               "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-6",
               @rooms_count == 0 && "hidden"

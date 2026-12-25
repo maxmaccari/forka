@@ -25,7 +25,7 @@ defmodule ForkaWeb.RoomDirectoryPagesTest do
   end
 
   defp load_more(lv) do
-    lv |> element("#rooms-load-more") |> render_click()
+    lv |> element("#rooms-load-more-action") |> render_click()
     render_async(lv)
   end
 
@@ -130,7 +130,9 @@ defmodule ForkaWeb.RoomDirectoryPagesTest do
     [oldest, second | _] = insert_rooms(62)
     lv = open_list(conn)
 
-    read = PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more") |> render_click() end)
+    read =
+      PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more-action") |> render_click() end)
+
     :ok = archive_idle_room!(oldest.id)
     assert has_element?(lv, "#rooms-load-more", "Carregando salas...")
     PageRead.release(read)
@@ -146,8 +148,10 @@ defmodule ForkaWeb.RoomDirectoryPagesTest do
     insert_rooms(125)
     lv = open_list(conn)
 
-    read = PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more") |> render_click() end)
-    lv |> element("#rooms-load-more") |> render_click()
+    read =
+      PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more-action") |> render_click() end)
+
+    lv |> element("#rooms-load-more-action") |> render_click()
     lv |> element("#rooms-list") |> render_hook("load_more", %{"id" => "rooms-x"})
     PageRead.fail(read)
     _ = render_async(lv)
@@ -175,7 +179,9 @@ defmodule ForkaWeb.RoomDirectoryPagesTest do
     newest = List.last(rooms)
     lv = open_list(conn)
 
-    read = PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more") |> render_click() end)
+    read =
+      PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more-action") |> render_click() end)
+
     :ok = archive_idle_room!(newest.id)
     PageRead.fail(read)
     _ = render_async(lv)
@@ -228,5 +234,47 @@ defmodule ForkaWeb.RoomDirectoryPagesTest do
     load_more(lv)
     assert has_element?(lv, "#rooms-live-status", "Ao vivo · 60 salas")
     assert has_element?(lv, ~s|#rooms-end[tabindex="-1"][phx-mounted]|)
+  end
+
+  test "focusing Carregar mais pauses viewport loading until blur", %{conn: conn} do
+    insert_rooms(125)
+    lv = open_list(conn)
+
+    assert has_element?(lv, ~s|#rooms-list[phx-viewport-bottom="load_more"]|)
+
+    lv |> element("#rooms-load-more") |> render_focus()
+    refute has_element?(lv, "#rooms-list[phx-viewport-bottom]")
+
+    render_hook(lv, "load_more", %{})
+    _ = render_async(lv)
+    assert has_element?(lv, "#rooms-live-status", "Ao vivo · 60 salas")
+
+    lv |> element("#rooms-load-more") |> render_blur()
+    assert has_element?(lv, ~s|#rooms-list[phx-viewport-bottom="load_more"]|)
+
+    render_hook(lv, "load_more", %{})
+    _ = render_async(lv)
+    assert has_element?(lv, "#rooms-live-status", "Ao vivo · 120 salas")
+  end
+
+  test "removing Carregar mais while focused does not leave viewport loading paused",
+       %{conn: conn} do
+    [oldest | _] = insert_rooms(61)
+    lv = open_list(conn)
+
+    lv |> element("#rooms-load-more") |> render_focus()
+    refute has_element?(lv, "#rooms-list[phx-viewport-bottom]")
+
+    :ok = archive_idle_room!(oldest.id)
+    load_more(lv)
+    refute has_element?(lv, "#rooms-load-more")
+    assert has_element?(lv, "#rooms-end")
+
+    insert(:game, owner: insert(:player), name: "Sala nova", inserted_at: DateTime.add(@noon, 99))
+    render_hook(lv, "retry_load", %{})
+    _ = render_async(lv)
+
+    assert has_element?(lv, "#rooms-load-more")
+    assert has_element?(lv, ~s|#rooms-list[phx-viewport-bottom="load_more"]|)
   end
 end

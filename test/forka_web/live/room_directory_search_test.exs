@@ -124,7 +124,7 @@ defmodule ForkaWeb.RoomDirectorySearchTest do
     lv = open_list(conn, ~p"/?q=turma")
     assert has_element?(lv, "#rooms-live-status", "Ao vivo · 60 salas")
 
-    lv |> element("#rooms-load-more") |> render_click()
+    lv |> element("#rooms-load-more-action") |> render_click()
     _ = render_async(lv)
 
     assert has_element?(lv, "#rooms-live-status", "Ao vivo · 61 salas")
@@ -138,7 +138,7 @@ defmodule ForkaWeb.RoomDirectorySearchTest do
     turma = insert_room(owner, "Turma do RPG")
     lv = open_list(conn)
 
-    read = PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more") |> render_click() end)
+    read = PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more-action") |> render_click() end)
     ref = Process.monitor(read)
     search_read = PageRead.hold(lv.pid, fn -> type(lv, "turma") end)
     search_ref = Process.monitor(search_read)
@@ -219,5 +219,18 @@ defmodule ForkaWeb.RoomDirectorySearchTest do
     _ = render_async(lv)
     assert_patch(lv, "/?q=" <> String.duplicate("a", 60))
     assert has_element?(lv, "#rooms-empty")
+  end
+
+  test "changing the search while Carregar mais has focus resumes viewport loading",
+       %{conn: conn, owner: owner} do
+    for n <- 1..61, do: insert_room(owner, "Turma #{n}", n)
+    for n <- 1..61, do: insert_room(owner, "Liga #{n}", n)
+
+    lv = open_list(conn, ~p"/?q=turma")
+    lv |> element("#rooms-load-more") |> render_focus()
+    refute has_element?(lv, "#rooms-list[phx-viewport-bottom]")
+
+    search(lv, "liga")
+    assert has_element?(lv, ~s|#rooms-list[phx-viewport-bottom="load_more"]|)
   end
 end
