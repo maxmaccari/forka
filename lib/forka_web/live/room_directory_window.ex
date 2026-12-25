@@ -11,6 +11,8 @@ defmodule ForkaWeb.RoomDirectoryWindow do
   loaded the list stays at `limit` rooms, and the cursor moves up with each room it drops, so
   the next page brings that room back.
 
+  With a `search`, an event also adds or removes a room as its name starts or stops matching.
+
   A page and the events that arrived while it was read are merged before anything is
   streamed. A stream keeps an insert that a delete follows in the same render, so inserting a
   stale row and then deleting it would leave its card on the screen.
@@ -19,13 +21,14 @@ defmodule ForkaWeb.RoomDirectoryWindow do
   alias Forka.Games.RoomListItem
 
   @enforce_keys [:limit]
-  defstruct [:limit, keys: [], cursor: nil, paged?: false]
+  defstruct [:limit, search: "", keys: [], cursor: nil, paged?: false]
 
   @type t :: %__MODULE__{
           keys: [RoomListItem.cursor()],
           cursor: RoomListItem.cursor() | nil,
           paged?: boolean(),
-          limit: pos_integer()
+          limit: pos_integer(),
+          search: String.t()
         }
 
   @typedoc "Ids to delete, then rooms to insert or update by ascending position."
@@ -44,8 +47,10 @@ defmodule ForkaWeb.RoomDirectoryWindow do
 
   @doc "Starts a list from its first page and the events that arrived while it was read."
   @spec first_page(t(), map(), [RoomListItem.t()]) :: {t(), changes()}
-  def first_page(%__MODULE__{limit: limit}, %{rooms: rooms, next_cursor: cursor}, events),
-    do: merge(%__MODULE__{limit: limit, cursor: cursor}, rooms, events)
+  def first_page(%__MODULE__{} = window, %{rooms: rooms, next_cursor: cursor}, events) do
+    window = %__MODULE__{limit: window.limit, search: window.search, cursor: cursor}
+    merge(window, rooms, events)
+  end
 
   @doc "Adds an older page. From here on a new room drops no other room."
   @spec next_page(t(), map(), [RoomListItem.t()]) :: {t(), changes()}
@@ -85,7 +90,11 @@ defmodule ForkaWeb.RoomDirectoryWindow do
     end
   end
 
-  defp listed?(room), do: RoomListItem.visible_status?(room.status)
+  # Only events are checked: the query already chose the page's rows.
+  defp listed?(room) do
+    RoomListItem.visible_status?(room.status) and
+      room.directory_match?
+  end
 
   defp past_cursor?(%{cursor: nil}, _room), do: false
 

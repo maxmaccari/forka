@@ -54,12 +54,12 @@ msgstr "Poucas palavras para começar (%{available} disponíveis, %{required} ne
 msgid "Only the room owner can start the match."
 msgstr "Apenas quem comanda a sala pode começar a partida."
 
-#: lib/forka_web/components/room_components.ex:574
+#: lib/forka_web/components/room_components.ex:635
 #, elixir-autogen, elixir-format
 msgid "Start match"
 msgstr "Começar partida"
 
-#: lib/forka_web/components/room_components.ex:570
+#: lib/forka_web/components/room_components.ex:631
 #, elixir-autogen, elixir-format
 msgid "Starting..."
 msgstr "Começando..."
@@ -69,7 +69,7 @@ msgstr "Começando..."
 msgid "The match has already started."
 msgstr "A partida já começou."
 
-#: lib/forka_web/components/room_components.ex:577
+#: lib/forka_web/components/room_components.ex:638
 #, elixir-autogen, elixir-format
 msgid "The turn order is drawn when you start."
 msgstr "A ordem é sorteada quando você começar."
@@ -182,13 +182,13 @@ msgid "Back to the room"
 msgstr "Voltar para a sala"
 
 #: lib/forka_web/components/seat_components.ex:216
-#: lib/forka_web/live/room_directory_live.ex:563
+#: lib/forka_web/live/room_directory_live.ex:603
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr "Cancelar"
 
 #: lib/forka_web/components/seat_components.ex:60
-#: lib/forka_web/live/room_directory_live.ex:499
+#: lib/forka_web/live/room_directory_live.ex:539
 #, elixir-autogen, elixir-format
 msgid "Leave the room"
 msgstr "Sair da sala"
@@ -223,7 +223,7 @@ msgstr "Você é a última pessoa na sala. Ao sair, ela será arquivada."
 msgid "You can come back through the invite link."
 msgstr "Você pode voltar pelo link de convite."
 
-#: lib/forka_web/live/room_directory_live.ex:328
+#: lib/forka_web/live/room_directory_live.ex:364
 #, elixir-autogen, elixir-format
 msgid "You left the room."
 msgstr "Você saiu da sala."
@@ -570,8 +570,8 @@ msgstr "a corda desgasta e a vez passa."
 #: lib/forka_web/live/match_live.ex:397
 #: lib/forka_web/live/match_live.ex:412
 #: lib/forka_web/live/match_live.ex:450
-#: lib/forka_web/live/room_directory_live.ex:257
-#: lib/forka_web/live/room_directory_live.ex:339
+#: lib/forka_web/live/room_directory_live.ex:293
+#: lib/forka_web/live/room_directory_live.ex:375
 #: lib/forka_web/live/room_form_live.ex:288
 #: lib/forka_web/live/room_invite_live.ex:83
 #: lib/forka_web/live/room_live.ex:314
@@ -977,7 +977,7 @@ msgstr "Ordem da próxima palavra"
 msgid "Next word, new order"
 msgstr "Próxima palavra, nova ordem"
 
-#: lib/forka_web/components/room_components.ex:294
+#: lib/forka_web/components/room_components.ex:355
 #, elixir-autogen, elixir-format
 msgid "Finished"
 msgstr "Terminada"
@@ -992,12 +992,12 @@ msgstr "Esta partida já terminou."
 msgid "Already playing"
 msgstr "Já estão jogando"
 
-#: lib/forka_web/components/room_components.ex:292
+#: lib/forka_web/components/room_components.ex:353
 #, elixir-autogen, elixir-format
 msgid "In the room"
 msgstr "Na sala"
 
-#: lib/forka_web/components/room_components.ex:293
+#: lib/forka_web/components/room_components.ex:354
 #, elixir-autogen, elixir-format
 msgid "Playing"
 msgstr "Jogando"
@@ -1060,49 +1060,49 @@ msgstr "Você ficou sem tempo e perdeu a vez."
 msgid "Hint:"
 msgstr "Dica:"
 
-#: lib/forka_web/components/room_components.ex:373
+#: lib/forka_web/components/room_components.ex:434
 #, elixir-autogen, elixir-format
 msgid "Code copied! Read it out to the group."
 msgstr "Código copiado! Passe para a turma."
 
-#: lib/forka_web/components/room_components.ex:391
+#: lib/forka_web/components/room_components.ex:452
 #, elixir-autogen, elixir-format
 msgid "Copy code"
 msgstr "Copiar código"
 
-#: lib/forka_web/components/room_components.ex:374
+#: lib/forka_web/components/room_components.ex:435
 #, elixir-autogen, elixir-format
 msgid "Could not copy the code. Read it from the screen."
 msgstr "Não foi possível copiar o código. Leia na tela."
 
-#: lib/forka_web/components/room_components.ex:384
-#: lib/forka_web/live/room_directory_live.ex:532
+#: lib/forka_web/components/room_components.ex:445
+#: lib/forka_web/live/room_directory_live.ex:572
 #, elixir-autogen, elixir-format
 msgid "Room code"
 msgstr "Código da sala"
 
-#: lib/forka_web/live/room_directory_live.ex:533
+#: lib/forka_web/live/room_directory_live.ex:573
 #, elixir-autogen, elixir-format
 msgid "6 letters or numbers. Upper or lower case, either works."
 msgstr "6 letras ou números. Maiúsculas e minúsculas tanto faz."
 
-#: lib/forka_web/live/room_directory_live.ex:520
+#: lib/forka_web/live/room_directory_live.ex:560
 #, elixir-autogen, elixir-format
 msgid "Ask whoever created the room for the code. It shows in the waiting room."
 msgstr "Peça o código para quem criou a sala. Ele aparece na sala de espera."
 
-#: lib/forka_web/live/room_directory_live.ex:553
+#: lib/forka_web/live/room_directory_live.ex:593
 #, elixir-autogen, elixir-format
 msgid "Join the room"
 msgstr "Entrar na sala"
 
-#: lib/forka_web/live/room_directory_live.ex:474
-#: lib/forka_web/live/room_directory_live.ex:517
+#: lib/forka_web/live/room_directory_live.ex:514
+#: lib/forka_web/live/room_directory_live.ex:557
 #, elixir-autogen, elixir-format
 msgid "Join with a code"
 msgstr "Entrar com código"
 
-#: lib/forka_web/live/room_directory_live.ex:551
+#: lib/forka_web/live/room_directory_live.ex:591
 #, elixir-autogen, elixir-format
 msgid "Joining..."
 msgstr "Entrando..."
@@ -1223,22 +1223,47 @@ msgstr "Linha %{line}"
 msgid "Lines %{first} to %{last}"
 msgstr "Linhas %{first} a %{last}"
 
-#: lib/forka_web/components/room_components.ex:222
+#: lib/forka_web/components/room_components.ex:283
 #, elixir-autogen, elixir-format
 msgid "Could not load more rooms. Try again."
 msgstr "Não foi possível carregar mais salas. Tente de novo."
 
-#: lib/forka_web/components/room_components.ex:233
+#: lib/forka_web/components/room_components.ex:294
 #, elixir-autogen, elixir-format
 msgid "Load more"
 msgstr "Carregar mais"
 
-#: lib/forka_web/components/room_components.ex:233
+#: lib/forka_web/components/room_components.ex:294
 #, elixir-autogen, elixir-format
 msgid "Loading rooms..."
 msgstr "Carregando salas..."
 
-#: lib/forka_web/components/room_components.ex:224
+#: lib/forka_web/components/room_components.ex:285
 #, elixir-autogen, elixir-format
 msgid "There are no more rooms."
 msgstr "Não há mais salas."
+
+#: lib/forka_web/components/room_components.ex:183
+#, elixir-autogen, elixir-format
+msgid "Clear"
+msgstr "Limpar"
+
+#: lib/forka_web/components/room_components.ex:180
+#, elixir-autogen, elixir-format
+msgid "Clear search"
+msgstr "Limpar busca"
+
+#: lib/forka_web/components/room_components.ex:262
+#, elixir-autogen, elixir-format
+msgid "No room with “%{search}”"
+msgstr "Nenhuma sala com “%{search}”"
+
+#: lib/forka_web/components/room_components.ex:167
+#, elixir-autogen, elixir-format
+msgid "Search rooms by name"
+msgstr "Buscar salas pelo nome"
+
+#: lib/forka_web/components/room_components.ex:267
+#, elixir-autogen, elixir-format
+msgid "Try another name or clear the search."
+msgstr "Tente outro nome ou limpe a busca."

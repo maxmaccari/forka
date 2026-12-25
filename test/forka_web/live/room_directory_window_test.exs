@@ -122,6 +122,25 @@ defmodule ForkaWeb.RoomDirectoryWindowTest do
     assert changes == %{delete: [], insert: [{0, room(4)}, {1, room(3)}]}
   end
 
+  test "with a search an event adds, keeps or removes a room by its name" do
+    window = %Window{limit: 60, search: "turma"}
+    {window, _changes} = Window.first_page(window, page([room(1, name: "Turma")], 60, nil), [])
+
+    {window, changes} =
+      Window.apply_events(window, [room(3, name: "Família", directory_match?: false)])
+
+    assert changes == %{delete: [], insert: []}
+
+    {window, changes} = Window.apply_events(window, [room(2, name: "A TURMA")])
+    assert changes == %{delete: [], insert: [{0, room(2, name: "A TURMA")}]}
+
+    {window, changes} =
+      Window.apply_events(window, [room(1, name: "Família", directory_match?: false)])
+
+    assert changes == %{delete: [id(1)], insert: []}
+    assert ids(window) == [id(2)]
+  end
+
   property "LAW: whatever is created or archived meanwhile, paging to the end shows every open room once" do
     step =
       one_of([
