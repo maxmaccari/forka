@@ -138,7 +138,9 @@ defmodule ForkaWeb.RoomDirectorySearchTest do
     turma = insert_room(owner, "Turma do RPG")
     lv = open_list(conn)
 
-    read = PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more-action") |> render_click() end)
+    read =
+      PageRead.hold(lv.pid, fn -> lv |> element("#rooms-load-more-action") |> render_click() end)
+
     ref = Process.monitor(read)
     search_read = PageRead.hold(lv.pid, fn -> type(lv, "turma") end)
     search_ref = Process.monitor(search_read)
