@@ -886,6 +886,14 @@ defmodule ForkaWeb.MatchLive do
   defp next_completion_state(%{tick: tick}, tick, show_draw?), do: {nil, show_draw?}
   defp next_completion_state(nil, _dismissed_tick, show_draw?), do: {nil, show_draw?}
 
+  defp viewer_tries_restored(completion, scope),
+    do: MatchView.tries_restored(completion, Scope.actor_id(scope))
+
+  defp tries_restored_announcement(0), do: nil
+
+  defp tries_restored_announcement(count),
+    do: ngettext("You got 1 try back.", "You got %{count} tries back.", count)
+
   defp draw_offline_countdown?(%MatchView{} = match, seconds_left)
        when is_integer(seconds_left) do
     not is_nil(MatchView.offline_turn(match)) and is_integer(MatchView.countdown_seconds(match))
@@ -934,6 +942,7 @@ defmodule ForkaWeb.MatchLive do
           letter: @word_completion.letter,
           points: @word_completion.total_points
         )}
+        {tries_restored_announcement(viewer_tries_restored(@word_completion, @current_scope))}
       <% end %>
     </p>
     <p id="match-elimination-status" role="status" class="sr-only">
@@ -1087,7 +1096,11 @@ defmodule ForkaWeb.MatchLive do
         <.move_log moves={@streams.moves} />
       </div>
 
-      <.word_complete_stage :if={@word_completion} completion={@word_completion} />
+      <.word_complete_stage
+        :if={@word_completion}
+        completion={@word_completion}
+        tries_restored={viewer_tries_restored(@word_completion, @current_scope)}
+      />
       <.word_unsolved_stage :if={@word_unsolved} unsolved={@word_unsolved} />
       <.eliminated_stage
         :if={@elimination}
