@@ -194,4 +194,39 @@ defmodule ForkaWeb.RoomDirectoryPagesTest do
     refute has_element?(lv, "#rooms-more-error")
     assert has_element?(lv, "#rooms-live-status", "Ao vivo · 60 salas")
   end
+
+  test "a button load marks only the first new room for focus, and scrolling marks nothing",
+       %{conn: conn} do
+    rooms = insert_rooms(125)
+    newest_first = Enum.reverse(rooms)
+    first_page_2 = Enum.at(newest_first, 60)
+    second_page_2 = Enum.at(newest_first, 61)
+    lv = open_list(conn)
+
+    # Scroll load never emits a focus binding.
+    render_hook(lv, "load_more", %{})
+    _ = render_async(lv)
+    refute has_element?(lv, ~s|#rooms-#{first_page_2.id}[phx-mounted]|)
+    refute has_element?(lv, "#rooms-end[phx-mounted]")
+
+    # Button load marks only the first newly added room.
+    first_page_3 = Enum.at(newest_first, 120)
+    second_page_3 = Enum.at(newest_first, 121)
+    load_more(lv)
+    assert has_element?(lv, ~s|#rooms-#{first_page_3.id}[tabindex="-1"][phx-mounted]|)
+    refute has_element?(lv, ~s|#rooms-#{second_page_3.id}[phx-mounted]|)
+    refute has_element?(lv, ~s|#rooms-#{first_page_2.id}[phx-mounted]|)
+    refute has_element?(lv, ~s|#rooms-#{second_page_2.id}[phx-mounted]|)
+    refute has_element?(lv, "#rooms-end[phx-mounted]")
+  end
+
+  test "a button load that adds no rooms marks the end line for focus", %{conn: conn} do
+    [oldest | _] = insert_rooms(61)
+    lv = open_list(conn)
+    :ok = archive_idle_room!(oldest.id)
+
+    load_more(lv)
+    assert has_element?(lv, "#rooms-live-status", "Ao vivo · 60 salas")
+    assert has_element?(lv, ~s|#rooms-end[tabindex="-1"][phx-mounted]|)
+  end
 end

@@ -1050,6 +1050,7 @@ defmodule ForkaWeb.CoreComponents do
   slot :meta
   slot :inner_block, required: true
   slot :actions
+  attr :rest, :global
 
   def card(assigns) do
     ~H"""
@@ -1063,6 +1064,7 @@ defmodule ForkaWeb.CoreComponents do
         card_padding(@padding),
         @class
       ]}
+      {@rest}
     >
       <%= if @layout == "inline_header" do %>
         <div class="flex flex-col gap-3">
