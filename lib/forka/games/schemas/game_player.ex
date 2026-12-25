@@ -22,6 +22,8 @@ defmodule Forka.Games.Schemas.GamePlayer do
 
   # Player in hangman starts with 6 lives
   @initial_lives 6
+  # Letters found in a word someone else closed never bring the rope above this (MAX-80)
+  @max_restored_lives 5
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -126,6 +128,18 @@ defmodule Forka.Games.Schemas.GamePlayer do
   @spec reset_lives(t()) :: t()
   def reset_lives(%__MODULE__{} = game_player),
     do: %{game_player | lives: @initial_lives, status: :alive}
+
+  @doc """
+  Gives back up to `count` tries to a player still playing the word, never above 5 of 6.
+  A player who already has 5 or 6 tries, sat the word out or gave up is unchanged.
+  """
+  @spec restore_lives(t(), non_neg_integer()) :: t()
+  def restore_lives(%__MODULE__{status: :alive, lives: lives} = game_player, count)
+      when is_integer(count) and count >= 0 and lives < @max_restored_lives,
+      do: %{game_player | lives: min(lives + count, @max_restored_lives)}
+
+  def restore_lives(%__MODULE__{} = game_player, count) when is_integer(count) and count >= 0,
+    do: game_player
 
   @doc false
   @spec give_up(t()) :: t()

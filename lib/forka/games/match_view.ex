@@ -114,6 +114,7 @@ defmodule Forka.Games.MatchView do
           closer_position: pos_integer(),
           closer_score: non_neg_integer(),
           rope_renewed?: boolean(),
+          tries_restored: %{optional(Ecto.UUID.t()) => pos_integer()},
           next_player_id: Ecto.UUID.t() | nil,
           next_player_username: String.t() | nil,
           next_player_position: pos_integer() | nil,
@@ -511,6 +512,14 @@ defmodule Forka.Games.MatchView do
     end
   end
 
+  @doc """
+  Returns how many tries `player_id` got back for the letters they found in the completed
+  word: 0 for the closer, for a player who got none and for a completion without the data.
+  """
+  @spec tries_restored(word_completion(), Ecto.UUID.t() | nil) :: non_neg_integer()
+  def tries_restored(%{tries_restored: %{} = by_player}, player_id),
+    do: Map.get(by_player, player_id, 0)
+
   @doc "Returns true when the Match is on its final word."
   @spec last_word?(t()) :: boolean()
   def last_word?(%__MODULE__{word_number: n, total_words: n}) when is_integer(n) and n > 0,
@@ -578,6 +587,8 @@ defmodule Forka.Games.MatchView do
         closer_position: closer_position,
         closer_score: closer.score,
         rope_renewed?: true,
+        # Events saved before MAX-80 don't have it: nobody got tries back.
+        tries_restored: event_field(payload, :tries_restored, "tries_restored") || %{},
         next_player_id: if(final_word?, do: nil, else: next_player_id),
         next_player_username: next_username,
         next_player_position: next_position,

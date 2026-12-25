@@ -351,6 +351,7 @@ defmodule Forka.Games.MatchViewTest do
         closer_position: 1,
         closer_score: 180,
         rope_renewed?: true,
+        tries_restored: %{},
         next_player_id: owner.id,
         next_player_username: "lia",
         next_player_position: 2,
@@ -483,6 +484,59 @@ defmodule Forka.Games.MatchViewTest do
 
       reloaded_payload = MatchView.payload(%{w2 | events: stringified_events}, ["Clima"])
       assert reloaded_payload.word_completion == payload.word_completion
+    end
+
+    test "word_completion says how many tries each player got back, also from a saved event" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      {:ok, state} = Core.new(owner, "Volta", 4) |> Core.join_game(owner)
+      {:ok, state} = Core.join_game(state, guest)
+      words = for w <- ~w(casa vento nuvem trovão), do: Word.new(w, "Clima", nil, "pt")
+
+      {:ok, playing} =
+        state
+        |> Core.set_words(words)
+        |> Core.shuffle_players([guest.id, owner.id])
+        |> Core.start_game(owner.id)
+
+      # lia misses twice and finds "a" and "s"; bruno closes "casa"
+      completed =
+        Enum.reduce(
+          [{guest, "z"}, {owner, "x"}, {guest, "w"}, {owner, "a"}, {owner, "s"}, {owner, "k"}] ++
+            [{guest, "c"}],
+          playing,
+          fn {player, letter}, acc ->
+            {:ok, next} = Core.guess(acc, player.id, letter, ~U[2026-01-02 03:04:05Z])
+            next
+          end
+        )
+
+      completion = MatchView.payload(completed, ["Clima"]).word_completion
+      assert completion.tries_restored == %{owner.id => 1}
+      assert MatchView.tries_restored(completion, owner.id) == 1
+      assert MatchView.tries_restored(completion, guest.id) == 0
+      assert MatchView.tries_restored(completion, nil) == 0
+
+      # The payload as Postgres gives it back, and one saved before tries came back
+      saved =
+        update_completed_payload(completed, &(&1 |> Jason.encode!() |> Jason.decode!()))
+
+      assert MatchView.payload(saved, ["Clima"]).word_completion == completion
+
+      old = update_completed_payload(saved, &Map.delete(&1, "tries_restored"))
+      old_completion = MatchView.payload(old, ["Clima"]).word_completion
+      assert old_completion == %{completion | tries_restored: %{}}
+      assert MatchView.tries_restored(old_completion, owner.id) == 0
+    end
+
+    defp update_completed_payload(state, fun) do
+      events =
+        Enum.map(state.events, fn
+          %{type: :word_completed} = event -> %{event | payload: fun.(event.payload)}
+          event -> event
+        end)
+
+      %{state | events: events}
     end
   end
 

@@ -741,7 +741,8 @@ defmodule Forka.Games.Core.GameLogicTest do
                letter_points: 30,
                bonus_points: 110,
                total_points: 140,
-               next_player_id: p2.id
+               next_player_id: p2.id,
+               tries_restored: %{}
              }
 
       assert Enum.find(tick_events, &(&1.type == :moved_to_next_word)).payload == %{
@@ -800,7 +801,8 @@ defmodule Forka.Games.Core.GameLogicTest do
                letter_points: 10,
                bonus_points: 30,
                total_points: 40,
-               next_player_id: nil
+               next_player_id: nil,
+               tries_restored: %{}
              }
 
       assert Enum.any?(tick_events, &(&1.type == :game_finished))
