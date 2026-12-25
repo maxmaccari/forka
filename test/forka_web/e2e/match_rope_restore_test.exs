@@ -3,11 +3,15 @@ defmodule ForkaWeb.E2E.MatchRopeRestoreTest do
   # because rooms run under `Forka.GamesSupervisor` and fix `:match_draw`.
   use ForkaWeb.E2ECase, async: false
 
+  import Ecto.Query, only: [from: 2]
   import Forka.TestHelpers, only: [fix_match_draw: 1]
   import Forka.WorstCaseContent, only: [assert_pt_br: 1, stage_started_match: 1]
   import ForkaWeb.E2E.NoSideScroll
 
   alias Forka.Games
+  alias Forka.Games.GameServer
+  alias Forka.Games.Schemas.GameWord
+  alias Forka.Repo
   alias Forka.Scope
   alias ForkaWeb.E2E.MatchBoard
 
@@ -31,14 +35,17 @@ defmodule ForkaWeb.E2E.MatchRopeRestoreTest do
     {:ok, :joined} = Games.join_room(Scope.for_player(bruno), game.id)
     fix_match_draw(player_order: [bruno.id, lia.id], word_order: @words)
     :ok = Games.start_game(Scope.for_player(lia), game.id)
+    # Start satisfies the two-words-per-player draw rule; trim the saved match to the
+    # two-word journey (MAX-80) before either browser opens it.
+    trim_to_two_words!(game)
 
     phone_opts = %{
       browser_context_opts: [viewport: %{width: 375, height: 812}, is_mobile: true]
     }
 
     sessions = %{
-      "bruno" => conn |> log_in(bruno) |> open_match(game),
-      "lia" => context |> second_session(phone_opts) |> log_in(lia) |> open_match(game)
+      "bruno" => conn |> log_in(bruno) |> open_match(game, 2),
+      "lia" => context |> second_session(phone_opts) |> log_in(lia) |> open_match(game, 2)
     }
 
     # lia misses X, K and Y and finds the two A's; bruno misses Z, W and V
@@ -78,7 +85,7 @@ defmodule ForkaWeb.E2E.MatchRopeRestoreTest do
     refute_has(sessions["lia"], "#match-word-complete-stage")
 
     sessions["lia"]
-    |> assert_has("#match-word-progress", text: "Palavra 2 de 4")
+    |> assert_has("#match-word-progress", text: "Palavra 2 de 2")
     |> assert_has("h1#match-turn-heading", text: "Sua vez, lia!")
     |> assert_has("#match-viewer-rope", text: "4 de 6")
     # A fresh mount does not open the sheet or restore tries
@@ -100,11 +107,21 @@ defmodule ForkaWeb.E2E.MatchRopeRestoreTest do
     assert_sheet_fits(conn, 375)
   end
 
-  defp open_match(session, game) do
+  defp trim_to_two_words!(game) do
+    pid = GameServer.whereis(game.id)
+    ref = Process.monitor(pid)
+    :ok = DynamicSupervisor.terminate_child(Forka.GamesSupervisor, pid)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+
+    {2, nil} =
+      Repo.delete_all(from w in GameWord, where: w.game_id == ^game.id and w.position >= 2)
+  end
+
+  defp open_match(session, game, total_words \\ 4) do
     session
     |> visit(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
-    |> assert_has("#match-word-progress", text: "Palavra 1 de 4")
+    |> assert_has("#match-word-progress", text: "Palavra 1 de #{total_words}")
   end
 
   # Waits for the player's turn, then taps the letter on their own keyboard.
