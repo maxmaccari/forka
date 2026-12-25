@@ -121,6 +121,7 @@ defmodule Forka.Games.RoomListItemTest do
 
       payload = %{
         id: id,
+        inserted_at: ~U[2026-12-01 10:00:00Z],
         name: "Turma do RPG",
         status: :playing,
         player_count: 3,
@@ -132,6 +133,7 @@ defmodule Forka.Games.RoomListItemTest do
 
       assert RoomListItem.from_event(payload) == %RoomListItem{
                id: id,
+               inserted_at: ~U[2026-12-01 10:00:00Z],
                name: "Turma do RPG",
                status: :playing,
                player_count: 3,

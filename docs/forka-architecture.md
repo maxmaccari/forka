@@ -80,6 +80,22 @@ what a player typed (any case, separators dropped, O as 0, I and L as 1) and ret
 room id in any phase; `Games.join_room/2` decides whether the player may join. Trying
 codes until one works is an accepted risk (no rate limit).
 
+## Room directory
+
+The room list reads pages of 60 (`Games.list_directory_rooms_page/1`, MAX-47), newest
+first by `inserted_at`, then `id`. The cursor is the last room's `{inserted_at, id}`, so
+rooms created in the same second are neither skipped nor repeated. Room list events carry
+`inserted_at`, so an open list (`ForkaWeb.RoomDirectoryWindow`, pure) knows whether a room
+belongs among the loaded ones or comes with a later page. Events that arrive while a page is
+read wait and are merged with it. While only the first page is loaded a new room drops the
+oldest one and the cursor moves up, so the next page brings it back; after a second page
+nothing is dropped. No index serves this order: few rooms are open at once, because idle ones
+archive themselves.
+
+The search (`?q=`) is by room name only: a parameterised `ILIKE` with `%`, `_` and `\`
+escaped, 60 characters at most, accents counted. `Games.room_directory_matching_names/2`
+applies the same PostgreSQL predicate to live event names.
+
 ## Verified gaps
 
 | Priority | Gap | Follow-up |
