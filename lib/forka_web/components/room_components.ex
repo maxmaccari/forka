@@ -240,15 +240,23 @@ defmodule ForkaWeb.RoomComponents do
           {gettext("There are no more rooms.")}
         </span>
       </p>
-      <.button
+      <%!-- phx-click sits on the wrapper so phx-focus locking the button never drops a fast Enter or click. --%>
+      <div
         :if={@more?}
-        id="rooms-load-more"
-        type="button"
-        variant="secondary"
+        id="rooms-load-more-action"
         phx-click="load_more_button"
+        class="inline-flex"
       >
-        {if @loading?, do: gettext("Loading rooms..."), else: gettext("Load more")}
-      </.button>
+        <.button
+          id="rooms-load-more"
+          type="button"
+          variant="secondary"
+          phx-focus="load_more_focus"
+          phx-blur="load_more_blur"
+        >
+          {if @loading?, do: gettext("Loading rooms..."), else: gettext("Load more")}
+        </.button>
+      </div>
     </div>
     """
   end
