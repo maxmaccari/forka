@@ -8,6 +8,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
   alias Forka.Games
   alias Forka.Race
   alias ForkaWeb.RoomDirectoryLive
+  alias ForkaWeb.RoomDirectoryWindow
 
   describe "initial render, loading, empty state, and room list" do
     test "GET / renders player header with active Salas nav and initial loading skeleton",
@@ -90,24 +91,24 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       socket = %Phoenix.LiveView.Socket{
         assigns: %{
           __changed__: %{},
-          loading?: true,
+          load: :first,
           load_error: nil,
+          more_error?: false,
           pending_events: [],
-          rooms_count: 0,
-          room_ids: MapSet.new()
+          window: %RoomDirectoryWindow{limit: Games.directory_limit()}
         }
       }
 
       {:noreply, failed_socket} =
         RoomDirectoryLive.handle_async(:load_rooms, {:exit, :db_unavailable}, socket)
 
-      assert failed_socket.assigns.loading? == false
+      assert failed_socket.assigns.load == nil
       assert failed_socket.assigns.load_error == "Não foi possível carregar as salas agora."
 
       {:noreply, retried_socket} =
         RoomDirectoryLive.handle_event("retry_load", %{}, failed_socket)
 
-      assert retried_socket.assigns.loading? == true
+      assert retried_socket.assigns.load == :first
       assert retried_socket.assigns.load_error == nil
     end
 
@@ -117,14 +118,11 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
           assigns: %{
             __changed__: %{},
             current_player: nil,
-            directory_limit: Games.directory_limit(),
-            capped?: false,
-            loading?: true,
+            load: :first,
             load_error: nil,
+            more_error?: false,
             pending_events: [],
-            rooms_count: 0,
-            room_order: [],
-            room_ids: MapSet.new(),
+            window: %RoomDirectoryWindow{limit: Games.directory_limit()},
             seat: nil,
             seat_state: :loaded,
             confirm_leave_seat?: false,
@@ -142,6 +140,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
 
       event = %{
         id: Ecto.UUID.generate(),
+        inserted_at: ~U[2026-12-01 10:00:00Z],
         name: "Criada durante erro",
         status: :lobby,
         player_count: 1,
@@ -154,48 +153,13 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       {:noreply, after_event_socket} =
         RoomDirectoryLive.handle_info({:game_list_updated, event}, failed_socket)
 
-      assert after_event_socket.assigns.rooms_count == 0
-      assert after_event_socket.assigns.room_ids == MapSet.new()
+      assert RoomDirectoryWindow.count(after_event_socket.assigns.window) == 0
       assert after_event_socket.assigns.pending_events == []
 
       html = render_component(&RoomDirectoryLive.render/1, after_event_socket.assigns)
       assert html =~ "Sem conexão com a lista"
       refute html =~ "Ao vivo"
       assert html =~ "Erro ao carregar salas"
-    end
-
-    test "shows capped notice in live status when directory hits directory_limit/0" do
-      limit = Games.directory_limit()
-
-      socket =
-        %Phoenix.LiveView.Socket{
-          assigns: %{
-            __changed__: %{},
-            current_player: nil,
-            directory_limit: limit,
-            capped?: true,
-            loading?: false,
-            load_error: nil,
-            pending_events: [],
-            rooms_count: limit,
-            room_order: [],
-            room_ids: MapSet.new(),
-            seat: nil,
-            seat_state: :loaded,
-            confirm_leave_seat?: false,
-            code_sheet_open?: false
-          },
-          private: %{
-            lifecycle: %Phoenix.LiveView.Lifecycle{},
-            live_temp: %{}
-          }
-        }
-        |> Phoenix.LiveView.stream(:rooms, [])
-
-      html = render_component(&RoomDirectoryLive.render/1, socket.assigns)
-
-      assert visible_text(html) =~
-               "Ao vivo · #{limit} salas · mostrando as #{limit} mais recentes"
     end
   end
 
@@ -279,14 +243,11 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
         %Phoenix.LiveView.Socket{
           assigns: %{
             __changed__: %{},
-            directory_limit: Games.directory_limit(),
-            capped?: false,
-            loading?: true,
+            load: :first,
             load_error: nil,
+            more_error?: false,
             pending_events: [],
-            rooms_count: 0,
-            room_order: [],
-            room_ids: MapSet.new(),
+            window: %RoomDirectoryWindow{limit: Games.directory_limit()},
             seat: nil,
             seat_state: :loaded,
             confirm_leave_seat?: false,
@@ -301,6 +262,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
 
       event = %{
         id: id,
+        inserted_at: ~U[2026-12-01 10:00:00Z],
         name: "Chegou durante load",
         status: :lobby,
         player_count: 1,
@@ -316,77 +278,18 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       assert buffered_socket.assigns.pending_events == [event]
 
       {:noreply, loaded_socket} =
-        RoomDirectoryLive.handle_async(:load_rooms, {:ok, []}, buffered_socket)
+        RoomDirectoryLive.handle_async(
+          :load_rooms,
+          {:ok, %{rooms: [], has_more?: false, next_cursor: nil}},
+          buffered_socket
+        )
 
-      assert loaded_socket.assigns.loading? == false
+      assert loaded_socket.assigns.load == nil
       assert loaded_socket.assigns.pending_events == []
-      assert loaded_socket.assigns.rooms_count == 1
-      assert MapSet.member?(loaded_socket.assigns.room_ids, id)
+      assert [{_inserted_at, ^id}] = loaded_socket.assigns.window.keys
     end
 
-    test "enforces directory cap on live updates: ignores unknown updates and evicts oldest on new room",
-         %{conn: conn} do
-      owner = insert(:player, username: "lia")
-      limit = Games.directory_limit()
-
-      games =
-        for i <- 1..(limit + 1) do
-          insert(:game, owner: owner, status: :lobby, name: "Sala #{i}")
-        end
-
-      ordered = Enum.sort_by(games, &{DateTime.to_unix(&1.inserted_at), &1.id}, :desc)
-      oldest_game = List.last(ordered)
-      second_oldest_game = Enum.at(ordered, limit - 1)
-
-      {:ok, lv, _html} = live(conn, ~p"/")
-      initial_text = lv |> render_async() |> visible_text()
-
-      refute has_element?(lv, "#rooms-#{oldest_game.id}")
-      assert has_element?(lv, "#rooms-#{second_oldest_game.id}")
-
-      assert initial_text =~
-               "Ao vivo · #{limit} salas · mostrando as #{limit} mais recentes"
-
-      # An :updated broadcast for a room beyond the cap must not insert it or raise the count
-      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(insert(:player)), oldest_game.id)
-      after_update_text = lv |> render() |> visible_text()
-      refute has_element?(lv, "#rooms-#{oldest_game.id}")
-      assert after_update_text =~ "Ao vivo · #{limit} salas · mostrando as #{limit} mais recentes"
-
-      # A :created broadcast prepends the new room and evicts the oldest visible room to stay capped
-      {:ok, created_game} = Games.create_game(owner.id, %{name: "Sala novinha", max_players: 4})
-      after_create_text = lv |> render() |> visible_text()
-      assert has_element?(lv, "#rooms-#{created_game.id}")
-      refute has_element?(lv, "#rooms-#{second_oldest_game.id}")
-      assert after_create_text =~ "Ao vivo · #{limit} salas · mostrando as #{limit} mais recentes"
-
-      # Archiving a visible room keeps the capped notice because older rooms remain hidden
-      :ok = archive_idle_room!(created_game.id)
-      after_archive_text = lv |> render() |> visible_text()
-      refute has_element?(lv, "#rooms-#{created_game.id}")
-
-      assert after_archive_text =~
-               "Ao vivo · #{limit - 1} salas · mostrando as #{limit} mais recentes"
-    end
-
-    test "does not show capped notice when visible room count equals directory_limit/0", %{
-      conn: conn
-    } do
-      owner = insert(:player, username: "lia")
-      limit = Games.directory_limit()
-
-      for i <- 1..limit do
-        insert(:game, owner: owner, status: :lobby, name: "Sala #{i}")
-      end
-
-      {:ok, lv, _html} = live(conn, ~p"/")
-      text = lv |> render_async() |> visible_text()
-
-      assert text =~ "Ao vivo · #{limit} salas"
-      refute text =~ "mostrando as #{limit} mais recentes"
-    end
-
-    test "hides ownerless rooms without inflating the visible count or capped notice", %{
+    test "hides ownerless rooms without inflating the visible count or offering another page", %{
       conn: conn
     } do
       owner = insert(:player, username: "lia")
@@ -404,7 +307,7 @@ defmodule ForkaWeb.RoomDirectoryLiveTest do
       text = lv |> render_async() |> visible_text()
 
       assert text =~ "Ao vivo · #{limit} salas"
-      refute text =~ "mostrando as #{limit} mais recentes"
+      refute has_element?(lv, "#rooms-load-more")
       refute has_element?(lv, "#rooms-#{orphan.id}")
     end
 

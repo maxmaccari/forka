@@ -5,6 +5,7 @@ defmodule ForkaWeb.RoomDirectoryLive do
   alias Forka.Games.RoomListItem
   alias Forka.Games.RoomLobby
   alias Forka.Scope
+  alias ForkaWeb.RoomDirectoryWindow
   alias ForkaWeb.SeatComponents
   alias ForkaWeb.SeatLoader
 
@@ -13,13 +14,10 @@ defmodule ForkaWeb.RoomDirectoryLive do
     socket =
       socket
       |> assign(:page_title, "Salas")
-      |> assign(:directory_limit, Games.directory_limit())
-      |> assign(:capped?, false)
-      |> assign(:loading?, true)
+      |> assign(:load, :first)
       |> assign(:load_error, nil)
-      |> assign(:rooms_count, 0)
-      |> assign(:room_order, [])
-      |> assign(:room_ids, MapSet.new())
+      |> assign(:more_error?, false)
+      |> assign(:window, %RoomDirectoryWindow{limit: Games.directory_limit()})
       |> assign(:pending_events, [])
       |> stream(:rooms, [])
       |> assign(:confirm_leave_seat?, false)
@@ -32,20 +30,38 @@ defmodule ForkaWeb.RoomDirectoryLive do
   defp maybe_load_rooms(socket) do
     if connected?(socket) do
       :ok = Games.subscribe_to_game_list()
-      start_async(socket, :load_rooms, fn -> Games.list_directory_rooms_page() end)
+      start_load(socket, :first)
     else
       socket
     end
   end
 
-  @impl true
-  def handle_async(:load_rooms, {:ok, %{rooms: rooms, has_more?: has_more?}}, socket) do
-    finish_load_rooms(socket, rooms, has_more?)
+  # `:load` is the read in flight: `:first`, `:more` or nil. Live events wait in
+  # `:pending_events` meanwhile, so a page never overwrites a newer event.
+  defp start_load(socket, load) do
+    opts = page_opts(load, socket.assigns)
+
+    socket
+    |> assign(:load, load)
+    |> assign(:load_error, nil)
+    |> assign(:more_error?, false)
+    |> start_async(:load_rooms, fn -> Games.list_directory_rooms_page(opts) end)
   end
 
-  def handle_async(:load_rooms, {:ok, rooms}, socket) when is_list(rooms) do
-    {page_rooms, extra} = Enum.split(rooms, socket.assigns.directory_limit)
-    finish_load_rooms(socket, page_rooms, extra != [])
+  defp page_opts(:more, %{window: window}), do: [after: window.cursor]
+  defp page_opts(:first, _assigns), do: []
+
+  @impl true
+  def handle_async(:load_rooms, {:ok, page}, %{assigns: %{load: :more}} = socket) do
+    {:noreply,
+     merge_rooms(socket, &RoomDirectoryWindow.next_page(socket.assigns.window, page, &1))}
+  end
+
+  def handle_async(:load_rooms, {:ok, page}, socket) do
+    {:noreply,
+     socket
+     |> stream(:rooms, [], reset: true)
+     |> merge_rooms(&RoomDirectoryWindow.first_page(socket.assigns.window, page, &1))}
   end
 
   def handle_async(:load_seat, result, socket),
@@ -59,39 +75,44 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   def handle_async(:refresh_seat, _exit, socket), do: {:noreply, socket}
 
+  def handle_async(:load_rooms, {:exit, _reason}, %{assigns: %{load: :more}} = socket) do
+    {:noreply,
+     socket
+     |> merge_rooms(&RoomDirectoryWindow.apply_events(socket.assigns.window, &1))
+     |> assign(:more_error?, true)}
+  end
+
   def handle_async(:load_rooms, {:exit, _reason}, socket) do
     {:noreply,
      socket
-     |> assign(:loading?, false)
+     |> assign(:load, nil)
      |> assign(:load_error, "Não foi possível carregar as salas agora.")
      |> assign(:pending_events, [])}
   end
 
-  defp finish_load_rooms(socket, rooms, has_more?) do
-    room_order = Enum.map(rooms, & &1.id)
-    room_ids = MapSet.new(room_order)
+  # Ends a read: merges it with the events that waited for it.
+  defp merge_rooms(socket, merge) do
+    payloads = Enum.reverse(socket.assigns.pending_events)
+    changes = payloads |> Enum.map(&Games.room_list_item_from_event/1) |> merge.()
+
+    socket = socket |> assign(:load, nil) |> assign(:pending_events, []) |> put_window(changes)
+    Enum.reduce(payloads, socket, &maybe_refresh_seat(&2, &1))
+  end
+
+  defp put_window(socket, {window, %{delete: deleted_ids, insert: inserts}}) do
+    socket = assign(socket, :window, window)
 
     socket =
-      socket
-      |> assign(:loading?, false)
-      |> assign(:load_error, nil)
-      |> assign(:capped?, has_more?)
-      |> assign(:room_order, room_order)
-      |> assign(:room_ids, room_ids)
-      |> assign(:rooms_count, MapSet.size(room_ids))
-      |> stream(:rooms, rooms, reset: true)
+      Enum.reduce(deleted_ids, socket, &stream_delete_by_dom_id(&2, :rooms, "rooms-#{&1}"))
 
-    socket =
-      socket.assigns.pending_events
-      |> Enum.reverse()
-      |> Enum.reduce(socket, &apply_room_event/2)
-      |> assign(:pending_events, [])
-
-    {:noreply, socket}
+    Enum.reduce(inserts, socket, fn {index, room}, acc ->
+      stream_insert(acc, :rooms, room, at: index)
+    end)
   end
 
   @impl true
-  def handle_info({:game_list_updated, payload}, %{assigns: %{loading?: true}} = socket) do
+  def handle_info({:game_list_updated, payload}, %{assigns: %{load: load}} = socket)
+      when load != nil do
     {:noreply, update(socket, :pending_events, &[payload | &1])}
   end
 
@@ -101,7 +122,12 @@ defmodule ForkaWeb.RoomDirectoryLive do
   end
 
   def handle_info({:game_list_updated, payload}, socket) do
-    {:noreply, apply_room_event(payload, socket)}
+    changes =
+      RoomDirectoryWindow.apply_events(socket.assigns.window, [
+        Games.room_list_item_from_event(payload)
+      ])
+
+    {:noreply, socket |> put_window(changes) |> maybe_refresh_seat(payload)}
   end
 
   def handle_info(
@@ -145,22 +171,6 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   defp maybe_subscribe_seat(socket), do: socket
 
-  defp apply_room_event(payload, socket) do
-    item = Games.room_list_item_from_event(payload)
-
-    %{room_ids: room_ids, room_order: room_order, capped?: capped?, directory_limit: limit} =
-      socket.assigns
-
-    socket =
-      if RoomListItem.visible_status?(item.status) do
-        apply_visible_room_event(socket, item, payload, room_ids, room_order, capped?, limit)
-      else
-        apply_hidden_room_event(socket, item, room_ids, room_order)
-      end
-
-    maybe_refresh_seat(socket, payload)
-  end
-
   # Any update to a pinned ended room (rematch, archive, owner change) re-reads the pin from
   # the source of truth. Without a pin, a rematch from an ended room checks whether the viewer
   # returned with it. Updates for other rooms are ignored.
@@ -185,60 +195,20 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   defp maybe_refresh_seat(socket, _payload), do: socket
 
-  defp apply_visible_room_event(socket, item, payload, room_ids, room_order, capped?, limit) do
-    cond do
-      MapSet.member?(room_ids, item.id) ->
-        stream_insert(socket, :rooms, item)
-
-      Map.get(payload, :action) == :created or not capped? ->
-        insert_new_room(socket, item, room_order, capped?, limit)
-
-      true ->
-        socket
-    end
-  end
-
-  defp insert_new_room(socket, item, room_order, capped?, limit) do
-    {kept_order, evicted_ids} = Enum.split([item.id | room_order], limit)
-    next_ids = MapSet.new(kept_order)
-
-    socket =
-      Enum.reduce(evicted_ids, socket, fn evicted_id, acc ->
-        stream_delete_by_dom_id(acc, :rooms, "rooms-#{evicted_id}")
-      end)
-
-    socket
-    |> assign(:room_order, kept_order)
-    |> assign(:room_ids, next_ids)
-    |> assign(:rooms_count, MapSet.size(next_ids))
-    |> assign(:capped?, capped? or evicted_ids != [])
-    |> stream_insert(:rooms, item, at: 0)
-  end
-
-  defp apply_hidden_room_event(socket, item, room_ids, room_order) do
-    if MapSet.member?(room_ids, item.id) do
-      next_order = List.delete(room_order, item.id)
-      next_ids = MapSet.delete(room_ids, item.id)
-
-      socket
-      |> assign(:room_order, next_order)
-      |> assign(:room_ids, next_ids)
-      |> assign(:rooms_count, MapSet.size(next_ids))
-      |> stream_delete_by_dom_id(:rooms, "rooms-#{item.id}")
-    else
-      socket
-    end
-  end
-
   @impl true
-  def handle_event("retry_load", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:loading?, true)
-     |> assign(:load_error, nil)
-     |> assign(:pending_events, [])
-     |> start_async(:load_rooms, fn -> Games.list_directory_rooms_page() end)}
+  def handle_event("retry_load", _params, %{assigns: %{load: nil}} = socket),
+    do: {:noreply, start_load(socket, :first)}
+
+  def handle_event("retry_load", _params, socket), do: {:noreply, socket}
+
+  # Sent by the button and by scrolling to the last card. One read at a time.
+  def handle_event("load_more", _params, %{assigns: %{load: nil, load_error: nil}} = socket) do
+    if RoomDirectoryWindow.more?(socket.assigns.window),
+      do: {:noreply, start_load(socket, :more)},
+      else: {:noreply, socket}
   end
+
+  def handle_event("load_more", _params, socket), do: {:noreply, socket}
 
   def handle_event("create_room", _params, %{assigns: %{current_player: nil}} = socket) do
     {:noreply, push_navigate(socket, to: ~p"/players/log_in")}
@@ -272,13 +242,11 @@ defmodule ForkaWeb.RoomDirectoryLive do
             {:noreply, push_navigate(socket, to: ~p"/rooms/#{valid_id}")}
 
           {:error, :game_archived} ->
+            archived = %RoomListItem{id: valid_id, status: :archived}
+
             {:noreply,
              socket
-             |> apply_hidden_room_event(
-               %RoomListItem{id: valid_id, status: :archived},
-               socket.assigns.room_ids,
-               socket.assigns.room_order
-             )
+             |> put_window(RoomDirectoryWindow.apply_events(socket.assigns.window, [archived]))
              |> put_flash(:error, "Esta sala foi arquivada.")}
 
           {:error, :timeout} ->
@@ -459,6 +427,11 @@ defmodule ForkaWeb.RoomDirectoryLive do
 
   @impl true
   def render(assigns) do
+    assigns =
+      assigns
+      |> assign(:rooms_count, RoomDirectoryWindow.count(assigns.window))
+      |> assign(:more?, RoomDirectoryWindow.more?(assigns.window))
+
     ~H"""
     <section class="flex flex-col gap-6 pb-24 sm:pb-0">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -480,12 +453,12 @@ defmodule ForkaWeb.RoomDirectoryLive do
             />
             <span>
               <%= cond do %>
-                <% @loading? -> %>
+                <% @load == :first -> %>
                   Carregando salas...
                 <% @load_error != nil -> %>
                   Sem conexão com a lista
                 <% true -> %>
-                  Ao vivo · {count_label(@rooms_count)}<span :if={@capped?}> · mostrando as {@directory_limit} mais recentes</span><span class="hidden sm:inline"> · a lista se atualiza sozinha</span>
+                  Ao vivo · {count_label(@rooms_count)}<span class="hidden sm:inline"> · a lista se atualiza sozinha</span>
               <% end %>
             </span>
           </p>
@@ -593,18 +566,19 @@ defmodule ForkaWeb.RoomDirectoryLive do
       </.bottom_sheet>
 
       <%= cond do %>
-        <% @loading? -> %>
+        <% @load == :first -> %>
           <.rooms_loading_skeleton />
         <% @load_error != nil -> %>
           <.rooms_error_state message={@load_error} />
         <% true -> %>
-          <div :if={@rooms_count == 0} id="rooms-empty">
+          <div :if={@rooms_count == 0 and not @more?} id="rooms-empty">
             <.rooms_empty_state />
           </div>
 
           <div
             id="rooms-list"
             phx-update="stream"
+            phx-viewport-bottom={@more? && !@more_error? && "load_more"}
             class={[
               "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-6",
               @rooms_count == 0 && "hidden"
@@ -617,6 +591,13 @@ defmodule ForkaWeb.RoomDirectoryLive do
               current_player={@current_player}
             />
           </div>
+
+          <.rooms_list_end
+            :if={@rooms_count > 0 or @more?}
+            more?={@more?}
+            loading?={@load == :more}
+            error?={@more_error?}
+          />
       <% end %>
 
       <div class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-canvas px-4 py-3 sm:hidden">

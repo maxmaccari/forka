@@ -205,6 +205,37 @@ defmodule ForkaWeb.RoomComponents do
     """
   end
 
+  @doc """
+  Renders what follows the last loaded room: a button that loads older rooms, or a line that
+  says there are none. The polite live region is always there, so a screen reader hears the
+  end of the list and a failed load.
+  """
+  attr :more?, :boolean, required: true
+  attr :loading?, :boolean, default: false
+  attr :error?, :boolean, default: false
+
+  def rooms_list_end(assigns) do
+    ~H"""
+    <div class="flex flex-col items-center gap-3 text-center">
+      <p id="rooms-end-status" aria-live="polite" class="text-sm font-semibold text-ink-subtle">
+        <span :if={@error?} id="rooms-more-error" class="text-danger-ink">
+          {gettext("Could not load more rooms. Try again.")}
+        </span>
+        <span :if={not @more?} id="rooms-end">{gettext("There are no more rooms.")}</span>
+      </p>
+      <.button
+        :if={@more?}
+        id="rooms-load-more"
+        type="button"
+        variant="secondary"
+        phx-click="load_more"
+      >
+        {if @loading?, do: gettext("Loading rooms..."), else: gettext("Load more")}
+      </.button>
+    </div>
+    """
+  end
+
   @doc "Renders a recoverable error banner with a retry button when loading rooms fails."
   attr :message, :string, required: true
 
