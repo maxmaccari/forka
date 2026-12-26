@@ -29,6 +29,7 @@ defmodule Forka.Games.RoomLobby do
           can_edit_settings?: boolean(),
           can_leave?: boolean(),
           can_transfer_ownership?: boolean(),
+          has_moves?: boolean(),
           word_availability: WordAvailability.t() | nil
         }
 
@@ -50,7 +51,8 @@ defmodule Forka.Games.RoomLobby do
     :can_edit_settings?,
     :can_leave?,
     :can_transfer_ownership?,
-    :word_availability
+    :word_availability,
+    has_moves?: false
   ]
 
   @doc "Builds a lobby-safe PubSub payload from a `%GameState{}`."
@@ -72,7 +74,8 @@ defmodule Forka.Games.RoomLobby do
       available_words: available_words,
       owner_id: state.owner && state.owner.id,
       owner_username: (state.owner && state.owner.username) || "",
-      players: players_from_map(state.game_players)
+      players: players_from_map(state.game_players),
+      has_moves?: GameSummary.has_moves?(state.events, state.status)
     }
   end
 
@@ -92,7 +95,8 @@ defmodule Forka.Games.RoomLobby do
       category_names: payload.category_names,
       owner_id: payload.owner_id,
       owner_username: payload.owner_username,
-      players: payload.players
+      players: payload.players,
+      has_moves?: Map.get(payload, :has_moves?, false)
     }
     |> with_viewer(viewer_id, participant_in_entries?(payload.players, viewer_id))
     |> with_word_availability(
@@ -133,7 +137,8 @@ defmodule Forka.Games.RoomLobby do
       category_names: category_names,
       owner_id: owner_id,
       owner_username: (summary.owner && summary.owner.username) || "",
-      players: players
+      players: players,
+      has_moves?: summary.match_events != []
     }
     |> with_viewer(viewer_id, participant_in_entries?(players, viewer_id))
     |> with_word_availability(available_words, word_options.category_ids != [])

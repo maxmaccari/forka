@@ -47,7 +47,7 @@ defmodule ForkaWeb.SeatComponents do
         </p>
         <:actions :if={@seat.status not in [:finished, :game_over]}>
           <%= if @seat.status == :playing do %>
-            <.button id="seat-card-return" navigate={~p"/rooms/#{@seat.id}/match"}>
+            <.button id="seat-card-return" navigate={~p"/rooms/#{@seat.id}"}>
               {gettext("Back to the match")}
             </.button>
           <% else %>
@@ -140,7 +140,7 @@ defmodule ForkaWeb.SeatComponents do
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <%= if @seat.status == :playing do %>
-          <.button id="seat-notice-return" navigate={~p"/rooms/#{@seat.id}/match"}>
+          <.button id="seat-notice-return" navigate={~p"/rooms/#{@seat.id}"}>
             {gettext("Back to the match")}
           </.button>
         <% else %>

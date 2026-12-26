@@ -1295,3 +1295,8 @@ msgid "You got 1 try back."
 msgid_plural "You got %{count} tries back."
 msgstr[0] "Você recuperou 1 tentativa."
 msgstr[1] "Você recuperou %{count} tentativas."
+
+#: lib/forka_web/live/room_form_live.ex:306
+#, elixir-autogen, elixir-format
+msgid "Settings can only be changed before the match starts."
+msgstr "As configurações só podem ser alteradas antes da partida começar."

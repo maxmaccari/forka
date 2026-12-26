@@ -303,8 +303,9 @@ defmodule ForkaWeb.RoomFormLive do
 
   defp apply_lobby_update(%RoomLobby{status: status, id: id}, socket)
        when status in [:playing, :finished, :game_over] do
-    message = "As configurações só podem ser alteradas antes da partida começar."
-    leave_with_flash(socket, :error, message, ~p"/rooms/#{id}/match")
+    message = gettext("Settings can only be changed before the match starts.")
+    to = if status == :playing, do: ~p"/rooms/#{id}/match?draw=1", else: ~p"/rooms/#{id}/match"
+    leave_with_flash(socket, :error, message, to)
   end
 
   defp apply_lobby_update(%RoomLobby{is_owner?: false, id: id} = lobby, socket),

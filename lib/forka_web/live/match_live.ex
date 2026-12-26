@@ -7,9 +7,9 @@ defmodule ForkaWeb.MatchLive do
   alias ForkaWeb.Layouts
 
   @impl true
-  def mount(%{"id" => game_id}, _session, socket) do
+  def mount(%{"id" => game_id} = params, _session, socket) do
     scope = socket.assigns.current_scope
-    show_draw? = Phoenix.Flash.get(socket.assigns.flash, :show_draw) == "1"
+    show_draw? = params["draw"] == "1"
 
     if connected?(socket) do
       mount_connected(socket, scope, game_id, show_draw?)
@@ -17,6 +17,10 @@ defmodule ForkaWeb.MatchLive do
       mount_static(socket, scope, game_id, show_draw?)
     end
   end
+
+  # Only `close_draw_url/2` patches this screen; the mount already read the params.
+  @impl true
+  def handle_params(_params, _uri, socket), do: {:noreply, socket}
 
   # The static render has no join budget to keep, so it reads the match as before.
   defp mount_static(socket, scope, game_id, show_draw?) do
@@ -31,7 +35,6 @@ defmodule ForkaWeb.MatchLive do
   defp mount_connected(socket, scope, game_id, show_draw?) do
     socket =
       socket
-      |> clear_flash(:show_draw)
       |> assign(:game_id, game_id)
       |> assign(:draw_requested?, show_draw?)
       |> configure_moves()
@@ -252,7 +255,8 @@ defmodule ForkaWeb.MatchLive do
      socket
      |> assign(:show_draw?, false)
      |> stream(:moves, moves, reset: true)
-     |> assign(:last_move_tick, newest_move_tick(moves))}
+     |> assign(:last_move_tick, newest_move_tick(moves))
+     |> close_draw_url(true)}
   end
 
   def handle_event("dismiss_word_completion", _params, socket) do
@@ -545,7 +549,14 @@ defmodule ForkaWeb.MatchLive do
     |> assign(:win_pending?, win_pending?(match, prev_assigns))
     |> push_win_once_revealed()
     |> assign_countdown()
+    |> close_draw_url(prev_assigns.show_draw?)
   end
+
+  # A closed draw leaves the URL, so a reload opens the board.
+  defp close_draw_url(%{assigns: %{show_draw?: false, game_id: id}} = socket, true),
+    do: push_patch(socket, to: ~p"/rooms/#{id}/match", replace: true)
+
+  defp close_draw_url(socket, _was_open?), do: socket
 
   # True from the live :playing -> :finished step on, when the last word was solved. A reload,
   # an already-ended Match, "Todo mundo caiu!" (:game_over), or a final word where everyone's
