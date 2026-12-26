@@ -288,7 +288,7 @@ defmodule Forka.Games.Core.GameLogic do
 
   defp complete_word(game_state, game_word, letter, breakdown, now) do
     if all_words_completed?(game_state) do
-      payload = word_completed_payload(game_word, letter, breakdown, nil)
+      payload = word_completed_payload(game_word, letter, breakdown, nil, %{})
 
       game_state
       |> push_event(:word_completed, payload)
@@ -301,7 +301,7 @@ defmodule Forka.Games.Core.GameLogic do
   defp advance_after_word_completed(game_state, game_word, letter, breakdown, now) do
     case find_next_word_opener_index(game_state) do
       nil ->
-        payload = word_completed_payload(game_word, letter, breakdown, nil)
+        payload = word_completed_payload(game_word, letter, breakdown, nil, %{})
 
         game_state
         |> restore_out_for_word_players()
@@ -309,9 +309,13 @@ defmodule Forka.Games.Core.GameLogic do
         |> game_over()
 
       next_index ->
-        restored = restore_out_for_word_players(game_state)
+        # Before the sat-out players return: only players still playing the word get tries back.
+        {with_tries_back, tries_restored} = restore_tries_for_letters(game_state, game_word)
+        restored = restore_out_for_word_players(with_tries_back)
         next_player = restored.game_players[next_index].player
-        payload = word_completed_payload(game_word, letter, breakdown, next_player.id)
+
+        payload =
+          word_completed_payload(game_word, letter, breakdown, next_player.id, tries_restored)
 
         restored
         |> push_event(:word_completed, payload)
@@ -326,7 +330,34 @@ defmodule Forka.Games.Core.GameLogic do
     end
   end
 
-  defp word_completed_payload(game_word, letter, breakdown, next_player_id) do
+  # Gives each player still playing the word 1 try per letter they found in it. Returns the
+  # tries each player really got back, by player id, without the players who got none. The
+  # closer is not among them: their rope was already renewed when they scored.
+  defp restore_tries_for_letters(%GameState{game_players: players} = game_state, game_word) do
+    restored =
+      Map.new(players, fn {index, game_player} ->
+        found = letters_found(game_word, game_player.player.id)
+        {index, GamePlayer.restore_lives(game_player, found)}
+      end)
+
+    tries_restored =
+      for {index, game_player} <- restored,
+          gained = game_player.lives - players[index].lives,
+          gained > 0,
+          into: %{},
+          do: {game_player.player.id, gained}
+
+    {%{game_state | game_players: restored}, tries_restored}
+  end
+
+  # A letter is guessed at most once per word, so each correct guess is a different letter.
+  defp letters_found(game_word, player_id) do
+    game_word
+    |> GameWord.guesses_from_player(player_id)
+    |> Enum.count(& &1.correct?)
+  end
+
+  defp word_completed_payload(game_word, letter, breakdown, next_player_id, tries_restored) do
     %{
       player_id: game_word.finished_by_id,
       word: game_word.word.text,
@@ -336,7 +367,8 @@ defmodule Forka.Games.Core.GameLogic do
       letter_points: breakdown.letter_points,
       bonus_points: breakdown.bonus_points,
       total_points: breakdown.total_points,
-      next_player_id: next_player_id
+      next_player_id: next_player_id,
+      tries_restored: tries_restored
     }
   end
 

@@ -1,0 +1,12 @@
+Match sounds (MAX-108)
+
+Every sound here was made by Kenney (www.kenney.nl), downloaded from OpenGameArt and
+converted from Ogg Vorbis to MP3. All are under Creative Commons Zero (CC0 1.0):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Shipped file | Original file, pack and author | Source | Licence
+
+hit.mp3 | confirmation_001.ogg, Interface Sounds (1.0) by Kenney | https://opengameart.org/content/interface-sounds | CC0 1.0
+miss.mp3 | error_004.ogg, Interface Sounds (1.0) by Kenney | https://opengameart.org/content/interface-sounds | CC0 1.0
+snap.mp3 | chop.ogg, 50 RPG sound effects by Kenney | https://opengameart.org/content/50-rpg-sound-effects | CC0 1.0
+win.mp3 | jingles_PIZZA07.ogg, 85 Short music jingles by Kenney | https://opengameart.org/content/85-short-music-jingles | CC0 1.0

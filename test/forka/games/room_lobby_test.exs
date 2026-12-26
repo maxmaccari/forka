@@ -162,6 +162,46 @@ defmodule Forka.Games.RoomLobbyTest do
         assert lobby.can_transfer_ownership? == false
       end
     end
+
+    test "tracks has_moves? per match, resetting on rematch" do
+      owner = build_games_player("lia")
+      guest = build_games_player("bruno")
+      words = for word <- ~w(samba bossa frevo choro), do: Word.new(word, "Música", "Ritmo")
+      now = DateTime.utc_now()
+
+      {:ok, state} =
+        Core.new(owner, "Sala Rematch", 4, word_options: [language: "pt", category_ids: []])
+        |> Core.join_game(owner)
+
+      {:ok, state} = Core.join_game(state, guest)
+
+      assert RoomLobby.from_payload(scope_for(owner), RoomLobby.payload(state, [], 4)).has_moves? ==
+               false
+
+      {:ok, m1} = state |> Core.set_words(words) |> Core.start_game(owner.id)
+      refute has_moves_in_both?(m1, owner)
+
+      {:ok, m1_moved} = Core.guess(m1, owner.id, "s", 1, now)
+      assert has_moves_in_both?(m1_moved, owner)
+
+      {:ok, m1_ended} = Core.give_up_game(m1_moved, owner.id)
+      {:ok, m1_ended} = Core.give_up_game(m1_ended, guest.id)
+      {:ok, lobby2} = Core.restart_game(m1_ended, owner.id, %{}, now)
+      {:ok, m2} = lobby2 |> Core.set_words(words) |> Core.start_game(owner.id)
+      refute has_moves_in_both?(m2, owner)
+
+      {:ok, m2_moved} = Core.guess(m2, owner.id, "s", 1, now)
+      assert has_moves_in_both?(m2_moved, owner)
+    end
+  end
+
+  defp has_moves_in_both?(state, viewer) do
+    from_summary =
+      RoomLobby.from_game_summary(scope_for(viewer), state.id, Core.to_game_summary(state), [])
+
+    from_payload = RoomLobby.from_payload(scope_for(viewer), RoomLobby.payload(state, []))
+    assert from_summary.has_moves? == from_payload.has_moves?
+    from_summary.has_moves?
   end
 
   describe "code" do

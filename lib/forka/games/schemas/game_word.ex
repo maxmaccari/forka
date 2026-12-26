@@ -27,7 +27,6 @@ defmodule Forka.Games.Schemas.GameWord do
 
     field :finished_by_id, :binary_id
     field :finished_by_guest_id, :binary_id
-    field :base_word_id, :binary_id
     field :position, :integer, default: 0
 
     timestamps()
@@ -41,7 +40,6 @@ defmodule Forka.Games.Schemas.GameWord do
           guesses: [Guess.t()],
           finished_by_id: Ecto.UUID.t() | nil,
           finished_by_guest_id: Ecto.UUID.t() | nil,
-          base_word_id: Ecto.UUID.t() | nil,
           position: non_neg_integer() | nil,
           inserted_at: NaiveDateTime.t() | nil,
           updated_at: NaiveDateTime.t() | nil
@@ -51,10 +49,9 @@ defmodule Forka.Games.Schemas.GameWord do
   @spec changeset(t(), map()) :: Ecto.Changeset.t(t())
   def changeset(game_word, attrs) do
     game_word
-    |> cast(attrs, [:finished_by_id, :finished_by_guest_id, :base_word_id, :position])
+    |> cast(attrs, [:finished_by_id, :finished_by_guest_id, :position])
     |> cast_embed(:word)
     |> cast_embed(:guesses)
-    |> foreign_key_constraint(:base_word_id)
     |> check_constraint(:finished_by_id, name: :game_words_at_most_one_finisher)
   end
 
@@ -80,7 +77,7 @@ defmodule Forka.Games.Schemas.GameWord do
       #GameWord<word: #Word<hello (greeting)>, guesses: [], display: "_____", finished?: false>
   """
   @spec new(Word.t()) :: t()
-  def new(%Word{} = word), do: %__MODULE__{word: word, base_word_id: word.id}
+  def new(%Word{} = word), do: %__MODULE__{word: word}
 
   @doc """
   Processes a letter guess from a player.

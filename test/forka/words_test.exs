@@ -2,6 +2,7 @@ defmodule Forka.WordsTest do
   use Forka.DataCase
 
   alias Forka.Words
+  alias Forka.Words.Word
   alias Forka.WordText
 
   describe "categories" do
@@ -58,8 +59,6 @@ defmodule Forka.WordsTest do
   end
 
   describe "import_words/1" do
-    alias Forka.Words.Word
-
     test "imports words from a list of maps with string keys" do
       words_data = [
         %{
@@ -79,7 +78,7 @@ defmodule Forka.WordsTest do
         }
       ]
 
-      assert {:ok, imported_words} = Words.import_words(words_data)
+      assert {:ok, %{inserted: imported_words}} = Words.import_words(words_data)
       assert length(imported_words) == 3
 
       # Check that categories were created
@@ -119,7 +118,7 @@ defmodule Forka.WordsTest do
         }
       ]
 
-      assert {:ok, imported_words} = Words.import_words(words_data)
+      assert {:ok, %{inserted: imported_words}} = Words.import_words(words_data)
       assert length(imported_words) == 2
 
       # Check that category was created
@@ -156,7 +155,7 @@ defmodule Forka.WordsTest do
         }
       ]
 
-      assert {:ok, imported_words} = Words.import_words(words_data)
+      assert {:ok, %{inserted: imported_words}} = Words.import_words(words_data)
       assert length(imported_words) == 1
 
       # Only the new word should be added
@@ -184,7 +183,7 @@ defmodule Forka.WordsTest do
         }
       ]
 
-      assert {:ok, imported_words} = Words.import_words(words_data)
+      assert {:ok, %{inserted: imported_words}} = Words.import_words(words_data)
       assert length(imported_words) == 1
 
       # Only the new word should be added
@@ -195,24 +194,52 @@ defmodule Forka.WordsTest do
 
   describe "import_words/1 edge cases" do
     test "returns an empty list when there is nothing to import" do
-      assert {:ok, []} = Words.import_words([])
+      assert {:ok, %{inserted: [], left_out: []}} = Words.import_words([])
     end
 
-    test "creates a category with the language of its first word and the first spelling of its name" do
-      words_data = [
-        %{"category" => "Comida", "name" => "Pão", "hint" => nil, "language" => "pt"},
-        %{"category" => "comida", "name" => "Arroz", "language" => "en"}
-      ]
+    test "AC-05: loads each word into the category of its own language" do
+      Words.import_words([
+        %{"category" => "Comida", "name" => "Pão", "language" => "pt"},
+        %{"category" => "comida", "name" => "Arroz", "language" => "en"},
+        %{"category" => "COMIDA", "name" => "Feijão", "language" => "pt"}
+      ])
 
-      assert {:ok, imported} = Words.import_words(words_data)
+      assert stored_words() == [
+               {"arroz", "comida", "en"},
+               {"feijão", "Comida", "pt"},
+               {"pão", "Comida", "pt"}
+             ]
+    end
 
-      assert [%{name: "Comida", language: "pt"}] = Words.list_categories()
-      assert imported |> Enum.map(& &1.text) |> Enum.sort() == ["arroz", "pão"]
-      assert Enum.all?(imported, &(&1.category.name == "Comida"))
+    test "AC-02: leaves out words that break a rule or repeat, and says why" do
+      drinks = insert(:category, name: "Bebidas", language: "pt")
+      insert(:word, text: "café", category: drinks)
+
+      rows =
+        for {category, name} <- [
+              {"Bebidas", "Café"},
+              {"Comida", "CAFE"},
+              {"Comida", "r2d2"},
+              {"Comida", "a--b"},
+              {"Comida", nil},
+              {"Comida", "Pão"},
+              {"Bebidas", "pao"}
+            ],
+            do: %{category: category, name: name, language: "pt"}
+
+      assert {:ok, %{inserted: [%{text: "pão"}], left_out: left_out}} = Words.import_words(rows)
+
+      assert left_out == [
+               %{name: "CAFE", category: "Comida", language: "pt", reason: :duplicate},
+               %{name: "r2d2", category: "Comida", language: "pt", reason: :characters},
+               %{name: "a--b", category: "Comida", language: "pt", reason: :separators},
+               %{name: nil, category: "Comida", language: "pt", reason: :blank},
+               %{name: "pao", category: "Bebidas", language: "pt", reason: :duplicate}
+             ]
     end
 
     test "defaults the category language to English and keeps the hint" do
-      assert {:ok, [word]} =
+      assert {:ok, %{inserted: [word]}} =
                Words.import_words([%{category: "Tools", name: "Hammer", hint: "Hits nails"}])
 
       assert word.text == "hammer"
@@ -223,12 +250,187 @@ defmodule Forka.WordsTest do
     test "adds new words to the existing category of the same name and language" do
       existing = insert(:category, name: "Color", language: "pt")
 
-      assert {:ok, [word]} =
+      assert {:ok, %{inserted: [word]}} =
                Words.import_words([%{"category" => "Color", "name" => "red", "language" => "pt"}])
 
       assert word.category_id == existing.id
       assert [%{id: id, language: "pt"}] = Words.list_categories()
       assert id == existing.id
+    end
+  end
+
+  describe "replace_words/1" do
+    setup do
+      music = insert(:category, name: "Música", language: "pt")
+      insert(:word, text: "violão", hint: "Dica antiga", category: music)
+      insert(:word, text: "átomo", category: insert(:category, name: "Física", language: "pt"))
+
+      rows = [
+        %{"category" => "Música", "language" => "pt", "name" => "violão", "hint" => "Dica nova"},
+        %{"category" => "Animais", "language" => "pt", "name" => "gato", "hint" => "Mia"},
+        %{"category" => "Animals", "language" => "en", "name" => "cat", "hint" => "Meows"}
+      ]
+
+      %{music: music, rows: rows}
+    end
+
+    test "AC-02, AC-03: leaves exactly the given words and categories", %{
+      music: music,
+      rows: rows
+    } do
+      assert Words.replace_words(rows) == {:ok, :replaced}
+
+      assert stored_catalog() == [
+               {"en", "Animals", "cat", "Meows"},
+               {"pt", "Animais", "gato", "Mia"},
+               {"pt", "Música", "violão", "Dica nova"}
+             ]
+
+      names = Enum.map(Words.list_categories(), & &1.name)
+      assert Enum.sort(names) == ["Animais", "Animals", "Música"]
+      assert [%{name: "Música"}] = Words.list_categories_by_ids([music.id])
+    end
+
+    test "D-1: the same words again change nothing", %{rows: rows} do
+      assert Words.replace_words(rows) == {:ok, :replaced}
+      words = Enum.sort(Repo.all(Word))
+
+      assert Words.replace_words(rows) == {:ok, :unchanged}
+      assert Enum.sort(Repo.all(Word)) == words
+    end
+
+    test "D-2: a list with a bad or repeated word, or none, changes nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      bad = [
+        %{"category" => "Música", "language" => "pt", "name" => "impressão 3D"},
+        %{"category" => "Bichos", "language" => "pt", "name" => "Gato"}
+      ]
+
+      assert {:error, left_out} = Words.replace_words(rows ++ bad)
+
+      assert Enum.map(left_out, &{&1.name, &1.reason}) ==
+               [{"impressão 3D", :characters}, {"Gato", :duplicate}]
+
+      assert Words.replace_words([]) == {:error, []}
+      assert stored_catalog() == before
+    end
+
+    test "F-01: rows with missing or invalid category fields change nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      invalid_rows = [
+        %{"category" => nil, "language" => "pt", "name" => "pato"},
+        %{"category" => "  ", "language" => "pt", "name" => "lobo"},
+        %{"category" => "A", "language" => "pt", "name" => "urso"},
+        %{"category" => "Animais", "name" => "sapo"},
+        %{"category" => "Animais", "language" => "", "name" => "zebra"},
+        %{"category" => "Animais", "language" => "PT", "name" => "leão"},
+        %{"category" => "Animais", "language" => "portuguese", "name" => "tigre"}
+      ]
+
+      for bad <- invalid_rows do
+        assert {:error, [%{reason: :invalid_category}]} = Words.replace_words([bad | rows])
+        assert stored_catalog() == before
+      end
+    end
+
+    test "F-02: two spellings of one category in a language change nothing", %{rows: rows} do
+      before = stored_catalog()
+
+      mixed_case = [
+        %{"category" => "animais", "language" => "pt", "name" => "cachorro", "hint" => "Late"}
+      ]
+
+      assert {:error, [%{name: "cachorro", category: "animais", language: "pt", reason: reason}]} =
+               Words.replace_words(rows ++ mixed_case)
+
+      assert reason == :category_casing
+      assert stored_catalog() == before
+
+      # The same category word with different casing across languages is still allowed.
+      cross_language = [
+        %{"category" => "Comida", "language" => "pt", "name" => "pão", "hint" => "Assado"},
+        %{"category" => "comida", "language" => "en", "name" => "bread", "hint" => "Baked"}
+      ]
+
+      assert Words.replace_words(cross_language) == {:ok, :replaced}
+    end
+
+    test "D-2: a failure halfway keeps the old catalog", %{rows: rows} do
+      before = stored_catalog()
+      # The hint column holds 255 characters, so the insert fails after the delete.
+      too_long = %{
+        "category" => "Animais",
+        "language" => "pt",
+        "name" => "pato",
+        "hint" => String.duplicate("a", 256)
+      }
+
+      assert_raise Postgrex.Error, fn -> Words.replace_words([too_long | rows]) end
+      assert stored_catalog() == before
+    end
+  end
+
+  describe "change_word/3" do
+    setup do
+      food = insert(:category, name: "Comida", language: "pt")
+      %{food: food, bread: insert(:word, text: "pão", category: food)}
+    end
+
+    test "AC-01: names the rule a word breaks, and cleans a good one", %{food: food} do
+      for {text, message} <- [
+            {"r2d2", "can only have the letters A to Z, accents, spaces and hyphens"},
+            {"a--b", "can only have single spaces or hyphens, between letters"},
+            {"", "can't be blank"}
+          ] do
+        changeset = Words.change_word(%Word{}, %{text: text, category_id: food.id})
+        assert errors_on(changeset) == %{text: [message]}
+      end
+
+      changeset = Words.change_word(%Word{}, %{text: " Maçã ", category_id: food.id})
+      assert {changeset.valid?, changeset.changes.text} == {true, "maçã"}
+    end
+
+    test "AC-01: refuses a word its language already has", %{food: food, bread: bread} do
+      drinks = insert(:category, name: "Bebidas", language: "pt")
+      english = insert(:category, name: "Food", language: "en")
+      pao = insert(:word, text: "pao", category: english)
+      taken = %{text: ["is already a word in this language"]}
+
+      assert errors_on(Words.change_word(%Word{}, %{text: "PAO", category_id: drinks.id})) ==
+               taken
+
+      assert errors_on(Words.change_word(pao, %{category_id: food.id})) == taken
+      assert Words.change_word(%Word{}, %{text: "suco", category_id: english.id}).valid?
+      assert Words.change_word(bread, %{text: "pao", category_id: drinks.id}).valid?
+    end
+  end
+
+  describe "change_category/3" do
+    setup do
+      insert(:word, text: "suco", category: insert(:category, name: "Bebidas", language: "pt"))
+      insert(:word, text: "pao", category: insert(:category, name: "Food", language: "en"))
+      food = insert(:category, name: "Comida", language: "pt")
+      bread = insert(:word, text: "pão", category: food)
+      old = insert(:word, text: "r2d2", category: food)
+      rows = %{"0" => %{"id" => bread.id, "text" => "pão"}, "1" => %{"id" => old.id}}
+      %{food: Repo.preload(food, :words), rows: rows}
+    end
+
+    test "AC-01: checks the rows that are new or edited", %{food: food, rows: rows} do
+      new = %{"2" => %{"text" => "SUCO"}, "3" => %{"text" => "Pao"}, "4" => %{"text" => "a!"}}
+      taken = %{text: ["is already a word in this language"]}
+      broken = %{text: ["can only have the letters A to Z, accents, spaces and hyphens"]}
+
+      changeset = Words.change_category(food, %{"words" => Map.merge(rows, new)})
+      assert errors_on(changeset) == %{words: [%{}, %{}, taken, taken, broken]}
+      assert Words.change_category(food, %{"name" => "Pratos", "words" => rows}).valid?
+    end
+
+    test "AC-01: names the words the new language already has", %{food: food, rows: rows} do
+      changeset = Words.change_category(food, %{"language" => "en", "words" => rows})
+      assert errors_on(changeset) == %{language: ["already has these words: pão"]}
     end
   end
 
@@ -309,5 +511,33 @@ defmodule Forka.WordsTest do
       assert length(short) == 3
       assert length(Enum.uniq_by(short, &WordText.normalize_text(&1.text))) == 3
     end
+
+    test "AC-03: never counts or draws a stored word that breaks a rule" do
+      category = insert(:category, language: "pt")
+
+      for text <- ["r2d2", "d'água", "a--b", "gato"],
+          do: insert(:word, text: text, category: category)
+
+      assert Words.count_distinct_playable_words(language: "pt") == 1
+      assert [%{text: "gato"}] = Words.sample_distinct_playable_words(4, language: "pt")
+    end
+  end
+
+  defp stored_words do
+    Repo.all(
+      from w in Word,
+        join: c in assoc(w, :category),
+        order_by: w.text,
+        select: {w.text, c.name, c.language}
+    )
+  end
+
+  defp stored_catalog do
+    query =
+      from w in Word,
+        join: c in assoc(w, :category),
+        select: {c.language, c.name, w.text, w.hint}
+
+    Enum.sort(Repo.all(query))
   end
 end

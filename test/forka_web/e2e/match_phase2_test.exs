@@ -379,9 +379,10 @@ defmodule ForkaWeb.E2E.MatchPhase2Test do
       %{"offline" => [], "timed_out" => false}
     )
     |> guess(@away, "V", :complete)
+    # lia found the "O" of this word, so 1 try comes back (4 to 5); the guest found nothing
     |> check_board(
       word_signal(2),
-      {"Palavra 2 de 6", @hidden3, @away, seated({20, 4}, {40, 6}, {0, 5})}
+      {"Palavra 2 de 6", @hidden3, @away, seated({20, 5}, {40, 6}, {0, 5})}
     )
   end
 

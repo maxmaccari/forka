@@ -168,7 +168,10 @@ defmodule ForkaWeb.E2E.NoSideScroll do
         }
         await nextFrame();
         await nextFrame();
-        const finite = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity);
+        const finite = document.getAnimations().filter((a) =>
+          a.effect && a.effect.getComputedTiming().iterations !== Infinity &&
+          !a.effect.target?.closest?.("#results-confetti")
+        );
         await Promise.race([
           Promise.all(finite.map((a) => a.finished.catch(() => {}))),
           sleep(3000)

@@ -392,7 +392,7 @@ defmodule ForkaWeb.CoreComponents do
         hidden
       >
         {gettext("Attempting to reconnect")}
-        <.icon name="hero-arrow-path" class="size-4 animate-spin" />
+        <.icon name="hero-arrow-path" class="size-4 motion-safe:animate-spin" />
       </.flash>
 
       <.flash
@@ -406,7 +406,7 @@ defmodule ForkaWeb.CoreComponents do
         hidden
       >
         {gettext("Hang in there while we get back on track")}
-        <.icon name="hero-arrow-path" class="size-4 animate-spin" />
+        <.icon name="hero-arrow-path" class="size-4 motion-safe:animate-spin" />
       </.flash>
     </div>
     """
@@ -925,6 +925,9 @@ defmodule ForkaWeb.CoreComponents do
 
   @doc """
   Renders an accessible tactile toggle switch.
+
+  The look follows `aria-checked`, so a client hook can turn it on and off by changing that
+  attribute alone. The button is 44px tall around a 32px track.
   """
   attr :id, :string, required: true
   attr :checked, :boolean, default: false
@@ -939,7 +942,9 @@ defmodule ForkaWeb.CoreComponents do
     <div class={["flex items-center justify-between gap-4", @class]}>
       <div class="min-w-0">
         <span id={"#{@id}-label"} class="block text-sm font-bold text-ink">{@label}</span>
-        <span :if={@description} class="block text-xs text-ink-subtle">{@description}</span>
+        <span :if={@description} id={"#{@id}-description"} class="block text-xs text-ink-subtle">
+          {@description}
+        </span>
       </div>
       <button
         id={@id}
@@ -947,21 +952,20 @@ defmodule ForkaWeb.CoreComponents do
         role="switch"
         aria-checked={to_string(@checked)}
         aria-labelledby={"#{@id}-label"}
+        aria-describedby={@description && "#{@id}-description"}
         disabled={@disabled}
         class={[
-          "relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors",
-          if(@checked, do: "bg-success-700", else: "bg-line-strong"),
+          "group inline-flex h-11 w-14 shrink-0 cursor-pointer items-center rounded-full",
           @disabled && "cursor-not-allowed opacity-50"
         ]}
         {@rest}
       >
         <span
           aria-hidden="true"
-          class={[
-            "inline-block size-6 rounded-full bg-white shadow-1 transition-transform",
-            @checked && "translate-x-6"
-          ]}
-        />
+          class="flex h-8 w-14 items-center rounded-full bg-line-strong p-1 transition-colors motion-reduce:transition-none group-aria-checked:bg-success-700"
+        >
+          <span class="size-6 rounded-full bg-white shadow-1 transition-transform motion-reduce:transition-none group-aria-checked:translate-x-6" />
+        </span>
       </button>
     </div>
     """
@@ -1046,6 +1050,7 @@ defmodule ForkaWeb.CoreComponents do
   slot :meta
   slot :inner_block, required: true
   slot :actions
+  attr :rest, :global
 
   def card(assigns) do
     ~H"""
@@ -1059,6 +1064,7 @@ defmodule ForkaWeb.CoreComponents do
         card_padding(@padding),
         @class
       ]}
+      {@rest}
     >
       <%= if @layout == "inline_header" do %>
         <div class="flex flex-col gap-3">

@@ -29,15 +29,12 @@ only.
 - **Difficulty** has no database or CSV field. It is approximated by the answer length bands
   used in `test/forka/words/catalog_test.exs` (letters after `normalize_text/1`, spaces and
   hyphens removed): `short` (≤ 6), `medium` (7–9), `long` (≥ 10).
-- **MAX-20 status:** MAX-20 has **not** agreed its accepted separators or length limit yet.
+- **MAX-20 status:** settled on 2026-12-23, after this audit: single spaces and single hyphens, no length limit (`WordText.check_text/1`).
   This audit checks raw entries against the strict `C-3` seed format (lowercase letters, single
   spaces, and single hyphens) alongside `Forka.WordText` playability, and against the design
   target of **18 letters** (also reflected by the `@word-18` breakpoint in
   `ForkaWeb.GameComponents`).
-- **Existing databases:** `Forka.Words.import_words/1` is additive (`on_conflict: :nothing`)
-  and `Forka.Release.seed_words/0` only runs `priv/repo/seeds.exs` while the `words` table is
-  empty. Databases seeded before MAX-11/MAX-14 still hold the old academic categories until
-  manually reset and reseeded (in dev, `mix ecto.reset`).
+- **Existing databases:** a deploy does not change the words of a database that already has some. To make the live catalog equal to the files, follow [Publishing a word catalog](deploy-render.md#publishing-a-word-catalog).
 
 ## 1. Inventory by language
 
@@ -186,6 +183,10 @@ Every category also holds 10 `short`, 10 `medium`, and 10 `long` entries (above 
 6 per band enforced by `catalog_test.exs`).
 
 ## 4. Entries to rewrite, replace, or retire
+
+**Applied in MAX-29 (2026-12-23):** every suggested clue below is in the files, the optional
+ones too. `instrumento` got the new clue and stays. The four entries over 18 letters stay:
+MAX-20 set no length limit.
 
 All 480 clues were read manually. No clue violates the automated checks, contains profanity,
 politics, religion, or names a real living person. The entries below are worth fixing in a

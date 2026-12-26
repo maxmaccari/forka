@@ -75,8 +75,7 @@ defmodule Forka.Games.Schemas.Game do
 
     has_many :events, Event,
       foreign_key: :game_id,
-      preload_order: [desc: :tick, desc: :at],
-      on_replace: :delete
+      preload_order: [desc: :tick, desc: :at]
 
     timestamps(type: :utc_datetime)
   end
@@ -161,6 +160,18 @@ defmodule Forka.Games.Schemas.Game do
       |> put_change(:position, position)
     end)
     |> put_change(:turn_deadline_at, state.turn_deadline_at)
+    |> append_events(game.events, state.events)
+  end
+
+  # The history only grows: every saved event goes back exactly as it was loaded, so Ecto
+  # writes nothing for it, and only an event with no id yet is inserted. A state that does
+  # not know a saved event (it is stale) cannot delete it.
+  defp append_events(changeset, saved_events, state_events) do
+    new_events =
+      for %Event{id: nil} = event <- state_events,
+          do: Event.changeset(%Event{}, Event.to_map(event))
+
+    put_assoc(changeset, :events, new_events ++ saved_events)
   end
 
   # The limit is cast on its own with no empty values: Ecto would turn a blank string into the
@@ -193,7 +204,6 @@ defmodule Forka.Games.Schemas.Game do
     |> validate_turn_seconds()
     |> foreign_key_constraint(:owner_id)
     |> check_constraint(:owner_id, name: :games_at_most_one_owner)
-    |> cast_assoc(:events)
     |> cast_assoc(:game_words)
     |> cast_assoc(:game_players, with: player_changeset)
     |> cast_embed(:word_options)
@@ -287,6 +297,7 @@ defmodule Forka.Games.Schemas.Game do
       turn_seconds: game.turn_seconds,
       turn_deadline_at: game.turn_deadline_at,
       tick: game.tick,
+      inserted_at: game.inserted_at,
       current_game_word_index: game.current_game_word_index,
       current_game_player_index:
         resolve_current_player_index(game.current_game_player_index, sorted_players),
@@ -505,7 +516,7 @@ defmodule Forka.Games.Schemas.Game do
 
     # Clean up any virtual fields or associations that might cause issues
     game_params
-    |> Map.drop([:__meta__, :owner, :guest_owner_seat, :inserted_at, :updated_at])
+    |> Map.drop([:__meta__, :owner, :guest_owner_seat, :events, :inserted_at, :updated_at])
     |> Map.update(:game_words, [], fn words -> Enum.map(words, &game_word_params/1) end)
     |> Map.update(:game_players, [], fn game_players ->
       Enum.map(game_players, fn game_player ->
@@ -522,9 +533,6 @@ defmodule Forka.Games.Schemas.Game do
       else
         %{}
       end
-    end)
-    |> Map.update(:events, [], fn events ->
-      Enum.map(events, &Event.to_map/1)
     end)
   end
 

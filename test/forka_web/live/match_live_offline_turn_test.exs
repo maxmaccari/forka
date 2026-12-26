@@ -173,15 +173,15 @@ defmodule ForkaWeb.MatchLiveOfflineTurnTest do
       owner_lobby
       |> element("#start-match-button")
       |> render_click()
-      |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+      |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match?draw=1")
 
     {:ok, guest_match, _} =
       follow_redirect(
         {:error,
          {:live_redirect,
           %{
-            to: ~p"/rooms/#{game.id}/match",
-            flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match")
+            to: ~p"/rooms/#{game.id}/match?draw=1",
+            flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match?draw=1")
           }}},
         guest_conn
       )

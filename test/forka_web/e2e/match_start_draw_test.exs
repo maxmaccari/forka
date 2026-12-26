@@ -105,18 +105,119 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     |> assert_has(~s|#match-player-#{guest.id}[data-turn-position="1"]|, text: "Na vez")
     |> assert_has(~s|#match-player-#{owner.id}[data-turn-position="2"]|, text: "lia")
 
-    # Reloading /rooms/:id/match or revisiting /rooms/:id never replays the draw
+    # Reloading /rooms/:id/match after closing never replays the draw.
+    # Revisiting /rooms/:id before the first move replays it; after the first move it opens the board.
+    owner_session =
+      owner_session
+      |> visit(~p"/rooms/#{game.id}/match")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> refute_has("#match-draw-stage")
+      |> assert_has("#match-stage-card")
+      |> assert_has("#match-turn-heading", text: "Vez de bruno")
+      |> visit(~p"/rooms/#{game.id}")
+      |> assert_path(~p"/rooms/#{game.id}/match", query_params: %{draw: "1"})
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#match-draw-stage")
+      |> click_button("#draw-continue-button", "Bora jogar!")
+      |> refute_has("#match-draw-stage")
+      |> assert_has("#match-stage-card")
+
+    guest_session
+    |> click_button(~s|#match-keyboard button[data-letter="G"]|, "G")
+    |> assert_has("#match-move-log > li[data-move-tick]")
+
     owner_session
-    |> visit(~p"/rooms/#{game.id}/match")
-    |> assert_has("[data-phx-main].phx-connected")
-    |> refute_has("#match-draw-stage")
-    |> assert_has("#match-stage-card")
-    |> assert_has("#match-turn-heading", text: "Vez de bruno")
+    |> assert_has("#match-move-log > li[data-move-tick]")
     |> visit(~p"/rooms/#{game.id}")
     |> assert_path(~p"/rooms/#{game.id}/match")
     |> assert_has("[data-phx-main].phx-connected")
     |> refute_has("#match-draw-stage")
     |> assert_has("#match-stage-card")
+  end
+
+  test "guest sees draw when lobby reloads after match starts while disconnected",
+       %{conn: conn} = context do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Clima", language: "pt")
+    words = ~w(vento nuvem sol mar)
+    for text <- words, do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Sala Desconectada",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: words)
+
+    owner_session =
+      conn
+      |> log_in(owner)
+      |> visit_lobby(game.id, "Sala Desconectada")
+
+    guest_session =
+      context
+      |> second_session()
+      |> log_in(guest)
+      |> visit_lobby(game.id, "Sala Desconectada")
+      |> evaluate("() => new Promise((done) => window.liveSocket.disconnect(done))",
+        is_function: true
+      )
+
+    owner_session
+    |> click_button("#start-match-button", "Começar partida")
+    |> assert_has("#match-draw-stage")
+
+    guest_session
+    |> visit(~p"/rooms/#{game.id}")
+    |> assert_path(~p"/rooms/#{game.id}/match", query_params: %{draw: "1"})
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-draw-stage")
+  end
+
+  test "guest on home page returns to draw before first move", %{conn: conn} = context do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Clima", language: "pt")
+    words = ~w(vento nuvem sol mar)
+    for text <- words, do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Sala Home",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: words)
+
+    owner_session =
+      conn
+      |> log_in(owner)
+      |> visit_lobby(game.id, "Sala Home")
+
+    guest_session =
+      context
+      |> second_session()
+      |> log_in(guest)
+      |> visit(~p"/")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#seat-card-return", text: "Voltar para a sala")
+
+    owner_session
+    |> click_button("#start-match-button", "Começar partida")
+    |> assert_has("#match-draw-stage")
+
+    guest_session
+    |> assert_has("#seat-card-return", text: "Voltar para a partida")
+    |> click("#seat-card-return")
+    |> assert_path(~p"/rooms/#{game.id}/match", query_params: %{draw: "1"})
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-draw-stage")
   end
 
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]

@@ -78,6 +78,23 @@ jobs:
           admins=$(docker exec db psql -U postgres -d forka -tAc "select count(*) from admins")
           [ "$words" = "$WORDS" ] || { echo "::error::Words went from $WORDS to $words on restart"; exit 1; }
           [ "$admins" = "1" ] || { echo "::error::$admins admins after restart"; exit 1; }
+      - name: A boot asked to publish replaces the catalog
+        run: |
+          docker exec db psql -U postgres -d forka -c "
+            with old as (insert into categories (id, name, language, inserted_at, updated_at)
+              values (gen_random_uuid(), 'Velha', 'pt', now(), now()) returning id)
+            insert into words (id, text, category_id, inserted_at, updated_at)
+              select gen_random_uuid(), 'velho', id, now(), now() from old"
+          docker run --rm --network forka \
+            -e DATABASE_URL=ecto://postgres:postgres@db/forka \
+            -e DATABASE_SSL=false \
+            -e SECRET_KEY_BASE="$(openssl rand -base64 48)" \
+            -e RENDER_EXTERNAL_HOSTNAME=forka.onrender.com \
+            -e PUBLISH_WORDS=true \
+            forka:ci /app/bin/forka eval "Forka.Release.setup()"
+          words=$(docker exec db psql -U postgres -d forka -tAc "select count(*) from words")
+          old=$(docker exec db psql -U postgres -d forka -tAc "select count(*) from categories where name = 'Velha'")
+          [ "$words" = "$WORDS" ] && [ "$old" = "0" ] || { echo "::error::words=$words (expected $WORDS), old categories=$old"; exit 1; }
       - name: Release logs
         if: failure()
         run: docker logs app

@@ -118,6 +118,26 @@ defmodule Forka.Games.RepositoryTest do
     end
   end
 
+  test "AC-04: a match in play keeps its words when the catalog words break a rule" do
+    category = insert(:category, language: "en")
+    for text <- ~w(cat dog fox owl), do: insert(:word, text: text, category: category)
+
+    {:ok, state} = Repository.get_game_state(insert(:game).id)
+    {:ok, state} = Core.join_game(state, to_games_player(insert(:player)))
+    {:ok, state} = Core.join_game(state, to_games_player(insert(:player)))
+    state = Core.set_words(state, Repository.get_random_words(4, language: "en"))
+    {:ok, state} = Core.start_game(state, state.owner.id)
+    {:ok, _state} = Repository.save_game_state(state)
+
+    break = from w in Forka.Words.Word, update: [set: [text: fragment("? || '2'", w.text)]]
+    Repo.update_all(break, [])
+
+    assert Repository.count_available_words(language: "en") == 0
+    {:ok, reloaded} = Repository.get_game_state(state.id)
+    texts = for {_position, game_word} <- reloaded.game_words, do: game_word.word.text
+    assert Enum.sort(texts) == ~w(cat dog fox owl)
+  end
+
   describe "count_available_words/1" do
     test "normalizes legacy keyword word_options for get_random_words/2 and count_available_words/1" do
       cat_pt = insert(:category, name: "Animais", language: "pt")

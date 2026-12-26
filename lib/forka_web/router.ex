@@ -197,6 +197,17 @@ defmodule ForkaWeb.Router do
     end
   end
 
+  # The word import follows the player design (MAX-24), so it uses the player root layout.
+  scope "/admin", ForkaWeb.Admin do
+    pipe_through [:browser, :hide_player_header, :admin, :require_authenticated_admin]
+
+    live_session :admin_word_import,
+      layout: {ForkaWeb.Layouts, :word_import},
+      on_mount: [ForkaWeb.LiveAcceptance, {ForkaWeb.AdminAuth, :ensure_authenticated}] do
+      live "/words/import", WordImportLive, :new
+    end
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:forka, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put

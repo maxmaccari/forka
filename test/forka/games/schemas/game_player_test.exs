@@ -85,6 +85,31 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
     end
   end
 
+  describe "restore_lives/2" do
+    test "adds the tries up to 5 of 6 and keeps a rope at 5 or 6" do
+      for {lives, count, expected} <- [
+            {3, 1, 4},
+            {1, 3, 4},
+            {3, 4, 5},
+            {4, 0, 4},
+            {5, 2, 5},
+            {6, 3, 6}
+          ] do
+        game_player = build_game_player(%{lives: lives, score: 30})
+
+        assert GamePlayer.restore_lives(game_player, count) == %{game_player | lives: expected},
+               "#{lives} tries and #{count} letters"
+      end
+    end
+
+    test "leaves a player who sat out or gave up as they are" do
+      for status <- [:out_for_word, :dead] do
+        game_player = build_game_player(%{status: status, lives: 0})
+        assert GamePlayer.restore_lives(game_player, 3) == game_player
+      end
+    end
+  end
+
   describe "changeset/2" do
     test "changeset validates out_for_word rope state" do
       player_id = UUID.uuid4()
@@ -195,7 +220,8 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
           StreamData.constant(:miss),
           StreamData.map(StreamData.integer(0..100), &{:score, &1}),
           StreamData.constant(:give_up),
-          StreamData.constant(:reset)
+          StreamData.constant(:reset),
+          StreamData.map(StreamData.integer(0..12), &{:restore, &1})
         ])
 
       check all ops <- StreamData.list_of(op_gen, max_length: 25) do
@@ -209,6 +235,7 @@ defmodule Forka.Games.Schemas.GamePlayerTest do
                 {:score, pts} -> GamePlayer.add_score(gp, pts)
                 :give_up -> GamePlayer.give_up(gp)
                 :reset -> GamePlayer.reset_lives(gp)
+                {:restore, count} -> GamePlayer.restore_lives(gp, count)
               end
 
             assert (next.status == :alive and next.lives in 1..6) or

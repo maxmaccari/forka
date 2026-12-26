@@ -1300,6 +1300,44 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(btn) =~ "Próxima palavra"
     end
 
+    test "tells the viewer the tries they got back, in both languages and in the dialog's description" do
+      for {locale, count, sentence} <- [
+            {"pt_BR", 1, "Você recuperou 1 tentativa."},
+            {"pt_BR", 2, "Você recuperou 2 tentativas."},
+            {"en", 1, "You got 1 try back."},
+            {"en", 2, "You got 2 tries back."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        doc =
+          (&word_complete_stage/1)
+          |> render_component(%{completion: sample_completion(), tries_restored: count})
+          |> LazyHTML.from_fragment()
+
+        line = LazyHTML.query(doc, "p#word-complete-tries-restored")
+        assert line |> LazyHTML.text() |> String.trim() == sentence
+
+        assert doc
+               |> LazyHTML.query(~s|#match-word-complete-stage [role="dialog"]|)
+               |> LazyHTML.attribute("aria-describedby") ==
+                 ["word-complete-subtitle word-complete-tries-restored"]
+      end
+    end
+
+    test "says nothing about tries to a viewer who got none back" do
+      doc =
+        (&word_complete_stage/1)
+        |> render_component(%{completion: sample_completion(), tries_restored: 0})
+        |> LazyHTML.from_fragment()
+
+      assert Enum.empty?(LazyHTML.query(doc, "#word-complete-tries-restored"))
+      refute LazyHTML.text(doc) =~ "recuperou"
+
+      assert doc
+             |> LazyHTML.query(~s|#match-word-complete-stage [role="dialog"]|)
+             |> LazyHTML.attribute("aria-describedby") == ["word-complete-subtitle"]
+    end
+
     test "renders final-word variant with Ver placar final CTA and no closer-starts-next box" do
       html =
         render_component(&word_complete_stage/1, %{
@@ -1681,6 +1719,27 @@ defmodule ForkaWeb.GameComponentsTest do
   end
 
   describe "match_menu_sheet/1 and give_up_confirm_sheet/1" do
+    test "the rules say what a player who found letters gets back, in both languages" do
+      for {locale, rule} <- [
+            {"pt_BR",
+             "Achou letras, mas não fechou: recupera 1 tentativa por letra, até 5 de 6."},
+            {"en",
+             "Found letters, but did not complete the word: 1 try back per letter, up to 5 of 6."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        rules =
+          (&match_menu_sheet/1)
+          |> render_component(%{can_give_up?: true})
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.query("#match-menu-rules > p")
+          |> Enum.map(&(&1 |> LazyHTML.text() |> String.split() |> Enum.join(" ")))
+
+        assert Enum.at(rules, 3) == rule
+        assert length(rules) == 5
+      end
+    end
+
     test "match_menu_sheet renders Partida.dc.html rules, close button, and give-up link only when can_give_up? is true" do
       html = render_component(&match_menu_sheet/1, %{can_give_up?: true})
       doc = LazyHTML.from_fragment(html)
@@ -1729,6 +1788,59 @@ defmodule ForkaWeb.GameComponentsTest do
 
       assert LazyHTML.text(LazyHTML.query(watcher_doc, "#match-menu-rules")) =~ "Acertou:"
       assert Enum.empty?(LazyHTML.query(watcher_doc, "#match-menu-give-up-button"))
+    end
+
+    test "AC-01: the menu has the Vibração and Animações switches with their help lines in Portuguese and English" do
+      for {locale, vibration, vibration_help, animations, animations_help} <- [
+            {"pt_BR", "Vibração", "Um toque curto quando a corda desgasta (celular).",
+             "Animações",
+             "Corda, confete e pódio. Com “reduzir movimento” no aparelho, ficam paradas."},
+            {"en", "Vibration", "A short buzz when your rope wears out (phone).", "Animations",
+             "Rope, confetti and podium. With “reduce motion” on your device, they stay still."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        doc =
+          LazyHTML.from_fragment(render_component(&match_menu_sheet/1, %{can_give_up?: false}))
+
+        text = &(doc |> LazyHTML.query(&1) |> LazyHTML.text() |> String.trim())
+
+        assert text.("#match-vibration-switch-label") == vibration
+        assert text.("#match-vibration-switch-description") == vibration_help
+        assert text.("#match-animations-switch-label") == animations
+        assert text.("#match-animations-switch-description") == animations_help
+
+        # The defaults: vibration off (and hidden until the browser says it can), animations on
+        checked = &(doc |> LazyHTML.query(&1) |> LazyHTML.attribute("aria-checked"))
+        assert checked.("#match-vibration-switch") == ["false"]
+        assert checked.("#match-animations-switch") == ["true"]
+        assert Enum.count(LazyHTML.query(doc, "#match-vibration-row[hidden]")) == 1
+      end
+    end
+
+    test "MAX-108 AC-01: the menu starts with Sons, off, with its help line in Portuguese and English" do
+      for {locale, label, help} <- [
+            {"pt_BR", "Sons", "Acerto, erro, corda rompendo e vitória. Desligado por padrão."},
+            {"en", "Sounds", "Correct, wrong, snapped rope and win. Off by default."}
+          ] do
+        Gettext.put_locale(ForkaWeb.Gettext, locale)
+
+        doc =
+          LazyHTML.from_fragment(render_component(&match_menu_sheet/1, %{can_give_up?: false}))
+
+        text = &(doc |> LazyHTML.query(&1) |> LazyHTML.text() |> String.trim())
+        switch = LazyHTML.query(doc, "#match-sound-switch")
+
+        assert text.("#match-sound-switch-label") == label
+        assert text.("#match-sound-switch-description") == help
+        assert LazyHTML.attribute(switch, "aria-checked") == ["false"]
+        assert LazyHTML.attribute(switch, "data-preference") == ["sound"]
+
+        assert doc
+               |> LazyHTML.query("#match-preferences [role=switch]")
+               |> LazyHTML.attribute("id") ==
+                 ["match-sound-switch", "match-vibration-switch", "match-animations-switch"]
+      end
     end
 
     test "give_up_confirm_sheet renders MenuDesistir.dc.html alertdialog with score, stacked buttons, safe Cancel focus, and phx-disable-with" do
@@ -1852,6 +1964,30 @@ defmodule ForkaWeb.GameComponentsTest do
       assert LazyHTML.text(right_row) =~ "+30"
       assert Enum.count(LazyHTML.query(right_row, "span.bg-player-1.size-6")) == 1
       assert Enum.count(LazyHTML.query(right_row, "span.bg-success-soft.text-success-ink")) == 1
+    end
+  end
+
+  describe "confetti in match_results/1" do
+    test "AC-03: celebrate? drops 18 decorative pieces over the hero; without it there are none" do
+      render_results = fn celebrate? ->
+        LazyHTML.from_fragment(
+          render_component(&match_results/1, %{
+            match: ended_match_view(),
+            viewer_id: "p1",
+            celebrate?: celebrate?
+          })
+        )
+      end
+
+      doc = render_results.(true)
+      confetti = LazyHTML.query(doc, "section > #results-confetti")
+      assert LazyHTML.attribute(confetti, "aria-hidden") == ["true"]
+      assert Enum.count(LazyHTML.query(confetti, "i")) == 18
+
+      assert hd(LazyHTML.attribute(LazyHTML.query(confetti, "i"), "style")) ==
+               "--confetti-x: 0%; --confetti-y: 0%; --confetti-turn: 0deg; --confetti-wait: 0ms"
+
+      assert Enum.empty?(LazyHTML.query(render_results.(false), "#results-confetti"))
     end
   end
 

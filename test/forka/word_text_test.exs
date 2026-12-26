@@ -68,6 +68,37 @@ defmodule Forka.WordTextTest do
     end
   end
 
+  describe "check_text/1" do
+    test "returns the cleaned text of a word that follows the rules" do
+      assert WordText.check_text(" Mico-Leão Dourado ") == {:ok, "mico-leão dourado"}
+      assert WordText.check_text("CAFE\u0301") == {:ok, "café"}
+    end
+
+    test "names the rule a word breaks" do
+      for {rule, texts} <- [
+            blank: [nil, "", "  "],
+            characters: ["r2d2", "d'água", "a!b", "straße", "øl", "привет", "a–b", "a\tb", "a\n"],
+            separators: ["a--b", "a  b", "a- b", "-a", "a-", "---"]
+          ],
+          text <- texts do
+        assert {text, WordText.check_text(text)} == {text, {:error, rule}}
+      end
+    end
+
+    property "every accepted word is guessable letters with single separators between them" do
+      check all(text <- StreamData.string([?a..?e, ?á, ?ß, ?1, ?\s, ?-, 0x301], max_length: 8)) do
+        with {:ok, clean} <- WordText.check_text(text) do
+          parts = String.split(clean, [" ", "-"])
+          refute "" in parts
+
+          for part <- parts, letter <- String.graphemes(part) do
+            assert {:ok, _letter} = WordText.normalize_letter(letter)
+          end
+        end
+      end
+    end
+  end
+
   describe "normalize_letter/1" do
     test "folds case, accents, and cedilla into a single lowercase ASCII letter" do
       assert WordText.normalize_letter("a") == {:ok, "a"}

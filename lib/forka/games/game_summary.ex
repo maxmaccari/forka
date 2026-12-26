@@ -21,7 +21,7 @@ defmodule Forka.Games.GameSummary do
   alias Forka.Games.GameSummary.WordSummary
   alias Forka.Games.Schemas.{Event, GamePlayer, GameWord, Guess, Player, WordOptions}
 
-  @move_event_types [:player_guessed, :player_scored]
+  @move_event_types [:player_guessed, :player_scored, :player_out_for_word]
 
   @type completed_word :: %{
           position: pos_integer(),
@@ -189,6 +189,11 @@ defmodule Forka.Games.GameSummary do
       true -> Enum.filter(events, fn event -> event.tick == tick end)
     end
   end
+
+  @doc "Returns true when the current match has at least one move after its latest start."
+  @spec has_moves?([Event.t()] | Ecto.Association.NotLoaded.t(), GameState.status() | nil) ::
+          boolean()
+  def has_moves?(events, status), do: get_match_events(events, status) != []
 
   defp get_match_events(events, status)
        when status in [:playing, :finished, :game_over] and is_list(events) do

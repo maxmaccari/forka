@@ -32,6 +32,7 @@ defmodule Forka.Games.GameListNotifier do
 
     data =
       Map.merge(fields, %{
+        inserted_at: game_state.inserted_at,
         owner_username: owner_username(game_state.owner),
         language: language,
         category_names: category_names,
