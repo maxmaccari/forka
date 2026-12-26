@@ -46,8 +46,24 @@ defmodule ForkaWeb.SeatLiveTest do
 
       :ok = Games.start_game(Scope.for_player(lia), room.id)
       _ = render(lv)
-      assert has_element?(lv, ~s|#seat-card-return[href="/rooms/#{room.id}/match"]|)
+
+      assert has_element?(
+               lv,
+               ~s|#seat-card-return[href="/rooms/#{room.id}"]|,
+               "Voltar para a partida"
+             )
+
       refute has_element?(lv, "#seat-card-leave")
+
+      assert {:error, {:live_redirect, %{to: redirect_to}}} =
+               lv |> element("#seat-card-return") |> render_click()
+
+      assert redirect_to == ~p"/rooms/#{room.id}"
+
+      assert {:error, {:live_redirect, %{to: match_to}}} =
+               build_conn() |> log_in_player(bruno) |> live(redirect_to)
+
+      assert match_to == ~p"/rooms/#{room.id}/match?draw=1"
     end
 
     test "the card disappears when the player leaves from another page", %{conn: conn} do
@@ -914,8 +930,19 @@ defmodule ForkaWeb.SeatLiveTest do
              )
 
       refute has_element?(lv, "#seat-notice", "Sua partida está em andamento")
-      assert has_element?(lv, ~s|#seat-notice-return[href="/rooms/#{a.id}/match"]|)
+
+      assert has_element?(
+               lv,
+               ~s|#seat-notice-return[href="/rooms/#{a.id}"]|,
+               "Voltar para a partida"
+             )
+
       refute has_element?(lv, "#seat-notice-switch")
+
+      assert {:error, {:live_redirect, %{to: match_to}}} =
+               build_conn() |> log_in_player(lia) |> live(~p"/rooms/#{a.id}")
+
+      assert match_to == ~p"/rooms/#{a.id}/match?draw=1"
 
       render_hook(lv, "confirm_switch_seat", %{"consequence" => "member"})
       assert has_element?(lv, "#seat-notice")

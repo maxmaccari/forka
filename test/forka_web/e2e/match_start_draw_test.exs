@@ -178,6 +178,48 @@ defmodule ForkaWeb.E2E.MatchStartDrawTest do
     |> assert_has("#match-draw-stage")
   end
 
+  test "guest on home page returns to draw before first move", %{conn: conn} = context do
+    owner = insert(:player, username: "lia")
+    guest = insert(:player, username: "bruno")
+    cat = insert(:category, name: "Clima", language: "pt")
+    words = ~w(vento nuvem sol mar)
+    for text <- words, do: insert(:word, text: text, category: cat)
+
+    {:ok, game} =
+      Games.create_game(owner.id, %{
+        name: "Sala Home",
+        max_players: 4,
+        word_options: %{language: "pt", category_ids: [cat.id]}
+      })
+
+    {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+    fix_match_draw(player_order: [guest.id, owner.id], word_order: words)
+
+    owner_session =
+      conn
+      |> log_in(owner)
+      |> visit_lobby(game.id, "Sala Home")
+
+    guest_session =
+      context
+      |> second_session()
+      |> log_in(guest)
+      |> visit(~p"/")
+      |> assert_has("[data-phx-main].phx-connected")
+      |> assert_has("#seat-card-return", text: "Voltar para a sala")
+
+    owner_session
+    |> click_button("#start-match-button", "Começar partida")
+    |> assert_has("#match-draw-stage")
+
+    guest_session
+    |> assert_has("#seat-card-return", text: "Voltar para a partida")
+    |> click("#seat-card-return")
+    |> assert_path(~p"/rooms/#{game.id}/match", query_params: %{draw: "1"})
+    |> assert_has("[data-phx-main].phx-connected")
+    |> assert_has("#match-draw-stage")
+  end
+
   @tag browser_context_opts: [viewport: %{width: 320, height: 568}, is_mobile: true]
   test "draw screen with long names fits at 320px", %{conn: conn} do
     assert_long_names_draw_layout(conn, 320)

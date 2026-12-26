@@ -100,6 +100,8 @@ defmodule ForkaWeb.E2E.MatchColdStartTest do
     conn
     |> log_in(guest)
     |> click("#seat-card-return")
+    |> assert_has("#match-draw-stage")
+    |> click_button("#draw-continue-button", "Bora jogar!")
     |> assert_has("#match-stage-card")
     |> assert_has("[data-phx-main].phx-connected")
   end
