@@ -46,6 +46,7 @@ defmodule Forka.RepoMigrationsTest do
       reverted = Migrator.run(Repo, migrations_path, :down, to: @drop_base_word_id_version)
       assert @drop_base_word_id_version in reverted
       assert "game_words_base_word_id_index" in game_words_indexes()
+      assert game_words_base_word_id_on_delete() == "r"
 
       Repo.query!("UPDATE game_words SET base_word_id = $1 WHERE game_id = $2", [
         raw_word_id,
@@ -81,6 +82,18 @@ defmodule Forka.RepoMigrationsTest do
 
   test "MAX-111: game_words.finished_by_id has an index" do
     assert "game_words_finished_by_id_index" in game_words_indexes()
+  end
+
+  defp game_words_base_word_id_on_delete do
+    %{rows: [[action]]} =
+      Repo.query!("""
+      SELECT confdeltype::text
+      FROM pg_constraint
+      WHERE conrelid = 'game_words'::regclass
+        AND conname = 'game_words_base_word_id_fkey'
+      """)
+
+    action
   end
 
   defp game_words_columns do
