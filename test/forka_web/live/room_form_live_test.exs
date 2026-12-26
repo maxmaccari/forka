@@ -280,6 +280,40 @@ defmodule ForkaWeb.RoomFormLiveTest do
       assert has_element?(match_lv, "#match-draw-stage")
     end
 
+    test "redirects owner from open settings page to board without draw when match ends", %{
+      conn: conn
+    } do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      insert_list(4, :word)
+
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala Termina", max_players: 4})
+      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(guest), game.id)
+
+      {:ok, lv, _html} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}/settings")
+
+      payload = %{
+        id: game.id,
+        name: "Sala Termina",
+        status: :game_over,
+        max_players: 4,
+        player_count: 2,
+        language: "pt",
+        category_names: [],
+        owner_id: owner.id,
+        owner_username: owner.username,
+        players: [
+          %{id: owner.id, username: owner.username, guest?: false},
+          %{id: guest.id, username: guest.username, guest?: false}
+        ]
+      }
+
+      send(lv.pid, {:room_lobby_updated, payload})
+
+      flash = assert_redirect(lv, ~p"/rooms/#{game.id}/match")
+      assert flash["error"] == "As configurações só podem ser alteradas antes da partida começar."
+    end
+
     test "removing a category so the word pool becomes too small blocks start while keeping other settings",
          %{conn: conn} do
       owner = insert(:player, username: "lia")

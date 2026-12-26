@@ -799,7 +799,7 @@ msgstr ""
 msgid "You are already in another room. Leave it before playing again."
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:347
+#: lib/forka_web/live/room_form_live.ex:343
 #, elixir-autogen, elixir-format
 msgid "You can create another room once you are out of this one."
 msgstr ""
@@ -1033,23 +1033,23 @@ msgstr[1] ""
 msgid "Your turn ends in 10 seconds or less."
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:601
+#: lib/forka_web/live/room_form_live.ex:597
 #, elixir-autogen, elixir-format
 msgid "%{count} s"
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:602
+#: lib/forka_web/live/room_form_live.ex:598
 #, elixir-autogen, elixir-format
 msgid "No limit"
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:404
-#: lib/forka_web/live/room_form_live.ex:407
+#: lib/forka_web/live/room_form_live.ex:400
+#: lib/forka_web/live/room_form_live.ex:403
 #, elixir-autogen, elixir-format
 msgid "Time per turn"
 msgstr ""
 
-#: lib/forka_web/live/room_form_live.ex:415
+#: lib/forka_web/live/room_form_live.ex:411
 #, elixir-autogen, elixir-format
 msgid "When time runs out, the turn passes to the next player. Nobody loses rope."
 msgstr ""
@@ -1304,3 +1304,8 @@ msgid "You got 1 try back."
 msgid_plural "You got %{count} tries back."
 msgstr[0] ""
 msgstr[1] ""
+
+#: lib/forka_web/live/room_form_live.ex:306
+#, elixir-autogen, elixir-format
+msgid "Settings can only be changed before the match starts."
+msgstr ""
