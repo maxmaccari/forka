@@ -2,9 +2,13 @@ defmodule Forka.RepoMigrationsTest do
   use Forka.DataCase, async: false
 
   alias Ecto.Migrator
+  alias Forka.Games.Repository
+  alias Forka.Games.Schemas.GameWord
+  alias Forka.Games.Schemas.Word
   alias Forka.Repo
 
   @allow_null_email_version 20_261_214_174_134
+  @drop_base_word_id_version 20_261_226_082_602
 
   @tag sandbox: :auto
   test "allow_null_email_on_players migration is reversible" do
@@ -28,8 +32,64 @@ defmodule Forka.RepoMigrationsTest do
     end
   end
 
+  @tag sandbox: :auto
+  test "MAX-111: dropping base_word_id refuses while a row has a value, and is reversible" do
+    migrations_path = Migrator.migrations_path(Repo)
+    word = insert(:word)
+    owner = insert(:player)
+    snapshot = %GameWord{word: Word.new("sol", "Clima"), position: 0}
+    game = insert(:game, owner: owner, status: :finished, game_words: [snapshot])
+    raw_game_id = Ecto.UUID.dump!(game.id)
+    raw_word_id = Ecto.UUID.dump!(word.id)
+
+    try do
+      reverted = Migrator.run(Repo, migrations_path, :down, to: @drop_base_word_id_version)
+      assert @drop_base_word_id_version in reverted
+      assert "game_words_base_word_id_index" in game_words_indexes()
+
+      Repo.query!("UPDATE game_words SET base_word_id = $1 WHERE game_id = $2", [
+        raw_word_id,
+        raw_game_id
+      ])
+
+      assert_raise RuntimeError, ~r/1 game_words row\(s\) have a base_word_id/, fn ->
+        Migrator.run(Repo, migrations_path, :up, to: @drop_base_word_id_version)
+      end
+
+      # Refused: the value is still there, and the migration is still pending.
+      assert %{rows: [[^raw_word_id]]} =
+               Repo.query!("SELECT base_word_id FROM game_words WHERE game_id = $1", [raw_game_id])
+
+      Repo.query!("UPDATE game_words SET base_word_id = NULL WHERE game_id = $1", [raw_game_id])
+
+      assert [@drop_base_word_id_version] =
+               Migrator.run(Repo, migrations_path, :up, to: @drop_base_word_id_version)
+
+      refute "base_word_id" in game_words_columns()
+
+      # The match still loads with its word.
+      assert {:ok, state} = Repository.get_game_state(game.id)
+      assert state.game_words[0].word.text == "sol"
+    after
+      Repo.delete!(game)
+      # The word goes with its category.
+      Repo.delete!(word.category)
+      Repo.delete!(owner)
+      Migrator.run(Repo, migrations_path, :up, all: true)
+    end
+  end
+
   test "MAX-111: game_words.finished_by_id has an index" do
     assert "game_words_finished_by_id_index" in game_words_indexes()
+  end
+
+  defp game_words_columns do
+    %{rows: rows} =
+      Repo.query!(
+        "SELECT column_name::text FROM information_schema.columns WHERE table_name = 'game_words'"
+      )
+
+    List.flatten(rows)
   end
 
   defp game_words_indexes do
