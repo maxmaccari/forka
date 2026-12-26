@@ -175,15 +175,15 @@ defmodule ForkaWeb.MatchLiveTest do
         owner_lobby
         |> element("#start-match-button")
         |> render_click()
-        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match?draw=1")
 
       {:ok, guest_match, _} =
         follow_redirect(
           {:error,
            {:live_redirect,
             %{
-              to: ~p"/rooms/#{game.id}/match",
-              flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match")
+              to: ~p"/rooms/#{game.id}/match?draw=1",
+              flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match?draw=1")
             }}},
           guest_conn
         )
@@ -803,6 +803,61 @@ defmodule ForkaWeb.MatchLiveTest do
       refute has_element?(lv, "#match-loading")
     end
 
+    test "the draw shows on a full page load with no flash, until it is closed", %{conn: conn} do
+      %{game: game, owner: owner} = started_room_fixture(start: false)
+      {:ok, lobby, _} = conn |> log_in_player(owner) |> live(~p"/rooms/#{game.id}")
+
+      {:error, {:live_redirect, %{to: to}}} =
+        lobby |> element("#start-match-button") |> render_click()
+
+      # A new conn has no flash cookie, like the browser request that left before it was stored
+      for _load <- 1..2 do
+        {:ok, lv, _} = build_conn() |> log_in_player(owner) |> live_loaded(to)
+        assert has_element?(lv, "#match-draw-stage")
+      end
+
+      {:ok, lv, _} = build_conn() |> log_in_player(owner) |> live_loaded(to)
+      lv |> element("#draw-continue-button") |> render_click()
+      assert_patch(lv, ~p"/rooms/#{game.id}/match")
+      refute has_element?(lv, "#match-draw-stage")
+
+      {:ok, reloaded, _} =
+        build_conn() |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match")
+
+      refute has_element?(reloaded, "#match-draw-stage")
+      assert has_element?(reloaded, "#match-stage-card")
+    end
+
+    test "a live update replacing the draw removes draw=1 from the URL", %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      cat = insert(:category, name: "Clima", language: "pt")
+      words = ~w(oi vento nuvem sol)
+      for text <- words, do: insert(:word, text: text, category: cat)
+
+      {:ok, game} =
+        Games.create_game(owner.id, %{
+          name: "Sala Live Update",
+          max_players: 4,
+          word_options: %{language: "pt", category_ids: [cat.id]}
+        })
+
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+      fix_match_draw(player_order: [guest.id, owner.id], word_order: words)
+      :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      {:ok, owner_lv, _} =
+        conn |> log_in_player(owner) |> live_loaded(~p"/rooms/#{game.id}/match?draw=1")
+
+      assert has_element?(owner_lv, "#match-draw-stage")
+
+      :ok = Games.guess(Scope.for_player(guest), game.id, "o", 1)
+      :ok = Games.guess(Scope.for_player(guest), game.id, "i", 1)
+
+      assert_patch(owner_lv, ~p"/rooms/#{game.id}/match")
+      refute has_element?(owner_lv, "#match-draw-stage")
+    end
+
     test "a live start shows the draw once a slow load lands", %{conn: conn} do
       %{game: game, owner: owner} = started_room_fixture(start: false)
       owner_conn = log_in_player(conn, owner)
@@ -817,7 +872,7 @@ defmodule ForkaWeb.MatchLiveTest do
       owner_match =
         try do
           {:ok, owner_match, _} =
-            follow_redirect(redirect, owner_conn, ~p"/rooms/#{game.id}/match")
+            follow_redirect(redirect, owner_conn, ~p"/rooms/#{game.id}/match?draw=1")
 
           assert has_element?(owner_match, "#match-loading")
           refute has_element?(owner_match, "#match-draw-stage")
@@ -2174,15 +2229,15 @@ defmodule ForkaWeb.MatchLiveTest do
         owner_lobby
         |> element("#start-match-button")
         |> render_click()
-        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match?draw=1")
 
       {:ok, guest_lv, _} =
         follow_redirect(
           {:error,
            {:live_redirect,
             %{
-              to: ~p"/rooms/#{game.id}/match",
-              flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match")
+              to: ~p"/rooms/#{game.id}/match?draw=1",
+              flash: assert_redirect(guest_lobby, ~p"/rooms/#{game.id}/match?draw=1")
             }}},
           guest_conn
         )
@@ -2479,7 +2534,7 @@ defmodule ForkaWeb.MatchLiveTest do
         owner_lobby
         |> element("#start-match-button")
         |> render_click()
-        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match")
+        |> follow_redirect(owner_conn, ~p"/rooms/#{game.id}/match?draw=1")
 
       _ = render_async(owner_m2)
       owner_m2 |> element("#draw-continue-button") |> render_click()

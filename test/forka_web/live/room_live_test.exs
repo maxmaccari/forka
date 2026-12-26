@@ -598,8 +598,8 @@ defmodule ForkaWeb.RoomLiveTest do
 
       assert :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
 
-      assert_redirect(owner_lv, ~p"/rooms/#{game.id}/match")
-      assert_redirect(guest_lv, ~p"/rooms/#{game.id}/match")
+      assert_redirect(owner_lv, ~p"/rooms/#{game.id}/match?draw=1")
+      assert_redirect(guest_lv, ~p"/rooms/#{game.id}/match?draw=1")
     end
 
     test "mounted lobby client redirects to directory when room is archived", %{
@@ -1345,7 +1345,7 @@ defmodule ForkaWeb.RoomLiveTest do
   end
 
   describe "start_match event" do
-    test "owner starts match from lobby and routes both owner and guest with draw flash",
+    test "owner starts match from lobby and routes both owner and guest to the draw",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
@@ -1358,11 +1358,8 @@ defmodule ForkaWeb.RoomLiveTest do
       {:ok, guest_lv, _html} = build_conn() |> log_in_player(guest) |> live(~p"/rooms/#{game.id}")
 
       owner_lv |> element("#start-match-button") |> render_click()
-      owner_flash = assert_redirect(owner_lv, ~p"/rooms/#{game.id}/match")
-      assert owner_flash["show_draw"] == "1"
-
-      guest_flash = assert_redirect(guest_lv, ~p"/rooms/#{game.id}/match")
-      assert guest_flash["show_draw"] == "1"
+      assert_redirect(owner_lv, ~p"/rooms/#{game.id}/match?draw=1")
+      assert_redirect(guest_lv, ~p"/rooms/#{game.id}/match?draw=1")
     end
 
     test "forged guest start_match and domain start errors show flashes without leaving lobby (except already started)",
@@ -1437,7 +1434,6 @@ defmodule ForkaWeb.RoomLiveTest do
       assert redirect_to == ~p"/rooms/#{game.id}/match"
       flash = Utils.verify_flash(ForkaWeb.Endpoint, flash_token)
       assert flash["info"] == "A partida já começou."
-      refute Map.has_key?(flash, "show_draw")
     end
   end
 

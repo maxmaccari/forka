@@ -256,11 +256,10 @@ defmodule ForkaWeb.RoomLive do
     end
   end
 
-  defp navigate_to_draw(socket, game_id) do
-    socket
-    |> put_flash(:show_draw, "1")
-    |> push_navigate(to: ~p"/rooms/#{game_id}/match")
-  end
+  # The draw travels in the URL, not in the flash: the match is in another live_session, so the
+  # browser loads it with a full request, which can leave before the flash cookie is stored.
+  defp navigate_to_draw(socket, game_id),
+    do: push_navigate(socket, to: ~p"/rooms/#{game_id}/match?draw=1")
 
   defp perform_start_match(socket) do
     game_id = socket.assigns.lobby.id

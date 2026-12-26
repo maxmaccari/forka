@@ -269,8 +269,15 @@ defmodule ForkaWeb.RoomFormLiveTest do
 
       :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
 
-      flash = assert_redirect(lv, ~p"/rooms/#{game.id}/match")
+      flash = assert_redirect(lv, ~p"/rooms/#{game.id}/match?draw=1")
       assert flash["error"] == "As configurações só podem ser alteradas antes da partida começar."
+
+      {:ok, match_lv, _} =
+        build_conn()
+        |> log_in_player(owner)
+        |> live_loaded(~p"/rooms/#{game.id}/match?draw=1")
+
+      assert has_element?(match_lv, "#match-draw-stage")
     end
 
     test "removing a category so the word pool becomes too small blocks start while keeping other settings",
