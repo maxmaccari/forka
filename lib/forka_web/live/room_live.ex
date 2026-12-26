@@ -13,8 +13,9 @@ defmodule ForkaWeb.RoomLive do
       {:ok, %RoomLobby{participant?: false}} ->
         {:ok, push_navigate(socket, to: ~p"/rooms/#{game_id}/join")}
 
-      {:ok, %RoomLobby{status: status}} when status in [:playing, :finished, :game_over] ->
-        {:ok, push_navigate(socket, to: ~p"/rooms/#{game_id}/match")}
+      {:ok, %RoomLobby{status: status} = lobby}
+      when status in [:playing, :finished, :game_over] ->
+        {:ok, navigate_to_match(socket, lobby)}
 
       {:ok, %RoomLobby{} = lobby} ->
         mount_lobby_participant(socket, scope, game_id, lobby)
@@ -72,9 +73,9 @@ defmodule ForkaWeb.RoomLive do
     {:ok, push_navigate(socket, to: ~p"/rooms/#{id}/join")}
   end
 
-  defp route_or_assign_lobby(socket, %RoomLobby{status: status, id: id})
+  defp route_or_assign_lobby(socket, %RoomLobby{status: status} = lobby)
        when status in [:playing, :finished, :game_over] do
-    {:ok, push_navigate(socket, to: ~p"/rooms/#{id}/match")}
+    {:ok, navigate_to_match(socket, lobby)}
   end
 
   defp route_or_assign_lobby(socket, %RoomLobby{} = lobby) do
@@ -261,6 +262,12 @@ defmodule ForkaWeb.RoomLive do
   defp navigate_to_draw(socket, game_id),
     do: push_navigate(socket, to: ~p"/rooms/#{game_id}/match?draw=1")
 
+  defp navigate_to_match(socket, %RoomLobby{status: :playing, has_moves?: false, id: id}),
+    do: navigate_to_draw(socket, id)
+
+  defp navigate_to_match(socket, %RoomLobby{id: id}),
+    do: push_navigate(socket, to: ~p"/rooms/#{id}/match")
+
   defp perform_start_match(socket) do
     game_id = socket.assigns.lobby.id
 
@@ -321,8 +328,8 @@ defmodule ForkaWeb.RoomLive do
          |> put_flash(:error, "Esta sala foi arquivada.")
          |> push_navigate(to: ~p"/")}
 
-      {:ok, %RoomLobby{status: :playing, participant?: true, id: id}} ->
-        {:noreply, navigate_to_draw(socket, id)}
+      {:ok, %RoomLobby{status: :playing, participant?: true} = lobby} ->
+        {:noreply, navigate_to_match(socket, lobby)}
 
       {:ok, %RoomLobby{status: status, participant?: true, id: id}}
       when status in [:finished, :game_over] ->

@@ -73,15 +73,26 @@ defmodule ForkaWeb.RoomLiveTest do
       refute has_element?(lv, "#edit-room-settings")
     end
 
-    test "redirects seated participants to match page when opening room URL after start",
+    test "redirects seated participants to draw before the first move and to board after",
          %{conn: conn} do
       owner = insert(:player, username: "lia")
       guest = insert(:player, username: "bruno")
 
       {:ok, game} = Games.create_game(owner.id, %{name: "Sala jogando", max_players: 4})
-      {:ok, :joined} = Games.join_room(Forka.Scope.for_player(guest), game.id)
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
       insert_list(4, :word)
-      :ok = Games.start_game(Forka.Scope.for_player(owner), game.id)
+      :ok = Games.start_game(Scope.for_player(owner), game.id)
+
+      for player <- [owner, guest] do
+        assert {:error, {:live_redirect, %{to: redirect_to}}} =
+                 conn |> log_in_player(player) |> live(~p"/rooms/#{game.id}")
+
+        assert redirect_to == ~p"/rooms/#{game.id}/match?draw=1"
+      end
+
+      {:ok, match_view} = Games.get_match_view(Scope.for_player(owner), game.id)
+      opener = Enum.find([owner, guest], &(&1.id == match_view.current_player_id))
+      :ok = Games.guess(Scope.for_player(opener), game.id, "z", 1)
 
       for player <- [owner, guest] do
         assert {:error, {:live_redirect, %{to: redirect_to}}} =
@@ -89,6 +100,91 @@ defmodule ForkaWeb.RoomLiveTest do
 
         assert redirect_to == ~p"/rooms/#{game.id}/match"
       end
+
+      # Ended match goes to the bare match URL
+      :ok = Games.give_up_game(Scope.for_player(owner), game.id)
+      :ok = Games.give_up_game(Scope.for_player(guest), game.id)
+
+      for player <- [owner, guest] do
+        assert {:error, {:live_redirect, %{to: redirect_to}}} =
+                 conn |> log_in_player(player) |> live(~p"/rooms/#{game.id}")
+
+        assert redirect_to == ~p"/rooms/#{game.id}/match"
+      end
+    end
+
+    test "redirects connected mount to draw when match starts between initial and fresh lobby read",
+         %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      insert_list(4, :word)
+
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala Reconecta", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      conn = conn |> log_in_player(guest) |> get(~p"/rooms/#{game.id}")
+      test_pid = self()
+      owner_scope = Scope.for_player(owner)
+      handler_id = {__MODULE__, make_ref()}
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:forka, :repo, :query],
+          fn _event, _measurements, metadata, _config ->
+            if self() != test_pid and metadata.source == "words" do
+              :telemetry.detach(handler_id)
+              :ok = Games.start_game(owner_scope, game.id)
+              send(test_pid, :started_during_connect)
+            end
+          end,
+          nil
+        )
+
+      try do
+        assert {:error, {:live_redirect, %{to: redirect_to}}} = live(conn)
+        assert_received :started_during_connect
+        assert redirect_to == ~p"/rooms/#{game.id}/match?draw=1"
+      after
+        :telemetry.detach(handler_id)
+      end
+    end
+
+    test "rematch routes room visit to draw until the second match has its own move",
+         %{conn: conn} do
+      owner = insert(:player, username: "lia")
+      guest = insert(:player, username: "bruno")
+      insert_list(4, :word)
+
+      {:ok, game} = Games.create_game(owner.id, %{name: "Sala Revanche", max_players: 4})
+      {:ok, :joined} = Games.join_room(Scope.for_player(guest), game.id)
+
+      owner_scope = Scope.for_player(owner)
+      guest_scope = Scope.for_player(guest)
+      :ok = Games.start_game(owner_scope, game.id)
+
+      {:ok, m1_view} = Games.get_match_view(owner_scope, game.id)
+      m1_opener = Enum.find([owner, guest], &(&1.id == m1_view.current_player_id))
+      :ok = Games.guess(Scope.for_player(m1_opener), game.id, "z", 1)
+
+      :ok = Games.give_up_game(owner_scope, game.id)
+      :ok = Games.give_up_game(guest_scope, game.id)
+      :ok = Games.restart_game(owner_scope, game.id)
+      :ok = Games.start_game(owner_scope, game.id)
+
+      assert {:error, {:live_redirect, %{to: redirect_to}}} =
+               conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}")
+
+      assert redirect_to == ~p"/rooms/#{game.id}/match?draw=1"
+
+      {:ok, m2_view} = Games.get_match_view(owner_scope, game.id)
+      m2_opener = Enum.find([owner, guest], &(&1.id == m2_view.current_player_id))
+      :ok = Games.guess(Scope.for_player(m2_opener), game.id, "z", 1)
+
+      assert {:error, {:live_redirect, %{to: redirect_to}}} =
+               conn |> log_in_player(guest) |> live(~p"/rooms/#{game.id}")
+
+      assert redirect_to == ~p"/rooms/#{game.id}/match"
     end
 
     test "redirects to directory with flash when room does not exist or ID is invalid",

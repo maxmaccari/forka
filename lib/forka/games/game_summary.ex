@@ -190,6 +190,11 @@ defmodule Forka.Games.GameSummary do
     end
   end
 
+  @doc "Returns true when the current match has at least one move after its latest start."
+  @spec has_moves?([Event.t()] | Ecto.Association.NotLoaded.t(), GameState.status() | nil) ::
+          boolean()
+  def has_moves?(events, status), do: get_match_events(events, status) != []
+
   defp get_match_events(events, status)
        when status in [:playing, :finished, :game_over] and is_list(events) do
     start_tick = latest_game_started_tick(events)
