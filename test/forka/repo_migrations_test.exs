@@ -11,21 +11,32 @@ defmodule Forka.RepoMigrationsTest do
     migrations_path = Migrator.migrations_path(Repo)
 
     try do
-      assert [@allow_null_email_version] =
-               Migrator.run(Repo, migrations_path, :down, step: 1)
+      reverted = Migrator.run(Repo, migrations_path, :down, to: @allow_null_email_version)
+      assert @allow_null_email_version in reverted
 
       assert_raise Postgrex.Error, ~r/null value in column "email"/, fn ->
         insert_null_email_player!()
       end
 
       assert [@allow_null_email_version] =
-               Migrator.run(Repo, migrations_path, :up, step: 1)
+               Migrator.run(Repo, migrations_path, :up, to: @allow_null_email_version)
 
       %{rows: [[id]]} = insert_null_email_player!()
       Repo.query!("DELETE FROM players WHERE id = $1", [id])
     after
       Migrator.run(Repo, migrations_path, :up, all: true)
     end
+  end
+
+  test "MAX-111: game_words.finished_by_id has an index" do
+    assert "game_words_finished_by_id_index" in game_words_indexes()
+  end
+
+  defp game_words_indexes do
+    %{rows: rows} =
+      Repo.query!("SELECT indexname::text FROM pg_indexes WHERE tablename = 'game_words'")
+
+    List.flatten(rows)
   end
 
   defp insert_null_email_player! do
